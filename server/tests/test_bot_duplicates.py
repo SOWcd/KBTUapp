@@ -162,12 +162,14 @@ def test_channel_post_with_a_lost_answer_is_not_posted_again(env, con):
     eid = c.post(f"/api/orgs/{oid}/events", headers=tma(20), json=ev).json()["id"]
     c.post(f"/api/events/{eid}/publish", headers=tma(20))
     cfg2 = dataclasses.replace(cfg, events_channel="@KBTUevents")
-    tries, fail = [], {"exc": httpx.ConnectError("refused")}
+    tries, failure = [], httpx.ConnectError("refused")
 
     def telegram(request: httpx.Request) -> httpx.Response:
         tries.append(1)
-        if fail["exc"]:
-            raise fail["exc"]
+        if isinstance(failure, httpx.Response):
+            return failure
+        if failure:
+            raise failure
         return httpx.Response(200, json={"ok": True, "result": {"message_id": 9}})
 
     async def go():
@@ -175,7 +177,7 @@ def test_channel_post_with_a_lost_answer_is_not_posted_again(env, con):
             await chores.post_channel(cfg2, http, con)
     asyncio.run(go())
     assert len(logic.channel_due(con, cfg.bot_username)) == 1  # never reached Telegram: still due
-    fail["exc"] = asyncio.CancelledError()  # a deploy cuts the postman mid-send: it may be in the channel
+    failure = asyncio.CancelledError()  # a deploy cuts the postman mid-send: it may be in the channel
     con.execute("UPDATE events SET title = 'Quiz night' WHERE id = ?", (eid,))
     try:
         asyncio.run(go())
@@ -183,10 +185,26 @@ def test_channel_post_with_a_lost_answer_is_not_posted_again(env, con):
         pass
     assert logic.channel_due(con, cfg.bot_username) == []
     con.execute("UPDATE events SET title = 'Quiz' WHERE id = ?", (eid,))  # changed: it goes again
-    fail["exc"] = httpx.ReadTimeout("slow")
+    failure = httpx.ReadTimeout("slow")
     asyncio.run(go())
     assert logic.channel_due(con, cfg.bot_username) == []  # may be posted: not again
     n = len(tries)
-    fail["exc"] = None
+    failure = None
     asyncio.run(go())
     assert len(tries) == n
+
+    for title, failure in (
+        ("Quiz at noon", httpx.Response(502, json={"description": "Bad Gateway"})),
+        ("Quiz on Friday", httpx.Response(200, json={"ok": False, "error_code": 502})),
+    ):
+        con.execute("UPDATE events SET title = ? WHERE id = ?", (title, eid))
+        n = len(tries)
+        asyncio.run(go())
+        asyncio.run(go())
+        assert len(tries) == n + 1
+
+    con.execute("UPDATE events SET title = 'Quiz tomorrow' WHERE id = ?", (eid,))
+    for code in (403, "refused"):
+        failure = httpx.Response(403, json={"ok": False, "error_code": code})
+        asyncio.run(go())
+        assert len(logic.channel_due(con, cfg.bot_username)) == 1

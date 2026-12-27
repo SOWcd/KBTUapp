@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 
 from .. import receipt, server_errors, texts
 from ..db import tx
@@ -228,60 +229,65 @@ def guest_age_round(con) -> None:
 
 def _forget_old(con) -> None:
     """stats_day's own deletions, by age."""
+
+    def execute(sql: str, args: tuple) -> None:
+        try:
+            con.execute(sql, args)
+        except sqlite3.Error:
+            log.exception("stats_day: %s failed", " ".join(sql.split()[:3]))
+
     local = core.now() + TZ
     day = local // 86400 - 1
     # usage counters: 180 days, as the policy says and stats.forget does. How many students there were each night is no
     # usage: it stays, the growth line (deck_stats)
-    con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day + 1 - stats.KEEP_DAYS,))
-    con.execute("DELETE FROM assist_care WHERE week < ?", ((core.now() - stats.KEEP_DAYS * 86400) // (7 * 86400),))
-    con.execute("DELETE FROM meta WHERE key GLOB 'ai_use:*' AND substr(key, 8) < date(?, 'unixepoch') OR key GLOB 'ai_why:*' AND substr(key, 8) < date(?, 'unixepoch')",
+    execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day + 1 - stats.KEEP_DAYS,))
+    execute("DELETE FROM assist_care WHERE week < ?", ((core.now() - stats.KEEP_DAYS * 86400) // (7 * 86400),))
+    execute("DELETE FROM meta WHERE key GLOB 'ai_use:*' AND substr(key, 8) < date(?, 'unixepoch') OR key GLOB 'ai_why:*' AND substr(key, 8) < date(?, 'unixepoch')",
                 (local - stats.KEEP_DAYS * 86400,) * 2)  # local: the keys are Almaty's days (llm._count)
-    con.execute("DELETE FROM visits WHERE day < ?", (day + 1 - 30,))  # 30 days before today, as the privacy policy says
+    execute("DELETE FROM visits WHERE day < ?", (day + 1 - 30,))  # 30 days before today, as the privacy policy says
     # private answers to a deleted author's anonymous post (a placeholder's: created_at 0): either account's deletion
     # removes them, here rather than in delete_me, so they never leave their writers' threads at that moment
-    con.execute("""DELETE FROM fchan_private WHERE post_id IN
+    execute("""DELETE FROM fchan_private WHERE post_id IN
         (SELECT p.id FROM fchan_posts p JOIN users u ON u.id = p.user_id WHERE p.anon = 1 AND u.created_at = 0)""")
-    con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
-    con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
-    con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
-    con.execute("DELETE FROM event_updates WHERE body = ? AND created_at <= ?", (core.REMOVED_UPDATE, core.now() - 86400))
+    execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
+    execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
+    execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))
+    execute("DELETE FROM event_updates WHERE body = ? AND created_at <= ?", (core.REMOVED_UPDATE, core.now() - 86400))
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
-        con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
+        execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
     from . import memberlist
-    con.execute("DELETE FROM member_list WHERE loaded_at <= ?", (core.now() - memberlist.KEEP,))  # never confirmed: as the freshmen list
-    con.execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
-    con.execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
-    con.execute("DELETE FROM fchan_feed_pages WHERE expires_at <= ?", (core.now(),))
+    execute("DELETE FROM member_list WHERE loaded_at <= ?", (core.now() - memberlist.KEEP,))  # never confirmed: as the freshmen list
+    execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
+    execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
+    execute("DELETE FROM fchan_feed_pages WHERE expires_at <= ?", (core.now(),))
     # the bot's copy of a message older than 30 days loses its words; the row stays, its key keeps it from going twice.
     # A device-kind broadcast keeps its mark 'p' (admin _broadcast --platform) for the 90-day delete below
-    con.execute(f"""UPDATE bot_outbox SET payload = CASE WHEN {_DEVICE} THEN '{{"p":1}}' ELSE '{{}}' END WHERE send_after < ?
+    execute(f"""UPDATE bot_outbox SET payload = CASE WHEN {_DEVICE} THEN '{{"p":1}}' ELSE '{{}}' END WHERE send_after < ?
         AND payload NOT IN ('{{}}', '{{"p":1}}') AND (sent_at IS NOT NULL OR error IS NOT NULL)""", (core.now() - 30 * 86400,))  # one still waiting keeps its words
     # a row that says someone used Android (the Play app's thanks, a --platform broadcast) goes with user_platforms at 90 days;
     # the thanks may then come again if they reinstall, a fair price for the policy's 90 days
-    con.execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
-    con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
-    con.execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
-    con.execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
-    fchannel_streak.record_medals(con)  # the Forum medal: everyone's at one hour, never as one of them opens the app
-    con.execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
-    con.execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
-    con.execute("DELETE FROM chat_seen_free WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))
+    execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
+    execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
+    execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
+    execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
+    execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
+    execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
+    execute("DELETE FROM chat_seen_free WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))
     # the answers to an event's questions at sign-up go 30 days after it (the privacy policy's promise for them)
-    con.execute("""UPDATE registrations SET answers = NULL WHERE answers IS NOT NULL AND event_id IN
+    execute("""UPDATE registrations SET answers = NULL WHERE answers IS NOT NULL AND event_id IN
         (SELECT id FROM events WHERE COALESCE(ends_at, starts_at) < ?)""", (core.now() - 30 * 86400,))
-    con.execute("DELETE FROM santa_people WHERE event_id IN (SELECT id FROM events WHERE COALESCE(ends_at, starts_at) < ?)", (core.now() - 30 * 86400,))  # Secret Santa's wishlists and pairs with them
+    execute("DELETE FROM santa_people WHERE event_id IN (SELECT id FROM events WHERE COALESCE(ends_at, starts_at) < ?)", (core.now() - 30 * 86400,))  # Secret Santa's wishlists and pairs with them
     # a check-in screen's expected list (names, mails, phones) goes 30 days after its session ended, or 90 after one
     # never ended (never run, or left running); the session and its scans stay (they are the check-ins)
-    con.execute("""DELETE FROM qr_expected WHERE session_id IN (SELECT id FROM qr_sessions WHERE ended_at < ?
+    execute("""DELETE FROM qr_expected WHERE session_id IN (SELECT id FROM qr_sessions WHERE ended_at < ?
         OR (ended_at IS NULL AND created_at < ?))""", (core.now() - 30 * 86400, core.now() - 90 * 86400))
 
 
 def stats_day(con) -> None:
     """Just after midnight (Almaty), once: yesterday's row for the admin's chart, then the night's sweeps. seen_at is the
     last time someone opened the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of
-    today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs them again (each
-    deletes by age, so a second run is harmless)."""
+    today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs the batch again."""
     local = core.now() + TZ
     day = local // 86400 - 1
     if local % 86400 < 3 * 3600 and not one(con, "SELECT 1 FROM meta WHERE key = 'stats_day' AND value = ?", str(day)):  # later in the day today's visits would count too
@@ -299,7 +305,7 @@ def stats_day(con) -> None:
     from . import receipts
     # each on its own: one sweep raising skips no later one (the policy's retention among them), and waits for tomorrow
     # itself (Inkar's review, #349)
-    for sweep in (_forget_old, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+    for sweep in (_forget_old, fchannel_streak.record_medals, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)

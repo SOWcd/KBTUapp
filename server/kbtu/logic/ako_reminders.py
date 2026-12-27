@@ -118,7 +118,7 @@ def due(con, mail: bool) -> list[dict]:
                     continue
                 program = program if program is not None else _title(con, a)
                 org = ako._org(con, a["org_id"])["name"]
-                out.append({"app": a["id"], "kind": kind, "channel": channel, "at": a["starts_at"], "lang": a["lang"],
+                out.append({"app": a["id"], "kind": kind, "channel": channel, "slot": a["slot_id"], "at": a["starts_at"], "lang": a["lang"],
                             "org": org.get(a["lang"]) or org["ru"],
                             "to": a["tg_chat"] if channel == "telegram" else a["email"], "program": program, "teams": teams,
                             "ics": _invite(con, a) if kind == "booked" else None})
@@ -128,8 +128,12 @@ def due(con, mail: bool) -> list[dict]:
 def claim(con, m: dict) -> bool:
     """One of due()'s, taken before it goes: a crash or a second worker never sends it twice, and one cut short leaves
     the rest of its round to the next."""
-    return bool(con.execute("INSERT OR IGNORE INTO ako_sends (app_id, kind, channel, slot_at, at) VALUES (?, ?, ?, ?, ?)",
-                            (m["app"], m["kind"], m["channel"], m["at"], core.now())).rowcount)
+    return bool(con.execute("""INSERT OR IGNORE INTO ako_sends (app_id, kind, channel, slot_at, at)
+        SELECT a.id, :kind, :channel, s.starts_at, :claimed_at
+        FROM ako_apps a JOIN ako_slots s ON s.id = a.slot_id LEFT JOIN ako_chats c ON c.app_id = a.id
+        WHERE a.id = :app AND a.status IN ('sent', 'review') AND s.id = :slot AND s.starts_at = :at
+          AND CASE :channel WHEN 'telegram' THEN c.chat WHEN 'email' THEN a.email END = :recipient""",
+        {**m, "claimed_at": core.now(), "recipient": m["to"]}).rowcount)
 
 
 def sent(con, m: dict, error: str | None) -> None:

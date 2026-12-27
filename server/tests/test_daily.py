@@ -192,18 +192,27 @@ def test_a_daily_round_stopped_in_the_middle_reaches_everyone(env, con, monkeypa
         assert {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = ?", (kind,))} == set(uids), kind
 
 
-def test_a_failing_daily_notice_stops_no_other_chore(env, con, monkeypatch):
+def test_failing_chores_leave_purge_and_backup_running(env, con, monkeypatch, caplog):
     _, cfg = env
 
-    def broken(c):
+    def broken_notice(c):
         raise ValueError
+
+    def broken_birthday(c):
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("INSERT INTO meta (key, value) VALUES ('half_done', '1')")
+        raise ValueError
+
     ran = []
-    broken.__name__ = "memo_week"
-    monkeypatch.setattr(logic, "memo_week", broken)
-    monkeypatch.setattr(logic, "tba_day", lambda c: ran.append(1))
-    monkeypatch.setattr(logic, "sweep_holds", lambda c: ran.append(2))
+    monkeypatch.setattr(logic, "memo_week", broken_notice)
+    monkeypatch.setattr(logic, "tba_day", lambda c: ran.append(("tba", c.in_transaction)))
+    monkeypatch.setattr(chores.birthdays, "round_due", broken_birthday)
+    monkeypatch.setattr(chores, "purge", lambda cfg, c: ran.append(("purge", c.in_transaction)))
+    monkeypatch.setattr(chores, "backup_day", lambda cfg, c: ran.append(("backup", c.in_transaction)))
     chores._chores(cfg, con)
-    assert ran == [1, 2]
+    assert ran == [("tba", False), ("purge", False), ("backup", False)]
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'half_done'").fetchone()
+    assert "broken_birthday" in caplog.text
 
 
 def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
@@ -494,9 +503,8 @@ def test_memo_is_a_recognised_clubs_alone(env, con):
     assert c.get(f"/api/orgs/2/memo?week={monday}", headers=tma(20)).status_code == 200
 
 
-def test_an_upload_cut_short_leaves_no_archive(tmp_path, monkeypatch):
-    """A deploy kills the process mid-upload: its encrypted copy stayed on the database's disk for good. The next upload
-    clears it, and touches nothing else there."""
+def test_offsite_cleanup_preserves_a_live_upload(tmp_path, monkeypatch):
+    """Cleanup takes the same volume lock through another handle, as a sibling container would."""
     from kbtu import offsite
     age = tmp_path / "bin" / "age"
     age.parent.mkdir()
@@ -507,18 +515,20 @@ def test_an_upload_cut_short_leaves_no_archive(tmp_path, monkeypatch):
         monkeypatch.setenv(k, "https://r2.example" if k == "BACKUP_S3_ENDPOINT" else "x")
     home = tmp_path / "home"
     home.mkdir()
-    for name in ("tmpab12_xyz.age", "restored.tar.age", "kbtu.db"):
+    for name in ("tmpab12_xyz.age", "restored.tar.age", "kbtu.db", "offsite-ab12_xyz.age"):
         (home / name).write_bytes(b"x")
-    during = []
 
     def put(url, *, content, **_):
-        during.extend(sorted(f.name for f in home.iterdir()))
+        live = list(home.glob("offsite-*.age"))
+        assert len(live) == 2
+        offsite.clean(home)
+        assert all(path.exists() for path in live)
         assert content.read()
         return httpx.Response(200)
     monkeypatch.setattr(offsite.httpx, "put", put)
     assert offsite.upload([home / "kbtu.db"], "db/x.tar.age", home) > 0
-    assert "tmpab12_xyz.age" not in during and len(during) == 3  # its own archive beside the two
-    assert sorted(f.name for f in home.iterdir()) == ["kbtu.db", "restored.tar.age"]
+    offsite.clean(home)
+    assert sorted(f.name for f in home.iterdir()) == [".offsite.lock", "kbtu.db", "restored.tar.age", "tmpab12_xyz.age"]
 
 
 def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
@@ -555,10 +565,33 @@ def test_a_night_stopped_among_the_sweeps_goes_on(env, con, monkeypatch):
         logic.stats_day(con)
     assert ran == []
     monkeypatch.setattr(donations, "sweep", lambda c: None)
-    set_clock(monkeypatch, lambda: midnight + 4 * 3600)
+    resumed = midnight + 12 * 3600
+    active = {"games:1": f"{resumed // 86400}:30", "gmiss:1": f"{resumed // 3600}:20"}
+    expired = {"games:2": f"{resumed // 86400 - 1}:30", "gmiss:2": f"{resumed // 3600 - 1}:20"}
+    con.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", (active | expired).items())
+    set_clock(monkeypatch, lambda: resumed)
     logic.stats_day(con)
     logic.stats_day(con)
     assert ran == [1] and con.execute("SELECT COUNT(*) FROM stats_days").fetchone()[0] == 1
+    assert dict(con.execute("SELECT key, value FROM meta WHERE key GLOB 'games:*' OR key GLOB 'gmiss:*'")) == active
+
+
+def test_a_failed_retention_statement_leaves_the_later_deletions_running(env, con, monkeypatch, caplog):
+    c, _ = env
+    uid = login(c, 20, "ali")["id"]
+    midnight = logic.core.day_start(int(time.time()))
+    set_clock(monkeypatch, lambda: midnight + 600)
+    today = logic.core.day_of(midnight)
+    con.execute("INSERT INTO visits (day, user_id) VALUES (?, ?)", (today - 31, uid))
+    con.execute("INSERT INTO profile_views (day, viewer_id, user_id) VALUES (?, 1, ?), (?, 1, ?)",
+                (today - 2, uid, today - 1, uid))
+    con.execute("""CREATE TEMP TRIGGER failed_visit_delete BEFORE DELETE ON visits
+        BEGIN SELECT RAISE(ABORT, 'could not delete visit'); END""")
+
+    logic.stats_day(con)
+
+    assert "DELETE FROM visits failed" in caplog.text
+    assert [r[0] for r in con.execute("SELECT day FROM profile_views WHERE user_id = ?", (uid,))] == [today - 1]
 
 
 def test_sweeps_run_with_the_forum_off(env, con, monkeypatch):

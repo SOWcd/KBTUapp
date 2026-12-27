@@ -97,7 +97,10 @@ SENDERS = {"telegram": _telegram, "email": _email}
 
 async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     """The round's reminders: nothing at all with AKO_REMIND off (ako.BOT empty), and at most once a minute."""
-    if not logic.ako.BOT or not await anyio.to_thread.run_sync(logic._once, con, "ako_minute", str(logic.now() // 60)):
+    minute = str(logic.now() // 60)
+    if not logic.ako.BOT or _stopping() or await anyio.to_thread.run_sync(
+        logic.one, con, "SELECT 1 FROM meta WHERE key = 'ako_minute' AND value = ?", minute
+    ):
         return
     down: set[str] = set()  # a channel that failed this round waits for the next: one hung server, one timeout a round
     for m in await anyio.to_thread.run_sync(logic.ako.due, con, mail_on(cfg)):
@@ -111,3 +114,5 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         if error not in (None, "retry"):
             log.warning("ako: %s by %s for package %s: %s", m["kind"], m["channel"], m["app"], error)
         await anyio.to_thread.run_sync(logic.ako.sent, con, m, error)
+    if not _stopping():
+        await anyio.to_thread.run_sync(logic._once, con, "ako_minute", minute)

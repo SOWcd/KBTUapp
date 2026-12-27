@@ -177,9 +177,9 @@ def test_reminders_go_once_in_their_windows(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM ako_sends").fetchone()[0] == 0
 
 
-def test_a_round_cut_short_loses_only_the_one_on_its_way(env, monkeypatch):
-    """A deploy cancels the postman at the first send: that one may have arrived and never goes twice, the rest of the
-    round go with the next one (they stayed claimed, and nobody ever got them)."""
+@pytest.mark.parametrize("stop", ["before", "between", "cancelled"])
+def test_a_stopped_reminder_round_resumes_in_the_same_minute(env, monkeypatch, stop):
+    """The next process can still send unclaimed reminders in the last minute of their window."""
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     monkeypatch.setattr(ako, "BOT", "KBTUappBot")
     tok, at = _sent(c, oid, t0)
@@ -187,18 +187,28 @@ def test_a_round_cut_short_loses_only_the_one_on_its_way(env, monkeypatch):
     _start(con, cfg, _payload(c, tok))
     cfg = dataclasses.replace(cfg, ako_mail_from="AKO <exed@kbtu.kz>", smtp_host="smtp.example")
     tg, mail = _Log(), _Log()
+    stopping = stop == "before"
+    monkeypatch.setattr(akosend, "_stopping", lambda: stopping)
+    now = at - 330
 
     async def cut(cfg_, http, m):
-        raise asyncio.CancelledError
-    with pytest.raises(asyncio.CancelledError):
-        _tick(cfg, con, monkeypatch, at - 23 * 3600, telegram=cut, email=mail)
-    monkeypatch.setattr(akosend, "_stopping", lambda: True)
-    _tick(cfg, con, monkeypatch, at - 23 * 3600 + 60, telegram=tg, email=mail)  # stopping: nothing new starts
+        nonlocal stopping
+        assert stop != "before"
+        if stop == "cancelled":
+            raise asyncio.CancelledError
+        stopping = True
+
+    if stop == "cancelled":
+        with pytest.raises(asyncio.CancelledError):
+            _tick(cfg, con, monkeypatch, now, telegram=cut, email=mail)
+    else:
+        _tick(cfg, con, monkeypatch, now, telegram=cut, email=mail)
     assert mail.got == []
-    monkeypatch.setattr(akosend, "_stopping", lambda: False)
-    for n in (2, 3):
-        _tick(cfg, con, monkeypatch, at - 23 * 3600 + 60 * n, telegram=tg, email=mail)
-    assert tg.got == [] and [k for k, *_ in mail.got] == ["d1", "booked"]
+    stopping = False
+    for _ in range(2):
+        _tick(cfg, con, monkeypatch, now, telegram=tg, email=mail)
+    assert tg.got == ([("h1", "telegram", CHAT)] if stop == "before" else [])
+    assert [k for k, *_ in mail.got] == ["h1", "booked"]
 
 
 def test_no_stale_reminder_for_a_moved_taken_or_decided_time(env, monkeypatch):
@@ -223,6 +233,36 @@ def test_no_stale_reminder_for_a_moved_taken_or_decided_time(env, monkeypatch):
     assert len(tg.got) == 1
     ako.sweep(con)
     assert _chat(con, aid) is None
+
+
+@pytest.mark.parametrize("change", ["deleted", "new_link", "decided", "slot_removed", "same_time_move", "email_changed"])
+def test_claim_rejects_a_reminder_changed_since_it_was_listed(env, monkeypatch, change):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    monkeypatch.setattr(ako, "BOT", "KBTUappBot")
+    tok, at = _sent(c, oid, t0)
+    aid = _aid(con, tok)
+    _start(con, cfg, _payload(c, tok))
+    headers = {"X-Ako": tok}
+    assert c.patch("/api/ako/a", headers=headers, json={"email": "before@example.com"}).status_code == 200
+    set_clock(monkeypatch, lambda: at - 600)
+    channel = "email" if change == "email_changed" else "telegram"
+    m = next(m for m in ako.due(con, mail=True) if m["kind"] == "h1" and m["channel"] == channel)
+    url = f"/api/orgs/{oid}/ako/apps/{aid}"
+    if change == "deleted":
+        assert c.delete(url, headers=tma(HEAD)).status_code == 204
+    elif change == "email_changed":
+        assert c.patch("/api/ako/a", headers=headers, json={"email": "after@example.com"}).status_code == 200
+    else:
+        edits = {"new_link": {"newLink": True}, "decided": {"status": "declined"},
+                 "slot_removed": {"slot": None, "reason": "Ill"}}
+        if change == "same_time_move":
+            slot = con.execute("""INSERT INTO ako_slots (org_id, starts_at, minutes, who, created_at)
+                VALUES (?, ?, 30, 'Another interviewer', ?)""", (oid, at, t0)).lastrowid
+            edits[change] = {"slot": slot}
+        assert c.patch(url, headers=tma(HEAD), json=edits[change]).status_code == 200
+
+    assert not ako.claim(con, m)
+    assert con.execute("SELECT COUNT(*) FROM ako_sends").fetchone()[0] == 0
 
 
 def test_a_failed_send_retries_and_a_blocked_chat_is_forgotten(env, monkeypatch):

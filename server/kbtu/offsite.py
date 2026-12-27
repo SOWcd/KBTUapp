@@ -5,6 +5,7 @@ private one stays offline with him: this server can write backups but never read
 from __future__ import annotations
 
 import datetime
+import fcntl
 import hashlib
 import hmac
 import os
@@ -19,6 +20,8 @@ import httpx
 
 BUCKET = "kbtu-app-backups"
 KEYS = ("BACKUP_S3_ENDPOINT", "BACKUP_S3_KEY", "BACKUP_S3_SECRET", "BACKUP_AGE_RECIPIENT")
+ARCHIVE_PREFIX = "offsite-"
+LOCK = ".offsite.lock"
 
 
 def ready() -> bool:
@@ -39,26 +42,42 @@ def sign(method: str, url: str, headers: dict[str, str], key: str, secret: str, 
     return f"AWS4-HMAC-SHA256 Credential={key}/{scope}, SignedHeaders={names}, Signature={hmac.new(k, todo.encode(), hashlib.sha256).hexdigest()}"
 
 
+def clean(work: Path) -> None:
+    """Reclaim interrupted uploads before making a local copy, even when no upload is due."""
+    try:
+        lock = (work / LOCK).open("rb")
+    except FileNotFoundError:
+        return  # uploads create the lock before any archive
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return  # another process can still be using an archive after giving up bot leadership
+        for left in work.glob(f"{ARCHIVE_PREFIX}????????.age"):
+            left.unlink(missing_ok=True)
+
+
 def upload(paths: list[Path], name: str, work: Path) -> int:
     """tar `paths` (files and whole folders) | age -> a temp file in `work` -> PUT as `name`; its size"""
     env = os.environ
-    for left in work.glob("tmp????????.age"):  # one a killed process left (uploads go one at a time): it would fill the disk
-        left.unlink(missing_ok=True)
-    with tempfile.NamedTemporaryFile(dir=work, suffix=".age") as out:
-        age = subprocess.Popen(["age", "-r", env["BACKUP_AGE_RECIPIENT"], "-o", out.name], stdin=subprocess.PIPE)
-        with tarfile.open(fileobj=age.stdin, mode="w|") as tar:
-            for p in paths:
-                if p.exists():
-                    tar.add(p, arcname=p.name)
-        age.stdin.close()
-        if age.wait():
-            raise RuntimeError(f"age exited {age.returncode}")
-        size = os.path.getsize(out.name)
-        url = f"{env['BACKUP_S3_ENDPOINT'].rstrip('/')}/{BUCKET}/{name}"
-        h = {"x-amz-content-sha256": "UNSIGNED-PAYLOAD", "x-amz-date": datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")}
-        h["authorization"] = sign("PUT", url, h, env["BACKUP_S3_KEY"], env["BACKUP_S3_SECRET"], "auto", h["x-amz-date"])
-        with open(out.name, "rb") as f:
-            r = httpx.put(url, content=f, headers={**h, "content-length": str(size)}, timeout=httpx.Timeout(60, write=3600))
-        if r.status_code != 200:
-            raise RuntimeError(f"R2 {r.status_code}: {r.text[:200]}")
-        return size
+    with (work / LOCK).open("ab") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)  # the archive stays live through the PUT
+        with tempfile.NamedTemporaryFile(dir=work, prefix=ARCHIVE_PREFIX, suffix=".age") as out:
+            age = subprocess.Popen(["age", "-r", env["BACKUP_AGE_RECIPIENT"], "-o", out.name],
+                                   stdin=subprocess.PIPE, pass_fds=(lock.fileno(),))
+            with tarfile.open(fileobj=age.stdin, mode="w|") as tar:
+                for p in paths:
+                    if p.exists():
+                        tar.add(p, arcname=p.name)
+            age.stdin.close()
+            if age.wait():
+                raise RuntimeError(f"age exited {age.returncode}")
+            size = os.path.getsize(out.name)
+            url = f"{env['BACKUP_S3_ENDPOINT'].rstrip('/')}/{BUCKET}/{name}"
+            h = {"x-amz-content-sha256": "UNSIGNED-PAYLOAD", "x-amz-date": datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")}
+            h["authorization"] = sign("PUT", url, h, env["BACKUP_S3_KEY"], env["BACKUP_S3_SECRET"], "auto", h["x-amz-date"])
+            with open(out.name, "rb") as f:
+                r = httpx.put(url, content=f, headers={**h, "content-length": str(size)}, timeout=httpx.Timeout(60, write=3600))
+            if r.status_code != 200:
+                raise RuntimeError(f"R2 {r.status_code}: {r.text[:200]}")
+            return size
