@@ -969,7 +969,7 @@ const en: Dict = {
   'set.name': "Name",
   'look.lanyard': "Badges",
   'look.saveAsk': "Save changes?",
-  'look.discardGo': "Discard",
+  'look.discardGo': "Put it back",
   'look.photo': "Photo",
   'look.fromTg': "From Telegram",
   'look.own': "My own",
