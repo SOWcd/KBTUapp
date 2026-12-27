@@ -1,0 +1,63 @@
+name: forum-motion
+# A push that changes how the Forum moves (web/src/screens/forum, web/e2e/forum-motion.spec.ts), on main's code and on
+# the branch's, the same film: every move as pictures, one at each 40 ms of its own clock (dark, light, reduced
+# motion), and as recordings in real time; WebKit at 375 px, as on an iPhone. The artifacts `forum-motion-<rev>-<set>`:
+# base beside head is the before and after. Its pace on a slow CPU is the scroll-perf workflow's FORUM lines.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [web/src/screens/forum/**, web/e2e/forum-motion.spec.ts, web/e2e/film.ts, .github/workflows/forum-motion.yml]
+permissions:
+  contents: read
+concurrency:  # a branch's new push stops the run of its old one
+  group: forum-motion-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+        set: [film, reel]
+        include:
+          - { set: film, args: '--project=webkit-375-dark --project=webkit-375-light -g "film: [a-l][0-9]?-" --workers=3' }
+          - { set: reel, args: '--project=webkit-375-dark -g "motion: [a-l][0-9]?-" --workers=1' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        # main's code under the branch's film
+        run: git checkout origin/main -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: e2e/linux.sh ${{ matrix.args }} forum-motion --retries=1
+        timeout-minutes: 80
+        env:
+          QA_PYTHON: python
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forum-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion
+          compression-level: 0  # PNGs are already compressed
+          retention-days: 14
+          if-no-files-found: ignore
