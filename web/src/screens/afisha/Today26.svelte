@@ -3,8 +3,8 @@
   // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
   // day's cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
   // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
-  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster shows whole, its words on
-  // glass (three looks to pick from, lib/ux.ts `hero`). A card with no picture is drawn from its colour and its 3D mark. No
+  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster fills it, its words on
+  // the picture (three looks to pick from, lib/ux.ts `hero`). A card with no picture is a plain surface and its 3D mark. No
   // header of its own and no next-class row (owner, Dec 10): the bar above has the search and the places. Everything it
   // shows is the app's own data.
   // shortcut: the days' list under it is List.svelte's as it ships. If this look wins, the list moves onto ds/ too and
@@ -67,8 +67,8 @@
       return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
         // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are.
-        // Never out of the frosted copy behind it, wider than the card; with no picture of its own, out of the card
-        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.top img, .top .emoji') ?? card); } };
+        // With no picture of its own, out of the card
+        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.back img, .top img, .top .emoji') ?? card); } };
     }
     const x = look(c), f = 'f' in c ? c.f : null;
     // a forum post: the person's words are the card, its warmth under them; never whose they are
@@ -125,7 +125,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={i === 0 && m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
               long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
               onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
               action={m.e ? (acts(m.e) ? action : undefined) : action} />
@@ -215,7 +215,9 @@
   /* min-width: a flex item never shrinks below its one-line words unless told */
   .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
   .slot:only-child { flex-basis: 100%; }
-  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it */
+  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it and
+     never stretch it: their own height counts for nothing (their width is the flex basis above) */
+  .slot + .slot { contain: size; }
   .slot + .slot :global(.hc) { aspect-ratio: auto; max-height: none; }
   .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }

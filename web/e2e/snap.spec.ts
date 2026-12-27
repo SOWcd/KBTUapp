@@ -264,9 +264,11 @@ for (const [name, poster, few] of [['few-tall', 'cover', true], ['many-wide', 'c
     INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${now} FROM posts;`);
   const p = await covered(await open('Ali'), poster);
   await shot(p, `afisha-${name}`);
-  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc .top img').first().boundingBox())!;
-  expect.soft(pic.width / pic.height, 'the poster keeps its shape').toBeCloseTo(few ? 0.75 : 16 / 9, 1);
-  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card allows').toBeLessThanOrEqual(26);
+  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc').first().locator('.back img, .top img').boundingBox())!;
+  // a tall poster is the whole card; a wide one is its top, uncut
+  if (few) expect.soft(pic.height, 'a tall poster fills its card').toBeGreaterThanOrEqual(card.height - 1);
+  else expect.soft(pic.width / pic.height, 'a wide poster keeps its shape').toBeCloseTo(16 / 9, 1);
+  expect.soft(Math.abs(card.width - pic.width), 'the poster is as wide as its card').toBeLessThanOrEqual(1);
   expect.soft(card.height, 'the card stays within 55% of the screen').toBeLessThanOrEqual(812 * 0.55 + 1);
 });
 
