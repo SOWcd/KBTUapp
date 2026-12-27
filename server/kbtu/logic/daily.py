@@ -155,14 +155,16 @@ def memo_week(con) -> None:
     if (local // 86400 + 3) % 7 != 2 or not 9 * 3600 <= local % 86400 < 18 * 3600:
         return
     monday = _next_week()
-    if not _once(con, "memo_week", str(monday)):
+    if one(con, "SELECT 1 FROM meta WHERE key = 'memo_week' AND value = ?", str(monday)):
         return
-    for (oid,) in rows(con, f"""SELECT DISTINCT org_id FROM events WHERE status IN ('draft', 'published') AND memo IS NOT NULL
-            AND memo_only = 0 AND NOT {evdel('events')} AND memo_sent_at IS NULL AND starts_at >= ? AND starts_at < ?
-            AND org_id IN (SELECT id FROM orgs WHERE official = 1 OR top_at IS NOT NULL)""", monday, monday + 7 * 86400):
-        for m in rows(con, "SELECT m.user_id, m.role, t.rights FROM org_members m LEFT JOIN org_roles t ON t.id = m.role_id WHERE m.org_id = ?", oid):
-            if "memo" in _rights_from(m["role"], m["rights"]):
-                notify(con, m["user_id"], "memo_ready", f"memo:{oid}:{monday}")
+    with tx(con):  # a stop in the middle undoes the mark too
+        _once(con, "memo_week", str(monday))
+        for (oid,) in rows(con, f"""SELECT DISTINCT org_id FROM events WHERE status IN ('draft', 'published') AND memo IS NOT NULL
+                AND memo_only = 0 AND NOT {evdel('events')} AND memo_sent_at IS NULL AND starts_at >= ? AND starts_at < ?
+                AND org_id IN (SELECT id FROM orgs WHERE official = 1 OR top_at IS NOT NULL)""", monday, monday + 7 * 86400):
+            for m in rows(con, "SELECT m.user_id, m.role, t.rights FROM org_members m LEFT JOIN org_roles t ON t.id = m.role_id WHERE m.org_id = ?", oid):
+                if "memo" in _rights_from(m["role"], m["rights"]):
+                    notify(con, m["user_id"], "memo_ready", f"memo:{oid}:{monday}")
 
 
 
@@ -172,14 +174,16 @@ def saved_day(con) -> None:
     one message), with the 2-hour reminders' switch: "Save" with a purpose (instead of a like)."""
     local = core.now() + TZ
     day = local // 86400
-    if local % 86400 < 12 * 3600 or not _once(con, "saved_day", str(day)):
+    if local % 86400 < 12 * 3600 or one(con, "SELECT 1 FROM meta WHERE key = 'saved_day' AND value = ?", str(day)):
         return
-    lo, hi = (day + 1) * 86400 - TZ, (day + 2) * 86400 - TZ
-    for (uid,) in rows(con, """SELECT DISTINCT s.user_id FROM saved_events s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.user_id
-            WHERE e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at >= ? AND e.starts_at < ? AND u.n_remind = 1
-            AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = s.user_id AND r.status IN ('going', 'hold', 'waitlist'))""",
-                        lo, hi):
-        notify(con, uid, "saved_tomorrow", f"sv:{day}")
+    with tx(con):  # a stop in the middle undoes the mark too
+        _once(con, "saved_day", str(day))
+        lo, hi = (day + 1) * 86400 - TZ, (day + 2) * 86400 - TZ
+        for (uid,) in rows(con, """SELECT DISTINCT s.user_id FROM saved_events s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.user_id
+                WHERE e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at >= ? AND e.starts_at < ? AND u.n_remind = 1
+                AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = s.user_id AND r.status IN ('going', 'hold', 'waitlist'))""",
+                            lo, hi):
+            notify(con, uid, "saved_tomorrow", f"sv:{day}")
 
 
 def tba_day(con) -> None:
@@ -187,13 +191,15 @@ def tba_day(con) -> None:
     on the day; all of theirs in one message (the bot lists them), until the room is typed in."""
     local = core.now() + TZ
     day = local // 86400
-    if local % 86400 < 10 * 3600 or not _once(con, "tba_day", str(day)):
+    if local % 86400 < 10 * 3600 or one(con, "SELECT 1 FROM meta WHERE key = 'tba_day' AND value = ?", str(day)):
         return
-    for e in rows(con, """SELECT created_by, starts_at FROM events WHERE status = 'published' AND hidden_at IS NULL AND place = '' AND online IS NULL
-            AND created_by IS NOT NULL AND starts_at > ? AND id NOT IN (SELECT event_id FROM santa_events)""",
-                  core.now()):  # a Santa game (santa.start) has no room to confirm
-        if day_of(e["starts_at"]) - day in (7, 3, 1, 0):
-            notify(con, e["created_by"], "place_tba", f"tba:{day}")
+    with tx(con):  # a stop in the middle undoes the mark too
+        _once(con, "tba_day", str(day))
+        for e in rows(con, """SELECT created_by, starts_at FROM events WHERE status = 'published' AND hidden_at IS NULL AND place = '' AND online IS NULL
+                AND created_by IS NOT NULL AND starts_at > ? AND id NOT IN (SELECT event_id FROM santa_events)""",
+                      core.now()):  # a Santa game (santa.start) has no room to confirm
+            if day_of(e["starts_at"]) - day in (7, 3, 1, 0):
+                notify(con, e["created_by"], "place_tba", f"tba:{day}")
 
 
 def visit(con, uid: int, t: int) -> None:

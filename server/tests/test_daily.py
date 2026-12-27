@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import chores, db, logic, outbox, app as server, texts
@@ -159,6 +160,36 @@ def test_memo_reminder_excludes_memo_only_and_deleted_events(env, con, monkeypat
     assert outbox._render(con, queued) == (*texts.bot_message("en", "memo_ready", org="Chess", n=1), f"memo_{oid}")
     set_clock(monkeypatch, lambda: monday - 5 * 86400 + 18 * 3600)
     assert outbox._render(con, queued) is None  # "today until 18:00" is over
+
+
+def test_a_daily_round_stopped_in_the_middle_reaches_everyone(env, con, monkeypatch):
+    """The process dies after the first person's notice: the round's mark stayed, and the rest never heard that day."""
+    c, _ = env
+    uids = [login(c, tg, name)["id"] for tg, name in ((20, "pres"), (21, "vera"))]
+    monday, morning = logic._next_week(), logic.core.day_start(logic.core.now()) + 12 * 3600
+    for n, uid in enumerate(uids):
+        oid = new_club(con, f"Club {n}", True, uid)
+        con.executemany("""INSERT INTO events (id, org_id, title, status, starts_at, memo, memo_only, created_by, created_at, updated_at)
+            VALUES (?, ?, 'Quiz', ?, ?, ?, 0, ?, 0, 0)""", [(n * 2 + 1, oid, "draft", monday, '{"room":{}}', uid),
+                                                          (n * 2 + 2, oid, "published", morning + 86400, None, uid)])
+        con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (uid, n * 2 + 2))
+    real = logic.daily.notify
+    for job, kind, at in ((logic.memo_week, "memo_ready", monday - 5 * 86400 + 10 * 3600), (logic.tba_day, "place_tba", morning),
+                          (logic.saved_day, "saved_tomorrow", morning)):
+        told = []
+
+        def die(*a):
+            if told:
+                raise SystemExit
+            told.append(a)
+            real(*a)
+        set_clock(monkeypatch, lambda at=at: at)
+        monkeypatch.setattr(logic.daily, "notify", die)
+        with pytest.raises(SystemExit):
+            job(con)
+        monkeypatch.setattr(logic.daily, "notify", real)
+        job(con)
+        assert {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = ?", (kind,))} == set(uids), kind
 
 
 def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
