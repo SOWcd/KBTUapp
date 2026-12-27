@@ -47,7 +47,14 @@
 
   let q = $state('');
   const searching = $derived(!!q.trim());
-  $effect(() => { if (session.boardKnown) loadChats(true); });
+  $effect(() => {
+    if (!session.boardKnown || ui.tab !== 'club') return;
+    let gone = false, timer: ReturnType<typeof setTimeout>;
+    void loadChats(true).then((c) => {
+      if (!c && !gone) timer = setTimeout(() => { void loadChats(true); }, 1500);
+    });
+    return () => { gone = true; clearTimeout(timer); };
+  });
 
   const SCHOOLISH = new Set(['school', 'office']);
   const clubs = $derived(data.orgs.filter((o) => !SCHOOLISH.has(o.kind)));

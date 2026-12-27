@@ -251,26 +251,27 @@
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
   // (and after signing in later: a returning student may bring one)
   let booted = $state(false), wasStudent = false;
-  // the launch's Afisha load answered (loadAfisha never rejects); set in onMount below
+  // The launch's Afisha load answered (loadAfisha never rejects); set in onMount below.
   let afishaDone!: () => void;
   const afishaIn = new Promise<void>((r) => (afishaDone = r));
   $effect(() => {
     const st = !!session.me?.student;
+    if (session.boardKnown && !session.me?.memberships.length && data.news?.casts.length) data.news = { ...data.news, casts: [] };
     if (!st && wasStudent) data.news = null; // loadMine reads the new student's news
     if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });
-  // The launch copy draws immediately. Private preloads need the memberships and role from /me.
+  // Private preloads need fresh /me and the first screen, never its unrelated timetable or past-list requests.
   const student = $derived(session.boardKnown && session.me?.student && !session.banned && !session.revoked ? session.me.id : null);
   $effect(() => {
     const uid = student;
-    if (uid === null) return;
-    void afishaIn.then(() => idle(() => {
+    if (uid === null || !data.eventsReady) return;
+    idle(() => {
       if (student !== uid) return;
       loadMine();
       void loadInbox(true);
-    }));
+    });
   });
   // A role change can revoke posting while the same student still has the Gallery open.
   const galleryViewer = $derived(student !== null && !session.me?.student?.manual ? `${student}:${session.me?.role}` : null);

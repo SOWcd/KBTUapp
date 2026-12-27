@@ -111,6 +111,7 @@ export const loadNews = joinable(async (latest) => {
   // Each side keeps its last copy on failure without discarding the other's successful response.
   const put = (key: 'casts' | 'posts', posts: Post[]) => {
     if (!latest() || !session.me?.student || session.me.id !== me.id) return;
+    if (key === 'casts' && !session.me.memberships.length) posts = [];
     // the same answer again (every return to the Afisha asks) rewrites nothing: its rows were built anew mid-switch
     if (data.news && JSON.stringify(data.news[key]) === JSON.stringify(posts)) return;
     data.news = { casts: [], posts: [], ...data.news, [key]: posts };
@@ -150,16 +151,29 @@ export function phrase(key: Key, vars?: Record<string, string | number>): string
 let taps = 0; // a write while the lists reload: the older answer must not undo it on screen (bumped when it starts and when it ends)
 /** A tap is changing the lists: an older read on its way is not to undo it. */
 export const listTap = (): void => { taps++; };
-let ratingTaps = 0; // ratings and dismissals also update the past lists
+let ratingTaps = 0;
+let pastLive = false, myPastLive = false;
+type RatingPatch = Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>;
+const ratings = new Map<Id, { at: number; patch: RatingPatch }>();
+// A rating changes only its own fields, never the registrations or the membership of an incoming list.
+function rated(events: EventCard[], at: number): EventCard[] {
+  if (at === ratingTaps) return events;
+  for (const e of events) {
+    const write = ratings.get(e.id);
+    if (e.my && write && write.at > at) Object.assign(e.my, write.patch);
+  }
+  return events;
+}
 let myPastSeq = 0;
 /** Runs a write on a list's item; a list asked before it started or finished is older than it. */
 export async function writing(f: () => Promise<void>): Promise<void> { taps++; try { await f(); } finally { taps++; } }
 
 export async function loadMyPast(): Promise<void> {
   const seq = ++myPastSeq, ratedAt = ratingTaps;
+  myPastLive = false;
   try {
     const past = await api.attendedEvents();
-    if (seq === myPastSeq && ratedAt === ratingTaps) data.myPast = past;
+    if (seq === myPastSeq) { data.myPast = rated(past, ratedAt); myPastLive = true; }
   } catch { /* the last copy stays */ }
 }
 
@@ -168,7 +182,7 @@ export const HELD_AFTER = 10_000;
 let afishaTurn = 0;
 /** The Afisha's events alone (wire.ts: one of them changed). */
 export function loadEvents(): Promise<void> {
-  const at = taps;
+  const at = taps, ratedAt = ratingTaps;
   return api.events().then((events) => {
     if (at === taps) {
       events = events.map((e) => {
@@ -179,16 +193,17 @@ export function loadEvents(): Promise<void> {
         const listed = new Set(events.map((e) => e.id));
         data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
       }
-      data.events = events; data.eventsLive = true;
+      data.events = rated(events, ratedAt); data.eventsLive = true;
     }
     data.error = false; data.offline = false; retryRegistrationReads();
   });
 }
 export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
-  // index.html has already asked for Telegram's chats. Take that reply after /me so it is filed under its viewer.
+  // Chats start after the launch account settles, so no early directory needs an inferred owner.
   loadChats(false, account);
   void loadMyPast();
   const at = taps, ratedAt = ratingTaps;
+  pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
   // all the same, gone again as the list lands
   // (only the newest load's: an older one still held must not mark a list that just landed as offline)
@@ -201,7 +216,7 @@ export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
       if (at === taps) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); }
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
-    api.pastEvents().then((past) => { if (ratedAt === ratingTaps) data.past = past; }),
+    api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
   ]);
 }
 
@@ -265,18 +280,16 @@ export function loadChats(join = false, account?: Promise<unknown>): Promise<Cha
   if (chatsFor !== viewer) data.chats = null;
   chatsFor = account ? undefined : viewer;
   const request = accountRequest();
-  const read: Promise<Chats | null> = Promise.all([api.chats(), account]).then(([c]) => {
-    if (read !== chatsFlight || request.aborted || session.banned || session.revoked) return null;
-    const current = chatsViewer();
-    const me = session.me, st = me?.student && !me.student.manual ? me.student : null;
-    const staff = me?.role === 'admin' || me?.role === 'moderator';
-    const matched = staff === !!c.pending && (c.student === undefined ? !account || viewer !== null
-      : !!c.student === !!st && c.student?.school === st?.school && c.student?.course === st?.course);
-    if (account && (!matched || (viewer !== null && viewer !== current))) return loadChats();
-    if (!matched || (!account && viewer !== current)) { chatsFor = undefined; return null; }
-    chatsFor = current;
+  const read: Promise<Chats | null> = Promise.resolve(account).then(async () => {
+    if (read !== chatsFlight) return null;
+    if (request.aborted) throw new Error('cancelled');
+    const owner = chatsViewer();
+    chatsFor = owner;
+    const c = await api.chats();
+    if (read !== chatsFlight) return null;
+    if (request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error('cancelled');
     return data.chats = c;
-  }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; }) // Clubs asks again
+  }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; })
     .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });
   return chatsFlight = read;
 }
@@ -290,11 +303,11 @@ export function eventById(id: Id): EventCard | undefined {
 // onto a card: it is kept on the phone)
 const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'onlineUrl', 'cover', 'slides', 'seats', 'taken', 'price',
   'freeLeft', 'regUntil', 'doorAt', 'lateSignup', 'needsPhone', 'form', 'my'] as const;
-/** `at`: the writes counted as the details were asked; one made since is newer than they are */
+/** `at`: list and rating writes counted as the details were asked; one made since is newer than they are. */
 function keepOpened(d: EventFull, at: number): EventFull {
   const held = [data.events, data.opened, data.past, ...Object.values(data.studio)].flatMap((l) => l.filter((e) => e.id === d.id));
   if (!held.length) data.opened.push(d);
-  else if (at === taps && !goingPending.has(d.id)) for (const card of held) {
+  else if (at === taps + ratingTaps && !goingPending.has(d.id)) for (const card of held) {
     const news = SAID.filter((k) => JSON.stringify(card[k]) !== JSON.stringify(d[k]));
     if (!news.length) continue;
     Object.assign(card, Object.fromEntries(news.map((k) => [k, d[k]])));
@@ -329,12 +342,12 @@ export function prefetchEvent(id: Id): void {
   for (const [k, x] of ahead) if (Date.now() - x.at >= 10_000) ahead.delete(k); // presses that never opened their sheet
   const p = readEvent(id);
   p.catch(() => ahead.delete(id));
-  ahead.set(id, { at: Date.now(), taps, p });
+  ahead.set(id, { at: Date.now(), taps: taps + ratingTaps, p });
 }
 export function eventDetails(id: Id): Promise<EventFull> {
   const a = ahead.get(id);
   ahead.delete(id);
-  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps };
+  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps: taps + ratingTaps };
   return p.then((d) => keepOpened(d, at));
 }
 
@@ -362,8 +375,8 @@ export function canAskRating(e: RatingCard, now = nowTs()): boolean {
     && end <= now && now <= end + 7 * 86400;
 }
 
-function ratingWritten(id: Id, patch: Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>): void {
-  taps++; ratingTaps++; data.kept++;
+function ratingWritten(id: Id, patch: RatingPatch): void {
+  ratings.set(id, { at: ++ratingTaps, patch: { ...ratings.get(id)?.patch, ...patch } }); data.kept++;
   ahead.delete(id);
   for (const list of [data.events, data.past, data.myPast ?? [], data.cachedRatings, data.opened]) {
     const my = list.find((e) => e.id === id)?.my;
@@ -384,7 +397,14 @@ export const saveEventRating = (id: Id, score: number, comment?: string): Promis
   return fresh;
 });
 
+// A kept prompt keeps its place, but only both fresh past lists can authorize its quick write.
+function promptReady(id: Id): boolean {
+  const e = data.myPast?.find((e) => e.id === id), past = data.past.find((e) => e.id === id);
+  return !!session.boardKnown && !!session.me?.student && !session.banned && !session.revoked
+    && pastLive && myPastLive && !!e && canAskRating(e) && (!past || canAskRating(past));
+}
 export async function rateFromPrompt(id: Id, score: number): Promise<void> {
+  if (!promptReady(id)) return;
   haptic.select();
   try {
     if (await saveEventRating(id, score)) {
@@ -393,7 +413,7 @@ export async function rateFromPrompt(id: Id, score: number): Promise<void> {
   } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
 }
 
-export const dismissEventRating = (id: Id): Promise<void> => rating(id, async () => {
+export const dismissEventRating = (id: Id): Promise<void> => !promptReady(id) ? Promise.resolve() : rating(id, async () => {
   haptic.tap();
   try { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); }
   catch { haptic.error(); say(t('common.error'), 'warning_3d'); }

@@ -47,7 +47,7 @@ afterEach(() => {
   account.closed = false;
 });
 
-it.each(['ios', 'android', 'android_x', 'tdesktop', 'macos', 'webk', 'unknown'])('reuses all six HTML requests on %s, including the account and report log', async (platform) => {
+it.each(['ios', 'android', 'android_x', 'tdesktop', 'macos', 'webk', 'unknown'])('reuses all five HTML requests on %s, including the account and report log', async (platform) => {
   const { fetch } = launch(platform);
   await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all'), server.chats()]);
@@ -61,35 +61,33 @@ it('reuses a stored Telegram launch and bounds early requests with the client ti
   const { fetch, first } = launch('android_x', { stored: true });
   expect(first?.auth).toBe(tg.initData);
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(5);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=android', expect.objectContaining({
     headers: { Authorization: 'tma signed-launch' }, signal: expect.any(AbortSignal),
   }));
 });
 
-it.each([['iPhone OS 18', 'ios'], ['Linux; Android 14', 'android'], ['Macintosh', 'web']])('asks with the session cookie in a browser that opened the app before (%s)', async (ua, kind) => {
+it.each(['iPhone OS 18', 'Linux; Android 14', 'Macintosh'])('never prefetches cookie-bound answers before browser entry (%s)', (ua) => {
   tg.initData = '';
   const { fetch, first } = launch('web', { web: { opened: true, ua } });
-  expect(first?.auth).toBe('');
-  expect(fetch).toHaveBeenCalledTimes(6);
-  expect(fetch).toHaveBeenCalledWith(`/api/me?platform=${kind}`, expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
+  expect(first).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
-it('reuses the early account in the Google Play app (asked with &app=play, as api.me asks)', async () => {
+it('asks for the Google Play account only when entry runs, including &app=play', async () => {
   tg.initData = ''; tg.playApp = true;
-  const { fetch } = launch('web', { web: { opened: true, ua: 'Linux; Android 14', referrer: 'android-app://kz.sow.kbtu/' } });
+  const { fetch, first } = launch('web', { web: { opened: true, ua: 'Linux; Android 14', referrer: 'android-app://kz.sow.kbtu/' } });
+  expect(first).toBeUndefined(); expect(fetch).not.toHaveBeenCalled();
   tg.kind = 'android';
-  expect(fetch).toHaveBeenCalledWith('/api/me?platform=android&app=play', expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(6); // the early answer taken, not asked again
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/me?platform=android&app=play', expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
 });
 
 it('drops the other early answers once one says the session is gone', async () => {
-  tg.initData = '';
-  const { fetch } = launch('web', { web: { opened: true, ua: 'Macintosh' }, me: Promise.resolve(Response.json({ error: 'unauthorized', message: 'signed_out' }, { status: 401 })) });
+  const { fetch } = launch('ios', { me: Promise.resolve(Response.json({ error: 'unauthorized', message: 'signed_out' }, { status: 401 })) });
   await expect(server.me(true)).rejects.toMatchObject({ code: 'unauthorized' });
-  await server.events(); // signed in meanwhile: asked again, never the early 401's sibling
-  expect(fetch).toHaveBeenCalledTimes(7);
+  await server.events();
+  expect(fetch).toHaveBeenCalledTimes(6);
 });
 
 it('asks for nothing on a first visit outside Telegram', () => {
@@ -102,7 +100,7 @@ it('asks for nothing on a first visit outside Telegram', () => {
 it('still starts on old webviews and with blocked session storage', async () => {
   const { fetch } = launch('ios', { legacy: true, blocked: true });
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(5);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=ios', expect.objectContaining({ signal: undefined }));
 });
 
@@ -111,7 +109,7 @@ it.each(['auth', 'age', 'path'])('does not reuse a prefetch with a different %s'
   if (changed === 'auth') tg.initData = 'another-launch';
   if (changed === 'age') first!.at = Date.now() - 20_001;
   await server.me(changed !== 'path'); // reportLog=false is a distinct request
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(6);
 });
 
 it('keeps account cancellation and ban handling for prefetched responses', async () => {
@@ -145,6 +143,6 @@ it.each([false, true])('remembers backgrounding before the bundle adopts a prelo
   fetch.mockResolvedValueOnce(Response.json({ id: 7 }));
 
   await expect(server.me(true)).resolves.toEqual({ id: 7 });
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(6);
   expect(failed.mock.calls).toEqual([['away', 'GET /me']]);
 });

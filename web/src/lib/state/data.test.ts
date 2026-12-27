@@ -1,22 +1,24 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { AlbumPhoto, Chats, ClassItem, EventCard, GalleryPage, Post } from '../api';
+import type { AlbumPhoto, Chats, ClassItem, EventCard, EventFull, GalleryPage, Org, Post } from '../api';
 
-const { posts, gallery, events, schedule, castings, person, chats } = vi.hoisted(() => ({
+const { posts, gallery, events, event, schedule, castings, person, chats, orgs, pastEvents, attendedEvents, rate, dismissRating } = vi.hoisted(() => ({
   posts: vi.fn(), gallery: vi.fn(), events: vi.fn(), schedule: vi.fn(), castings: vi.fn(), person: vi.fn(),
+  event: vi.fn(),
+  orgs: vi.fn(async (): Promise<Org[]> => []), pastEvents: vi.fn(async (): Promise<EventCard[]> => []), attendedEvents: vi.fn(async (): Promise<EventCard[]> => []), rate: vi.fn(), dismissRating: vi.fn(),
   chats: vi.fn(async (): Promise<Chats> => ({ all: [], forYou: [] })),
 }));
 vi.mock('../api', async () => ({
-  api: { posts, gallery, events, schedule, castings, person, chats, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [] },
+  api: { posts, gallery, events, event, schedule, castings, person, chats, orgs, pastEvents, attendedEvents, rate, dismissRating },
   ApiErr: (await import('../api/errors')).ApiErr,
 }));
 vi.mock('./session.svelte', () => ({ session: { me: { id: 1, student: {}, memberships: [{}] } }, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, tn: (k: string) => k, subjectOf: vi.fn(), i18n: { lang: 'en' } }));
-vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: vi.fn() }));
+vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: { select: vi.fn(), tap: vi.fn(), ok: vi.fn(), error: vi.fn() }, requestWriteAccess: vi.fn() }));
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, loadAfisha, loadCastings, loadChats, loadNews, loadPublicPosts, loadSchedule } from './data.svelte';
+import { data, loadAfisha, loadCastings, loadChats, loadNews, loadPublicPosts, loadSchedule, rateFromPrompt, dismissEventRating, saveEventRating, eventDetails, prefetchEvent } from './data.svelte';
 import { galleryGone, loadGallery } from './gallery';
 import { personCard } from './cards';
 import { toggleJoin, toggleSub } from './going';
@@ -84,7 +86,7 @@ it('keeps fresh club posts when broadcasts fail', async () => {
   expect(posts).toHaveBeenCalledTimes(2);
 });
 
-it('shares the launch chats request before and after the cold Telegram profile arrives', async () => {
+it('shares chats after the cold Telegram profile arrives, with no early directory', async () => {
   const me = session.me!, account = deferred<void>();
   const student = { ...me.student!, school: 'SITE', course: 2 };
   const result: Chats = { all: [], forYou: [], student: { school: student.school, course: student.course } };
@@ -92,7 +94,7 @@ it('shares the launch chats request before and after the cold Telegram profile a
   chats.mockResolvedValueOnce(result);
   try {
     const launch = loadChats(false, account.promise);
-    expect(chats).toHaveBeenCalledOnce();
+    expect(chats).not.toHaveBeenCalled();
     expect(data.chats).toBeNull();
     session.me = { ...me, student };
     expect(loadChats(true)).toBe(launch);
@@ -103,19 +105,18 @@ it('shares the launch chats request before and after the cold Telegram profile a
   } finally { session.me = me; }
 });
 
-it('discards a prefetched student directory when the current viewer is a guest', async () => {
+it('asks for the current guest directory only after the launch account settles', async () => {
   const me = session.me!, account = deferred<void>();
-  const stale: Chats = { all: [{ id: 5 }] as Chats['all'], forYou: [], student: { school: 'SITE', course: 2 } };
   const publicList: Chats = { all: [], forYou: [], student: null };
-  session.me = null;
-  chats.mockResolvedValueOnce(stale).mockResolvedValueOnce(publicList);
+  chats.mockResolvedValueOnce(publicList);
   try {
     const launch = loadChats(false, account.promise);
+    expect(chats).not.toHaveBeenCalled();
     session.me = { ...me, student: null };
     account.resolve();
     expect(await launch).toEqual(publicList);
     expect(data.chats).toEqual(publicList);
-    expect(chats).toHaveBeenCalledTimes(2);
+    expect(chats).toHaveBeenCalledOnce();
   } finally { session.me = me; }
 });
 
@@ -124,10 +125,15 @@ it('does not publish a chats response from before account requests were cancelle
   data.chats = null;
   chats.mockReturnValueOnce(response.promise);
   const loading = loadChats();
+  await Promise.resolve(); // the directory is already on the wire
   cancelAccountRequests();
   response.resolve({ all: [], forYou: [] });
   expect(await loading).toBeNull();
   expect(data.chats).toBeNull();
+  const fresh: Chats = { all: [], forYou: [] };
+  chats.mockResolvedValueOnce(fresh);
+  expect(await loadChats(true)).toEqual(fresh);
+  expect(chats).toHaveBeenCalledTimes(2);
 });
 
 it('keeps published gallery pages and local changes when a later page fails', async () => {
@@ -193,4 +199,143 @@ it('an older castings or posts answer that lands last never replaces the newer o
   await Promise.all([casts[0], feed[0]]);
   expect(data.castings).toEqual([post(2)]);
   expect(data.posts).toEqual([post(4)]);
+});
+function afishaReads() {
+  vi.useFakeTimers();
+  rate.mockReset(); dismissRating.mockReset();
+  events.mockResolvedValue([]); orgs.mockResolvedValue([]); schedule.mockResolvedValue([]);
+  posts.mockResolvedValue([]); castings.mockResolvedValue([]);
+  pastEvents.mockResolvedValue([]); attendedEvents.mockResolvedValue([]);
+}
+const rateable = (id: number): EventCard => ({ id, status: 'published', startsAt: Date.now() / 1000 - 7200,
+  endsAt: Date.now() / 1000 - 3600, my: { checkedInAt: 1, rating: null } }) as EventCard;
+
+it.each(['rate', 'dismiss'])('a prompt %s during launch keeps fresh events, registrations and clubs', async (action) => {
+  afishaReads();
+  const known = session.boardKnown;
+  session.boardKnown = true;
+  const e = rateable(901), eventList = deferred<EventCard[]>(), clubs = deferred<Org[]>();
+  const past = deferred<EventCard[]>(), attended = deferred<EventCard[]>();
+  const staleEvent = structuredClone(e);
+  data.cachedRatings = [e]; data.myPast = null; data.eventsLive = false;
+  events.mockReturnValueOnce(eventList.promise); orgs.mockReturnValueOnce(clubs.promise);
+  pastEvents.mockReturnValueOnce(past.promise); attendedEvents.mockReturnValueOnce(attended.promise);
+  rate.mockResolvedValueOnce({ myRating: 5 }); dismissRating.mockResolvedValueOnce(undefined);
+  const tap = () => action === 'rate' ? rateFromPrompt(e.id, 5) : dismissEventRating(e.id);
+  try {
+    const loading = loadAfisha();
+    await tap(); // kept prompt: no write until both fresh lists have answered
+    expect(rate).not.toHaveBeenCalled(); expect(dismissRating).not.toHaveBeenCalled();
+    attended.resolve([structuredClone(e)]);
+    await Promise.resolve();
+    await tap(); // the attended answer alone cannot authorize the restored prompt
+    expect(rate).not.toHaveBeenCalled(); expect(dismissRating).not.toHaveBeenCalled();
+    past.resolve([structuredClone(e)]);
+    await Promise.resolve(); await Promise.resolve();
+    await tap();
+    expect(action === 'rate' ? rate : dismissRating).toHaveBeenCalledOnce();
+    const ticket = { id: 902, my: { status: 'going', ticketCode: 'NEW-TICKET' } } as EventCard;
+    eventList.resolve([staleEvent, ticket]); clubs.resolve([{ id: 9 }] as Org[]);
+    await loading;
+    expect(data.events).toHaveLength(2);
+    expect(data.events[1]).toEqual(ticket);
+    expect(data.events[0].my).toMatchObject(action === 'rate' ? { rating: 5 } : { ratingDismissed: true });
+    expect(data.orgs).toEqual([{ id: 9 }]); expect(data.eventsLive).toBe(true);
+  } finally { session.boardKnown = known; data.cachedRatings = []; }
+});
+
+it('a rating write merges into delayed past lists without dropping new entries', async () => {
+  afishaReads();
+  const e = rateable(903), past = deferred<EventCard[]>(), attended = deferred<EventCard[]>();
+  pastEvents.mockReturnValueOnce(past.promise); attendedEvents.mockReturnValueOnce(attended.promise);
+  const loading = loadAfisha();
+  rate.mockResolvedValueOnce({ myRating: 4 });
+  await saveEventRating(e.id, 4, 'Example comment');
+  past.resolve([e, rateable(904)]); attended.resolve([structuredClone(e), rateable(905)]);
+  await loading;
+  expect(data.past.map((e) => e.id)).toEqual([903, 904]);
+  expect(data.myPast?.map((e) => e.id)).toEqual([903, 905]);
+  expect(data.past[0].my?.rating).toBe(4); expect(data.myPast?.[0].my?.rating).toBe(4);
+});
+
+it.each([false, true])('delayed event details cannot undo a rating write (prefetched: %s)', async (prefetched) => {
+  afishaReads();
+  const e = rateable(909), response = deferred<EventFull>();
+  data.events = [structuredClone(e)];
+  event.mockReturnValueOnce(response.promise);
+  if (prefetched) prefetchEvent(e.id);
+  const loading = eventDetails(e.id);
+  rate.mockResolvedValueOnce({ myRating: 4 });
+  await saveEventRating(e.id, 4, 'Example comment');
+  response.resolve(e as EventFull);
+  await loading;
+  expect(data.events[0].my?.rating).toBe(4);
+});
+
+it.each(['rated', 'failed', 'missing', 'past-rated', 'past-failed'])('a restored prompt sends nothing when fresh eligibility is %s', async (outcome) => {
+  afishaReads();
+  const known = session.boardKnown;
+  session.boardKnown = true;
+  const e = rateable(906), attended = deferred<EventCard[]>(), past = deferred<EventCard[]>();
+  data.cachedRatings = [e]; data.myPast = null;
+  pastEvents.mockReturnValueOnce(past.promise); attendedEvents.mockReturnValueOnce(attended.promise);
+  try {
+    const loading = loadAfisha();
+    await Promise.resolve();
+    await rateFromPrompt(e.id, 1); await dismissEventRating(e.id);
+    expect(rate).not.toHaveBeenCalled(); expect(dismissRating).not.toHaveBeenCalled();
+    if (outcome === 'past-failed') past.reject(new Error('offline'));
+    else past.resolve([{ ...e, my: { ...e.my!, rating: outcome === 'past-rated' ? 5 : null } }]);
+    if (outcome === 'failed') attended.reject(new Error('offline'));
+    else attended.resolve(outcome === 'missing' ? [] : [{ ...e, my: { ...e.my!, rating: outcome === 'rated' ? 5 : null } }]);
+    await loading;
+    await rateFromPrompt(e.id, 1); await dismissEventRating(e.id);
+    expect(rate).not.toHaveBeenCalled(); expect(dismissRating).not.toHaveBeenCalled();
+    if (outcome === 'rated') expect(data.myPast?.[0].my?.rating).toBe(5);
+  } finally { session.boardKnown = known; data.cachedRatings = []; }
+});
+
+it('a joined chats failure can be retried for the same viewer', async () => {
+  const failed = deferred<Chats>();
+  chats.mockReturnValueOnce(failed.promise);
+  const loading = loadChats();
+  expect(loadChats(true)).toBe(loading);
+  failed.reject(new Error('server failure'));
+  expect(await loading).toBeNull();
+  const fresh: Chats = { all: [], forYou: [] };
+  chats.mockResolvedValueOnce(fresh);
+  expect(await loadChats(true)).toEqual(fresh);
+  expect(chats).toHaveBeenCalledTimes(2);
+});
+
+it('a changed viewer with the same school cannot inherit an in-flight directory', async () => {
+  const me = session.me!, response = deferred<Chats>();
+  data.chats = null;
+  chats.mockReturnValueOnce(response.promise);
+  try {
+    const loading = loadChats();
+    await Promise.resolve();
+    session.me = { ...me, id: me.id + 1 };
+    response.resolve({ all: [{ id: 91 }] as Chats['all'], forYou: [] });
+    expect(await loading).toBeNull();
+    expect(data.chats).toBeNull();
+    const fresh: Chats = { all: [], forYou: [] };
+    chats.mockResolvedValueOnce(fresh);
+    expect(await loadChats(true)).toEqual(fresh);
+    expect(chats).toHaveBeenCalledTimes(2);
+  } finally { session.me = me; }
+});
+
+it('late broadcasts cannot restore access after the last membership is lost', async () => {
+  afishaReads();
+  const me = session.me!, casts = deferred<Post[]>();
+  posts.mockImplementation((scope: string) => scope === 'clubs' ? casts.promise : Promise.resolve([post(908)]));
+  data.news = { casts: [], posts: [] };
+  try {
+    const loading = loadNews();
+    session.me = { ...me, memberships: [] };
+    casts.resolve([post(907)]);
+    await loading;
+    expect(data.news).toEqual({ casts: [], posts: [post(908)] });
+  } finally { session.me = me; }
 });

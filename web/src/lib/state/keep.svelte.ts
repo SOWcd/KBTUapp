@@ -97,6 +97,6 @@ export function keepLaunchCopy(booted: () => boolean) {
     // to the background: the copy written afresh, and the time away starts
     visibility: () => { if (!document.hidden) return back(); clearTimeout(keepTimer); keep(true); left(); },
     // the network back: the lists and the account again (gone: the kept tickets at once; the offline note goes with the answer)
-    online: () => { if (session.banned || session.revoked) return; retryRegistrationReads(); if (data.offline) { void loadMe(true); void loadAfisha(); } },
+    online: () => { if (session.banned || session.revoked) return; retryRegistrationReads(); void loadMe(true).then((fresh) => { if (fresh && !session.banned && !session.revoked) void loadNews(true); }); void loadAfisha(); },
   };
 }

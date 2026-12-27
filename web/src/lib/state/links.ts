@@ -77,7 +77,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'clubs') { ui.tab = 'club'; return; } // the bot's "other clubs recruit now"
   if (p === 'chats') { // the bot's "your suggested chat is in the app": the chats directory
     ui.tab = 'club';
-    void loadChats(true).then((c) => { if (c) sheets.chats(c.all); });
+    void loadChats(true).then((c) => c ?? loadChats(true)).then((c) => { if (c) sheets.chats(c.all); });
     return;
   }
   // <prefix>_<arg>: one table (lib/state/openers.ts); a link the app doesn't know (cut, mistyped, or from something
