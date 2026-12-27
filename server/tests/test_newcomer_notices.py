@@ -21,8 +21,7 @@ def newcomer(env, monkeypatch):
     con, ids, t = world(env, monkeypatch, 3)
     monkeypatch.setattr(outbox, "now", lambda: t[0])
     con.execute("DELETE FROM bot_outbox")
-    con.execute("DELETE FROM visits")
-    con.execute("UPDATE users SET created_at = ?, seen_at = ?, n_forum_hot = 0", (T - DAY, T - DAY))
+    con.execute("UPDATE users SET created_at = ?, seen_at = ?, n_forum_hot = 0", (T - DAY, T - DAY + HOUR))  # a first session of an hour
     me = ids[-1]
     con.execute("UPDATE users SET n_forum_hot = 1 WHERE id = ?", (me,))
     con.execute("UPDATE meta SET value = ? WHERE key = ?", (str(T - 2 * DAY), N.SINCE))
@@ -80,12 +79,11 @@ def test_day_two_once_with_translated_truth_and_an_app_button(newcomer):
     "DELETE FROM students",
     "UPDATE forum_notice_state SET control = 1",
     "UPDATE forum_notice_state SET unopened = 4",
-    "UPDATE users SET seen_at = created_at + 1",
+    "UPDATE users SET seen_at = created_at + 86400",
     "UPDATE users SET created_at = created_at + 1, seen_at = seen_at + 1",
     "UPDATE users SET created_at = created_at - 86400, seen_at = seen_at - 86400",
     "UPDATE meta SET value = '9999999999' WHERE key = 'newcomer_notices_since'",
     "DELETE FROM meta WHERE key = 'newcomer_notices_since'",
-    "INSERT INTO visits SELECT (created_at + 18000) / 86400 + 1, id FROM users",
 ])
 def test_never_to_ineligible_accounts(newcomer, change):
     con, _, t, _ = newcomer
@@ -157,7 +155,7 @@ def test_existing_daily_allowance_and_broadcast_rest(newcomer, kind):
 
 
 @pytest.mark.parametrize("change", [
-    "UPDATE users SET seen_at = seen_at + 1",
+    "UPDATE users SET seen_at = created_at + 86400",
     "UPDATE users SET banned_at = 1",
     "UPDATE users SET delete_at = 1",
     "UPDATE users SET n_forum_hot = 0",

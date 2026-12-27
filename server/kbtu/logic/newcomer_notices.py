@@ -47,14 +47,12 @@ def event_count(con, uid: int, t: int) -> int:
 
 
 def _fresh(con, uid: int, t: int, row: int = 0) -> bool:
-    # Conservatively require no recorded visit after account creation, even on the same day.
-    # seen_at is the existing activity clock; no new session or person tracking is introduced.
+    # Not back since: no visit on a later day. The first day's own ones move seen_at too (a session over ten minutes, allowing the bot).
     return one(con, """SELECT 1 FROM users u WHERE u.id = ? AND u.n_new_events = 1
         AND u.created_at >= (SELECT CAST(value AS INTEGER) FROM meta WHERE key = ?)
-        AND u.created_at > ? AND u.created_at <= ? AND u.seen_at <= u.created_at
-        AND NOT EXISTS (SELECT 1 FROM visits v WHERE v.user_id = u.id AND v.day > (u.created_at + ?) / 86400)
+        AND u.created_at > ? AND u.created_at <= ? AND (u.seen_at + ?) / 86400 <= (u.created_at + ?) / 86400
         AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = ? AND b.ref = '' AND b.id != ?)""",
-        uid, SINCE, t - 2 * DAY, t - DAY, core.TZ, KIND, row) is not None
+        uid, SINCE, t - 2 * DAY, t - DAY, core.TZ, core.TZ, KIND, row) is not None
 
 
 def queue(con, t: int) -> None:

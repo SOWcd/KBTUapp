@@ -97,9 +97,10 @@
                                 people seen on Android in the last 90 days who never opened the installed Google Play app; the
                                 same rules as broadcast
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
-  .venv/bin/python -m kbtu.admin newcomer-notices <@who> | on | off   preview one day-two notice; smart notices must also be on
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
+  .venv/bin/python -m kbtu.admin newcomer-notices <@who> | on | off   the one day-two notice to a newcomer who has not come back:
+                                <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
                                 repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
