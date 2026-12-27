@@ -599,3 +599,20 @@ def test_replaced_receipt(env, con):
         assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot(color=color)).status_code == 200
     r = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot(color=(0, 250, 250)))
     assert r.status_code == 429 and len(list(root.rglob("*.webp"))) == 2 * 2                     # refused; on disk: Bob's and Ali's last
+
+
+@pytest.mark.parametrize("paid", [False, True])
+def test_paid_audience_cannot_narrow(env, paid):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    held = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()
+    if paid:
+        assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    response = c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "visibility": "members"})
+    assert response.status_code == 409
+    assert response.json()["message"] == "paid"
+    fresh = c.get(f"/api/events/{eid}", headers=tma(10)).json()
+    assert fresh["visibility"] == "public"
+    assert fresh["my"]["status"] == ("going" if paid else held["my"]["status"])
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "New title"}).status_code == 200

@@ -119,6 +119,10 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         if (get("visibility") != "public" or get("meeting") or get("guest_host")) \
                 and one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND status != 'declined'", eid):
             raise ApiError("bad_input", "cohost")  # a co-host only on a public event (cohosts.py): remove it first
+        if e["visibility"] == "public" and get("visibility") != "public" and e["price"] and one(con,
+                """SELECT 1 FROM registrations WHERE event_id = ? AND free = 0
+                AND (status = 'going' OR status = 'hold' AND hold_until >= ?)""", eid, core.now()):
+            raise ApiError("conflict", "paid")  # a ticket or transfer in progress keeps its audience
         _meeting_ok(con, v, e["org_id"], f, bool(f["price"] if "price" in f else e["price"]), (e["meeting"], e["meeting_tag"], e["for_board"]), e["visibility"])
         if f["seats"] is not None and f["seats"] < taken(con, eid):
             raise ApiError("conflict")  # seats can't drop below who is already in
