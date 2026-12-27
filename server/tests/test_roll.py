@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import httpx
+import pytest
 
 from kbtu import checkin, logic, roll
 from helpers import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
@@ -370,3 +371,19 @@ def test_scanned_keeps_claimed_account_rows_and_name_fallback(env, con):
     _scan(c, 1, p)
     assert con.execute("SELECT list_key FROM qr_marks WHERE session_id = ? AND user_id = ?", (sid, ann["id"])).fetchone()[0] not in (None, key)
     assert con.execute("SELECT list_key FROM qr_marks WHERE session_id = ? AND user_id = ?", (sid, bob["id"])).fetchone()[0] == key
+
+
+@pytest.mark.parametrize("text, matched", [("Ann Testov", True), ("Someone Else", False)])
+def test_pasting_after_a_scan_returns_a_working_qr(env, con, text, matched):
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob")
+    b = _start(c, 9, org=oid).json()
+    sid = b["session"]
+    assert _scan(c, 1, b["param"]).json()["done"]
+    response = c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": text})
+    assert response.status_code == 200
+    b = response.json()
+    assert (b["rows"][0]["how"] == "scan") == matched
+    assert b["param"] and b["param"].startswith(f"ci_{sid}_")
+    assert _scan(c, 2, b["param"]).json()["done"]

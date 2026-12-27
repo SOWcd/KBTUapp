@@ -352,9 +352,9 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
             AND r.status != 'going')""" if e and not e["external_url"] else ""
         for p in rows(con, f"{_PERSON} JOIN qr_marks m ON m.user_id = u.id WHERE m.session_id = ? AND m.list_key IS NULL {seated} ORDER BY m.scanned_at",
                       sid, *([e["id"]] if seated else [])):
-            if key := pick(free, p):
-                con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, p["id"]))
-                free = [x for x in free if x["door_key"] != key]
+            if row_key := pick(free, p):
+                con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row_key, sid, p["id"]))
+                free = [x for x in free if x["door_key"] != row_key]
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": len(new)}))
     return board(con, key, v, sid)
 
