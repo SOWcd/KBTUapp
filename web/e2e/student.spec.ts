@@ -184,6 +184,14 @@ test('a paid hold expires in the open sheet, Release never reserves it again, th
   // the server's cancellation swaps the receipt upload for a fresh "going" (a new hold), so no receipt lands on a lost seat
   await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toHaveCount(0);
   await expect(pay.getByRole('button', { name: s('pay.again'), exact: true })).toBeEnabled();
+  // nothing to pay for or let go any more: no payee to transfer money to, no Release
+  await expect(pay.getByText('Arman A.')).toHaveCount(0);
+  await expect(pay.getByRole('button', { name: s('pay.release'), exact: true })).toHaveCount(0);
+  await ali.back.press();
+  await expect(pay).toBeHidden();
+  await go.click();
+  await expect(pay).toBeVisible();
+  await expect.poll(async () => (await ali.api<{ my: { status: string } | null }>('/api/events/1')).my?.status).toBe('hold');
   const mutations: string[] = [];
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/events/1/registration') mutations.push(r.method()); });
   // let the seat go: back to "Going · price"
