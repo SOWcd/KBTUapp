@@ -611,26 +611,35 @@ def test_paid_audience_cannot_narrow(env, paid):
     body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
     response = c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "visibility": "members"})
     assert response.status_code == 409
-    assert response.json()["message"] == "paid"
+    assert response.json()["message"] == "paid_audience"
     fresh = c.get(f"/api/events/{eid}", headers=tma(10)).json()
     assert fresh["visibility"] == "public"
     assert fresh["my"]["status"] == ("going" if paid else held["my"]["status"])
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "New title"}).status_code == 200
 
 
-@pytest.mark.parametrize("change", [{"price": 3000}, {"price": None}, {"payToName": "Other A."}, {"payPhone": "87071234568"}])
-def test_payment_details_lock_during_live_hold(env, monkeypatch, change):
+def test_price_waits_for_a_live_hold(env, monkeypatch):
     c, cfg = env
     clock = [logic.core.now()]
     set_clock(monkeypatch, lambda: clock[0])
     con, eid = _paid(c, cfg, start_in=86400)
     held = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()
-    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    body, change = c.get(f"/api/events/{eid}", headers=tma(20)).json(), {"price": 3000}
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 409
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "Updated"}).status_code == 200
     assert con.execute("SELECT price FROM events WHERE id = ?", (eid,)).fetchone()[0] == 2000
     clock[0] = held["my"]["holdUntil"] + 1
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"price": None}, {"payToName": "Other A."}, {"payPhone": "87071234568"}])
+def test_a_live_hold_leaves_the_payee_and_free_entry_open(env, change):
+    c, cfg = env
+    con, eid = _paid(c, cfg, start_in=86400)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
+    assert _status(c, eid, 10) == ("going" if "price" in change else "hold")
 
 
 def test_accepting_rejected_receipt_is_a_conflict(env):

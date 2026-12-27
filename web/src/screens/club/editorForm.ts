@@ -76,6 +76,6 @@ export const PAGE: Record<Exclude<Page, `cover.${CoverFormat}`>, string> = { cov
 export const SERIOUS = new Set(['priceText', 'priceDiff', 'past', 'seatsText']);
 
 // the server's refusals of a save, by its message
-export const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'),
+export const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'), paid_audience: () => sw('ed.audienceLocked'),
   price: () => sw('ed.paidOfficial'), drafts: () => sw('rv.limit'), cohost: () => t('co.bad'), needs_phone: () => sw('ed.phoneLocked'),
   santa_signed: () => sw('santa.locked'), santa_until: () => t('santa.badUntil'), santa_audience: () => sw('santa.audience') };

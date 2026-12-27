@@ -596,3 +596,6 @@ def test_department_with_meeting_cannot_be_deleted(env, con):
     assert response.status_code == 409
     assert con.execute("SELECT meeting_tag FROM events WHERE id = ?", (eid,)).fetchone()[0] == tid
     assert con.execute("SELECT 1 FROM org_tags WHERE id = ?", (tid,)).fetchone()
+    con.execute("UPDATE events SET starts_at = 1000, ends_at = 2000 WHERE id = ?", (eid,))  # held: it no longer blocks, and stays closed
+    assert c.delete(f"/api/orgs/1/tags/{tid}", headers=tma(20)).status_code == 200
+    assert tuple(con.execute("SELECT meeting_tag, for_board FROM events WHERE id = ?", (eid,)).fetchone()) == (None, 1)

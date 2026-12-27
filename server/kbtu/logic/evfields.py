@@ -269,7 +269,8 @@ def _cover_by(con, v: Viewer, body: dict, eid: int, cover: int | None, was: int 
 
 def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = None) -> dict:
     """The price and where students send it: only an official club's Vice+ set them (the creator from Admin too, logged) (any club's Vice+ makes it free), and they are fixed once the
-    first receipt is in or a paid hold is active. Absent keeps them; a null price makes the event free. The phone is kept as +7XXXXXXXXXX.
+    first receipt is in; another price also waits for the paid holds to end (a wrong payee can be corrected: a receipt
+    to the old one is flagged). Absent keeps them; a null price makes the event free. The phone is kept as +7XXXXXXXXXX.
     freeFirst: how many 1st-year students come free (the first ones to register); it can change any time.
     ponytail: a raised freeFirst doesn't turn 1st-years already holding a seat free; they pay or let it go."""
     if not any(k in body for k in ("price", "payToName", "payPhone", "freeFirst")):
@@ -291,7 +292,7 @@ def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = N
         raise ApiError("forbidden", "price")
     if e and any(new[k] != old[k] for k in ("price", "pay_to_name", "pay_phone")) \
             and (one(con, "SELECT 1 FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ?", e["id"])
-                 or e["price"] and one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND hold_until >= ?
+                 or e["price"] and price and price != e["price"] and one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND hold_until >= ?
                      AND status IN ('hold', 'going')""", e["id"], core.now())):
         raise ApiError("conflict", "paid")  # someone has paid by these details already
     if v.lent_full and v.staff_org == org["id"] and price is not None and (new["pay_to_name"], new["pay_phone"]) != (old["pay_to_name"], old["pay_phone"]):

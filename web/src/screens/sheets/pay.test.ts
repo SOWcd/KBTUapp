@@ -15,16 +15,18 @@ it.each(['hold', 'going', 'cancelled', 'waitlist'])('offers transfer only for a 
 it('opens the ticket when a refresh approves a flagged receipt', () => {
   const effect = source.match(/\$effect\(\(\) => \{\n    if \(!busy[^]*?\n  \}\);/)?.[0];
   expect(effect).toBeTruthy();
-  const keep = vi.fn();
-  const context = { $effect: (f: () => void) => f(), busy: false, overlay: { closing: false },
-    e: { status: 'published', my: { status: 'going', receipt: 'accepted' } }, doubt: ['amount'], keep };
+  const onward = vi.fn();
+  const context = { $effect: (f: () => void) => f(), busy: false, checking: true, uploadOnly: false, overlay: { closing: false },
+    e: { status: 'published', my: { status: 'going', receipt: 'accepted' } }, doubt: [] as string[], onward };
   runInNewContext(effect!, context);
-  expect(keep).not.toHaveBeenCalled();
+  context.checking = false; context.doubt = ['amount'];
+  runInNewContext(effect!, context);
+  expect(onward).not.toHaveBeenCalled();
   context.doubt = [];
   runInNewContext(effect!, context);
-  expect(keep).toHaveBeenCalledOnce();
+  expect(onward).toHaveBeenCalledOnce();
   context.e.status = 'cancelled';
   runInNewContext(effect!, context);
-  expect(keep).toHaveBeenCalledOnce();
+  expect(onward).toHaveBeenCalledOnce();
   expect(source).toContain("if (busy || !transfer) return;");
 });

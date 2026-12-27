@@ -110,7 +110,7 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         e = _draft_event(con, v, eid)
         if e["status"] == "cancelled":
             raise ApiError("closed")
-        if e["late_signup"] and f["late_signup"] and e["reg_until"] is not None and e["reg_until"] <= core.now():
+        if e["late_signup"] and f["late_signup"] and (f["starts_at"], f["ends_at"]) == (e["starts_at"], e["ends_at"]) and e["reg_until"] is not None and e["reg_until"] <= core.now():
             f["reg_until"] = e["reg_until"]  # an unrelated save does not undo Close registration
         f |= _pay(con, v, body, org, e) | _partner(con, v, body, org, e) | evteams.settings(body) | online_fields(body, e["online"])
         if "schoolOnly" in body:
@@ -124,7 +124,7 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         if e["visibility"] == "public" and get("visibility") != "public" and e["price"] and one(con,
                 """SELECT 1 FROM registrations WHERE event_id = ? AND free = 0
                 AND (status = 'going' OR status = 'hold' AND hold_until >= ?)""", eid, core.now()):
-            raise ApiError("conflict", "paid")  # a ticket or transfer in progress keeps its audience
+            raise ApiError("conflict", "paid_audience")  # a ticket or transfer in progress keeps its audience
         _meeting_ok(con, v, e["org_id"], f, bool(f["price"] if "price" in f else e["price"]), (e["meeting"], e["meeting_tag"], e["for_board"]), e["visibility"])
         if f["seats"] is not None and f["seats"] < taken(con, eid):
             raise ApiError("conflict")  # seats can't drop below who is already in

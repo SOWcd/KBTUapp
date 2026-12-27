@@ -77,17 +77,21 @@
   const copy = () => copyText(phone, t('pay.copied')); // the number is selectable too
 
   let busy = $state(false);
+  let checking = $state(false); // recheck() is reading: it says "paid" itself
   let picker = $state<HTMLInputElement>();
   function paid() {
     const team = e?.teamMax != null;
     haptic.ok(); burst(false, undefined, e?.emoji); say(t(team ? 'pay.doneTeam' : 'pay.done'), 'party_popper_3d'); // the ticket: a moment
+    onward();
+  }
+  function onward() {
     close(overlay.id);
     // a team event: the next step is the team (the event page's block; the ticket is one tap away there)
-    if (!team) sheets.ticket(id);
+    if (e?.teamMax == null) sheets.ticket(id);
     else if (!overlays.some((o) => !o.closing && o.stat === 'sheet.event' && o.props.id === id)) sheets.event(id);
   }
   $effect(() => {
-    if (!busy && !overlay.closing && e?.status === 'published' && e.my?.status === 'going' && e.my.receipt === 'accepted' && !doubt.length) keep();
+    if (!busy && !checking && !overlay.closing && e?.status === 'published' && e.my?.status === 'going' && !uploadOnly && !doubt.length) onward();
   });
   function received(c: EventCard) {
     put(c);
@@ -146,6 +150,7 @@
   async function recheck() {
     now = nowTs();
     if (busy || document.hidden) return;
+    checking = true;
     try {
       const x = await refreshHold(id, () => {
         // An upload that overtook this read may fail too; check once it settles instead of losing the deadline.
@@ -155,7 +160,7 @@
       if (!x) return;
       detail = x;
       if (x.my?.status === 'going' && x.my.receipt === 'accepted') { count('paid.bot'); received(x); }
-    } catch { /* offline: the next return checks again */ }
+    } catch { /* offline: the next return checks again */ } finally { checking = false; }
   }
   // the newest sheet for this event answers the upload; one closed before it lands still does if none came after
   const me = {};

@@ -168,7 +168,8 @@ def test_edit_keeps_manual_closure_of_late_signup(env):
     assert saved.status_code == 200
     assert saved.json()["regUntil"] == closed["regUntil"]
     assert c.post("/api/events/1/registration", headers=tma(63), json={}).json()["error"] == "closed"
-    assert c.put("/api/events/1/reg-until", headers=tma(62), json={"until": None}).status_code == 200
+    moved = c.patch("/api/events/1", headers=tma(62), json={**body, "startsAt": body["startsAt"] + 86400, "endsAt": body["endsAt"] and body["endsAt"] + 86400})
+    assert moved.status_code == 200 and moved.json()["regUntil"] is None  # another date: signups open again
     assert c.post("/api/events/1/registration", headers=tma(63), json={}).status_code == 200
 
 

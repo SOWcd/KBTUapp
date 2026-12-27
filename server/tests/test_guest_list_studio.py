@@ -291,4 +291,4 @@ def test_import_refuses_new_ticket_removals_since_preview(door_event):
     assert con.execute("SELECT guest_list FROM events WHERE id = 1").fetchone()[0] == 0
     assert not con.execute("SELECT 1 FROM event_guests").fetchone()
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_removed'").fetchone()
-    assert _list(c, table).status_code == 200  # a fresh, confirmed preview may remove it
+    assert c.post(URL, headers=tma(9), json={"rows": table, "save": True}).status_code == 200  # a tab from before the count was sent
