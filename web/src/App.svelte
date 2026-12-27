@@ -256,7 +256,7 @@
   const afishaIn = new Promise<void>((r) => (afishaDone = r));
   $effect(() => {
     const st = !!session.me?.student;
-    if (session.boardKnown && !session.me?.memberships.length && data.news?.casts.length) data.news = { ...data.news, casts: [] };
+    if ((!session.boardKnown || !session.me?.memberships.length) && data.news?.casts.length) data.news = { ...data.news, casts: [] };
     if (!st && wasStudent) data.news = null; // loadMine reads the new student's news
     if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
@@ -264,14 +264,22 @@
   });
   // Private preloads need fresh /me and the first screen, never its unrelated timetable or past-list requests.
   const student = $derived(session.boardKnown && session.me?.student && !session.banned && !session.revoked ? session.me.id : null);
+  let mineFor: number | null = null, mineAt = 0;
   $effect(() => {
     const uid = student;
-    if (uid === null || !data.eventsReady) return;
-    idle(() => {
-      if (student !== uid) return;
+    if (uid === null) { mineFor = null; mineAt = 0; return; }
+    if (mineFor === uid) return;
+    mineAt ||= Date.now();
+    let cancelled = false;
+    const load = () => {
+      if (cancelled || student !== uid || mineFor === uid) return;
+      mineFor = uid;
       loadMine();
       void loadInbox(true);
-    });
+    };
+    if (data.eventsReady) idle(load);
+    const timer = setTimeout(load, Math.max(0, mineAt + 5000 - Date.now()));
+    return () => { cancelled = true; clearTimeout(timer); };
   });
   // A role change can revoke posting while the same student still has the Gallery open.
   const galleryViewer = $derived(student !== null && !session.me?.student?.manual ? `${student}:${session.me?.role}` : null);
@@ -307,6 +315,7 @@
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
       localize(snap); // translate the plain cache before assigning it to reactive state
+      if (snap.news && (!session.boardKnown || !session.me?.memberships.length)) snap.news.casts = [];
       if (inTelegram) {
         session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.off = snap.me?.off ?? []; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
       }

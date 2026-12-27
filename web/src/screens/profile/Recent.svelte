@@ -2,7 +2,7 @@
   // Where I've been in the last 30 days, in Awards (the "N events" number opens it; My events page gone):
   // in the week after one, its faces ask how it was, one tap rates it here.
   import { FACES } from '../../lib/faces';
-  import { data, canAskRating, ratingBusy, rateFromPrompt } from '../../lib/state/data.svelte';
+  import { data, canAskRating, ratingBusy, promptRatings, rateFromPrompt } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { relDay } from '../../lib/time';
   import EventRow from '../../ui/EventRow.svelte';
@@ -19,8 +19,8 @@
     {#each recent as e (e.id)}
       <div class="past">
         <EventRow {e} showDate dateLine={relDay(e.startsAt)} />
-        {#if canAskRating(e) && !ratingBusy.has(e.id)}
-          <div class="ask"><b>{t('rate.ask')}</b><span class="faces">{#each FACES as f, i (i)}<Button kind="secondary" size="m" full round label={t('rate.score', { n: i + 1 })} onclick={() => void rateFromPrompt(e.id, i + 1)}>{#snippet icon()}<Emoji name={f} size={28} />{/snippet}</Button>{/each}</span></div>
+        {#if canAskRating(e) && promptRatings.get(e.id)?.score !== 0 && (!ratingBusy.has(e.id) || promptRatings.has(e.id))}
+          <div class="ask"><b>{t('rate.ask')}</b><span class="faces">{#each FACES as f, i (i)}<Button kind="secondary" size="m" full round on={promptRatings.get(e.id)?.score === i + 1} label={t('rate.score', { n: i + 1 })} onclick={() => void rateFromPrompt(e.id, i + 1)}>{#snippet icon()}<Emoji name={f} size={28} />{/snippet}</Button>{/each}</span></div>
         {/if}
       </div>
     {/each}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Star from '@lucide/svelte/icons/star';
   import X from '@lucide/svelte/icons/x';
-  import { data, canAskRating, dismissEventRating, ratingBusy, rateFromPrompt } from '../../lib/state/data.svelte';
+  import { data, canAskRating, dismissEventRating, ratingBusy, promptRatings, rateFromPrompt } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { endOf } from '../../lib/eventTime';
   import { t } from '../../lib/i18n/index.svelte';
@@ -16,7 +16,7 @@
 
 </script>
 
-  {#if ratePrompt && !ratingBusy.has(ratePrompt.id)}
+  {#if ratePrompt && promptRatings.get(ratePrompt.id)?.score !== 0 && (!ratingBusy.has(ratePrompt.id) || promptRatings.has(ratePrompt.id))}
     {@const e = ratePrompt}
     <!-- Apple's "Tap to Rate" row on a surface of its own: what it asks and of which event at the left, the five stars
          bare at the right, one tap rates; the x leaves it. Never over anything, never asked twice (canAskRating) -->
@@ -24,7 +24,7 @@
       <span class="rate-tx"><b>{t('rate.ask')}</b><span class="ellipsis">{e.title}</span></span>
       <span class="rate-stars" role="group" aria-label={t('rate.ask')}>
         {#each [1, 2, 3, 4, 5] as score (score)}
-          <button type="button" aria-label={t('rate.score', { n: score })} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} /></button>
+          <button type="button" aria-label={t('rate.score', { n: score })} aria-pressed={(promptRatings.get(e.id)?.score ?? 0) >= score} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} fill={(promptRatings.get(e.id)?.score ?? 0) >= score ? 'currentColor' : 'none'} /></button>
         {/each}
       </span>
       <button type="button" class="rate-x" aria-label={t('rate.dismiss')} onclick={() => void dismissEventRating(e.id)}><X size={16} /></button>

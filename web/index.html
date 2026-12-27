@@ -218,7 +218,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
       || (localStorage.getItem('twa') && matchMedia('(display-mode: standalone)').matches))) kind += '&app=play'; } catch (e) {}
   }
   var head = d ? { Authorization: 'tma ' + d } : { 'X-KBTU': '1' }, r = {};
-  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all'].forEach(function (p) {
+  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all'].concat(d ? ['/chats'] : []).forEach(function (p) {
     // Remember backgrounding before the bundle can adopt this request (api/client.ts).
     var request = { hidden: document.hidden };
     var changed = function () { request.hidden = request.hidden || document.hidden; };
@@ -226,8 +226,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
     document.addEventListener('visibilitychange', changed);
     request.promise = fetch('/api' + p, { headers: head,
       signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(100000) : undefined });
-    // A failed early /me invalidates its companion answers even if the client's retry later succeeds.
-    var failed = function () { if (p.indexOf('/me?') === 0) Object.keys(r).forEach(function (k) { if (k !== p) delete r[k]; }); };
+    // A cookie may have changed while /me failed; signed launches keep their successful companion answers.
+    var failed = function () { if (!d && p.indexOf('/me?') === 0) Object.keys(r).forEach(function (k) { if (k !== p) delete r[k]; }); };
     request.promise.then(function (res) { done(); if (!res.ok) failed(); }, function () { done(); failed(); });
     r[p] = request;
   });

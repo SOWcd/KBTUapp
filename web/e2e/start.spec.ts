@@ -82,13 +82,13 @@ test('posting in a new Gallery month keeps the existing thumbnail nodes', async 
 });
 
 
-test('a cached rating tap cannot overwrite a comment made on another device', async ({ open, page, qa }) => {
+for (const action of ['rate', 'dismiss']) for (const rated of [false, true]) test(`a cached ${action} tap replays once only if still unrated (already rated: ${rated})`, async ({ open, page, qa }) => {
   const phone = await open('Ali', { platform: 'ios' });
   await waitForCopy(page, 'ratings');
   const past = await phone.api<EventCard[]>('/api/events/past?attended=1');
   const event = past.find((e) => e.title === 'Karaoke night')!;
   expect(event).toBeTruthy();
-  await phone.api(`/api/events/${event.id}/rating`, { score: 5, comment: 'Comment from the other device' }, 'PUT');
+  if (rated) await phone.api(`/api/events/${event.id}/rating`, { score: 5, comment: 'Comment from the other device' }, 'PUT');
   let release!: () => void;
   const held = new Promise<void>((r) => { release = r; });
   await page.route((u) => u.pathname === '/api/events/past', async (r) => { await held; await r.continue(); });
@@ -101,15 +101,29 @@ test('a cached rating tap cannot overwrite a comment made on another device', as
     await prompt.locator('.rate-stars button').first().click({ trial: true });
     const before = await prompt.boundingBox();
     await prompt.locator('.rate-stars button').first().click();
-    await prompt.locator('.rate-x').click();
+    await expect(prompt.locator('.rate-stars button[aria-pressed=true]')).toHaveCount(1);
+    if (action === 'rate') {
+      await prompt.locator('.rate-stars button').last().click();
+      await expect(prompt.locator('.rate-stars button[aria-pressed=true]')).toHaveCount(5);
+      expect(await prompt.boundingBox()).toEqual(before);
+    } else {
+      await prompt.locator('.rate-x').click();
+      await expect(prompt.getByText(event.title, { exact: true })).toHaveCount(0);
+    }
     await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     expect(writes).toBe(0);
-    expect(await prompt.boundingBox()).toEqual(before);
+    const written = rated ? null : page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/rating'));
+    const attended = page.waitForResponse((r) => { const u = new URL(r.url()); return u.pathname === '/api/events/past' && u.searchParams.has('attended'); });
     release();
+    await (await attended).finished();
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    if (written) expect((await written).ok()).toBe(true);
     await expect(prompt.getByText(event.title, { exact: true })).toHaveCount(0);
-    expect(writes).toBe(0);
-    // Fail in the seeded database if either the score or the existing comment changed.
-    qa.sql(`CREATE TEMP TABLE rating_preserved (ok INTEGER CHECK(ok = 1));
+    const fresh = (await phone.api<EventCard[]>('/api/events/past?attended=1')).find((e) => e.id === event.id)!;
+    expect(writes).toBe(rated ? 0 : 1);
+    expect(fresh.my).toMatchObject(rated || action === 'rate' ? { rating: 5 } : { ratingDismissed: true });
+    // A fresh rating from elsewhere is authoritative; no queued tap replaces it.
+    if (rated) qa.sql(`CREATE TEMP TABLE rating_preserved (ok INTEGER CHECK(ok = 1));
       INSERT INTO rating_preserved SELECT count(*) FROM event_ratings WHERE event_id = ${event.id}
         AND user_id = 2 AND score = 5 AND comment = 'Comment from the other device';`);
   } finally { release(); }
@@ -225,8 +239,30 @@ test('a held timetable cannot postpone personalized news until the request timeo
   } finally { release(); }
 });
 
-test('fresh loss of the last membership removes a saved broadcast before news can reload', async ({ open, page, qa }) => {
-  await open('Ali', { platform: 'ios' });
+test('held events release personal news within five seconds of me, without a second load when events arrive', async ({ open, page }) => {
+  let release!: () => void, subs = 0;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route((u) => u.pathname === '/api/events', async (r) => { await held; await r.continue(); });
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/posts' && u.searchParams.get('scope') === 'subs') subs++; });
+  await page.clock.install();
+  try {
+    const me = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.ok());
+    await open('Ali', { platform: 'ios' });
+    await (await me).finished();
+    await expect(page.locator('#boot')).toHaveCount(0);
+    expect(subs).toBe(0);
+    await page.clock.runFor(5100);
+    await expect.poll(() => subs).toBe(1);
+    const events = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
+    release();
+    await (await events).finished();
+    await page.clock.runFor(5100);
+    expect(subs).toBe(1);
+  } finally { release(); }
+});
+
+for (const meFailure of [false, true]) test(`saved broadcasts stay hidden through an unconfirmed membership and its loss (me fails: ${meFailure})`, async ({ open, page, qa, faults }) => {
+  const phone = await open('Ali', { platform: 'ios' });
   await waitForCopy(page, 'ratings');
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'))!;
@@ -239,12 +275,36 @@ test('fresh loss of the last membership removes a saved broadcast before news ca
     localStorage.setItem(key, JSON.stringify(copy));
   });
   qa.sql('DELETE FROM org_members WHERE user_id = 2');
-  let release!: () => void;
+  let release!: () => void, releaseMe!: () => void, failOnce = meFailure;
   const held = new Promise<void>((r) => { release = r; });
+  const account = new Promise<void>((r) => { releaseMe = r; });
+  faults.allow.push(/\/api\/me\?[^ ]* 500$/, /status of 500/);
+  await page.route((u) => u.pathname === '/api/me', async (r) => {
+    await account;
+    if (failOnce) { failOnce = false; await r.fulfill({ status: 500, json: { error: 'unavailable' } }); }
+    else await r.continue();
+  });
   await page.route((u) => u.pathname === '/api/events' || u.pathname === '/api/posts' && u.searchParams.get('scope') !== 'all', async (r) => { await held; await r.continue(); });
   try {
-    const fresh = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me');
+    const fresh = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.ok());
     await reload(page);
+    await page.locator('.mapb').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: ru['page.news'], exact: true }).click();
+    const news = page.getByRole('dialog', { name: ru['page.news'], exact: true });
+    await expect(news).toBeVisible();
+    await expect(news.getByText('Restricted launch broadcast', { exact: true })).toHaveCount(0);
+    await phone.back.press();
+    await expect(news).toHaveCount(0);
+    await page.locator('.tab.home .page.scroll').evaluate((el) => { el.scrollTop = 0; });
+    await page.locator('.tab.home').getByRole('searchbox').fill('Restricted launch broadcast');
+    await expect(page.locator('.tab.home .all')).toBeVisible();
+    await expect(page.locator('.tab.home .all').getByText('Restricted launch broadcast', { exact: true })).toHaveCount(0);
+    const failed = meFailure ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.status() === 500) : null;
+    releaseMe();
+    if (failed) {
+      await (await failed).finished();
+      await expect(page.locator('.tab.home .all').getByText('Restricted launch broadcast', { exact: true })).toHaveCount(0);
+    }
     expect(((await (await fresh).json()) as Me).memberships).toEqual([]);
     await expect.poll(() => page.evaluate(() => {
       const key = Object.keys(localStorage).find((k) => k.endsWith(':snapshot'))!;
@@ -255,5 +315,5 @@ test('fresh loss of the last membership removes a saved broadcast before news ca
     await page.locator('.tab.home').getByRole('searchbox').fill('Restricted launch broadcast');
     await expect(page.locator('.tab.home .all')).toBeVisible();
     await expect(page.locator('.tab.home .all').getByText('Restricted launch broadcast', { exact: true })).toHaveCount(0);
-  } finally { release(); }
+  } finally { releaseMe(); release(); }
 });

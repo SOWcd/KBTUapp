@@ -51,8 +51,9 @@ afterEach(() => {
   account.closed = false;
 });
 
-it.each(['ios', 'android', 'android_x', 'tdesktop', 'macos', 'webk', 'unknown'])('reuses all five HTML requests on %s, including the account and report log', async (platform) => {
+it.each(['ios', 'android', 'android_x', 'tdesktop', 'macos', 'webk', 'unknown'])('reuses all six HTML requests on %s, including the account, report log and chats', async (platform) => {
   const { fetch } = launch(platform);
+  expect(fetch).toHaveBeenCalledWith('/api/chats', expect.objectContaining({ headers: { Authorization: 'tma signed-launch' } }));
   await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all'), server.chats()]);
   expect(fetch).toHaveBeenCalledTimes(6);
@@ -65,7 +66,7 @@ it('reuses a stored Telegram launch and bounds early requests with the client ti
   const { fetch, first } = launch('android_x', { stored: true });
   expect(first?.auth).toBe(tg.initData);
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(6);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=android', expect.objectContaining({
     headers: { Authorization: 'tma signed-launch' }, signal: expect.any(AbortSignal),
   }));
@@ -124,11 +125,26 @@ it.each(['http', 'network'])('a failed early browser account drops its companion
   expect(fetch).toHaveBeenCalledTimes(10);
 });
 
+it.each(['http', 'network'])('a failed early Telegram account keeps the successful new ticket (%s)', async (failure) => {
+  const me = failure === 'http' ? Promise.resolve(Response.json({}, { status: 503 })) : Promise.reject(new TypeError('Load failed'));
+  const { fetch, first } = launch('ios', { me });
+  const ticket = [{ id: 91, my: { status: 'going', ticketCode: 'EXAMPLE-NEW-TICKET' } }];
+  first!.r['/events']!.promise = Promise.resolve(Response.json(ticket));
+  await first!.r['/me?platform=ios']!.promise.catch(() => {});
+  expect(Object.keys(first!.r)).toHaveLength(6);
+  fetch.mockResolvedValueOnce(Response.json({ id: 7, reportLog: [] }));
+  await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
+  await expect(server.events()).resolves.toEqual(ticket);
+  await Promise.all([server.orgs(), server.schedule(), server.posts('all'), server.chats()]);
+  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/events')).toHaveLength(1);
+});
+
 it('drops the other early answers once one says the session is gone', async () => {
   const { fetch } = launch('ios', { me: Promise.resolve(Response.json({ error: 'unauthorized', message: 'signed_out' }, { status: 401 })) });
   await expect(server.me(true)).rejects.toMatchObject({ code: 'unauthorized' });
   await server.events();
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(7);
 });
 
 it('asks for nothing on a first visit outside Telegram', () => {
@@ -141,7 +157,7 @@ it('asks for nothing on a first visit outside Telegram', () => {
 it('still starts on old webviews and with blocked session storage', async () => {
   const { fetch } = launch('ios', { legacy: true, blocked: true });
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(6);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=ios', expect.objectContaining({ signal: undefined }));
 });
 
@@ -150,7 +166,7 @@ it.each(['auth', 'age', 'path'])('does not reuse a prefetch with a different %s'
   if (changed === 'auth') tg.initData = 'another-launch';
   if (changed === 'age') first!.at = Date.now() - 20_001;
   await server.me(changed !== 'path'); // reportLog=false is a distinct request
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(7);
 });
 
 it('keeps account cancellation and ban handling for prefetched responses', async () => {
@@ -184,6 +200,6 @@ it.each([false, true])('remembers backgrounding before the bundle adopts a prelo
   fetch.mockResolvedValueOnce(Response.json({ id: 7 }));
 
   await expect(server.me(true)).resolves.toEqual({ id: 7 });
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(7);
   expect(failed.mock.calls).toEqual([['away', 'GET /me']]);
 });

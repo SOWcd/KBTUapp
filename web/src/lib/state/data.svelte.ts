@@ -10,7 +10,7 @@ import { atRest, lean } from '../lean';
 import { say } from './ui.svelte';
 import { areaOn, session } from './session.svelte';
 import { sheets } from './sheets';
-import { haptic } from '../tg';
+import { haptic, tg } from '../tg';
 import { burst } from '../../ui/burst';
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -152,7 +152,8 @@ let taps = 0; // a write while the lists reload: the older answer must not undo 
 /** A tap is changing the lists: an older read on its way is not to undo it. */
 export const listTap = (): void => { taps++; };
 let ratingTaps = 0;
-let pastLive = false, myPastLive = false;
+let myPastFlight: Promise<boolean> | undefined;
+let pastLive = false;
 type RatingPatch = Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>;
 const ratings = new Map<Id, { at: number; patch: RatingPatch }>();
 // A rating changes only its own fields, never the registrations or the membership of an incoming list.
@@ -168,13 +169,16 @@ let myPastSeq = 0;
 /** Runs a write on a list's item; a list asked before it started or finished is older than it. */
 export async function writing(f: () => Promise<void>): Promise<void> { taps++; try { await f(); } finally { taps++; } }
 
-export async function loadMyPast(): Promise<void> {
+export function loadMyPast(account?: Promise<unknown>): Promise<boolean> {
   const seq = ++myPastSeq, ratedAt = ratingTaps;
-  myPastLive = false;
-  try {
-    const past = await api.attendedEvents();
-    if (seq === myPastSeq) { data.myPast = rated(past, ratedAt); myPastLive = true; }
-  } catch { /* the last copy stays */ }
+  return myPastFlight = (async () => {
+    try {
+      const [past] = await Promise.all([api.attendedEvents(), account]);
+      if (seq !== myPastSeq) return false;
+      data.myPast = rated(past, ratedAt);
+      return true;
+    } catch { if (seq === myPastSeq) myPastFlight = undefined; return false; } // a waiting tap reports the failure; the next can retry
+  })();
 }
 
 // past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
@@ -199,9 +203,8 @@ export function loadEvents(): Promise<void> {
   });
 }
 export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
-  // Chats start after the launch account settles, so no early directory needs an inferred owner.
   loadChats(false, account);
-  void loadMyPast();
+  void loadMyPast(account);
   const at = taps, ratedAt = ratingTaps;
   pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
@@ -280,14 +283,19 @@ export function loadChats(join = false, account?: Promise<unknown>): Promise<Cha
   if (chatsFor !== viewer) data.chats = null;
   chatsFor = account ? undefined : viewer;
   const request = accountRequest();
+  const early = tg.initData && account ? api.chats().catch(() => null) : undefined;
   const read: Promise<Chats | null> = Promise.resolve(account).then(async () => {
     if (read !== chatsFlight) return null;
     if (request.aborted) throw new Error('cancelled');
     const owner = chatsViewer();
+    if (early && (!session.boardKnown || tg.user?.id !== session.me?.tg.id || viewer !== null && viewer !== owner)) throw new Error('cancelled');
     chatsFor = owner;
-    const c = await api.chats();
+    const c = await (early ?? api.chats());
     if (read !== chatsFlight) return null;
-    if (request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error('cancelled');
+    if (!c || request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error('cancelled');
+    const st = session.me?.student;
+    if (early && (JSON.stringify(c.student ? [c.student.school, c.student.course] : null) !== JSON.stringify(st && !st.manual ? [st.school, st.course] : null)
+      || c.pending && !['admin', 'moderator'].includes(session.me?.role ?? ''))) throw new Error('cancelled');
     return data.chats = c;
   }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; })
     .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });
@@ -397,27 +405,31 @@ export const saveEventRating = (id: Id, score: number, comment?: string): Promis
   return fresh;
 });
 
-// A kept prompt keeps its place, but only both fresh past lists can authorize its quick write.
-function promptReady(id: Id): boolean {
-  const e = data.myPast?.find((e) => e.id === id), past = data.past.find((e) => e.id === id);
-  return !!session.boardKnown && !!session.me?.student && !session.banned && !session.revoked
-    && pastLive && myPastLive && !!e && canAskRating(e) && (!past || canAskRating(past));
-}
-export async function rateFromPrompt(id: Id, score: number): Promise<void> {
-  if (!promptReady(id)) return;
-  haptic.select();
+// Keep the last real tap until the attended list can authorize it; zero means dismiss.
+export const promptRatings = new SvelteMap<Id, { score: number }>();
+async function promptRating(id: Id, score: number): Promise<void> {
+  if (ratingBusy.has(id)) return;
+  const tap = { score }, owner = session.me?.id, request = accountRequest();
+  promptRatings.set(id, tap);
+  score ? haptic.select() : haptic.tap();
   try {
-    if (await saveEventRating(id, score)) {
+    let flight, fresh;
+    do { flight = myPastFlight ?? loadMyPast(); fresh = await flight; } while (myPastFlight && flight !== myPastFlight);
+    if (promptRatings.get(id) !== tap || request.aborted || owner !== session.me?.id || session.banned || session.revoked) return;
+    if (!fresh || !session.boardKnown) throw new Error('unavailable');
+    const e = data.myPast?.find((e) => e.id === id), past = data.past.find((e) => e.id === id);
+    if (pastLive && e?.my && canAskRating(e) && past?.my && (past.my.rating != null || past.my.ratingDismissed))
+      Object.assign(e.my, { rating: past.my.rating, ratingDismissed: past.my.ratingDismissed });
+    if (!session.me?.student || !e || !canAskRating(e) || pastLive && past && !canAskRating(past)) return;
+    if (!score) await rating(id, async () => { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); });
+    else if (await saveEventRating(id, score)) {
       haptic.ok(); burst(); say(t('rate.thanks'), 'sparkles_3d');
     }
   } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+  finally { if (promptRatings.get(id) === tap) promptRatings.delete(id); }
 }
-
-export const dismissEventRating = (id: Id): Promise<void> => !promptReady(id) ? Promise.resolve() : rating(id, async () => {
-  haptic.tap();
-  try { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); }
-  catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-});
+export const rateFromPrompt = (id: Id, score: number): Promise<void> => promptRating(id, score);
+export const dismissEventRating = (id: Id): Promise<void> => promptRating(id, 0);
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiErr) {
