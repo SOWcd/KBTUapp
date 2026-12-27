@@ -70,7 +70,7 @@
     if (it.disabled || gone) return;
     haptic.select();
     if (it.instant) { gone = true; refocus(); removeOverlay(overlay.id); flushSync(); }
-    else close(overlay.id, false);
+    else { layer.style.zIndex = 'var(--z-sheet)'; close(overlay.id, false); } // fading, it steps under the screen the pick opens (and under that screen's capsule)
     it.onselect(anchor);
   }
 

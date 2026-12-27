@@ -57,7 +57,7 @@
     if (gone) return;
     haptic.select();
     if (instant) { gone = true; finish(); flushSync(); }
-    else close(overlay.id, false);
+    else { layer.style.zIndex = 'var(--z-sheet)'; close(overlay.id, false); } // fading, it steps under the screen the pick opens (and under that screen's capsule)
     go();
   }
 </script>

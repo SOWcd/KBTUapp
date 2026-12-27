@@ -8,7 +8,7 @@ name: menu-open-motion
 on:
   push:
     branches-ignore: [main]
-    paths: [web/e2e/menu-open-motion.spec.ts, .github/workflows/menu-open-motion.yml, web/src/ui/places.ts, web/src/ui/base.css, web/src/ui/StandaloneBar.svelte, web/src/ui/Sheet.svelte, web/src/ui/Pane.svelte,
+    paths: [web/e2e/menu-open-motion.spec.ts, .github/workflows/menu-open-motion.yml, web/src/ui/places.ts, web/src/ui/base.css, web/src/ui/StandaloneBar.svelte, web/src/ui/Menu.svelte, web/src/ui/AssistPanel.svelte, web/e2e/film.ts, web/src/ui/Sheet.svelte, web/src/ui/Pane.svelte,
             web/src/lib/state/sheets.ts, web/src/screens/afisha/Feed.svelte, web/src/screens/map/CampusMap.svelte, web/src/screens/map/mapDoor.ts]
 permissions:
   contents: read

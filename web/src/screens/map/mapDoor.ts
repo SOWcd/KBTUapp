@@ -130,7 +130,7 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       }
       else {
         undoChrome = hideChrome();
-        fade = origin?.door ? irisOpen(panel, origin, shell) : panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
+        fade = origin?.door ? irisOpen(panel, origin) : panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {

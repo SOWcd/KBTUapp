@@ -72,11 +72,13 @@ function small(el: HTMLElement, i: Iris): string {
   const b = el.getBoundingClientRect(), s = Math.max(0.08, Math.min(0.3, (2 * i.r) / b.width));
   return `translate(${(i.x - b.left - b.width / 2) * (1 - s)}px, ${(i.y - b.top - b.height / 2) * (1 - s)}px) scale(${s})`;
 }
-/** where the button is now, its bar at rest (the bar comes back in the frame Back is pressed); gone: where it was */
+/** where the button comes to rest: its bar is let go in the frame Back is pressed and glides back on its own spring
+ *  while the screen folds, so the place is the button's now less the way its bar still has to go; gone: where it was */
 function home(i: Iris): Iris {
-  for (const a of i.el?.parentElement?.getAnimations() ?? []) if (a instanceof CSSTransition) a.finish();
   const box = i.el?.isConnected ? i.el.getBoundingClientRect() : null;
-  return box?.width && box.height ? { ...i, x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 } : i;
+  if (!box?.width || !box.height) return i;
+  const bar = i.el!.parentElement, shift = bar ? getComputedStyle(bar).transform : 'none', off = shift === 'none' ? null : new DOMMatrixReadOnly(shift);
+  return { ...i, x: box.left + box.width / 2 - (off?.e ?? 0), y: box.top + box.height / 2 - (off?.f ?? 0), r: Math.min(box.width, box.height) / 2 };
 }
 /** the button catches the screen: it gives and springs back, a ripple leaves its rim */
 function land(i: Iris) {
@@ -92,22 +94,20 @@ export function focusBack(from: HTMLElement | null | undefined, i?: { el?: HTMLE
   const to = from?.isConnected && !from.closest('[inert]') ? from : i?.el;
   if (to?.isConnected && !to.matches('input, textarea, [contenteditable]')) to.focus({ preventScroll: true });
 }
-/** the opening over `el`, already in its place; top: the layer that stacks it among the page's others, when not itself */
-export function irisOpen(el: HTMLElement, i: Iris, top = el): Animation {
+/** the opening over `el`, already in its place (the menu it was picked in has stepped under it: ui/Menu, ui/AssistPanel) */
+export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.open) return kri.open(el, i);
   if (quiet()) return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
   const from = small(el, i);
   el.classList.add('door-on');
-  top.style.zIndex = 'calc(var(--z-sheet) + 7)'; // over the menu it was picked in, which is still fading
   const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT });
   doors.set(el, a);
   const wake = mark('door-wake'), far = Math.hypot(Math.max(i.x, innerWidth - i.x), Math.max(i.y, innerHeight - i.y)), gone = () => wake.remove();
   wake.style.cssText = `left:${i.x}px;top:${i.y}px`;
   document.body.append(wake);
   wake.animate({ transform: [`scale(${i.r / WAKE})`, `scale(${far / WAKE})`], opacity: [0, 1, 0], offset: [0, 0.3, 1] }, { duration: OPEN + 120, easing: OUT, fill: 'both' }).finished.then(gone, gone);
-  const level = () => { top.style.zIndex = ''; };
-  a.addEventListener('cancel', () => { gone(); level(); }); // Back took it over, or the screen left the page
-  const rest = () => { if (doors.get(el) !== a) return; doors.delete(el); el.classList.remove('door-on'); level(); }; // not its own any more: Back took it over
+  a.addEventListener('cancel', gone); // Back took it over, or the screen left the page
+  const rest = () => { if (doors.get(el) !== a) return; doors.delete(el); el.classList.remove('door-on'); }; // not its own any more: Back took it over
   a.finished.then(rest, rest);
   return a;
 }
