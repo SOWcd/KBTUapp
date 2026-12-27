@@ -74,8 +74,7 @@ export function volGone(e: unknown): boolean {
 const lostQueue = (e: unknown) => e instanceof ApiErr && e.code !== 'unavailable';
 
 export const loadLibrary = () => quiet(async () => { data.library = await api.library(); });
-export const loadAppeals = () => quiet(async () => { const r = await api.appeals(); data.appeals = r.items; data.solved = r.solved; });
-export async function loadSg(): Promise<void> { try { data.sg = await api.sgQueue(); } catch (e) { if (lostQueue(e)) data.sg = null; } }
+export const loadAppeals = () => quiet(async () => { data.appeals = (await api.appeals()).items; });
 export const loadAsks = () => quiet(async () => { data.asks = (await api.myAsks()).items; });
 export async function loadHelpq(): Promise<void> { try { data.helpq = await api.helpQueue(); } catch (e) { if (lostQueue(e)) data.helpq = null; } }
 export async function loadVol(): Promise<boolean> { try { data.vol = await api.volLedger(); return true; } catch (e) { volGone(e); return false; } }

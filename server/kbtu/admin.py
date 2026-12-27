@@ -254,15 +254,11 @@
                                 starting balance; nothing else is computed. The same file twice adds nothing
   .venv/bin/python -m kbtu.admin vol autolink       the import's records linked to the club's members by their current Telegram username and verified name
   .venv/bin/python -m kbtu.admin vol batches | vol undo <batch>   the imports; one undone (records used since stay)
-  .venv/bin/python -m kbtu.admin appeals grant|revoke <@username | telegram id>   SG's queue of appeals (logic/appeals.py):
-                                a right of its own, never a club role; at once, in the audit log
-  .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id> --reason "<why>"   the author (an anonymous one's too): the creator alone,
                                 the reason required, audited (counted in the app's "revealed" number)
   .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
                                 @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
                                 The reason is kept for good: the kind of violation, never a person's name
-  .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
                                 mirrored into its members (CHAT_SYNC=1; the bot an admin there): main = the membership, dept =

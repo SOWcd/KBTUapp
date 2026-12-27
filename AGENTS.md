@@ -57,7 +57,7 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 
 - **Personal data** never in the repo, logs or screenshots. One consent version for everyone (`CONSENT` in
   `logic/account/consents.py`). A new data category: the policy says so first, and the feature asks its own consent inside
-  itself (like `appeals.CONSENT`), never a suffix on the version. No feature switch changes the policy or consent.
+  itself (like `appeals.ASK_CONSENT`), never a suffix on the version. No feature switch changes the policy or consent.
 - **The bot** sends templates with a button into the app, never a user's words; the exceptions are in
   `server/kbtu/BOT_WORDS.md`: read it before touching the bot, outbox, forum channel or video-reply code.
 - **Bot texts**: open with an emoji, a few lines; a new or changed one, above all a broadcast, goes to the owner as a

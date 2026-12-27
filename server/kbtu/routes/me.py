@@ -69,7 +69,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"terms": True} if logic.apple.terms_due(con, v.id) else {}),  # the iPhone app asks once, before a first post
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
-                                   **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
+                                   **({"appeals": True} if logic.appeals.has_old(con, v.id) else {}),  # an old appeal to the Student Government of mine
                                    **({"ask": logic.appeals.ask_summary(con, v)} if logic.appeals.ask_on(con, cfg.ask, v) else {}),
                                    **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {}),
                                    **({"psych": True} if bookings.on(con, app.state.cfg.psych, v) else {})}  # booking KBTU's psychologist here

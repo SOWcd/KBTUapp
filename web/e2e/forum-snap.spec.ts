@@ -246,6 +246,40 @@ test.describe('at 375: the feed with nothing to show', () => {
     await saver(p, 375, info.project.metadata.theme as string)('loading');
   });
 
+  // The Student Government takes no appeals: nobody is offered to write one. Who sent one before still reads and deletes it
+  test('no way to the Student Government, but an old appeal stays its author\'s', async ({ open }, info) => {
+    const theme = info.project.metadata.theme as string;
+    const places = (page: Phone['page']) => page.getByRole('button', { name: s('fc.places'), exact: true }).click();
+    // one place left (qa.py has no subjects): the dots become that place's own button (ui/menu.ts)
+    const only = async (page: Phone['page']) => {
+      await expect(page.getByRole('button', { name: s('research.title'), exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: s('fc.places'), exact: true })).toHaveCount(0);
+    };
+    const none = await settled(await open('Bota'));
+    await forum(none);
+    await only(none.page);
+    await saver(none, 375, theme)('tab');
+
+    const p = await settled(await open('Dana')), page = p.page, save = saver(p, 375, theme);
+    await forum(p);
+    await places(page);
+    await save('places-author');
+    await page.getByRole('menuitem', { name: s('apl.mine') }).click();
+    const list = page.getByRole('dialog', { name: s('apl.mine'), exact: true });
+    await expect(list.getByRole('textbox')).toHaveCount(0); // nothing to write in
+    await save('my-appeals');
+    await list.getByRole('button', { name: new RegExp(s('apl.st.closed')) }).click();
+    const one = page.getByRole('dialog', { name: s('cap.appeal'), exact: true });
+    await expect(one.getByText(s('apl.answer'))).toBeVisible();
+    await save('my-appeal');
+    await one.getByRole('button', { name: s('apl.delete'), exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: s('apl.delete'), exact: true }).click();
+    await expect(page.getByText(s('apl.deleted'), { exact: true }).first()).toBeVisible();
+    await expect(one).toHaveCount(0);
+    await expect(list).toHaveCount(0); // it was the last one
+    await only(page);
+  });
+
   test('a failed load offers Retry, and the retry brings the feed', async ({ open, page }, info) => {
     let down = true;
     await page.route(FEED, (r) => (down ? r.abort('failed') : r.continue()));

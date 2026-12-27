@@ -5,7 +5,7 @@
   // The app's card (AppCard) and the event-report log live in Settings (About, Privacy); the library
   // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
-  // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
+  // admin's shield, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
   // its own chunk) rises under the badge, the gear goes; Telegram's Back (SettingsMode, an overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
@@ -20,7 +20,6 @@
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
   import { data } from '../../lib/state/data.svelte';
@@ -96,8 +95,7 @@
   const faces = $derived(photosFirst(friends));
   const staff = $derived(me?.role === 'admin' || me?.role === 'moderator');
   const asks = $derived(staff ? me!.counters.inbox : 0);
-  // the Student Government's people (appeals.sg): their own panel, with the appeals nobody took yet
-  const sg = $derived(!!me?.appeals?.sg), sgNew = $derived(sg ? data.sg?.items.filter((a) => a.status === 'new').length ?? 0 : 0);
+  // the help desk's people (ask.staff): their own panel, with the questions nobody took yet
   const hd = $derived(!!me?.ask?.staff), hdNew = $derived(hd ? data.helpq?.items.filter((a) => a.status === 'new').length ?? 0 : 0);
 
   let page = $state<HTMLDivElement>();
@@ -274,12 +272,11 @@
 
 <div class="page scroll stagger" class:set class:edit={set && edit} class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
-    {#if me?.student && (staff || sg || hd)}
+    {#if me?.student && (staff || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
-        admin's (a moderator's is the content part) and the Student Government's (its queue of appeals) -->
+        admin's (a moderator's is the content part) and the help desk's (its queue of questions) -->
       <span class="shield" bind:this={shield}>
         {#if staff}<IconButton kind="plain" icon={ShieldCheck} size="s" label={t('me.admin')} badge={asks} onclick={() => sheets.admin()} />{/if}
-        {#if sg}<IconButton kind="plain" icon={Landmark} size="s" label={t('apl.sg')} badge={sgNew} onclick={() => sheets.sgQueue()} />{/if}
         {#if hd}<IconButton kind="plain" icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
       </span>
     {/if}
@@ -371,15 +368,15 @@
     {/if}
   </Group></div>
 
-  <!-- the rest, one card: the big screen / appeals where they show, and Feedback for everyone (the app's
+  <!-- the rest, one card: the big screen / my old appeals where they show, and Feedback for everyone (the app's
        card is Settings > About) -->
   <div data-away><Group>
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
          session is open: server account.me) -->
     {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
-         here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
-    {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
+    <!-- my old appeals to the Student Government, for their author alone: behind the Forum tab's dots; here only for a
+         person without that tab, so nobody loses them -->
+    {#if session.me?.appeals === true && data.appeals?.length !== 0 && !session.channel}<Row icon={Megaphone} title={t('apl.mine')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
     <!-- KBTU's psychologist, back here (owner, Dec 24): students looked for it in Profile and did not find it in Clubs -->
     {#if session.me?.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
     <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />

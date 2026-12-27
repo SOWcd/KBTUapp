@@ -19,8 +19,6 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
   | 'do.spy' | 'do.library' | 'do.subjects' | 'do.reviews' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend'
   | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem'
   | 'do.recap' | 'do.recapend' | 'do.recapshare';
-// the appeals composer's funnel (server stats.APPEALS): counts only, never a word
-type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Google Play sheet (PlaySheet, asked for: the floating button, the bot's link): shown, tapped, closed without the
 // tap; the Google Play row (Settings > About): drawn, tapped; the Afisha's banner (PlayBanner): shown, tapped, closed
 // (server stats.ANDROID_APP)
@@ -61,7 +59,7 @@ type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}
   | `lay.web_ios_standalone.x.shift.${0 | 1}`;
 // answers sent from a post opened by its row's "Reply" button or its empty field (server stats.FORUM_ROADS)
 export type ForumRoad = 'button' | 'field';
-type Key = Screen | Action | `forum.${ForumRoad}` | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
+type Key = Screen | Action | `forum.${ForumRoad}` | Lock | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join' | 'post' | 'comment'}` // the notifications ask (going askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)

@@ -42,9 +42,6 @@ RECAP = ("do.recap", "do.recapend", "do.recapshare")
 FORUM_ROADS = ("forum.button", "forum.field")
 ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE, *RECAP)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.pick", "from.newcomer")  # a link's class, never its value
-# the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
-# sending, deleted one; counts only, never a word (the draft stays on the phone)
-APPEALS = ("apl.open", "apl.typed", "apl.ai", "apl.sent", "apl.drop", "apl.del")
 # the Afisha's personal hero (web/src/lib/hero.ts KINDS, the same names): its cards shown and tapped, by kind only
 HERO_KINDS = ("ticket", "friends", "club", "news", "forum", "class", "next", "today", "week")
 HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
@@ -78,7 +75,6 @@ FUNNELS = {
     "edit": (("edit.open", "edit.saved"), ("edit.fail",)),                           # my live post edited
     "join": (("sheet.club", "join.tap", "join.sent"), ("join.fail",)),               # applying to a club
     "android": (("andr.sheet", "andr.go", "andr.page", "andr.join", "andr.optin", "andr.play"), ("andr.retry",)),  # app, then page
-    "appeal": (("apl.open", "apl.typed", "apl.sent"), ("apl.ai", "apl.drop")),
     "entry": (ENTRY, ()),                                                            # the browser, the iPhone and Android apps
     "guest": (("guest.first", "guest.useful"), ()),                                  # new accounts; a guest's first event, club, map or person
     "verify": (("verify.show", "ms.start", "ms.finish", "ms.claim", "verify.id_show", "verify.complete"), ("verify.id_invalid",)),
@@ -130,7 +126,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             "lay.web_ios_standalone.x.shift.0", "lay.web_ios_standalone.x.shift.1")
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS, *MC_SIGNIN,
+KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS, *MC_SIGNIN,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.") and k not in (*ENTRY, *ROAD_SERVER)),  # never from the app: page_hit's and the server's own
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
@@ -355,7 +351,7 @@ def layout(con, days: int) -> str:
 
 
 # ---- the weekly digest (`admin stats-week`): the last 7 whole days against the 7 before ----
-FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖", "appeal": "📮",
+FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖",
              "entry": "🚪", "guest": "👀", "verify": "🎓", "intent": "🎯"}
 TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH, *NEWCOMER_SERVER)))  # compared week on week
 MOVED_FLOOR = 10  # a key under this in both weeks is noise, not a change
