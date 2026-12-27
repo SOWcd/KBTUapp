@@ -22,7 +22,7 @@
   $effect(() => { overlay.title = t('cap.qr'); overlay.icon = QrCode; overlay.theme = 'dark'; });
 
   let q = $state<ScreenSession | null>(null), note = $state('');
-  let timer: ReturnType<typeof setTimeout> | undefined, gone = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, dead: ReturnType<typeof setTimeout> | undefined, gone = false;
   let epoch = 0, waited = false; // epoch: a poll started before a pause has nothing to say after it
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id);
   const halt = () => { epoch++; clearTimeout(timer); };
@@ -30,13 +30,16 @@
   const showing = $derived(!!q?.param && !covered);
   $effect(() => { if (showing) return keepAwake(); }); // a phone that dims and locks stops renewing the code
   const fetchQr = () => api.screenAct(sess, 'show');
-  const poll = () => { if (covered) return; const at = epoch; void fetchQr().then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) stop(e); }); };
+  const poll = () => { if (covered) return; const at = epoch, sent = Date.now(); void fetchQr().then((r) => { if (at === epoch) got(r, sent); }, (e) => { if (at === epoch) stop(e); }); };
   // Under the scanner nothing shows this code, so nothing renews its lease; back on top, a fresh one at once
   $effect(() => { if (covered) { waited = true; halt(); } else if (waited) { waited = false; poll(); } });
-  function got(r: ScreenSession) {
+  function got(r: ScreenSession, sent: number) {
     if (gone) return;
     if (q && r.done > q.done) haptic.soft();
-    q = r;
+    q = r; note = '';
+    // no poll got through for the lease (counted from the asking: an answer may come late): the server takes this code no more, so it goes, and says why, instead of turning guests away
+    clearTimeout(dead);
+    if (!r.ended) dead = setTimeout(() => { if (q) q = { ...q, param: null }; note = sw('roll.offline'); }, sent + (r.ttl ?? 60) * 1000 - Date.now());
     if (!r.ended) timer = setTimeout(poll, Math.min(r.next, 3) * 1000 + 300); // the next code as the slot turns, the count meanwhile
   }
   // why the server refused: closed; else as before
@@ -44,17 +47,18 @@
   function stop(e: unknown) {
     if (gone) return;
     const no = e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'closed');
-    if (!q || no) { q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
+    if (!q || no) { clearTimeout(dead); q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
     timer = setTimeout(poll, 3000); // a blip of the network: try again
   }
   let wrap: HTMLDivElement, scrim: HTMLDivElement;
   onMount(() => {
-    fetchQr().then(got, stop);
+    const sent = Date.now();
+    fetchQr().then((r) => got(r, sent), stop);
     haptic.soft();
     wrap.animate([{ opacity: 0, transform: 'translate3d(0,50px,0) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
     scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
     const chrome = hideChrome();
-    return () => { chrome(); clearTimeout(timer); };
+    return () => { chrome(); clearTimeout(timer); clearTimeout(dead); };
   });
 
   function leave() {
@@ -90,9 +94,12 @@
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: rgba(3, 4, 10, 0.94); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); pointer-events: none; }
-  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center;
     gap: var(--s-4); padding: calc(max(var(--top), var(--head-bottom)) + 8px) var(--s-4) var(--s-4); pointer-events: auto; }
   .page::-webkit-scrollbar { display: none; }
+  /* in the middle while it fits; taller than the screen, it scrolls from its own top (centred, the top was past the scroll) */
+  .page > :first-child { margin-top: auto; }
+  .page > :last-child { margin-bottom: auto; }
   .head { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; font: 700 var(--fs-card)/1.2 var(--font-display); }
   /* as big as the phone allows: the whole width, or the height left by the lines around it */
   .plate { width: min(100%, 420px, calc(100dvh - 300px)); min-width: 200px; aspect-ratio: 1; padding: var(--s-4); border-radius: var(--r-l); background: white;

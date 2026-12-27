@@ -3,7 +3,8 @@ import type { CreditItem, Credits, PersonRef } from './api';
 import { withoutMe } from './credits';
 
 vi.mock('./api', () => ({ api: {}, ApiErr: class {} }));
-vi.mock('./state/data.svelte', () => ({ data: {}, creditsAnswer: vi.fn() }));
+vi.mock('./state/data.svelte', () => ({ data: {} }));
+vi.mock('./state/lists', () => ({ creditsAnswer: vi.fn() }));
 vi.mock('./state/session.svelte', () => ({ session: {} }));
 vi.mock('./state/ui.svelte', () => ({ say: vi.fn() }));
 vi.mock('./i18n/index.svelte', () => ({ t: (k: string) => k, i18n: { lang: 'en' } }));
@@ -17,7 +18,7 @@ it('my no takes me off every card at once, the Team and the idea included; my li
     founder: null,
     idea: { person: who(1), items: [item('idea')] },
     team: [{ person: who(1), items: [item('team')] }, { person: who(2), items: [item('other team')] }],
-    people: [{ person: who(1), items: [item('a'), item('b')] }, { person: who(1), honor: true, items: [] }, { person: who(3), items: [item('c')] }],
+    people: [{ person: who(1), items: [item('a'), item('b')] }, { person: who(3), items: [item('c')] }],
     mine: null,
     version: 'cr3',
   };

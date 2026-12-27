@@ -6,7 +6,8 @@ import json
 import re
 import sqlite3
 
-from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in
+from ..ai import fit
+from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in, rows
 
 
 QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX = 5, 80, 40
@@ -34,30 +35,63 @@ def clean_questions(raw: object) -> str | None:
     return json.dumps(out, ensure_ascii=False)
 
 
-# Main-building sides and the floors on each. Keep the aliases in sync with web/src/lib/campusPlace.ts.
+# Main-building sides: a street's name or its two letters, the label, the floors. Only after the letters may a room
+# follow ("TB 305"): after a street's whole name a long number is a house. In sync with web/src/lib/campusPlace.ts.
 _CAMPUS_SIDES = (
-    (r"\u0442\u0431|tb|t[oö]le(?: bi)?|\u0442[\u043e\u04e9]\u043b\u0435(?: \u0431\u0438)?", "\u0422\u0411", 0, 5),
-    (r"\u0430\u0431|ab|ab[yi]la[yi](?: khan)?|\u0430\u0431\u044b\u043b\u0430\u0439(?: \u0445\u0430\u043d\u0430?)?", "\u0410\u0411", 0, 4),
-    (r"\u043f\u0444|pf|panfilov(?:a)?|\u043f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430?", "\u041f\u0424", 0, 4),
-    (r"\u043a\u0431|kb|[kq]azybek(?: bi)?|[\u043a\u049b]\u0430\u0437\u044b\u0431\u0435\u043a(?: \u0431\u0438)?", "\u041a\u0411", 1, 4),
+    (r"[t\u0442][b\u0431]|(?:t[oö]le|\u0442[\u043e\u04e9]\u043b\u0435)(?:[- ]?(?:b[iy]|\u0431\u0438))?", "\u0422\u0411", 0, 5),
+    (r"[a\u0430][b\u0431]|(?:ab[yi]?la[yi]|\u0430\u0431[\u044b\u0438]?\u043b\u0430\u0439)(?:[- ]?(?:k?han|\u0445\u0430\u043d\u0430?))?", "\u0410\u0411", 0, 4),
+    (r"[p\u043f][f\u0444]|panfilova?|\u043f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430?", "\u041f\u0424", 0, 4),
+    (r"[kq\u043a\u049b][b\u0431]|(?:[kq]az[yi]bek|[\u043a\u049b]\u0430\u0437[\u044b\u0438]\u0431\u0435\u043a)(?:[- ]?(?:b[iy]|\u0431\u0438))?", "\u041a\u0411", 1, 4),
 )
-_CAMPUS_PLACE = re.compile(
-    r"([^0-9·,]+?)\s*(?:[·,]\s*)?(?:floor\s+)?([0-9])(?:st|nd|rd|th)?"
-    r"(?:\s*-?\s*(?:floor|\u044d\u0442\u0430\u0436|\u049b\u0430\u0431\u0430\u0442))?(?:\s*·\s*(.+))?", re.I,
-)
+_NTH = r"([0-9])(?:-?(?:st|nd|rd|th|\u044b\u0439|\u043e\u0439|\u0439|\u043e\u043c|\u043c|\u0456\u043d\u0448\u0456|\u043d\u0448\u0456|\u0448\u0456|\u044b\u043d\u0448\u044b|\u043d\u0448\u044b|\u0448\u044b))?"
+_LEVEL = r"(?:floor|fl\.?|\u044d\u0442\u0430\u0436[\u0430-\u044f]{0,2}|\u044d\u0442\.?|[\u043a\u049b]\u0430\u0431\u0430\u0442[\u0430-\u044f\u04d9\u0456]{0,3})"
+_GAP = r"(?:\s*[·,/:.]\s*|-|\s+[-–]\s+|\s+)?"
+_ROOM_AFTER = r"(?:(?:room|aud|kab|cab|\u0430\u0443\u0434|\u043a\u0430\u0431)\.?\s*)?([1-57]\d\d[a-z\u0430-\u044f]?)"
+_SIDE_FLOOR = re.compile(rf"([^0-9·,]+?){_GAP}(?:{_LEVEL}\s*)?{_NTH}(?:\s*-?\s*{_LEVEL})?(?:\s*·\s*(.+)|(?:\s*[,/]\s*|\s+){_ROOM_AFTER})?", re.I)
+_FLOOR_SIDE = re.compile(rf"{_NTH}\s*-?\s*{_LEVEL}\s*[·,]?\s*([^0-9·,]+)", re.I)  # "3rd floor, TB"
+_SIDE_ROOM = re.compile(rf"([^0-9·,]+?){_GAP}{_ROOM_AFTER}", re.I)  # "TB 305"
 
 
 def campus_place(place: str) -> str | None:
     """Canonical main-building side and floor, optionally followed by a room."""
-    m = _CAMPUS_PLACE.fullmatch(" ".join(place.split()))
-    if not m:
+    text = " ".join(place.split())
+
+    def floor_of(room: str) -> int:  # 7xx: Independence Hall's wing
+        return 2 if room[0] == "7" else int(room[0])
+
+    def find(name: str, floor: int, room: str | None = None, code: bool = False) -> str | None:
+        for aliases, label, low, high in _CAMPUS_SIDES:
+            if low <= floor <= high and (not code or len(name) == 2) and re.fullmatch(aliases, name, re.I):
+                label = f"{label} · {floor} \u044d\u0442\u0430\u0436"
+                return f"{label} · {room}" if room else label
         return None
-    floor, room = int(m[2]), m[3]
-    for aliases, code, low, high in _CAMPUS_SIDES:
-        if low <= floor <= high and re.fullmatch(aliases, m[1], re.I):
-            label = f"{code} · {floor} \u044d\u0442\u0430\u0436"
-            return f"{label} · {room}" if room else label
-    return None
+
+    if m := _SIDE_FLOOR.fullmatch(text):
+        name, floor, rest, room = m.groups()
+        if room:
+            return find(name, int(floor), room, code=True) if floor_of(room) == int(floor) else None
+        return find(name, int(floor), rest)
+    if m := _FLOOR_SIDE.fullmatch(text):
+        return find(m[2], int(m[1]))
+    m = _SIDE_ROOM.fullmatch(text)
+    return find(m[1], floor_of(m[2]), m[2], code=True) if m else None
+
+
+# a main-building room as people type it ("305", "Aud. 412", "43a", "Main building, 305") or a named place there, the whole
+# text (web lib/map.ts reads the same names). Anything else counts as another venue: a message too many beats a wrong building
+_MAIN = re.compile(
+    r"(?:(?:main building|kbtu|\u043a\u0431\u0442\u0443|\u049b\u0431\u0442\u0443)[\s,\u00b7:-]+)?(?:"
+    r"(?:(?:\u0430\u0443\u0434\w*|\u043a\u0430\u0431\w*|aud\w*|room)[.:]?\s*)?\u2116?\s*(?:[1-57]\d{2}[a-cv\u0430-\u0432]?|0?[1-9]\d?[a-gv\u0430-\u0433]?|868[c\u0441])(?:\s*[,(\u00b7].*)?"
+    r"|(?:halyk\s+|\u0445\u0430\u043b\u044b\u043a\s+)?(?:co-?work\w*|\u043a\u043e\u0432\u043e\u0440\u043a\w*)|halyk|\u0445\u0430\u043b\u044b\u043a|atrium|\u0430\u0442\u0440\u0438\u0443\u043c\w*|foyer|\u0444\u043e\u0439\u0435|hall|\u0437\u0430\u043b|\u0445\u043e\u043b\u043b"
+    r"|canteen|\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f|\u0430\u0441\u0445\u0430\u043d\u0430|library|\u0431\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430|\u043a\u0456\u0442\u0430\u043f\u0445\u0430\u043d\u0430"
+    r"|(?:(?:hall|\u0437\u0430\u043b)\s+)?(?:independence|\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437\u0434\u0456\u043a|kuna[ey]*v|\u043a\u0443\u043d\u0430\u0435\u0432\u0430?|\u049b\u043e\u043d\u0430\u0435\u0432|al-?farabi|\u0430\u043b\u044c-?\u0444\u0430\u0440\u0430\u0431\u0438|\u04d9\u043b-?\u0444\u0430\u0440\u0430\u0431\u0438)(?:\s+(?:hall|\u0437\u0430\u043b\w*|\u0445\u043e\u043b\u043b?\w*))?)",
+    re.I)
+_OTHER_BUILDING = re.compile(r"building\s*(?:no\.?|\u2116)?\s*2|\u043a\u043e\u0440\u043f\u0443\u0441|dorm|\u043e\u0431\u0449\u0430\u0433|\u0436\u0430\u0442\u0430\u049b\u0445\u0430\u043d\u0430", re.I)
+
+
+def in_main(place: str) -> bool:
+    """A place in the main building; Building 2, the dormitory, an address or an unknown venue is not."""
+    return bool(campus_place(place) or _MAIN.fullmatch(place.strip()) and not _OTHER_BUILDING.search(place))
 
 
 def _place(place: str, url: str | None) -> tuple[str, str | None]:
@@ -172,13 +206,18 @@ def _cover(con, v: Viewer, body: dict, keep: int | None) -> int | None:
         return keep
     if body["coverId"] is None:
         return None
-    try:
-        f = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", int(body["coverId"]), v.id)
-    except (TypeError, ValueError):
-        f = None
+    fid = body["coverId"]
+    f = type(fid) is int and 0 < fid < 2**63 and one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", fid, v.id)
     if not f:
         raise ApiError("bad_input")
     return f["id"]
+
+
+def _pictures(con, eid: int) -> list[int]:
+    """The files the event's own pictures are: the cover, its formats' photos, the slides (not the guests' album)."""
+    return [r[0] for r in rows(con, """SELECT cover_file_id FROM events WHERE id = ?1 AND cover_file_id IS NOT NULL
+        UNION SELECT file_id FROM event_slides WHERE event_id = ?1
+        UNION SELECT file_id FROM event_covers WHERE event_id = ?1 AND file_id IS NOT NULL""", eid)]
 
 
 def _focus(body: dict, keep: str | None) -> str | None:
@@ -230,7 +269,8 @@ def _cover_by(con, v: Viewer, body: dict, eid: int, cover: int | None, was: int 
 
 def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = None) -> dict:
     """The price and where students send it: only an official club's Vice+ set them (the creator from Admin too, logged) (any club's Vice+ makes it free), and they are fixed once the
-    first receipt is in. Absent keeps them; a null price makes the event free. The phone is kept as +7XXXXXXXXXX.
+    first receipt is in; another price also waits for the paid holds to end (a wrong payee can be corrected: a receipt
+    to the old one is flagged). Absent keeps them; a null price makes the event free. The phone is kept as +7XXXXXXXXXX.
     freeFirst: how many 1st-year students come free (the first ones to register); it can change any time.
     ponytail: a raised freeFirst doesn't turn 1st-years already holding a seat free; they pay or let it go."""
     if not any(k in body for k in ("price", "payToName", "payPhone", "freeFirst")):
@@ -251,7 +291,9 @@ def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = N
     if not (org["official"] or org["top_at"] or price is None) or not can(con, v, org["id"], "money"):  # a club that lost the ✓ may still go free
         raise ApiError("forbidden", "price")
     if e and any(new[k] != old[k] for k in ("price", "pay_to_name", "pay_phone")) \
-            and one(con, "SELECT 1 FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ?", e["id"]):
+            and (one(con, "SELECT 1 FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ?", e["id"])
+                 or e["price"] and price and price != e["price"] and one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND hold_until >= ?
+                     AND status IN ('hold', 'going')""", e["id"], core.now())):
         raise ApiError("conflict", "paid")  # someone has paid by these details already
     if v.lent_full and v.staff_org == org["id"] and price is not None and (new["pay_to_name"], new["pay_phone"]) != (old["pay_to_name"], old["pay_phone"]):
         # Record the change without copying the payee's personal details into a permanent log.
@@ -325,7 +367,7 @@ def _own_tr(body: dict, f: dict) -> dict:
         title, desc = (x.get("title"), x.get("description")) if isinstance(x, dict) else (None, None)
         if not isinstance(title, str) or not isinstance(desc, str) or not title.strip():
             return {}
-        out[k] = {"title": " ".join(title.split())[:80], "description": desc.strip()[:2000] if f["description"] else ""}
+        out[k] = {"title": fit(" ".join(title.split()), 80), "description": fit(desc.strip(), 2000) if f["description"] else ""}
     return {"i18n": json.dumps(out, ensure_ascii=False), "lang": tr["lang"]}
 
 

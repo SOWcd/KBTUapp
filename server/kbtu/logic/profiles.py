@@ -4,8 +4,8 @@ This module is the map; each part lives in its own file beside it, and every nam
 - profiles.py  a person's page (person, its PROFILES_A_DAY for strangers); the card number and "First 500", the
                anthem, the app's unlock moments; Admin -> Awards -> Show QR (app.py sets QR_KEY here, tests patch
                FIRST_N and PROFILES_A_DAY here, so they and what reads them stay)
-- medals.py    achievements: check-ins counted, streaks, levels reached and celebrated, the award catalog, my
-               achievements and their rarity
+- medals.py    achievements: check-ins counted, streaks; medals_board.py the streak board and the medal ranking;
+               medals_levels.py levels reached and celebrated, the award catalog, my achievements and their rarity
 - grants.py    manual awards: given, by a scan or a link, taken back and undone; Admin -> Awards' rows and chips
 - friends.py   friend requests, the Friends page, finding a student, the invite link
 """
@@ -139,7 +139,7 @@ def unlocked(con, v: Viewer) -> list[dict]:
         _unlock_activist(con, v.id, have[0] if have else 0, level)
     return [{"code": BADGE_OF.get(r["code"], r["code"]), "level": min(level, r["level"]) if r["code"] == "activist" else r["level"]}
             for r in rows(con, "SELECT code, level, seen FROM achievement_levels WHERE user_id = ? AND level > seen ORDER BY reached_at", v.id)
-            if r["code"] != "activist" or level > r["seen"]]
+            if (r["code"] != "activist" or level > r["seen"]) and not (r["code"] in PRIVATE and core.in_ios())]  # money's medal: celebrated outside the iPhone app
 
 
 def seen_unlock(con, v: Viewer, code: object, level: object) -> None:
@@ -207,16 +207,14 @@ def person(con, v: Viewer, uid: int) -> dict:
     # Fuel (PRIVATE): not even locked on my own (no nudge to pay); on someone else's only if they showcase it (minors, pressure)
     ach = [a if uid == v.id else {**a, "at": None} for a in achievements(con, uid, own=uid == v.id)
            if (a["code"] not in PRIVATE or a["level"] and (uid == v.id or a["code"] in picked or a["code"] == "sponsor")) and (a["code"] not in CATALOG_HIDDEN or a["level"])]
+    # a club that hides its members hides them here too, except from its own people, the app's staff and the person themselves
+    shown = lambda o: not o["members_hidden"] or uid == v.id or v.role in ("admin", "moderator") or core.role_in(con, v, o["id"]) is not None  # noqa: E731
     for a in ach:  # the club a founder founded, to those who see someone's clubs
         if a["code"] == "streak" and uid != v.id and not link:
             a.pop("now", None)  # the current run (the flame) to me and my friends only; anyone else sees the medal alone
-        if a["code"] == "honor" and a["level"]:
-            g = one(con, "SELECT note FROM achievement_grants WHERE user_id = ? AND code = 'honor'", uid)
-            if g and g["note"]:
-                a["reason"] = g["note"]
         if a["code"] == "club_founder" and a["level"] and close:
             o = one(con, "SELECT o.* FROM achievement_grants g JOIN orgs o ON 'org:' || o.id = g.note WHERE g.user_id = ? AND g.code = 'club_founder' ORDER BY g.id DESC", uid)
-            a["org"] = org_ref(con, o) if o else None
+            a["org"] = org_ref(con, o) if o and shown(o) else None
     going = []
     if link and u["show_going"]:  # only events I may see myself: a friend's team-only meeting stays theirs
         roles, hidden = _roles(con, v), _hidden_orgs(con)  # read once for the list, not per event (_visible)
@@ -240,6 +238,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         FROM org_history h JOIN orgs o ON o.id = h.org_id
         WHERE h.user_id = ? AND h.until IS NOT NULL AND h.until - h.since >= 86400 AND o.status = 'active'
         ORDER BY h.until DESC LIMIT 20""", v.id, uid) if close else []
+    clubs, past = [o for o in clubs if shown(o)], [o for o in past if shown(o)]
     # the badges' clubs and every logo in two reads: one org and one logo per badge is ~2 queries a badge on each profile view
     hosts = core._by_id(con, "orgs", (e["org_id"] for e in earned))
     logos = core._by_id(con, "files", (o["logo_file_id"] for o in [*hosts.values(), *clubs, *past]))
@@ -264,6 +263,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         "skin": _skin(con, uid) if close else creator_look(u) if u["is_founder"] and u["skin_pick"] in ("sower", None)
                 else u["skin_look"] if u["skin_pick"] == "sower" and u["skin_look"] in granted(con, uid)
                 else u["skin_org"] if u["skin_pick"] == "org" and _skin_ok(con, uid, u["skin_org"]) else None,
+        **({"flame": flame} if not block and (flame := fchannel_streak.flames(con, v, [uid]).get(uid)) else {}),  # days in a row in the Forum under their own name
         **({} if close else {"limited": True}),
         **({"closed": True} if state == "none" and (not u["can_friend"] or block) else {}),  # no "Add friend": their setting, or a block
         **({"blocked": True} if mine_block else {}),  # I blocked them: the card's Unblock (forum.block)
@@ -283,7 +283,7 @@ from .friends import (FRIEND_ASKS_A_DAY, REASK_AFTER, _befriend, _can_friend, _f
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, friend_cv, pymk  # noqa: E402
+from . import core, fchannel_streak, friend_cv, pymk  # noqa: E402
 from .account.badges import FRAMES, _skin, _skin_ok, creator_look, granted  # noqa: E402
 from .account.me_page import me  # noqa: E402
 from .clubs import people  # noqa: E402

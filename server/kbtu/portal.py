@@ -9,7 +9,8 @@ from __future__ import annotations
 import email
 import plistlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from email import policy
 from html.parser import HTMLParser
 
@@ -161,6 +162,10 @@ DAY_NAMES = {"en": ("monday", "tuesday", "wednesday", "thursday", "friday", "sat
                     "\u0441\u04d9\u0440\u0441\u0435\u043d\u0431\u0456", "\u0431\u0435\u0439\u0441\u0435\u043d\u0431\u0456", "\u0436\u04b1\u043c\u0430",
                     "\u0441\u0435\u043d\u0431\u0456", "\u0436\u0435\u043a\u0441\u0435\u043d\u0431\u0456")}
 DAYS = {d: (i, lang) for lang, names in DAY_NAMES.items() for i, d in enumerate(names, 1)}  # a day's name: its number, its language
+# two letters: English, Russian, Kazakh (Wednesday and Saturday are the same in the last two, so they name no language)
+DAYS |= {d: (i, lang if d not in ("\u0441\u0440", "\u0441\u0431") else None) for lang, names in (
+    ("en", "mo tu we th fr sa su"), ("ru", "\u043f\u043d \u0432\u0442 \u0441\u0440 \u0447\u0442 \u043f\u0442 \u0441\u0431 \u0432\u0441"),
+    ("kk", "\u0434\u0441 \u0441\u0441 \u0441\u0440 \u0431\u0441 \u0436\u043c \u0441\u0431 \u0436\u0441")) for i, d in enumerate(names.split(), 1)}
 KINDS = {"lecture": "lecture", "practice": "practice", "lab": "lab", "laboratory": "lab",
          "\u043b\u0435\u043a\u0446\u0438\u044f": "lecture", "\u043f\u0440\u0430\u043a\u0442\u0438\u043a\u0430": "practice",
          "\u043b\u0430\u0431\u043e\u0440\u0430\u0442\u043e\u0440\u043d\u0430\u044f": "lab", "\u0434\u04d9\u0440\u0456\u0441": "lecture",
@@ -170,11 +175,18 @@ CYRILLIC, LATIN = re.compile("[\u0400-\u04ff]"), re.compile("[a-z]", re.I)
 MAX_CLASSES = 120
 LECTURE_OVER = 100  # minutes: a class with no label longer than this is a lecture (lectures 2 h, practices 1 h, PE 1 h 40)
 HHMM = re.compile(r"(\d{1,2}):(\d{2})")
+DDMM = re.compile(r"(\d{1,2})[/.](\d{1,2})")  # a column's date under its day's name
 
 
 def _px(style: str, key: str) -> float | None:
-    m = re.search(rf"(?:^|;)\s*{key}\s*:\s*([\d.]+)px", style)
-    return float(m[1]) if m else None
+    m = re.search(rf"(?:^|;)\s*{key}\s*:\s*(?:([\d.]+)px|0\s*(?:;|$))", style)  # a zero may have no unit
+    return float(m[1] or 0) if m else None
+
+
+def _day(title: str) -> tuple[int, str | None] | None:
+    """A column's heading: its day's number and language, by the name or its first letters ("Sat")."""
+    t = title.strip(" .").lower()
+    return DAYS.get(t) or next((v for d, v in DAYS.items() if len(t) > 2 and d.startswith(t)), None)
 
 
 def _hhmm(minutes: int) -> str:
@@ -187,6 +199,20 @@ class Week:
     lessons: list[Lesson]
     lang: str | None = None  # the page's language (en / ru / kk) by its day names; None: names it doesn't know
     sid: str | None = None   # the student ID in the top bar, for the caller to compare with the account's
+    days: list[tuple[int, int, int]] = field(default_factory=list)  # the columns' dates as written: weekday, day, month
+
+    def dates(self, today: str) -> list[str]:
+        """The days it shows (YYYY-MM-DD). The page writes no year: the one next to `today`'s where the weekday fits (one at
+        most: a date moves a weekday or two a year); a date that fits none is no date."""
+        out = []
+        for wd, d, m in self.days:
+            for y in range(int(today[:4]) - 1, int(today[:4]) + 2):
+                try:
+                    if (day := date(y, m, d)).isoweekday() == wd:
+                        out.append(day.isoformat())
+                except ValueError:
+                    pass
+        return sorted(out)
 
 
 def parse(html: str) -> Week:
@@ -210,11 +236,16 @@ def parse(html: str) -> Week:
     base, per_hour = int(m[1]) * 60 + int(m[2]), _px(hours[0].style, "height") or 64.0
     out: list[Lesson] = []
     langs: list[str] = []
-    for i, col in enumerate(cols[1:], 1):
-        title = next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")
-        day, lang = DAYS.get(title.strip().lower(), (i if i <= 7 else None, None))
+    days: list[tuple[int, int, int]] = []
+    heads = [_day(next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")) for col in cols[1:]]
+    # a heading it doesn't know: the column's place, in a whole week only (6 or 7 days, Monday first, the known ones in theirs)
+    whole = len(heads) in (6, 7) and all(h is None or h[0] == i for i, h in enumerate(heads, 1))
+    for i, (col, head_day) in enumerate(zip(cols[1:], heads), 1):
+        day, lang = head_day or (i if whole else None, None)
         langs += [lang] if lang else []
-        if not day or day > 6:  # no classes on Sunday: its column is the online duplicate
+        if day and (m := next((m for k in col.kids[:1] for n in k.all() if (m := DDMM.fullmatch(" ".join(n.text).strip()))), None)):
+            days.append((day, int(m[1]), int(m[2])))
+        if day and day > 6:  # no classes on Sunday: its column is the online duplicate
             continue
         for b in col.all():
             top, height = _px(b.style, "top"), _px(b.style, "height")
@@ -237,13 +268,15 @@ def parse(html: str) -> Week:
                 ends = begins + round((height + 2) / per_hour * 60)
             if not subject or ends <= begins:
                 continue
+            if not day:  # refused: a guessed day would send the student to a class on the wrong one
+                raise NotSchedule("day")
             kind = KINDS.get(label.strip().lower()) or ("lecture" if ends - begins > LECTURE_OVER else "practice")
             out.append(Lesson(day, _hhmm(begins), _hhmm(ends), subject[:120], kind, (room or None) and room[:40], (teacher or None) and teacher[:80]))
             if len(out) > MAX_CLASSES:  # a real week has 20-40; thousands held the write lock in the matcher for minutes
                 raise NotSchedule("many")
     if not out:
         raise NotSchedule("empty")
-    return Week(name, sorted(out, key=lambda x: (x.weekday, x.begins)), max(DAY_NAMES, key=langs.count) if langs else None, sid and sid.upper())
+    return Week(name, sorted(out, key=lambda x: (x.weekday, x.begins)), max(DAY_NAMES, key=langs.count) if langs else None, sid and sid.upper(), days)
 
 
 def guess_lang(names: list[str]) -> str | None:
@@ -260,15 +293,17 @@ def guess_lang(names: list[str]) -> str | None:
 def same_person(shown: str | None, first: str, last: str) -> bool:
     """The page's "Surname I." (or "Name S.", or the full name) is this student: a whole word is one of the names and an
     initial, if any, starts the other. Letters compared in Latin (a Cyrillic page against a Latin Microsoft name)."""
-    from .roster import _words  # one spelling for both alphabets' usual variants (Akhmetov for the Cyrillic Ahmetov, Zhanna/Janna, Yerlan/Erlan)
+    from .roster import _words, latin  # one spelling for both alphabets' usual variants (Akhmetov for the Cyrillic Ahmetov, Zhanna/Janna, Yerlan/Erlan)
     norm = lambda w: "".join(sorted(_words(w)))  # noqa: E731
     words = [w for w in re.split(r"[\s,]+", shown or "") if w]
     full = [norm(w) for w in words if not w.endswith(".") and len(norm(w)) > 1]
-    initials = [norm(w)[:1] for w in words if w.endswith(".") or len(norm(w)) == 1]
-    names = {norm(first), norm(last)} - {""}
+    initials = [(norm(w)[:1], latin(w).rstrip(".")) for w in words if w.endswith(".") or len(norm(w)) == 1]
+    raw = {norm(x): latin(x.strip())[:1] for x in (first, last) if norm(x)}  # a one-letter initial as spelt too: "Y." is Yerlan's, whose one spelling is "erlan"
+    names = set(raw)
     if not full or not names or not set(full) & names:
         return False
     rest = names - set(full)
     if rest and set(full) - names:
         return False  # another whole first name where mine should be ("Testov Ali" for Bek Testov)
-    return not initials or not rest or any(i and n.startswith(i) for i in initials for n in rest)
+    # "Y." is Yerlan's also where only his Cyrillic name, read as "erlan", is known
+    return not initials or not rest or any(i and n.startswith(i) or r == raw[n] or r == "y" and raw[n] == "e" for i, r in initials for n in rest)

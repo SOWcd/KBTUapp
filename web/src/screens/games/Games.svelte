@@ -1,7 +1,8 @@
 <script lang="ts">
   // Games (the app's menu: ui/places.ts, the web bar's shelf): the one door to every game. A cover a game: a black stage with the game's one rendered
   // object (assets/games: pictures made offline, a few KB each), its name and how many play set on the cover itself; one
-  // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens over this, so Back lands here again.
+  // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens out of its cover (ui/rise.ts; chess is a
+  // page of its own kind) and over this, so Back lands here again, the game gone back into its cover.
   // The capsule names the sheet ("Games"), so the covers start at its very top. Chess shows only to whom it is open
   // (`chess`: chessPlayer, lib/state/session) and carries one white tag: the challenges waiting, else that it is new.
   // Covers are pictures: black with white light in both themes, never the theme's surface.
@@ -15,7 +16,7 @@
   import { mw } from '../../lib/i18n/mafia';
   import { openChessLobby } from '../../lib/games/chess';
   import { session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { riseFrom, sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
@@ -24,7 +25,8 @@
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
-    { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() },
+    // a room of phones: none with the store reviewer
+    ...(session.me?.demo ? [] : [{ id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() }]),
     { id: 'mafia' as const, name: mw('title'), line: mw('f.players'), open: (): void => void sheets.mafia() },
     { id: 'alias' as const, name: aw('title'), line: aw('f.players'), open: (): void => void sheets.alias() },
     ...(chess ? [{ id: 'chess' as const, name: cw('title'), line: cw('duo'), open: (): void => void openChessLobby() }] : []),
@@ -34,7 +36,7 @@
 <Sheet {overlay} icon={Gamepad2} title={t('games.title')}>
   <div class="deck">
     {#each games as g, i (g.id)}
-      <button class="card" data-game={g.id} style:--i={i} onclick={() => { haptic.tap(); g.open(); }}>
+      <button class="card" data-game={g.id} style:--i={i} onclick={(ev) => { haptic.tap(); if (g.id !== 'chess') riseFrom(ev.currentTarget); g.open(); }}>
         <img class="art" src={art(g.id)} alt="" width="640" height="640" decoding="async" draggable="false" />
         <span class="tx">
           <b>{g.name}</b>
@@ -49,7 +51,7 @@
 <style>
   .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   /* a cover: black, its picture fading into it on every side; concentric with the sheet's corner. The words are on it */
-  .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
+  .card { position: relative; isolation: isolate; overflow: hidden; overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
     aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black;
     color: white; text-align: left; transition: transform var(--t-spring) var(--ease-bounce); }
   /* the hair edge lies over the picture, so it runs all the way round */
@@ -72,6 +74,7 @@
   /* a wide cover: the object large on the right, the name large on the left */
   .card:nth-child(3n + 1) { grid-column: span 2; aspect-ratio: auto; min-height: 152px; justify-content: center; padding: var(--s-5); }
   .card:nth-child(3n + 1) .art { top: 46%; left: auto; right: -2%; width: auto; height: 122%; transform: translateY(-50%); }
+  .card:nth-child(3n + 1):has(.tag) { padding-block: calc(var(--s-4) + var(--fs-micro) + 14px); } /* a large name stays under the tag */
   .card:nth-child(3n + 1)::after { content: none; }
   .card:nth-child(3n + 1) .tx { max-width: 58%; }
   .card:nth-child(3n + 1) .tx b { font-size: var(--fs-t1); }

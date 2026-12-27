@@ -6,13 +6,13 @@ buttons, group lines, keyboards, the forum channel's own words)."""
 
 NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
-    receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0
+    receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
     chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
-    sched_ok sched_not sched_bad sched_other sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
-    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
+    sched_ok sched_old sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
+    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed fch_flag
     fch_moved fch_reply_removed fch_reply_deleted fch_comments fch_comment_reply tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
@@ -56,6 +56,7 @@ RU = {
     "round_no_why": ("Ответ по набору", "{org}: в этот раз не получилось. Клуб оставил тебе пару слов в приложении."),
     "usage_week": "Статистика за неделю",
     "memo_ready": ("Служебка готова", "«{org}», событий: {n}. ДМП принимает её сегодня до 18:00."),
+    "outside_new": ("Вне КБТУ", "{list}\nПроводит не КБТУ."),
     "saved_tomorrow": ("Завтра", "{list}\nЕщё есть места."),
     "place_tba": ("Нет аудитории", "{list}\nВпиши место, когда ДМП его даст."),
     "join_request": ("Заявка в клуб", "{name} — в {org}"),
@@ -105,6 +106,8 @@ RU = {
     "cohost_left": ("Клуб вышел", "{org} больше не проводит {title} с {host}."),
     "broadcast": ("Новости клуба", "{org}: {title}"),
     "important": ("Важно", "{org}: {title}"),
+    "important_news": ("Важное", "{org}: {title}. Последний день: {day}"),
+    "important_last": ("Завтра последний день", "{org}: {title}"),
     "event_update": ("Обновление события", "{title} — от {org}"),
     "rate": ("Как прошло?", "{title}: оцени в одно касание"),
     "anon_feedback": ("Анонимный отзыв", "Новый отзыв о приложении"),
@@ -137,7 +140,6 @@ RU = {
     "ask_hidden": ("Запрос скрыт", "«{title}»: {why}"),
     "appeal_answer": ("Ответ на обращение", "Студенческое правительство ответило."),
     "ask_answer": ("Ответ на вопрос", "На твой вопрос ответили."),
-    "sid_page_clash": "Номер студенческого занят",
     "chat_suggested": ("Чаты на проверке", "Ждут: {n}"),
     "chat_approved": ("Чат добавлен", "{item} теперь в приложении — спасибо!"),
     "backup_failed": "Бэкап не ушёл",
@@ -165,9 +167,12 @@ RU = {
     "probation_passed": ("Испытательный срок пройден", "{org}: ты полноправный участник!"),
     "removal_ask": ("Просьба убрать участника", "{by}: {name} из {org}{ban}"),
     "fch_reply_answer": ("Новый ответ", "На твой анонимный ответ в комментариях."),
-    "forum_week": ("Неделя на форуме", "Новых постов: {posts}"),
-    "forum_week_polls": ("Неделя на форуме", "Новых постов: {posts}, открытых опросов: {polls}"),
-    "forum_week_only_polls": ("Опросы на форуме", "Открытых опросов: {polls}"),
+    "fch_pick_talk1": "Стоит заглянуть",
+    "fch_pick_talk2": "Стоит заглянуть",
+    "fch_pick_poll1": "Стоит заглянуть",
+    "fch_pick_poll2": "Стоит заглянуть",
+    "fch_pick_ask1": "Стоит заглянуть",
+    "fch_pick_ask2": "Стоит заглянуть",
     "fch_hot": "Горячо на форуме",
     "fch_reactions": "Реакции на твой пост",
     "fch_reply_gone": ("Ответ не отправлен", "Комментарий, на который ты отвечал(а), удалён."),
@@ -222,6 +227,7 @@ KK = {
     "round_no_why": ("Қабылдау жауабы", "{org}: бұл жолы болмады. Клуб саған қосымшада бірер сөз қалдырды."),
     "usage_week": "Апталық статистика",
     "memo_ready": ("Қызметтік хат дайын", "«{org}», іс-шаралар: {n}. ЖСД оны бүгін 18:00-ге дейін қабылдайды."),
+    "outside_new": ("ҚБТУ-дан тыс", "{list}\nҚБТУ өткізбейді."),
     "saved_tomorrow": ("Ертең", "{list}\nОрын әлі бар."),
     "place_tba": ("Аудитория жоқ", "{list}\nЖСД орын бергенде, оны қос."),
     "join_request": ("Клубқа өтінім", "{name} — {org}"),
@@ -271,6 +277,8 @@ KK = {
     "cohost_left": ("Клуб шықты", "{org} енді {title} іс-шарасын {host} клубымен өткізбейді."),
     "broadcast": ("Клуб жаңалығы", "{org}: {title}"),
     "important": ("Маңызды", "{org}: {title}"),
+    "important_news": ("Маңызды жаңалық", "{org}: {title}. Соңғы күні: {day}"),
+    "important_last": ("Ертең — соңғы күн", "{org}: {title}"),
     "event_update": ("Іс-шара жаңалығы", "{title} — {org}"),
     "rate": ("Қалай өтті?", "{title}: бір түртумен бағала"),
     "anon_feedback": ("Анонимді пікір", "Қосымша туралы жаңа пікір"),
@@ -303,7 +311,6 @@ KK = {
     "ask_hidden": ("Сұрау жасырылды", "«{title}»: {why}"),
     "appeal_answer": ("Өтінішке жауап", "Студенттік үкімет жауап берді."),
     "ask_answer": ("Сұраққа жауап", "Сұрағыңа жауап берілді."),
-    "sid_page_clash": "Студенттік билет нөмірі бос емес",
     "chat_suggested": ("Чаттар тексеруде", "Күтуде: {n}"),
     "chat_approved": ("Чат қосылды", "{item} енді қосымшада — рақмет!"),
     "backup_failed": "Көшірме жіберілмеді",
@@ -331,9 +338,12 @@ KK = {
     "probation_passed": ("Сынақтан өттің", "{org}: сен толыққанды мүшесің!"),
     "removal_ask": ("Мүшені шығару өтініші", "{by}: {name}, {org}{ban}"),
     "fch_reply_answer": ("Жаңа жауап", "Пікірлердегі анонимді жауабыңа."),
-    "forum_week": ("Форумдағы апта", "Жаңа посттар: {posts}"),
-    "forum_week_polls": ("Форумдағы апта", "Жаңа посттар: {posts}, ашық сауалнамалар: {polls}"),
-    "forum_week_only_polls": ("Форумдағы сауалнамалар", "Ашық сауалнамалар: {polls}"),
+    "fch_pick_talk1": "Қосылуға тұрарлық",
+    "fch_pick_talk2": "Қосылуға тұрарлық",
+    "fch_pick_poll1": "Қосылуға тұрарлық",
+    "fch_pick_poll2": "Қосылуға тұрарлық",
+    "fch_pick_ask1": "Қосылуға тұрарлық",
+    "fch_pick_ask2": "Қосылуға тұрарлық",
     "fch_hot": "Форумда қызу талқылау",
     "fch_reactions": "Постыңа реакциялар",
     "fch_reply_gone": ("Жауап жіберілмеді", "Сен жауап берген пікір өшірілген."),
@@ -388,6 +398,7 @@ EN = {
     "round_no_why": ("Recruitment result", "{org}: not this time. The club left you a few words in the app."),
     "usage_week": "Weekly stats",
     "memo_ready": ("Memo ready", "“{org}”, events: {n}. DMP takes it today until 18:00."),
+    "outside_new": ("Outside KBTU", "{list}\nNot run by KBTU."),
     "saved_tomorrow": ("Tomorrow", "{list}\nThere are still seats."),
     "place_tba": ("No room yet", "{list}\nAdd the place once DMP gives it."),
     "join_request": ("Club request", "{name} — {org}"),
@@ -437,6 +448,8 @@ EN = {
     "cohost_left": ("A club left", "{org} no longer hosts {title} with {host}."),
     "broadcast": ("Club news", "{org}: {title}"),
     "important": ("Important", "{org}: {title}"),
+    "important_news": ("Important news", "{org}: {title}. Last day: {day}"),
+    "important_last": ("Tomorrow is the last day", "{org}: {title}"),
     "event_update": ("Event update", "{title} — from {org}"),
     "rate": ("How was it?", "{title}: rate it in one tap"),
     "anon_feedback": ("Anonymous feedback", "New feedback on the app"),
@@ -469,7 +482,6 @@ EN = {
     "ask_hidden": ("Request hidden", "“{title}”: {why}"),
     "appeal_answer": ("Appeal answered", "The student government replied."),
     "ask_answer": ("Question answered", "Your question got an answer."),
-    "sid_page_clash": "Student ID taken",
     "chat_suggested": ("Chats to review", "Waiting: {n}"),
     "chat_approved": ("Chat added", "{item} is in the app now — thank you!"),
     "backup_failed": "Backup failed",
@@ -497,9 +509,12 @@ EN = {
     "probation_passed": ("Probation passed", "{org}: you're a full member!"),
     "removal_ask": ("Removal request", "{by}: {name} from {org}{ban}"),
     "fch_reply_answer": ("New reply", "To your anonymous reply in the comments."),
-    "forum_week": ("Week on the forum", "New posts: {posts}"),
-    "forum_week_polls": ("Week on the forum", "New posts: {posts}, open polls: {polls}"),
-    "forum_week_only_polls": ("Forum polls", "Open polls: {polls}"),
+    "fch_pick_talk1": "Worth joining",
+    "fch_pick_talk2": "Worth joining",
+    "fch_pick_poll1": "Worth joining",
+    "fch_pick_poll2": "Worth joining",
+    "fch_pick_ask1": "Worth joining",
+    "fch_pick_ask2": "Worth joining",
     "fch_hot": "Hot on the forum",
     "fch_reactions": "Reactions to your post",
     "fch_reply_gone": ("Reply not sent", "The comment you replied to was deleted."),

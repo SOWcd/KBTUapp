@@ -7,6 +7,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { shellOf } from './src/lib/shell';
 import { deploymentLinks, type Brand } from './src/lib/brand';
+import { lateWords } from './tools/late-words';
 import { publicLinks } from './tools/public-links';
 
 // What the first screen needs is asked for with the HTML, not after the bundle runs: Inter's latin and cyrillic files
@@ -142,9 +143,10 @@ function branded(b: Brand): Plugin {
   const rgb = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)).join(', ');
   // after the app's stylesheet and one step more specific than tokens.css, which stays KBTU's
   const css = `html:root{--accent:${b.accent};--accent-2:${b.accent2};--grad-accent:linear-gradient(135deg,${b.accent},${b.accent2})}
-html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18)}
-html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12)}
-#boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}`;
+html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18);--map-spot:var(--accent-soft)}
+html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12);--map-spot:var(--accent-soft)}
+#boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}
+[data-boot=light] #boot b:nth-child(1){--o:.3}[data-boot=light] #boot b:nth-child(2){--o:.26}`;
   const swap = (html: string, re: RegExp, to: string) => { if (!re.test(html)) throw new Error(`kb-brand: index.html has no ${re}`); return html.replace(re, to); };
   const mark = fileURLToPath(new URL('./src/ui/BrandMark.svelte', import.meta.url));
   return {
@@ -180,7 +182,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: { __BRAND__: JSON.stringify(brand), __APP_NAME__: JSON.stringify(brand?.name ?? 'KBTU App'),
       __BOT_USERNAME__: JSON.stringify(links.botUsername), __PUBLIC_BASE_URL__: JSON.stringify(links.publicBaseUrl) },
-    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
+    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), lateWords(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
     server: { host: true, port: 5180 },
     // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)
     optimizeDeps: { exclude: ['@lucide/svelte'] },

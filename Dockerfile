@@ -3,7 +3,7 @@
 # (server/kbtu/app.py). Coolify builds it from the repository root.
 
 # 1. the frontend
-FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS web
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed
@@ -65,4 +65,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD curl -fs http://
 # multi-worker safe; one was the bottleneck at 300 people opening at once). exec keeps uvicorn PID 1 for the stop signal.
 # X-Forwarded-* only from a private peer (the tunnel and the proxy on the server's own networks), never '*': a request
 # straight to the port must not pick its own address (Aldiyar's report; app.py _visitor_ip)
-CMD ["sh", "-c", "export WEB_CONCURRENCY=${WEB_CONCURRENCY:-$(nproc)}; exec uvicorn kbtu.app:create --factory --host 0.0.0.0 --port 8080 --proxy-headers --forwarded-allow-ips '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7' --no-access-log"]
+# kbtu.releases: this build's scripts beside the last ones', for the container it replaces; without them it still starts
+CMD ["sh", "-c", "python -m kbtu.releases \"$DB_PATH\" \"$WEB_DIST\"; export WEB_CONCURRENCY=${WEB_CONCURRENCY:-$(nproc)}; exec uvicorn kbtu.app:create --factory --host 0.0.0.0 --port 8080 --proxy-headers --forwarded-allow-ips '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7' --no-access-log"]

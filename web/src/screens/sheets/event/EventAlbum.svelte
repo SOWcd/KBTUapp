@@ -9,12 +9,12 @@
   import { burst } from '../../../ui/burst';
   import { api, ApiErr, type AlbumPhoto, type EventFull, type Id } from '../../../lib/api';
   import { say } from '../../../lib/state/ui.svelte';
-  import { galleryGone, loadGallery } from '../../../lib/state/data.svelte';
+  import { galleryGone, loadGallery } from '../../../lib/state/gallery';
   import { t, tn } from '../../../lib/i18n/index.svelte';
   import { haptic } from '../../../lib/tg';
   import { count } from '../../../lib/stats';
   import { sheets } from '../../../lib/state/sheets';
-  import { shrink } from '../../../lib/photo';
+  import { shrink } from '../../../lib/photoFile';
 
   let { id, detail, meeting, over, open, adding = $bindable(0), onchange, oops }: { id: Id; detail: EventFull; meeting: boolean; over: boolean;
     open: boolean; adding?: number; onchange: (d: EventFull) => void; oops: () => void } = $props();
@@ -49,7 +49,17 @@
   export const all = () => sheets.album(() => photos, removePhoto, hidePhoto, detail.canAddPhotos ? () => picker?.click() : undefined, () => adding, detail.title);
   export const pick = () => picker?.click();
   let opened = false;
-  $effect(() => { if (open && !opened) { opened = true; if (detail.photos.length) all(); } });
+  // opened for its album (a cover in the Gallery, the bot's link): the album's push is the one movement. The event's
+  // page rose from below under it in the same frames, a second page moving the other way; it comes unseen (base.css
+  // .pane-buried, which the album's pane takes off as it leaves) and is there on Back. No pane came (offline): it shows
+  $effect(() => {
+    if (!open || opened) return;
+    opened = true;
+    if (!detail.photos.length) return;
+    const sheet = mosaic?.closest('.sheet');
+    sheet?.classList.add('pane-buried');
+    void Promise.resolve(all()).then(() => setTimeout(() => { if (!sheet?.classList.contains('pane-host')) sheet?.classList.remove('pane-buried'); }, 100));
+  });
 </script>
 
 {#if !meeting && (photos.length || detail.canAddPhotos)}

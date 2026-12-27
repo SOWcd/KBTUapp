@@ -104,7 +104,7 @@ physical screen. These checks still require a fresh Home Screen install on an iP
 counter in `admin stats-layout` compares against another fixed box and cannot detect that OS-level gap either.
 
 `.github/workflows/ci.yml`, job `e2e`, on PRs selected by its `changes` job and every push to main: the flows in
-Chromium 375 dark in three shards, snapshots and a11y in six shards (both themes), the four `standalone-*` projects,
+Chromium 375 dark in two shards, snapshots and a11y in six shards (both themes), the four `standalone-*` projects,
 and Telegram Desktop, `/kit` and `/join` alongside Telegram on Android (`android` project,
 `android.spec.ts`: Telegram's Android launch at 360x800 on a 4x slower CPU; the tab bar under Telegram's insets, the
 LOW phone's light look, a 100-post News's tap-to-frame and main-thread numbers in the job summary), all through `linux.sh`. When it fails, the run's artifact `e2e-<n>` has

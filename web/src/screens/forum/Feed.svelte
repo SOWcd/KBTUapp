@@ -3,35 +3,45 @@
   // filters, no rows of other things. The idea: the Forum has no windows. A post rises out of its own row to become the
   // screen (Thread), and every word is written in one glass field with my face on it (Field): a tap on the face flips
   // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research, the
-  // Student Government) wait behind the dots by the title; the search is a pull down, as on every tab.
+  // Student Government) wait behind the dots by the title, and beside them Telegram's plane opens the Forum's channel
+  // for those who read it there (no such button for a store reviewer's made-up account, or in a client's build: there
+  // is no channel of theirs to open); the search is a pull down, as on every tab.
   // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an
   // "N new" pill; a line stands where I stopped reading last time; the feed pages by itself near its end.
   // It looks the same for every viewer, staff too: the channel's moderation lives in Admin alone.
-  import { tick, untrack } from 'svelte';
+  import { flushSync, tick, untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { fitTitle, largeTitle } from '../../ui/title';
+  import { glass } from '../../ui/glass';
   import { menuAction, type MenuItem } from '../../ui/menu';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
+  import TelegramMark from '../../ui/TelegramMark.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { fw as t } from '../../lib/i18n/forumb';
   import { tn } from '../../lib/i18n/index.svelte';
   import { hit } from '../../lib/search';
+  import type { ForumRoad } from '../../lib/stats';
   import { steady } from '../../lib/steady';
-  import { haptic } from '../../lib/tg';
+  import { haptic, openLink } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
-  import { open, overlays, say, ui } from '../../lib/state/ui.svelte';
+  import { moment, open, overlays, say, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { loadResearch } from '../../lib/state/data.svelte';
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';
-  import { gate, keyOf } from './shared.svelte';
+  import { withTerms } from '../../lib/state/terms';
+  import { CHANNEL, gate, keyOf } from './shared.svelte';
+  import { joinAsk } from '../../lib/state/join.svelte';
+  import { lazy } from '../../lib/state/openers';
   import { compose } from './Write.svelte';
   import Post from './Post.svelte';
   import Thread from './Thread.svelte';
@@ -47,6 +57,12 @@
   // fresh each time the tab comes into view (between, the live wire keeps it)
   $effect(() => { if (here) untrack(() => { void refreshChannel('new'); void loadResearch(); }); });
 
+  // look B: the same offer as a sheet, one of the launch's moments, the first time the tab is in sight
+  $effect(() => {
+    if (!here || joinAsk.look !== 'b' || !joinAsk.forum || me?.demo || !CHANNEL) return;
+    untrack(() => moment(() => (joinAsk.forum ? lazy(() => import('../join/JoinSheet.svelte'), { kind: 'forum' }) : undefined)));
+  });
+
   // an ask for help leaves on its minute, before the next refresh says so
   let clock = $state(nowTs());
   $effect(() => { if (!here) return; clock = nowTs(); const every = setInterval(() => { clock = nowTs(); }, 60_000); return () => clearInterval(every); });
@@ -55,7 +71,8 @@
   // A held post may be published much later. New public messages are let in by the channel's order, whoever wrote
   // them, and only while I am at the top: further down they wait behind the pill, nothing moves under the eye.
   let through = $state(0);
-  const feed = $derived(pages.new.posts);
+  // a build on the Minecraft server lives in that server's own place (Smp): mine on its way is not shown here either
+  const feed = $derived(pages.new.posts?.some((p) => p.topic === 'mc') ? pages.new.posts.filter((p) => p.topic !== 'mc') : pages.new.posts);
   const latestOf = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => (p.status === 'live' ? Math.max(max, p.msg ?? 0) : max), 0);
   const latest = $derived(latestOf(feed ?? []));
   const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
@@ -98,7 +115,13 @@
     return i > 0 && rows.slice(0, i).some((p) => p.status === 'live' && (p.msg ?? 0) > seen! && (!p.mine || p.anon)) ? rows[i].id : null;
   });
 
-  const thread = (post: ChannelFeedPost, from: HTMLElement | null) => open(Thread, { post, from }, 'sheet.comments', `forum:${post.id}`);
+  // road: asked for by the row's answer button or empty field: the screen is there before the tap ends, so its field
+  // can take the focus in that same tap (or a phone won't bring its keyboard up)
+  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad) => {
+    const id = open(Thread, { post, from, road }, 'sheet.comments', `forum:${post.id}`);
+    if (road) flushSync();
+    return id;
+  };
   // a post asked for from outside (a shared link, the Afisha's card, the search, the bot's button): its screen, out of
   // its row if it is here
   $effect(() => {
@@ -134,11 +157,15 @@
     { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
     ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
+  const tg = $derived(me?.demo ? null : CHANNEL);
   const more = $derived(menuAction(places, { label: t('fc.places'), align: 'end' })!);
 
   // the round "+" floats beside the tab bar: it lives next to the bar, outside the tab's own edge fade
   const beside = (node: HTMLElement) => { page?.closest('.tab')?.parentElement?.append(node); return () => node.remove(); };
-  function write() { haptic.tap(); gate(() => compose()); }
+  function write() { haptic.tap(); withTerms(() => gate(() => compose())); }
+  // under the writing window the plus steps out of sight, and is back in the frame the window starts to leave (it came
+  // back only once the window was gone: after the tab bar, on a fade of its own)
+  const writing = $derived(overlays.some((o) => !o.closing && typeof o.key === 'string' && /^forum:(new|edit:)/.test(o.key)));
 </script>
 
 <svelte:document bind:visibilityState={visibility} />
@@ -148,9 +175,21 @@
   <!-- new posts while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<button onclick={seeNew}><ArrowUp size={16} strokeWidth={2.4} />{tn('fc.newSince', waiting)}</button>{/if}</div>
   <div class="top">
-    <h1 class="ttl" use:fitTitle use:largeTitle={'forum'}>{t('tab.forum')}</h1>
+    <h1 class="ttl" class:two={!!tg} use:fitTitle use:largeTitle={'forum'}>{t('tab.forum')}</h1>
+    {#if tg}<button class="places tg" aria-label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(tg); }}><TelegramMark size={22} /></button>{/if}
     <button class="places" aria-label={more.label} aria-haspopup={more.haspopup} onclick={(e) => { haptic.tap(); more.run(e); }}>{#if more.icon}<more.icon size={22} />{/if}</button>
   </div>
+  <!-- the Forum's own channel, offered once, look A: a card in the feed's flow, its own chunk (lib/state/join.svelte.ts) -->
+  {#if joinAsk.look === 'a' && joinAsk.forum && tg}<div class="ask">{#await import('../join/JoinCard.svelte') then m}<m.default kind="forum" />{/await}</div>{/if}
+  <!-- the students' Minecraft server: its builds and talk have a place of their own, one tap from here, and stay out
+       of this feed -->
+  {#if me?.forumMc && !searching}
+    <button class="smp" onclick={() => { haptic.tap(); void sheets.smp(); }}>
+      <span class="ic" aria-hidden="true"><Gamepad2 size={20} /></span>
+      <span class="tx"><b>KBTU SMP</b><small>{t('forumb.mc.row')}</small></span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  {/if}
   {#if !feed && pages.new.failed}
     <EmptyState title={t('common.offline')} onretry={() => refreshChannel('new')} />
   {:else if !feed}
@@ -164,7 +203,7 @@
   {:else}
     {#each rows as p (keyOf(p))}
       {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
-      <div data-post={p.id}><Post post={p} {clock} onopen={(row) => thread(p, row)} /></div>
+      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road) => thread(p, row, road)} /></div>
     {/each}
   {/if}
   {#if feed && channel.more}
@@ -176,18 +215,32 @@
   {/if}
   <div class="plusroom"></div>
 </div>
-<div class="plus" class:off={!here || ui.gate} {@attach beside}>
-  <button class="fab" data-compose aria-label={t('fc.new')} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
+<div class="plus" class:off={!here || ui.gate} class:under={writing} {@attach beside}>
+  <button class="fab glass glass-pill" data-compose aria-label={t('fc.new')} use:glass={{ bloom: true }} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
 </div>
 
 <style>
-  .page { overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
+  /* relative: the search's spacer (PullSearch .hold) is measured in the page. Static, a page shorter than the screen (the
+     grey rows before the posts, no network, no posts) could not scroll past the hidden search: the title stood 56 px low
+     over an empty strip, and stayed there once the posts were in */
+  .page { position: relative; overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
   .top { position: relative; }
+  .ask { margin: var(--s-2) var(--gutter) 0; }
   .ttl { margin: 8px var(--gutter) 6px; padding: 0 var(--s-10) 0 4px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
   /* the tab's other places: quiet dots at the title's end */
   .places { position: absolute; right: calc(var(--gutter) - 6px); bottom: 2px; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
     background: none; color: var(--text-2); }
   .places:active { background: var(--fill); }
+  .tg { right: calc(var(--gutter) - 6px + var(--tap)); }
+  .ttl.two { padding-right: calc(var(--s-10) + var(--tap)); }
+
+  /* the Minecraft server's place: one quiet row over the posts, closed by the same hairline as they are */
+  .smp { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--gutter); border: 0; border-radius: 0; border-bottom: 0.5px solid var(--separator); background: none; color: var(--text-3); text-align: start; }
+  .smp:active { background: var(--fill); }
+  .smp .ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text); }
+  .smp .tx { flex: 1; min-width: 0; display: grid; }
+  .smp b { font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); }
+  .smp small { font: var(--type-sub); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* the "N new" pill: floats under the capsule, takes no room in the list */
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
@@ -221,16 +274,19 @@
   .plusroom { height: calc(56px + var(--s-4)); }
 
   /* the round "+": in the middle above the bar: the corners belong to the menu button, which the student moves along
-     either edge. It never lies on a post's words: it stands in a soft pool of the ground that the lines dissolve into
-     before they reach it. Solid, like the pool: no blur over the list. */
+     either edge. The bar's twin: the same glass, read by its own rim and light, nothing drawn round it (the owner,
+     Dec 24: a dark pool under it ate the posts' words). Under a sheet it leaves with the bar, the same way on the
+     same clock; under the writing window (the bar stays, the keyboard covers both) it only steps out of sight. */
   .plus { position: absolute; left: calc(50% - 28px); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
-    transition: transform var(--t-base) var(--ease-bounce), opacity var(--t-fast), visibility 0s; }
-  .plus::before { content: ''; position: absolute; inset: -22px -34px; border-radius: var(--r-full); pointer-events: none;
-    background: radial-gradient(closest-side, var(--bg) 58%, transparent); }
-  .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text);
-    background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transition: transform var(--t-base) var(--ease-bounce); }
-  .fab:active { transform: scale(0.92); }
-  .plus.off, :global(html[data-sheet]) .plus { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+    transition: transform var(--glide-back), opacity var(--t-fast), visibility 0s; }
+  .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text); overflow: hidden;
+    transition: transform var(--t-spring) var(--ease-bounce); }
+  .fab:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press); } /* a glass island under the finger, as the bar's round buttons */
+  /* off with its page: the Forum is gone in the tap's frame, so the plus is out within a press's blink, never left over another tab's page */
+  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-fast) var(--ease-in), opacity var(--t-fast), visibility 0s var(--t-fast); }
+  :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
+    transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
+  .plus.under { opacity: 0; pointer-events: none; }
   @media (min-width: 800px) { .plus { left: auto; right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
   @media (prefers-reduced-motion: reduce) { .sk, .spin, .pill button { animation: none; } }
 </style>

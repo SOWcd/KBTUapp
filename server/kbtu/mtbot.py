@@ -187,8 +187,8 @@ async def _connected(cfg: Config):
     return _client
 
 
-async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], channel_name: str | None, max_bytes: int) -> dict[int, bytes] | None:
-    """Recover recent photos by exact admitted message and sender, using the bot session."""
+async def comment_media(cfg: Config, comments: dict[int, tuple[int, int]], channel_name: str | None, max_bytes: int) -> dict[int, tuple[str, bytes | None]] | None:
+    """What these messages hold (tgc_photos.KINDS) and its picture, by exact admitted message and sender, using the bot session."""
     global _client, _loop, _lock, _down_until, _photos_until, _photos_failed
     from telethon import utils
     from telethon.errors import FloodWaitError
@@ -217,18 +217,24 @@ async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], chan
                     if chat is None:
                         return None
                 messages = await client.get_messages(chat, ids=list(comments))
-                photos = {}
+                found = {}
                 for m in messages:
-                    if not m or m.chat_id != cfg.tgc_chat or m.id not in comments or m.sender_id != comments[m.id][1] or not m.photo:
+                    if not m or m.chat_id != cfg.tgc_chat or m.id not in comments or m.sender_id != comments[m.id][1]:
+                        continue
+                    kind = next((k for k, has in (("photo", m.photo), ("sticker", m.sticker), ("gif", m.gif), ("round", m.video_note), ("video", m.video),
+                                                  ("voice", m.voice), ("audio", m.audio), ("file", m.document)) if has), None)
+                    if not kind:
+                        continue
+                    if kind == "sticker" and m.file.mime_type in ("image/webp", "video/webm") and (m.file.size or 0) <= max_bytes:
+                        found[m.id] = kind, await client.download_media(m, bytes)
                         continue
                     sizes = [(s.size if isinstance(s, PhotoSize) else max(s.sizes, default=0), s)
-                             for s in m.photo.sizes if isinstance(s, (PhotoSize, PhotoSizeProgressive))]
+                             for s in (m.photo.sizes if m.photo else m.document.thumbs or ()) if isinstance(s, (PhotoSize, PhotoSizeProgressive))]
                     best = max(((n, s) for n, s in sizes if 0 < n <= max_bytes), key=lambda pair: pair[0], default=None)
                     data = await client.download_media(m, bytes, thumb=best[1].type) if best else None
-                    if data and len(data) <= max_bytes:
-                        photos[m.id] = data
+                    found[m.id] = kind, data if data and len(data) <= max_bytes else None
                 _photos_until, _photos_failed = 0.0, 0
-                return photos
+                return found
         except FloodWaitError as exc:
             _down_until = time.monotonic() + exc.seconds
         except Exception as exc:  # noqa: BLE001

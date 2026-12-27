@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventCard, Org } from './api';
-import { byWeight, clubSub, hit, nextLines, soonByOrg } from './clubs';
+import { byWeight, clubSub, nextLines, soonByOrg } from './clubs';
+import { clubHit as hit } from './search';
 import { tn } from './i18n/index.svelte';
 
 const org = (id: number, name: string, members: number, subscribers: number, gov = false) => ({ id, name, members, subscribers, abbr: null, ...(gov ? { gov } : {}) }) as unknown as Org;

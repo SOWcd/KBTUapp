@@ -33,7 +33,6 @@
   import { sheets } from '../../lib/state/sheets';
   import Sheet from '../../ui/Sheet.svelte';
   import Qr from '../../ui/Qr.svelte';
-  import Orb from '../../ui/Orb.svelte';
   import Cover from './Cover.svelte';
   import Button from '../../ui/Button.svelte';
   import Avatar from '../../ui/Avatar.svelte';
@@ -232,11 +231,11 @@
         {:else if r.result}
           {@const res = r.result}
           {@const spy = who(res.spy)}
-          <!-- the orb's light: green when my side won -->
+          <!-- the game's own cover; the line under the verdict is green when my side won, red when it lost -->
+          <Cover id="spy" />
           <header class="end">
-            <div class="orb"><Orb size={120} tone={(res.winner === 'spy') === (res.spy === r.me) ? 'success' : 'danger'}><span class="om">{@render mark(50)}</span></Orb></div>
             <h2 class="fs-t1">{gw(res.winner === 'spy' ? 'spy.winSpy' : 'spy.winLocals')}</h2>
-            <p class="lead">{gw(`spy.why.${res.why}`)}</p>
+            <p class="lead {(res.winner === 'spy') === (res.spy === r.me) ? 'won' : 'lost'}">{gw(`spy.why.${res.why}`)}</p>
           </header>
           <!-- the round's facts, a row each: who the spy was, where everyone was, what the spy named -->
           <ul class="case card">
@@ -295,13 +294,11 @@
 <style>
   .home, .phase { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-4); }
   .home { text-align: center; }
-  .orb { display: grid; place-items: center; margin: var(--s-3) 0 var(--s-2); }
-  .om { color: white; opacity: 0.94; }
   h2, h3, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
   .pitch { font: 600 var(--fs-row)/1.4 var(--font-text); letter-spacing: var(--track-row); color: var(--text); text-wrap: balance; }
   .lead { font: var(--type-body); color: var(--text-2); text-wrap: balance; }
-  .cap { font: 600 var(--fs-micro)/1.2 var(--font-text); letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+  .cap { font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
   .hint { font: var(--type-sub); color: var(--text-3); text-wrap: balance; }
   /* content sits on solid cards, each with its own head: the title left, its count right */
   .card { border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; }
@@ -366,7 +363,8 @@
   .dots i:nth-child(2) { animation-delay: 200ms; } .dots i:nth-child(3) { animation-delay: 400ms; }
 
   .end { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); text-align: center; }
-  .end .orb { margin-bottom: var(--s-5); }
+  .end .won { color: var(--success-text); }
+  .end .lost { color: var(--danger-text); }
   .case li, .tally li { display: flex; align-items: center; gap: var(--s-2); min-height: var(--row-h); padding: var(--s-2) var(--s-4) var(--s-2) var(--card-pad); }
   .case li + li, .tally li { box-shadow: inset 0 0.5px 0 var(--separator); }
   .case li { justify-content: space-between; gap: var(--s-4); }

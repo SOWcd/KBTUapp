@@ -48,8 +48,8 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 | `--elev-1…4` | The only shadows: a card's hair rim, a raised control, a glass island, a sheet or a menu |
 
 The primary action is ink: `--text` under `--bg` words (`ui/Button` primary). `--accent` is the brand's colour (blue in
-KBTU's build, a client's own in a branded one); old screens still use it for links, picked chips and switches, a redone
-screen uses ink. Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
+KBTU's build, a client's own in a branded one): only the map's route, the verified ticks and the switches wear it. Links,
+picked chips, progress and "now" are ink (`--accent-text`, `--accent-soft` read `--text`, `--fill-2`). Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
 black glass for every club (`--ticket-*`): the event's cover on top, the club named and its logo once, a plain QR.
 
 ## 4. Spacing and radii
@@ -96,6 +96,9 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
+- **The top row is one material** (`base.css .top-glass`: the capsule, the side pills, the shelf): all clear over a page (a
+  tab, a story, a post's comments, a pane, the map: `hideChrome(false, true)`), all solid with no live blur over a dimmed
+  one (a sheet's scrim, a dark veil). The pills wear the theme of the screen on top, as the capsule does.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
@@ -109,13 +112,42 @@ Only `transform` and `opacity`, never blur. Things grow out of what was tapped o
 opacity catches up fast, and they leave quicker than they came.
 - **Durations:** `--t-press` 80 · `--t-fast` 120 colour, a leave's fade · `--t-base` 220 small moves · `--t-slow` 380
   sheets, tabs · `--t-spring` 420 what pops.
-- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot.
-- **Press:** every button gives (`base.css`); a glass island swells (`--swell`). **A page's first open:** `.stagger`.
-- **Drop** (`ui/drop.ts`, the owner's pick, Dec 23): the assistant opens as a drop of its own ground out of what was tapped
-  (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them.
+- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot ·
+  `--ease-glass` the glass's own spring (3% past, then still): whatever floats and moves, the tab bar's pill, a segmented
+  thumb, a bar coming back (`--glide-back`), the top menu's shelf.
+- **Press:** every button gives (`base.css`); a glass island swells (`--swell`) in `--t-press` and springs back on
+  `--ease-bounce`: the bar's round buttons, the Forum's plus and the top pills alike. **A page's first open:** `.stagger`.
+- **The tab bar** (`ui/Nav`): its pill is the press. It is under the finger in the frame the finger comes down, lifted into
+  a clear drop, keeps to the finger along the bar and settles on the tab it is let go over; the icon it lands on gives and
+  springs back. Let go well off the bar: nothing is chosen.
+- **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
+  (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
+- **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes
+  back into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place,
+  its width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and
+  curve; Back is the same path home from wherever it stands. Transforms alone: the panel's box is the cut and its
+  children undo the stretch (no clip-path: the page draws that, late on a slow phone). The thing itself never moves or
+  hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
+  computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
+  itself; it gets no flight of its own.
+- **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
+  goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
+  between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
+  curve run backwards: that creeps, then slams). The post is set in the feed's own type on its screen, so the row and the
+  post are one thing the whole way.
+- **Swipe to answer** (`ui/swipeReply.ts`, the Forum's answers and an event's questions): as in Telegram, a comment
+  follows the finger to the left, an arrow comes in beside it and fills; one light tick where letting go answers, then it
+  springs back. It takes only a movement clearly to the left: the scroll, the phone's Back and a text selection go first.
+  Under a Forum post it is a second way: the plain "Reply" under the comment, or its menu, answers as well.
+- **A talk under the keyboard** (`screens/forum/Thread`): a tap on a comment starts nothing. With the keyboard up, a tap
+  over the field or a drag down only puts it away; the words and whom they answer stay. The comment being answered and
+  the last ones in sight ride up with the field, on the keyboard's own clock.
+- **One movement per transition.** Every part starts in the same frame on one duration and one curve, the tab bar
+  included; nothing of the screen before is left for a later frame. What stands on the keyboard (a field's bar, the
+  Forum's writing window) is placed by one transform that follows the keyboard, never by a bottom offset beside it.
 - Script-driven motion reads the tokens through `ui/motion.ts` and stops under reduced motion and power saving (`calm()`, `ui/fold.ts`).
-- **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent; `notification` on success or error.
+- **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent and where a swipe answers; `notification` on success or error.
 
 ## 8. Icons
 Lucide through `ui/LucideIcon` (`@lucide/svelte`), `currentColor`, 16 / 20 / 24. An icon never sits in a coloured tile; if
@@ -137,7 +169,8 @@ Every control has a 44×44 hit area.
 | A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
-| A chip, a segmented switch, a field | `ui/Chip`, `ui/Segmented`, `ui/Field` | Quiet fills, no rim |
+| A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
+| A field | `ui/Field`, `ui/DateField` | `--field` with `--field-rim`: a quiet fill in the dark, white with a hair edge in the light (grey on the grey ground looks switched off) |
 | A sheet | `ui/Sheet` | Solid; its one action floats in a glass island (`.island.glass`) |
 | A menu | `ui/Menu` (`ui/menu.ts`) | Glass; grows from what was tapped. More than 7 items: a sheet |
 | A question | `ui/Ask` | The glass alert; every destructive action asks here |
@@ -145,7 +178,7 @@ Every control has a 44×44 hit area.
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
 | **It failed** | `ui/EmptyState onretry` | The same line saying why, and "Try again" |
 | **Loading** | `ui/Skeleton` | Grey blocks in the shape of what is coming (`rows`, `cards`, `lines`) that breathe slowly, still under power saving. Only where the store has nothing yet: a page never waits for data the app already holds. No spinner on a page; a spinner only inside a button (`loading`) |
-| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening |
+| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
 
 ## 11. Layout
 - The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height
@@ -161,7 +194,8 @@ Every control has a 44×44 hit area.
 ## 12. Accessibility
 Text at least 4.5:1 (22 px and larger 3:1), icons and control edges 3:1. Never colour alone: a picked thing also
 changes fill or weight. Reduced motion: no endless loops, 1 ms transitions (`base.css`). Reduced transparency and
-increased contrast: solid glass with a visible edge (§6). Tabs, dialogs, menus and toasts carry their roles.
+increased contrast: solid glass with a visible edge (§6). A control with words has a floor, never a fixed height
+(`height: fit-content; min-height: var(--ctl-m)`, a little block padding): at 200% text it grows (`e2e/a11y.spec.ts`). Tabs, dialogs, menus and toasts carry their roles.
 
 ## 13. Checks
 `web/src/lib/design.test.ts` (one glass: no surface with a blur or a `--glass-*` value of its own; raw sizes and colours outside `ui/` may only go down),
@@ -183,15 +217,25 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); the tile menu behind the four-dots button and the map's opening, as they are; pure black dark theme; 3D objects with iridescence kept inside the object; the
   pitch site `web/public/pitch.html`.
-- **(owner, Dec 23)** One badge on a card, beside the name; the corner never repeats it: every profile card, mine, someone
-  else's or shared. My own card's corner is the way to my QR (a drawn key in black glass, never the live code).
+- **(owner, Dec 24)** A profile card's corner is the emblem of the lanyard worn: the school's shield, the organisation's
+  avatar, KBTU's mark; on every card, mine too. The way to my QR is a key at the end of the strip under the name (drawn
+  black glass, never the live code) and never takes the emblem's place.
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
   the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status
   remain separate capsule modes. `web/src/lib/capsule.test.ts` checks the reviewed screen/title mapping and translations.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
+- **(owner, Dec 24)** An event's poster under a dark block or gradient: on the event's page the picture is whole, with
+  nothing over it, and a tap opens it full screen; the title, the time and the place stand under it on the sheet. The
+  organisation, save and share too: a poster has words at its own edges. A tall poster gets narrower, never cropped.
 - **(owner)** Eye-searing saturated buttons (the bright blue "Going" button).
+- **(owner)** The Forum's writing window with a three-way mode switch and a wall of small grey text: "terrible, ugly" (Dec 24).
+  Anonymity is one plain toggle; what must be said is one short line, the rest a tap deeper.
+- **(owner, Dec 24)** Who signs is the same plain switch with its word wherever words are written, in the field itself
+  and in sight before the first tap: a face that flips on a tap was found by nobody. The writing window lives with the
+  keyboard: no keyboard, no window (the words stay as a draft); a tap on a tool never takes the keyboard. "Seams are
+  plain to see": one movement per transition. No dark pool round a floating button: it reads by its own glass.
 - **(owner)** Glow that leaks: only the active card glows, never neighbours peeking in a carousel.
 - **(owner)** Gambling or casino looks: chips, points, bets, card tables (a university rule).
 - Rainbow gradient text, aurora backgrounds, glass on every card ("too childish").

@@ -295,6 +295,7 @@ def create_ask(con, v: Viewer, body: dict, verdict: bool | None, *, screening: b
     """A request: project (1-3 skills) or help (skills optional), for 1, 3, 7 or 30 days. verdict: the AI's look at the
     words (True fine, False flagged, None no answer): anything but fine waits for a moderator."""
     need_student(v)
+    apple.need_terms(con, v)
     kind, title, text = body.get("kind"), str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
     ids, days = body.get("skills") or [], body.get("days", 7 if body.get("kind") == "project" else 1)
     if kind not in ("project", "help") or not 3 <= len(title) <= TITLE_MAX or len(text) > BODY_MAX or days not in DAYS \
@@ -462,6 +463,12 @@ def contact(con, v: Viewer, to: object = None, aid: object = None) -> dict:
     return {"status": "pending"}
 
 
+def offer_stands(con, c) -> bool:
+    """Neither side banned since, nor the request taken down: contacts are not shared after that."""
+    return not one(con, """SELECT 1 FROM users WHERE id IN (?, ?) AND banned_at IS NOT NULL
+        UNION ALL SELECT 1 FROM asks WHERE id = ? AND status = 'hidden'""", c["from_id"], c["to_id"], c["ask_id"])
+
+
 def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None) -> str | None:
     """The asked side's answer (the bot's buttons or the app): accepted, both get the other's Telegram. The new status.
     token: the offer's own (the button or the app's list carries it): an id freed by a deleted offer and taken by
@@ -470,7 +477,7 @@ def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None)
         return None
     with tx(con):
         c = one(con, "SELECT * FROM contacts WHERE id = ? AND to_id = ? AND status = 'pending' AND token = ?", cid, uid, token)
-        if not c:
+        if not c or yes and not offer_stands(con, c):
             return None
         con.execute("UPDATE contacts SET status = ?, decided_at = ?, offer_message = NULL WHERE id = ?", ("accepted" if yes else "declined", core.now(), cid))
         if yes:
@@ -482,7 +489,8 @@ def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None)
 def contacts(con, v: Viewer) -> list[dict]:
     """My offers both ways: pending ones to answer, and, once accepted, the other's Telegram to write to."""
     out = []
-    got = con.execute("SELECT * FROM contacts WHERE (from_id = :me OR to_id = :me) AND status != 'declined' ORDER BY id DESC LIMIT 50", {"me": v.id}).fetchall()
+    got = [c for c in con.execute("SELECT * FROM contacts WHERE (from_id = :me OR to_id = :me) AND status != 'declined' ORDER BY id DESC LIMIT 50", {"me": v.id}).fetchall()
+           if c["status"] != "pending" or offer_stands(con, c)]  # one that can't be accepted any more isn't offered
     others = [c["to_id"] if c["from_id"] == v.id else c["from_id"] for c in got]
     asks = [c["ask_id"] for c in got if c["ask_id"]]
     titles = dict(rows(con, f"SELECT id, title FROM asks WHERE id IN ({','.join('?' * len(asks))})", *asks))  # one read each for the list
@@ -502,6 +510,9 @@ def telegram_of(con, uid: int) -> str:
 
 
 def _link(u) -> str:
+    """Empty for an account with no Telegram behind it (signed in with Apple)."""
+    if not u["tg_username"] and u["tg_id"] >= apple.SYNTH:
+        return ""
     return f"https://t.me/{u['tg_username']}" if u["tg_username"] else f"tg://user?id={u['tg_id']}"
 
 
@@ -509,7 +520,7 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
     """Block, from the forum or anyone's profile (the stores' UGC rule: blocking wherever two people meet): never see
     each other in the forum again (no offers either way, out of each other's matches and lists), friends no more, and
     no friend request either way (profiles.blocked) until it's undone. Quiet: the other one is told nothing."""
-    need_student(v)
+    apple.may_report(v)
     if not isinstance(uid, int) or isinstance(uid, bool) or uid == v.id or not isinstance(on, bool):
         raise ApiError("bad_input")
     if not one(con, "SELECT 1 FROM users WHERE id = ?", uid):
@@ -518,8 +529,10 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
         if on:
             con.execute("INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (v.id, uid, core.now()))
             pymk.forget(con, v.id, uid)  # never suggested to each other, an unblock later included
-            con.execute("UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL WHERE status = 'pending' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))",
-                        (core.now(), v.id, uid, uid, v.id))
+            con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
+                        withdrawn_at = ?, token = NULL  -- after an unblock they may ask anew; no token: the old card's buttons say "gone", as before
+                        WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
+                        (core.now(), core.now(), v.id, uid, uid, v.id))
             con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, v.id), max(uid, v.id)))
             con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", (v.id, uid))  # mine: gone, not "sent"
             # theirs: declined quietly (it looks "sent" to them, as any decline: profiles.friendship)
@@ -573,6 +586,6 @@ def forum_sweep(con) -> None:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk, subjects  # noqa: E402
+from . import apple, core, pymk, subjects  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import notify  # noqa: E402

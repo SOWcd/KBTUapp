@@ -93,8 +93,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.penpal.join(con, v, body)
 
     @api.post("/api/penpal/leave")  # out of the queue or the pair (the other side sees "left"), or done with an ended one
-    def penpal_leave(con: Con, v: Me):
-        return logic.penpal.leave(con, v)
+    def penpal_leave(con: Con, v: Me, body: dict | None = Body(None)):  # {waiting: true}: the queue alone
+        return logic.penpal.leave(con, v, (body or {}).get("waiting") is True)
 
     @api.post("/api/penpal/msgs")
     def penpal_write(con: Con, v: Me, body: dict = Body(...)):

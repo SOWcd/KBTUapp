@@ -57,7 +57,7 @@
 </script>
 
 <div class="scrim veil" bind:this={scrim} style="--glow:{glow}" onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap} style="--glow:{glow}">
+<div class="wrap theme-dark" bind:this={wrap} style="--glow:{glow}">
   <div class="page">
   <p class="kicker up">{t('unlock.kicker')}</p>
   <span class="medal" bind:this={medal}><Medal {a} size={168} /><span class="shine"></span></span>

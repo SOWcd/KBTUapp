@@ -6,7 +6,7 @@ import secrets
 
 from ... import media
 from ...db import tx
-from ..core import NO_END, RANK, Viewer, log, log_action, need_student, one, rows
+from ..core import NO_END, RANK, Viewer, in_ios, log, log_action, need_student, one, rows
 
 
 DELETE_WAIT = 7 * 86400
@@ -22,8 +22,8 @@ def _paid_ahead(con, uid: int) -> bool:
 
 def _may_delete(con, v: Viewer) -> None:
     """A student's account, or one an Apple sign-in made or reaches (App Store 5.1.1(v): an account the app creates can
-    be deleted in it), a Telegram-only donor's, or a guest with a recorded policy acceptance."""
-    if not v.student and not one(con, """SELECT 1 FROM identities WHERE user_id = ? UNION ALL SELECT 1 FROM donations WHERE user_id = ?
+    be deleted in it), a Telegram-only donor's, or a guest with a recorded policy acceptance; in the iPhone app any guest's (the same rule)."""
+    if not v.student and not in_ios() and not one(con, """SELECT 1 FROM identities WHERE user_id = ? UNION ALL SELECT 1 FROM donations WHERE user_id = ?
                                          UNION ALL SELECT 1 FROM sponsor_consents WHERE user_id = ?
                                          UNION ALL SELECT 1 FROM users WHERE id = ? AND policy_version IS NOT NULL""", v.id, v.id, v.id, v.id):
         need_student(v)
@@ -42,6 +42,9 @@ def ask_delete(con, v: Viewer, photos: bool = False) -> dict:
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
         if photos:
             con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
+    with tx(con):  # after the request is in: a journal ahead of a failed commit would delete someone who saw an error
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:  # not called off meanwhile
+            wait_log(con, v.id, " photos" if one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{v.id}") else "")
     return me(con, v)
 
 
@@ -58,8 +61,9 @@ def _hand_over(con, uid: int) -> None:
     club with nobody else to the admin (deleting it would erase other people's events and photos)."""
     for (oid,) in rows(con, "SELECT org_id FROM org_members WHERE user_id = ? AND role = 'president'", uid):
         con.execute("UPDATE org_members SET role = 'member' WHERE org_id = ? AND user_id = ?", (oid, uid))
-        heir = one(con, f"""SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ? ORDER BY CASE role
-            {" ".join(f"WHEN '{r}' THEN {n}" for r, n in RANK.items())} END DESC, joined_at, user_id LIMIT 1""", oid, uid)
+        heir = next((h for h in rows(con, f"""SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ? ORDER BY CASE role
+            {" ".join(f"WHEN '{r}' THEN {n}" for r, n in RANK.items())} END DESC, joined_at, user_id""", oid, uid)
+                     if not signin.held_back(con, h["user_id"], oid, "president")), None)
         admin = one(con, """SELECT id FROM users WHERE role = 'admin' AND banned_at IS NULL AND id != ? AND tg_id > 0
             AND id IN (SELECT user_id FROM students) ORDER BY id LIMIT 1""", uid)
         new = heir["user_id"] if heir else admin["id"] if admin else None
@@ -79,14 +83,17 @@ def delete_due(con) -> tuple[list[str], list[str]]:
     for (uid,) in rows(con, "SELECT id FROM users WHERE delete_at <= ?", core.now()):
         try:
             with tx(con):
-                u = one(con, "SELECT role FROM users WHERE id = ? AND delete_at <= ?", uid, core.now())
+                u = one(con, "SELECT role, created_at FROM users WHERE id = ? AND delete_at <= ?", uid, core.now())
                 if not u or _paid_ahead(con, uid):
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
                 dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
+                listed = list_ids(con, uid)
+                listed += [payer_id(t) for (t,) in rows(con, """SELECT tg_id FROM users WHERE id = ? AND tg_id > 0
+                    AND EXISTS (SELECT 1 FROM donations WHERE user_id = users.id AND source = 'stars')""", uid)]
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)])
+                _deletion_log(con, uid, photos_too, [*(x for d in dmp for x in dmp_ids(d)), *listed], u["created_at"])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -113,7 +120,7 @@ def drain_deleted_files(con) -> None:
 # (tests/test_core.py checks the lists cover the schema). The nullable rest just lose the link.
 _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram account
 _DEL_GONE = {
-    ("fchan_private", "user_id"),
+    ("fchan_private", "user_id"), ("forum_notice_state", "user_id"),
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"), ("member_codes", "user_id"), ("look_grants", "user_id"),
@@ -153,6 +160,7 @@ _DEL_GONE = {
     ("research_answers", "user_id"),  # delete signed answer contents; anonymous answers have no account link
     ("research_participants", "user_id"),  # only the fact that I answered, never a link to an answer
     ("app_chats", "user_id"),  # whether I am in the app's channel and group (logic/appchats.py)
+    ("join_asks", "user_id"),  # the app's asks to come into them, and my answers
     ("helper_offers", "user_id"),  # my offers to help the app (helpus.py)
     ("team_asks", "user_id"),  # my asks to come to my club's event as a guest
     ("credit_team", "user_id"),  # my place in People of the app's Team
@@ -175,7 +183,9 @@ _DEL_GONE = {
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"), ("mutual_names", "user_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
+    ("named_links", "user_id"),  # never a person's row: a named invite link's own (signin.named_link)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
+    ("outside_opens", "user_id"), ("outside_going", "user_id"),  # the outside events I opened today and am going to (outside.py)
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
     ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
     ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
@@ -199,20 +209,47 @@ def _user_fks(con) -> list[tuple[str, str, bool]]:
     return out
 
 
+def _no_tg(con) -> int:
+    """A random negative tg_id: nothing derived from the account, a new one for each use."""
+    while one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg := -1 - secrets.randbelow(2**62)):
+        pass
+    return tg
+
+
 def _placeholder(con) -> int:
-    """The stand-in a deleted account's past leaves with: no name, no Telegram, never seen, a random negative
-    tg_id (nothing derived from the account, a new one for each deletion). What it holds keeps every count right (who
-    came, ratings, casting stages, a friend's "brought N"), and nothing leads back."""
-    while True:
-        tg = -1 - secrets.randbelow(2**62)
-        if not one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg):
-            return con.execute("""INSERT INTO users (tg_id, created_at, seen_at, can_dm, n_remind, n_new_events, n_friends, show_going)
-                VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (tg,)).lastrowid
+    """The stand-in a deleted account's past leaves with: no name, no Telegram, never seen. What it holds keeps every
+    count right (who came, ratings, casting stages, a friend's "brought N"), and nothing leads back."""
+    return con.execute("""INSERT INTO users (tg_id, created_at, seen_at, can_dm, n_remind, n_new_events, n_friends, show_going)
+        VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (_no_tg(con),)).lastrowid
+
+
+def ghost(con) -> int:
+    """The one placeholder all deleted accounts' anonymous posts share, and the team's questions (fchannel_question)."""
+    g = one(con, "SELECT u.id FROM meta m JOIN users u ON u.id = CAST(m.value AS INTEGER) WHERE m.key = 'anon_ghost'")
+    if g:
+        return g[0]
+    pid = _placeholder(con)
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(pid),))
+    return pid
+
+
+# SQL: a deleted account's row a ban keeps on its Telegram ID; coming back in the app is what fills it again
+EMPTIED = "seen_at = 0 AND tg_first_name = ''"
+
+
+def let_go(con, uid: int | None = None) -> None:
+    """A deleted account's row lets go of its Telegram ID, unless a ban (the app's, a club's) stands on it. Nightly for
+    all of them (daily.stats_day): a ban lifted since. One who came back has been seen, and keeps the row."""
+    for (gone,) in rows(con, f"""SELECT u.id FROM users u WHERE u.tg_id > 0 AND {EMPTIED} AND u.banned_at IS NULL
+            AND (? IS NULL OR u.id = ?) AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = u.id)
+            AND NOT EXISTS (SELECT 1 FROM students s WHERE s.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)""", uid, uid):
+        con.execute("UPDATE users SET tg_id = ?, created_at = 0, lang = 'ru' WHERE id = ?", (_no_tg(con), gone))
 
 
 def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
-    """Delete my data (consent withdrawn), run by delete_due after the week. The Telegram account stays a guest:
-    its settings and a club's ban stay on the Telegram ID. Future tickets are given up first, so
+    """Delete my data (consent withdrawn), run by delete_due after the week. The row lets go of
+    the Telegram ID and the settings (opening the app again makes a new one), unless a ban stands on it: the app's or a
+    club's stays on the Telegram ID. Future tickets are given up first, so
     seats free up and the waitlist moves. My part of what is over moves to a nameless placeholder, its free text
     blanked: who came to an ended event (or checked in at one going on), ratings, volunteering, done casting rounds, comments written as the club.
     Album photos I added stay without my name unless I asked them gone; everything else of mine is deleted.
@@ -253,40 +290,54 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute(f"UPDATE round_apps SET user_id = :p, answers = '{{}}', source = NULL WHERE user_id = :u AND round_id IN ({done})", me_)
         con.execute(f"""UPDATE round_votes SET user_id = :p, note = '' WHERE user_id = :u
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
-        # Private answers leave before live posts are transferred to a nameless account.
-        con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
+        # an anonymous post that was published: 'held' or 'hidden' only if it was out before (a moderator's Restore would publish it)
+        stays = "(anon = 1 OR org_id IS NOT NULL) AND (status = 'live' OR status IN ('hidden', 'held') AND posted_at IS NOT NULL)"
+        # Private answers leave before live posts are transferred to a nameless account (the policy: either account's
+        # deletion removes them, an anonymous post's too)
+        # (those to my anonymous posts that stay: in the nightly sweep with every placeholder's, daily.stats_day, so they
+        # never leave their writers' threads at the moment of my deletion)
+        con.execute(f"""DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?
+            AND NOT ({stays}))""", (v.id, v.id))
         # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
         con.execute("UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live' AND tg_msg IS NULL", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's
-        # my anonymous replies (fchan_replies: no user id, through my posts): sent ones under a post that stays live
-        # follow it to the placeholder; those under a post that goes now (held, hidden, deleted) leave the group too
-        # (the bot's round, with an edit fallback for old messages), and what never went out goes now
-        con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            WHERE p.user_id = ? AND p.status != 'live' AND r.tg_msg > 0""", (core.now(), v.id))
-        con.execute("DELETE FROM fchan_replies WHERE tg_msg IS NULL AND post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
-        # my masked comments (anon = 1) out in the group stay, as my anonymous posts do, under the placeholder all deleted
-        # accounts share (anon_ghost): removed with the named ones in one round, they would pair the mask with my name
-        masked = "FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies WHERE status = 'live' AND tg_msg > 0)"
-        ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
-        anon = one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 1", v.id) or \
-            one(con, "SELECT 1 " + masked, v.id)
-        if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
-            ghost = (_placeholder(con),)
-            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(ghost[0]),))
+        # replies under my posts (fchan_replies: no user id, through the posts): sent ones under a post that stays live
+        # follow it to the placeholder; those under a post that goes now leave the group too (the bot's round, with an
+        # edit fallback for old messages), and what never went out goes now
+        # (what I wrote as a club is the club's: it goes the anonymous ones' way, and nothing tells which leader left)
+        # whatever of mine is anonymous and was published stays as it is, a taken-down one too (to its 30 days, the
+        # sweep's), under the placeholder all deleted accounts share (anon_ghost): moderators see nothing change at my
+        # deletion. What never went out (held, or taken down before it did) and waiting edits go with me, as the policy says
+        kept_posts = f"SELECT id FROM fchan_posts WHERE user_id = ? AND {stays}"
+        leaving = f"SELECT id FROM fchan_posts WHERE user_id = ? AND NOT ({stays})"
+        con.execute(f"""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r
+            WHERE r.post_id IN ({leaving} AND status != 'live') AND r.tg_msg > 0""", (core.now(), v.id))
+        # (under a kept post only my own replies that never went out, waiting, held or taken down; others' stay with the post)
+        con.execute(f"""DELETE FROM fchan_replies WHERE tg_msg IS NULL AND (post_id IN ({leaving}) OR post_id IN ({kept_posts})
+            AND (status = 'live' OR status IN ('held', 'hidden') AND published_at IS NULL) AND id NOT IN (SELECT reply_id FROM fchan_signed))""", (v.id, v.id))
+        # my masked comments (anon = 1) out in the group, or taken down after, stay too: removed with the named ones in
+        # one round, they would pair the mask with my name
+        masked = """FROM fchan_signed WHERE user_id = ? AND (anon = 1 OR org_id IS NOT NULL) AND reply_id IN (SELECT id FROM fchan_replies
+            WHERE status = 'hidden' AND (tg_msg IS NOT NULL OR published_at IS NOT NULL) OR status = 'live' AND tg_msg > 0)"""
+        anon = one(con, kept_posts, v.id) or one(con, "SELECT 1 " + masked, v.id)
+        shared = ghost(con) if anon else None
         if anon:
-            con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (ghost[0], v.id))
+            con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (shared, v.id))
         # my signed comments (fchan_signed, signed with my name; masked ones never sent): out of the group in the same round, then the rows go
         signed = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
-        con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'tgcdel:' || r.tg_msg, ? " + signed + " AND r.tg_msg > 0", (core.now(), v.id))
+        con.execute("""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? """ + signed + """ AND r.tg_msg > 0
+            AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos f WHERE f.reply_id = r.id AND f.msg IS NOT NULL)""", (core.now(), v.id))
+        con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || f.msg, ? || ':photo'
+            FROM fchan_comment_photos f JOIN fchan_signed s ON s.reply_id = f.reply_id WHERE s.user_id = ? AND f.msg IS NOT NULL""", (core.now(), v.id))
         con.execute("DELETE FROM fchan_replies WHERE id IN (SELECT r.id " + signed + ")", (v.id,))
         con.execute("DELETE FROM comments WHERE user_id = :u AND deleted_at IS NOT NULL", me_)  # deleted or taken down: gone for good
         con.execute("UPDATE comments SET user_id = :p WHERE user_id = :u", me_)
-        for (msg,) in rows(con, "SELECT tg_msg FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 0 AND tg_msg > 0", v.id):
+        for (msg,) in rows(con, "SELECT tg_msg FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 0 AND org_id IS NULL AND tg_msg > 0", v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg}",))
-        # my posts' words as reported (a copy on an open report): gone with me
-        con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
+        # my posts' words as reported (a copy on an open report): gone with me, the kept ones' stay with them
+        con.execute(f"UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN ({leaving})", (v.id,))
         # my edits of my posts (no user id: through the posts), waiting or kept for the pace: gone with me, their photos too
         con.execute("DELETE FROM fchan_photos WHERE edit_id IN (SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ?)", (v.id,))
         con.execute("DELETE FROM fchan_edits WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
@@ -294,10 +345,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM fchan_coming WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
         # and my asks for help end now (the next round takes them down): nobody is left to come to
         con.execute("UPDATE fchan_posts SET help_until = ? WHERE user_id = ? AND help_until > ?", (core.now(), v.id, core.now()))
-        con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0", {**me_, "gone": core.GONE["ru"]})
+        con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0 AND org_id IS NULL", {**me_, "gone": core.GONE["ru"]})
         # the anonymous ones to one placeholder all deleted accounts share (anon_ghost, above): never the named ones' (that would pair them)
         if anon:
-            con.execute("UPDATE fchan_posts SET user_id = ? WHERE user_id = ? AND status = 'live' AND anon = 1", (ghost[0], v.id))
+            con.execute(f"UPDATE fchan_posts SET user_id = ? WHERE id IN ({kept_posts})", (shared, v.id))
         # album photos: without my name, or gone if I asked (ask_delete)
         drop = one(con, "DELETE FROM meta WHERE key = ? RETURNING 1", f"delphotos:{v.id}") is not None
         mine = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE added_by = ?", v.id)] if drop else []
@@ -329,6 +380,11 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""DELETE FROM pending_claims WHERE +user_id IS NULL AND (tg_id = (SELECT tg_id FROM users WHERE id = ?)
             OR username = (SELECT lower(tg_username) FROM users WHERE id = ?) OR phone = (SELECT phone FROM students WHERE user_id = ?)
             OR student_id = (SELECT student_id FROM students WHERE user_id = ?))""", (v.id,) * 4)
+        # my opens leave the counts of the links I opened: those still on record (today's), and the one that brought me (its
+        # record went that night). A later day's repeat open names nobody by then, so nothing can tell it was mine
+        con.execute("""UPDATE users SET link_opens = MAX(0, link_opens - MAX(id IS (SELECT referred_by FROM users WHERE id = :u),
+                (SELECT COUNT(*) FROM link_opens o WHERE o.sharer_id = users.id AND o.opener_id = :u)))
+            WHERE id IN (SELECT sharer_id FROM link_opens WHERE opener_id = :u UNION SELECT referred_by FROM users WHERE id = :u)""", me_)
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
@@ -388,11 +444,12 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             elif (t, c) not in _DEL_KEEP and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", v.id):
                 raise RuntimeError(f"deleting account {v.id}: {t}.{c} is in no list")  # the transaction rolls back
         con.execute("DELETE FROM profile_views WHERE viewer_id = ? OR user_id = ?", (v.id, v.id))  # no foreign keys either
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}"))  # unfinished Microsoft sign-ins and moves
+        con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}", f"ms_joined:{v.id}"))  # unfinished Microsoft sign-ins and moves
         con.execute("""DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))
         con.execute("""DELETE FROM meta WHERE key >= 'share:' AND key < 'share;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))  # cards waiting for the bot (core.share_hold)
+        con.execute("DELETE FROM meta WHERE key = ?", (f"terms:{v.id}",))  # the Terms accepted in the iPhone app (apple.accept_terms)
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fsearch:{v.id}:%",))  # this hour's count of my searches for people
         con.execute("DELETE FROM meta WHERE key >= ? AND key < ?", (f"gsearch:{v.id}:", f"gsearch:{v.id};"))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"flook:{v.id}:%",))
@@ -413,7 +470,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                           ("birthday", f"bd:{v.id}:%")):
             con.execute("DELETE FROM bot_outbox WHERE kind = ? AND ref LIKE ?", (kind, ref))
         con.execute("UPDATE audit_log SET target = 'user', data = '{}' WHERE target IN (?, ?)", (f"user:{v.id}", f"tgreport:{v.id}"))
-        con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'account_self_move' AND json_extract(data, '$.other') = ?", (v.id,))
+        con.execute("""UPDATE audit_log SET data = CASE WHEN json_extract(data, '$.undo') THEN '{"undo": true}' ELSE '{}' END WHERE action IN ('account_self_move', 'account_move') AND json_extract(data, '$.other') = ?""", (v.id,))
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
@@ -422,8 +479,16 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # a lifted take-down of my subject listing (logic/subjects.lift) names me and the subject: it and its undo go
         con.execute("""DELETE FROM audit_log WHERE action IN ('subject_lift', 'subject_unlift') AND target IN (SELECT target FROM audit_log
             WHERE action = 'subject_lift' AND json_extract(data, '$.user_id') = ?)""", (v.id,))
+        # one I had placed as a moderator: without me, its undo still works (subjects.unlift reads by_id)
+        con.execute("UPDATE audit_log SET data = json_set(data, '$.by_id', NULL) WHERE action = 'subject_lift' AND json_extract(data, '$.by_id') = ?", (v.id,))
         con.execute("UPDATE audit_log SET data = json_remove(data, '$.by') WHERE action IN ('team_link_join', 'grant_link_used') AND json_extract(data, '$.by') = ?", (v.id,))  # who made the link
+        con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = 'user' AND target_id = ? AND status = 'open'", (core.now(), v.id))
         con.execute("UPDATE reports SET note = NULL WHERE (target = 'user' AND target_id = ?) OR reporter_id IS NULL", (v.id,))
+        # last, as the lines above still read tg_id: my settings, then the Telegram ID itself
+        con.execute("""UPDATE users SET theme = NULL, lang = 'ru', seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
+            open_projects = 0, ask_pings = 0, can_friend = 1, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
+            n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0, can_dm = 0 WHERE id = ?""", (v.id,))  # can_dm: the bot writes again only once they come back
+        let_go(con, v.id)
         log_action(con, None, "delete_my_data", "user")
         con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",
                         ((f"del-file:{folder}:{path}",) for folder, paths in (("receipts", receipts), ("media", photos)) for path in paths))
@@ -436,8 +501,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
-from .journal import _deletion_log, _journal  # noqa: E402
+from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402
-from .signin import dmp_ids  # noqa: E402
+from .signin import dmp_ids, list_ids  # noqa: E402

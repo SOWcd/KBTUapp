@@ -11,7 +11,7 @@ from . import admin_common as cli, db
 from .admin_common import CLI_ID, EVENT_STDIN, _user, print
 from .logic import ARCHIVE, STUDENT_ID, ApiError, fix_identity, guests, log_action, now, one, rows
 from .logic.account import move
-from .logic.account.signin import staff_row
+from .logic.account.signin import end_access, staff_row
 from .logic.core import is_staff
 
 
@@ -61,7 +61,8 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
             con.execute("UPDATE users SET mark = ? WHERE id = ?", (None if args[2] == "none" else args[2], u["id"]))
         print(f"@{u['tg_username'] or u['tg_id']}: mark {args[2]}")
     elif cmd == "move" and (len(args) == 3 or args[3:] == ["--merge-credits"]):  # the owner checked both Telegrams with the student: no in-app proof to phish
-        a, b = _user(con, args[1]), _user(con, args[2])
+        a = one(con, "SELECT * FROM users WHERE id = ? AND tg_id < 0 AND created_at > 0", args[1][1:]) if args[1].startswith("#") else None
+        a, b = a or _user(con, args[1]), _user(con, args[2])  # '#<account id>': one a restore shut (signin.shut_out), on no Telegram
         cli._confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
         with db.tx(con):
             a, b = _confirmed_user(con, a), _confirmed_user(con, b)
@@ -69,8 +70,11 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
                 move.move(con, a, b, merge=len(args) == 4)
             except ValueError as exc:
                 sys.exit(f"refused: {exc}")
+            end_access(con, a["id"])
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
+        if a["banned_at"] is not None:
+            print("both are banned now: lift the owner's in Admin, the old Telegram's stays")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
         u = _user(con, args[1])
         cli._confirm(f"Unlink the KBTU account from Telegram {u['tg_id']}", confirmed)

@@ -1,4 +1,6 @@
 // Keep the matching rules in step with server/kbtu/logic/search.py.
+import type { OrgRef } from './api';
+
 const KK = '\u0451\u04d9\u0493\u049b\u04a3\u04e9\u04b1\u04af\u04bb\u0456';
 const RU = '\u0435\u0430\u0433\u043a\u043d\u043e\u0443\u0443\u0445\u0438';
 const lower = (s: string) => s.normalize('NFKC').toLowerCase();
@@ -212,3 +214,5 @@ type Named = { orig?: Record<string, string>; i18n?: Partial<Record<string, Reco
 /** A club's or an event's `keys` as shown, as typed (`orig`) and in each language the AI wrote (`i18n`). */
 export const namesOf = (x: Named, ...keys: string[]): (string | undefined)[] =>
   keys.flatMap((k) => [(x as Record<string, unknown>)[k] as string | undefined, x.orig?.[k], ...Object.values(x.i18n ?? {}).map((t) => t?.[k])]);
+/** A club by any of its names in any language, as the server's search. */
+export const clubHit = (o: OrgRef, q: string): boolean => hit(q, namesOf(o, 'name', 'abbr', 'short'));

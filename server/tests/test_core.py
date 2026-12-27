@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 
-from kbtu import bot, bot_dm, config, db, logic, app as server, texts
+from kbtu import bot_inline, bot_dm, config, db, logic, app as server, texts
 
 
 # the shared helpers live in helpers.py; re-exported here, where every test file has always imported them from
@@ -155,6 +155,9 @@ def test_frontend(env):
     assert "immutable" in r.headers["cache-control"]
     assert c.get("/").headers["cache-control"] == "no-cache"
     assert "immutable" in c.get("/map/u1/o.webp").headers["cache-control"]
+    r = c.get("/map/u0/o.webp")  # a page open since before a new cut: today's tile, not kept under the old name
+    assert (r.content, r.headers["cache-control"]) == (b"RIFF", "no-store")
+    assert c.get("/map/u0/none.webp").status_code == 404
     assert c.get("/api/nope", headers=tma(1)).status_code == 404
     r = c.get("/../../etc/passwd")
     assert "<title>app</title>" in r.text and "root:" not in r.text     # never leaves dist
@@ -166,12 +169,12 @@ def test_ears(env):
     import asyncio
     import json
     import httpx
-    from kbtu import bot, texts
+    from kbtu import bot_ears, texts
     c, cfg = env
     login(c, 10, "ali")
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET lang = 'kk', can_dm = 0 WHERE tg_id = 10")
-    t = bot.now()
+    t = logic.now()
     msgs = [{"chat": {"id": 10, "type": "private"}, "from": {"id": 10, "language_code": "ru"}, "date": t, "text": "/start ev_5"},
             {"chat": {"id": 11, "type": "private"}, "from": {"id": 11, "language_code": "en"}, "date": t, "text": "hi"},
             {"chat": {"id": -5, "type": "group"}, "from": {"id": 12}, "date": t, "text": "/start"},
@@ -186,7 +189,7 @@ def test_ears(env):
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
     assert asyncio.run(go()) == 11 and [m["chat_id"] for m in sent] == [10, 11]
     url = lambda m: m["reply_markup"]["inline_keyboard"][0][0]["url"]
     assert sent[0]["text"] == texts.bot_message("kk", "welcome")[0] and url(sent[0]).endswith("?startapp=ev_5")
@@ -204,7 +207,7 @@ def test_postman(env, monkeypatch):
     import asyncio
     import json
     import httpx
-    from kbtu import bot, outbox
+    from kbtu import outbox
     c, cfg = env
     login(c, 10, "ali")
     con = db.connect(cfg.db_path)
@@ -212,6 +215,7 @@ def test_postman(env, monkeypatch):
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ev_row(con, 20003, title="Hack <night>", start=1791090000)
     uid = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid,))
     for kind, ref in (("usage_week", "uw:20003"), ("seat_free", "event:20003"), ("new_event", "event:20003"), ("event_changed", "event:404:1")):
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, 0)", (uid, kind, ref))
     sent = []
@@ -237,7 +241,7 @@ def test_postman(env, monkeypatch):
     con.execute("DELETE FROM bot_outbox")
     con.execute("UPDATE users SET can_dm = 1")
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'seat_free', 'event:20003', 0)", (uid,))
-    stale = bot.rows(con, "SELECT b.*, u.tg_id, u.lang, u.can_dm FROM bot_outbox b JOIN users u ON u.id = b.user_id")
+    stale = logic.rows(con, "SELECT b.*, u.tg_id, u.lang, u.can_dm FROM bot_outbox b JOIN users u ON u.id = b.user_id")
     sent.clear()
 
     async def postman():
@@ -348,7 +352,7 @@ def test_public_link_routes(env, client):
     assert r.status_code == 200
     assert r.json()["url"] == bot_url + "?start=login_" + r.json()["nonce"]
     with db.connect(cfg.db_path) as con:
-        body = bot.inline_answer(cfg, con, {"id": "q", "from": {"id": 100, "language_code": "en"}, "query": ""})
+        body = bot_inline.inline_answer(cfg, con, {"id": "q", "from": {"id": 100, "language_code": "en"}, "query": ""})
         assert body["button"]["web_app"]["url"] == origin + "/"
 
     me = login(c, 10, "ali")
@@ -361,7 +365,7 @@ def test_public_link_routes(env, client):
     r = c.post("/api/share", headers=tma(10), json={"kind": "rf", "id": "0", "link": True})
     assert r.status_code == 200 and r.json()["link"] == bot_url + "?startapp=r_" + me["referrals"]["code"]
     with db.connect(cfg.db_path) as con:
-        body = bot.inline_answer(cfg, con, {"id": "q", "from": {"id": 10}, "query": ""})
+        body = bot_inline.inline_answer(cfg, con, {"id": "q", "from": {"id": 10}, "query": ""})
         card = next(x for x in body["results"] if x["id"] == "rf")
         assert card["reply_markup"]["inline_keyboard"][0][0]["url"] == r.json()["link"]
 

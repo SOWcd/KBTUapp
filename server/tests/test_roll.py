@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import httpx
+import pytest
 
 from kbtu import checkin, logic, roll
 from helpers import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
@@ -55,6 +56,36 @@ def test_pick():
     assert roll.pick(xs, _p("Tim", "Twin")) is None                             # two rows fit: the organizer's call
     assert roll.pick(xs, _p("Ann", "Testov", manual=None)) is None              # a Telegram name proves nothing
     assert roll.pick([], _p("Ann", "Testov")) is None
+    old = _x("o", "Testov Ann", tg="old_tg")                                    # a pasted @username gone old: the name still finds her
+    assert roll.pick([old], _p("Ann", "Testov", tg="new_tg")) == "o" and roll.pick([{**old, "email": "#g1"}], _p("Ann", "Testov", tg="new_tg")) is None
+
+
+def test_a_guest_row_takes_the_full_name():
+    """A guest list's row is a ticket: every word of its name is the account's, or a patronymic it lacks."""
+    fits = lambda name, *who: roll.pick([_x("k", name, email="#g1")], _p(*who)) == "k"  # noqa: E731
+    assert not fits("Sarsenov Ali Bek", "Ali", "Bek") and not fits("Ali Bek Sarsenov", "Ali", "Bek")
+    assert not fits("Ali Bek Testov", "Ali Bek", "Sarsenov")                    # two first names, another surname
+    assert not fits("Sarsenov Ali Bek", "Ali", "Sarsenov")
+    assert fits("Bek Ali", "Ali", "Bek") and fits("Sarsenov Ali", "Ali Bek", "Sarsenov")
+    for patronymic in ("Serikovich", "Serikuly", "\u0421\u0435\u0440\u0438\u043a\u04b1\u043b\u044b",
+                       "Serik uly", "\u0421\u0435\u0440\u0456\u043a \u04b1\u043b\u044b", "\u0421\u0435\u0440\u0456\u043a \u049b\u044b\u0437\u044b", "Serik ugli", "\u0421\u0435\u0440\u0456\u043a\u0442\u0435\u0433\u0456"):
+        assert fits(f"Sarsenov Ali {patronymic}", "Ali", "Sarsenov")
+    assert fits("Serik uly Ali", "Ali", "Serik uly")                            # the surname itself in two words
+    assert not fits("Sarsenov Bek Ali uly", "Ali", "Sarsenov")                  # Ali's son is not Ali
+    assert fits("Sarsenova Aru Serikkyzy", "Aru", "Sarsenova") and fits("Sarsenova Aru Serikovna", "Aru", "Sarsenova")
+    for son in ("o'g'li", "o\u2018g\u2018li", "o\u02bbg\u02bbli", "o\u2019g\u2019li"):    # the Uzbek one, whatever the apostrophe
+        assert fits(f"Karimov Sardor Alisher {son}", "Sardor", "Karimov")
+    assert roll.pick([_x("p", "Sarsenov Ali Bek")], _p("Ali", "Bek")) == "p"     # a pasted list is no ticket: as before
+
+
+def test_a_surname_in_one_word_or_two_is_the_same():
+    two, one = "\u0421\u0435\u0440\u0456\u043a \u04b1\u043b\u044b", "\u0421\u0435\u0440\u0456\u043a\u04b1\u043b\u044b"
+    for sheet, last in ((two, one), (one, two), ("Serik uly", one), ("Serikkyzy", "Serik kyzy")):
+        for email in ("#x", "#g1"):
+            assert roll.pick([_x("k", f"{sheet} Ali", email=email)], _p("Ali", last)) == "k"
+            assert roll.pick([_x("k", f"{sheet} Ali", "24B1", email=email)], _p("Ali", last, "24B1")) == "k"
+        assert roll.pick([_x("k", sheet)], _p("Ali", last)) == "k"
+    assert roll.pick([_x("k", "Bek uly Ali"), _x("s", "Serik uly Ali")], _p("Ali", "Serik uly")) == "s"    # "uly" is no name to share
 
 
 def test_one_tap_scan_states_link_hand_finish(env, con):
@@ -116,6 +147,18 @@ def test_one_tap_scan_states_link_hand_finish(env, con):
     con.close()
 
 
+def test_profile_badge_counts_on_expected_row(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    student = login(c, 1, "ann")
+    sid = _start(c, 9, org=oid).json()["session"]
+    assert c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Ann Testov"}).status_code == 200
+    assert c.post(f"/api/screens/{sid}/badge", headers=tma(9), json={"qr": f"u_{student['qr']}"}).status_code == 200
+    board = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    assert [(r["user"], r["how"]) for r in board["rows"]] == [(student["id"], "scan")]
+    assert board["other"] == []
+
+
 def test_event_gives_title_and_list_whatever_its_status(env, con):
     c, cfg = env
     oid = _club_runs(c, con, 9, "dana", "chess")
@@ -147,8 +190,9 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
         con.execute("INSERT INTO registrations (event_id, user_id, status, cancel_reason, ticket_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 0)",
                     (eid, ids[tg], st, "removed" if st == "cancelled" else None, f"t{tg}"))
     b = _start(c, 9, event=eid).json()
-    for tg in (1, 2, 3):
+    for tg in (1, 3):
         assert _scan(c, tg, b["param"]).json()["done"]
+    assert _scan(c, 2, b["param"]).json()["refused"]
     reg = lambda tg: con.execute("SELECT checked_in_at, checked_in_by, checkin_manual FROM registrations WHERE event_id = ? AND user_id = ?", (eid, ids[tg])).fetchone()  # noqa: E731
     at = reg(1)[0]
     assert at and reg(1)[1:] == (None, 0)                                       # her seat: checked in, by her own scan
@@ -166,10 +210,10 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
     # a paid, an 18+ or a team event: a ticket, the door's own look, the teams consent; never a seat by a scan
     for on, off in (("price = 1, pay_to_name = 'A', pay_phone = '+77000000000'", "price = NULL"), ("age_check = 1", "age_check = 0"), ("team_max = 1", "team_max = NULL")):
         con.execute(f"UPDATE events SET {on} WHERE id = ?", (eid,))
-        assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
+        assert _scan(c, 8, b["param"]).json()["refused"] and reg(8) is None
         con.execute(f"UPDATE events SET {off} WHERE id = ?", (eid,))
     con.execute("UPDATE events SET seats = 4 WHERE id = ?", (eid,))            # full: no seat past the last one
-    assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
+    assert _scan(c, 8, b["param"]).json()["refused"] and reg(8) is None
     con.execute("UPDATE events SET seats = NULL WHERE id = ?", (eid,))
     con.execute("DELETE FROM registrations WHERE event_id = ? AND user_id IN (?, ?)", (eid, ids[3], ids[7]))
     assert con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] == 3
@@ -184,9 +228,25 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
 
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() + 9 * 86400, eid))
     con.execute("UPDATE registrations SET checked_in_at = NULL WHERE event_id = ?", (eid,))
-    _scan(c, 1, b["param"])
-    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
-    assert reg(1)[0] is None and reg(4)[0] is None                              # a roll call days before: its door isn't open
+    assert _scan(c, 1, b["param"]).json()["message"] == "not_open"             # a roll call days before: its door isn't open, and says so
+    assert c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True}).json()["message"] == "not_open"
+    assert reg(1)[0] is None and reg(4)[0] is None
+    con.close()
+
+
+def test_a_cancelled_event_ends_its_roll_call(env, con):
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob")
+    eid = con.execute("""INSERT INTO events (org_id, title, description, place, starts_at, status, created_at, updated_at)
+        VALUES (?, 'Night', '', '', ?, 'published', 0, 0)""", (oid, logic.now())).lastrowid
+    b = _start(c, 9, event=eid).json()
+    assert _scan(c, 1, b["param"]).json()["done"] and _scan(c, 50, b["param"], "Guest").json()["done"] is False
+    marks = lambda: con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ?", (b["session"],)).fetchone()[0]  # noqa: E731
+    n = marks()
+    assert c.post(f"/api/events/{eid}/cancel", headers=tma(9)).status_code == 200
+    assert _scan(c, 2, b["param"]).json()["message"] == "qr"   # closed: nobody is told they are checked in
+    assert marks() == n == 2                                    # what was collected stays
     con.close()
 
 
@@ -210,6 +270,13 @@ def test_csv_goes_to_the_chat(env, con, monkeypatch):
     data, (name, body, _) = sent[0]
     text = body.decode("utf-8-sig").splitlines()
     assert name == "roll.csv" and data["chat_id"] == "9" and data["caption"].startswith("\U0001f4cb") and "1" in data["caption"]
+    # no chat with the bot (never started, an Apple sign-in): said so, not "the server is down"
+    async def no_chat(_, url, *, data, files):
+        return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "Bad Request: chat not found"})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", no_chat)
+    r = c.post(f"/api/roll/{b['session']}/csv", headers=tma(9))
+    assert (r.status_code, r.json()["message"]) == (403, "no_dm")
     assert text[1].split(";")[1] == "Ann Testov" and text[2].split(";")[1] == "'=Absent" and text[3].split(";")[1] == "Guest"
     con.close()
 
@@ -285,3 +352,38 @@ def test_seed_caps_the_list(env, con, monkeypatch):
     monkeypatch.setattr(roll, "ROWS", 2)
     assert len(_start(c, 9, event=eid).json()["rows"]) == 2                     # the seat and one guest: ROWS in all
     con.close()
+
+
+def test_scanned_keeps_claimed_account_rows_and_name_fallback(env, con):
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
+    b = _start(c, 9, org=oid).json()
+    sid, p = b["session"], b["param"]
+    con.execute("INSERT INTO qr_expected (session_id, email, full_name) VALUES (?, ?, 'Account seat')", (sid, f"#u{ann['id']}"))
+    key = con.execute("SELECT door_key FROM qr_expected WHERE session_id = ?", (sid,)).fetchone()[0]
+    _scan(c, 2, p)
+    con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, bob["id"]))
+    # A manual link is never stolen, including by the account named on that row.
+    _scan(c, 1, p)
+    assert con.execute("SELECT list_key FROM qr_marks WHERE session_id = ? AND user_id = ?", (sid, ann["id"])).fetchone()[0] is None
+    roll._add(con, sid, {"name": "Ann Testov", "sid": None, "tg": None})
+    _scan(c, 1, p)
+    assert con.execute("SELECT list_key FROM qr_marks WHERE session_id = ? AND user_id = ?", (sid, ann["id"])).fetchone()[0] not in (None, key)
+    assert con.execute("SELECT list_key FROM qr_marks WHERE session_id = ? AND user_id = ?", (sid, bob["id"])).fetchone()[0] == key
+
+
+@pytest.mark.parametrize("text, matched", [("Ann Testov", True), ("Someone Else", False)])
+def test_pasting_after_a_scan_returns_a_working_qr(env, con, text, matched):
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob")
+    b = _start(c, 9, org=oid).json()
+    sid = b["session"]
+    assert _scan(c, 1, b["param"]).json()["done"]
+    response = c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": text})
+    assert response.status_code == 200
+    b = response.json()
+    assert (b["rows"][0]["how"] == "scan") == matched
+    assert b["param"] and b["param"].startswith(f"ci_{sid}_")
+    assert _scan(c, 2, b["param"]).json()["done"]

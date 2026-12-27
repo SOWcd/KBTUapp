@@ -1,17 +1,17 @@
 """The forum UI rework's server side (Nov 10, Codex's ranked list): the feed's time is when the post went out, never when
-it was written; no commenters' faces under an anonymous post; why the AI hid my post survives a reload (to me alone); no
+it was written; what the faces by a count may tell; why the AI hid my post survives a reload (to me alone); no
 pace."""
 from __future__ import annotations
 
 import pytest
 
-from kbtu import db
+from kbtu import db, logic
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import setup, tick
 from test_fchannel_photos import TG, upload
 
 
-def test_public_time_and_no_faces_on_anonymous(env, monkeypatch):
+def test_public_time_and_faces_on_anonymous(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")
     login(c, 1, "ann"), login(c, 2, "bob"), login(c, 4, "mod")
     con = db.connect(cfg.db_path)
@@ -23,12 +23,71 @@ def test_public_time_and_no_faces_on_anonymous(env, monkeypatch):
     row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == p["id"])
     out = con.execute("SELECT posted_at FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
     assert out > 1000 and row["at"] == out                                                        # when it went out
-    # a comment by an app student under it: still no faces (its author's, or its absence, would tell)
+    # its author, commenting there from Telegram, stands as anyone does: left out, their absence would tell
     con.execute("UPDATE fchan_posts SET comments = 1 WHERE id = ?", (p["id"],))
-    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (5, ?, 2, 0)", (p["id"],))
-    con.execute("UPDATE students SET consent_version = 'staff'")
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (5, ?, 1, ?)", (p["id"], logic.now()))
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
     row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(4)).json()["posts"] if x["id"] == p["id"])
-    assert row["comments"] == 1 and row["faces"] == []
+    assert row["comments"] == 1 and [f["name"] for f in row["faces"]] == ["A"]
+    con.close()
+
+
+@pytest.mark.parametrize("anon", [0, 1])
+def test_faces_by_the_count_tell_nothing_of_a_mask(env, monkeypatch, anon):
+    """One mask per nick, a blank one, the same for every reader; the same person's signed comments are a face apart. What
+    happens to an account (a ban, a block, a consent) moves its face alone, never its mask. Private answers, the author's
+    own mask, hidden and unsent comments are in nobody's stack."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    ann, bob, cat, dan = (login(c, i, n)["id"] for i, n in enumerate(("ann", "bob", "cat", "dan"), 1))
+    monkeypatch.setattr(logic.fchannel, "FACES", 10)
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, comments, created_at, posted_at, nick_a, nick_n)
+        VALUES (900, ?, 'Who is in the library?', ?, 'live', 900, 5, 0, 0, 0, 0)""", (ann, anon))
+
+    def say(msg: int, who: int | None, nick: tuple = (None, None), status: str = "live", sent: bool = True) -> None:
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, 900, 'Me too', ?, ?, 0)", (msg, status, msg if sent else None))
+        if who:
+            con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, ?, ?)", (msg, who, int(nick[0] is not None), *nick))
+
+    def stack(tg: int) -> list[dict]:
+        return next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(tg)).json()["posts"] if x["id"] == 900)["faces"]
+    mask, face = {"avatar": None, "name": "", "birthdayToday": False}, {"avatar": None, "name": "B", "birthdayToday": False}
+    say(10, bob)
+    say(11, bob, (1, 2))
+    say(12, cat, (3, 4))
+    say(13, bob, (1, 2))
+    assert all(stack(tg) == [mask, mask, face] for tg in (1, 2, 3, 4))      # the author's, the masked ones' own and a stranger's screen
+    assert stack(9) == []                                                   # a guest: the number alone
+    monkeypatch.setattr(logic.fchannel, "FACES", 2)
+    assert stack(4) == [mask, mask]
+    monkeypatch.setattr(logic.fchannel, "FACES", 10)
+    # not in it: private answers (to their two people either), the author's own mask, a hidden and an unsent comment
+    con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
+        VALUES (1, 900, ?, 'For you alone', 0, NULL, NULL, 0, 'fpa1'), (2, 900, ?, 'For you alone', 1, 5, 6, 0, 'fpa1')""", (cat, cat))
+    say(14, None)
+    say(15, cat, status="hidden")
+    say(16, cat, sent=False)
+    assert all(stack(tg) == [mask, mask, face] for tg in (1, 2, 3, 4))
+    # bob banned, his consent gone, blocked by dan: his face goes, both masks stay
+    for off, on in (("UPDATE users SET banned_at = 1 WHERE id = ?", "UPDATE users SET banned_at = NULL WHERE id = ?"),
+                    ("UPDATE students SET consent_version = 'old' WHERE user_id = ?", f"UPDATE students SET consent_version = '{logic.CONSENT}' WHERE user_id = ?")):
+        con.execute(off, (bob,))
+        assert stack(4) == [mask, mask]
+        con.execute(on, (bob,))
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (dan, bob))
+    assert stack(4) == [mask, mask] and stack(3) == [mask, mask, face]
+    # a mask taken down leaves the face where it was, and the other way round
+    con.execute("UPDATE fchan_replies SET status = 'hidden' WHERE id IN (11, 13)")
+    assert stack(3) == [mask, face]
+    con.execute("UPDATE fchan_replies SET status = 'live' WHERE id IN (11, 13)")
+    con.execute("UPDATE fchan_replies SET status = 'hidden' WHERE id = 10")
+    assert stack(3) == [mask, mask]
+    # a Telegram comment a moderator is to look at again (photo_hidden) shows no face, as it shows no words
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body) VALUES (20, 900, ?, ?, 'Look')", (dan, logic.now()))
+    assert [f["name"] for f in stack(3)] == ["D", "", ""]
+    con.execute("UPDATE fchan_comments SET photo_hidden = 1 WHERE msg_id = 20")
+    assert stack(3) == [mask, mask]
     con.close()
 
 

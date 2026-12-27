@@ -5,9 +5,7 @@
 import { deviceOrientation, on, tg } from '../lib/tg';
 import { tiltFrom, upOf } from './tilt';
 import { capped, measure } from '../lib/frames';
-
-/** Telegram Android appends the device performance class to the User-Agent; LOW turns power saving on (in Auto) */
-export const LOW = /;\s*LOW\)/.test(navigator.userAgent);
+import { LOW } from '../lib/lean';
 
 const lit = new Set<HTMLElement>();
 // Only visible glass is restyled while the light moves, avoiding main-thread work for hidden layers.
@@ -79,9 +77,15 @@ function startTilt() {
 
 // iOS rebuilds hidden backdrop-filter layers a few frames after returning. Leave solid, then glide back to
 // clear (base.css, 360 ms) once the blur is ready, so the first frame never shows bare glass.
-let wake: ReturnType<typeof setTimeout> | undefined;
-const away = () => { clearTimeout(wake); document.documentElement.classList.add('glass-wake'); };
-const back = () => { clearTimeout(wake); wake = setTimeout(() => document.documentElement.classList.remove('glass-wake'), 450); };
+// Glass that is always solid (power saving, Reduce Transparency) has nothing to hide and keeps its colour.
+let wake = 0;
+const root = document.documentElement;
+const away = () => {
+  clearTimeout(wake); wake = 0;
+  if (Number(getComputedStyle(root).getPropertyValue('--solid')) !== 1) root.classList.add('glass-wake');
+};
+// Telegram's `activated` and the page's visibilitychange both come on a return: the first one counts
+const back = () => { wake ||= window.setTimeout(() => { wake = 0; root.classList.remove('glass-wake'); }, 300); };
 document.addEventListener('visibilitychange', () => (document.hidden ? away() : back()));
 on('deactivated', away);
 on('activated', back);
@@ -106,8 +110,10 @@ export function bloomAt(node: HTMLElement, e: PointerEvent) {
   // so even a quick tap sees the full bloom.
   const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
   if (!lit) return fx.remove();
-  const ends = ['pointerup', 'pointercancel', 'contextmenu'];
-  const off = () => {
+  const ends = ['pointerup', 'pointercancel', 'contextmenu', 'blur'];
+  const off = (end: Event) => {
+    // another finger's release is not this one's, nor a field losing its focus the window's leaving
+    if (end.type === 'blur' ? end.target !== window : end.type !== 'contextmenu' && (end as PointerEvent).pointerId !== e.pointerId) return;
     for (const t of ends) removeEventListener(t, off, true);
     void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(0.6)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
       .catch(() => {}).then(() => fx.remove());

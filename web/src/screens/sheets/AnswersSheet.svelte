@@ -65,4 +65,5 @@
   .lb i { color: var(--danger-text); font-style: normal; }
   .err { color: var(--danger-text); }
   .opts { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-1) 0; }
+  .opts :global(.fc) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; text-align: left; } /* a long option wraps, as in Answers */
 </style>

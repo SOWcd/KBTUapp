@@ -1,6 +1,7 @@
-// The shell's tabs: which are built and drawn, their pages' chunks, the one left as it fades. App calls
+// The shell's tabs: which are built and drawn, their pages' chunks, whether one has been switched to. App calls
 // tabShell once as it starts and reads the result in its markup.
 import { untrack, type Component } from 'svelte';
+import { atRest, lean } from '../lean';
 import { warmMap } from '../map';
 import { count, timed } from '../stats';
 import { areaOn, session } from './session.svelte';
@@ -42,32 +43,25 @@ export function tabShell(tabs: () => Tab[]) {
   // at 4x CPU). So each one, once built, is drawn once in a later idle moment, unseen (.drawing), then skipped again with
   // its layout kept; the tap only shows it.
   let drawing = $state<string | null>(null);
-  // the tab just left stays drawn while it fades out (.tab.out), then is skipped again; the new one fades in once it is
-  // gone (`after`, kept until the next switch). Set before the DOM changes (pre), so it never goes hidden in between.
-  // Nothing fades out and the new one comes at once under reduced motion, and on a tap while another tab is still
-  // leaving: the one left now hasn't shown yet, a fade out would flash it
-  let leaving = $state<Tab | null>(null);
-  let after = $state(false);
-  let lastTab = ui.tab;
-  $effect.pre(() => {
-    const k = ui.tab;
-    if (k === lastTab) return;
-    const out = untrack(() => leaving) || matchMedia('(prefers-reduced-motion: reduce)').matches ? null : lastTab;
-    leaving = out;
-    after = !!out;
-    lastTab = k;
-  });
+  // a tab switched to arrives on a short move of its own (AppTabs' .tab.on.in); the one left is gone in that frame.
+  // The launch's first tab has nothing to arrive after, so it never moves. Marked before the DOM changes (pre)
+  let moved = $state(false);
+  const first = ui.tab;
+  $effect.pre(() => { if (ui.tab !== first) moved = true; });
+  // On a lean phone (lib/lean.ts) each step also waits for the finger to rest, and the map for its button's menu
+  // (ui/places.ts): MapLibre, its workers and tiles are the heaviest thing here, and most launches never open it.
+  const step = (fn: () => void) => { if (lean()) atRest(() => idle(fn)); else idle(fn); };
   function prebuild() {
     const k = tabs().find((x) => !built[x] && (x !== 'club' || session.ready));
     if (session.banned) return;
     // the tabs are built: now the map, with MapLibre, its workers and the first floor (owner, Nov 15: the first tap on
     // the map opens it at once, no blank frame)
-    if (!k) { if (areaOn('map')) idle(warmMap); return; }
+    if (!k) { if (areaOn('map') && !lean()) idle(warmMap); return; }
     built[k] = true;
-    const draw = () => idle(() => {
-      if (ui.tab === k) { idle(prebuild); return; }
+    const draw = () => step(() => {
+      if (ui.tab === k) { step(prebuild); return; }
       drawing = k;
-      requestAnimationFrame(() => setTimeout(() => { drawing = null; idle(prebuild); }));
+      requestAnimationFrame(() => setTimeout(() => { drawing = null; step(prebuild); }));
     });
     // a tab in its own chunk is drawn unseen once the chunk is in (else the first tap would lay it out)
     if (pageReady(k)) draw(); else loadPage(k).then(draw, draw);
@@ -82,9 +76,7 @@ export function tabShell(tabs: () => Tab[]) {
   });
   return {
     pages, built, pageReady, loadPage, prebuild,
+    get moved() { return moved; },
     get drawing() { return drawing; },
-    get after() { return after; },
-    get leaving() { return leaving; },
-    set leaving(v: Tab | null) { leaving = v; },
   };
 }

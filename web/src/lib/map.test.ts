@@ -5,7 +5,7 @@ import ru from './i18n/ru';
 import { BLDG2_2GIS, SPOTS, spotNames, wordKey, DOOR_KEYS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 import { rank } from './find';
-import { EN_SPOTS, KK_SPOTS } from './i18n/spots';
+import { ALSO, EN_SPOTS, KK_SPOTS } from './i18n/spots';
 
 it('opens campus sides and known rooms on the selected floor', () => {
   const rooms = uniqRooms as unknown as Record<string, number[][]>[];
@@ -55,6 +55,34 @@ it('finds the floor of a room, never of an address', () => {
   expect(roomOf('045')).toBe('45');
   expect(roomOf('43\u0430')).toBe('43a');
   expect(floorOf('12 \u043c\u043a\u0440')).toBe(null);
+  // a room's own name reads as itself: 43v (typed with the Cyrillic letter) and the plan's 868c
+  expect(roomOf('43\u0432')).toBe('43v');
+  expect(floorOf('43v')).toBe(0);
+  expect(floorOf('251v')).toBe(2);
+  for (const r of ['868c', '868\u0441']) expect([roomOf(r), floorOf(r)]).toEqual(['868c', 0]);
+  expect(floorOf('868')).toBe(null);
+  // however it is written: the word in Latin, the building first, the letter apart, words after it
+  for (const [p, r] of [['Aud. 305', '305'], ['aud 251a', '251a'], ['kab 158', '158'], ['№305', '305'], ['#305', '305'], ['Main building, 305', '305'], ['\u0413\u043b\u0430\u0432\u043d\u044b\u0439 \u043a\u043e\u0440\u043f\u0443\u0441, 305', '305'], ['251 a', '251a'], ['251-\u0430', '251a'], ['400 A', '400a'], ['47 (Gamedev)', '47'], ['45 \u043a\u0430\u0431', '45'], ['43 \u0430', '43a'], ['86\u0441', '86c'], ['305 \u0432 14:00', '305']]) expect(roomOf(p), p).toBe(r);
+  for (const p of ['43g', '43\u0433']) expect(roomOf(p)).toBe('43\u0433'); // the plan prints the Cyrillic letter
+  expect(roomOf('\u041a\u0430\u0431\u0430\u043d\u0431\u0430\u0439 150')).toBe(null); // a street that starts as "kab" does
+});
+
+it('the list of rooms is our plan, then Uni-Q\u2019s: as rooms.mjs makes it now', async () => {
+  const { allRooms } = await import('../../tools/map/rooms.mjs' as string);
+  const [labels, versions, graph] = (await Promise.all([import('../assets/map/labels.json'), import('../assets/map/versions.json'), import('../../../server/kbtu/map_graph.json')])).map((m) => m.default) as { rooms: unknown }[];
+  expect(JSON.stringify(uniqRooms) === JSON.stringify(allRooms(labels, versions.rooms, graph)), 'run node tools/map/rooms.mjs').toBe(true);
+});
+
+it('finds toilets, printing and food by any word for them; the places are where a student may go', () => {
+  const found = (q: string) => rank(q, SPOTS, spotNames, 20).map((x) => x.item);
+  const wc = SPOTS.filter((s) => s.wc);
+  for (const q of ['\u0422\u0443\u0430\u043b\u0435\u0442', 'WC', 'toilet', '\u0434\u04d9\u0440\u0435\u0442\u0445\u0430\u043d\u0430']) expect(found(q), q).toHaveLength(wc.length);
+  expect(found('\u0442\u0443\u0430\u043b\u0435\u0442 \u0430\u04312').map((s) => s.k)).toEqual(['wcMAb2', 'wcFAb2']);
+  for (const q of ['printer', '\u043f\u0440\u0438\u043d\u0442\u0435\u0440']) expect(found(q)[0]?.room, q).toBe('158');
+  expect(found('\u0435\u0434\u0430').map((s) => s.k)).toEqual(['canteen', 'foodTb1']);
+  // no student place inside the staff zones, each of them on the plan
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  for (const s of SPOTS) if (s.room) { expect(rooms[floorOf(s.room)!][s.room], s.k).toBeTruthy(); if (!s.adm) expect(adminZone(s.room), s.k).toBe(false); }
 });
 
 it('knows a named campus place however the organizer typed it, never a place in town', () => {
@@ -89,7 +117,7 @@ it('knows a named campus place however the organizer typed it, never a place in 
 });
 
 it('three libraries: the bare word finds them all, the scientific one first', () => {
-  for (const q of SPOTS.find((s) => s.k === 'library')!.also!) {
+  for (const q of ALSO.library) {
     expect(rank(q, SPOTS, spotNames).slice(0, 3).map((x) => x.item.k), q).toEqual(['library', 'libCulture', 'libSocial']);
     expect(spotOf(q)?.k).toBe('library');
   }
@@ -185,8 +213,8 @@ describe('the map frame', () => {
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf(true, 2)).toMatch(/map\/k6d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
-    expect(overview(false, 0)).toMatch(/map\/k6\/f0\/6\/32_32\.webp$/); // the basement is ours too
+    expect(tilesOf(true, 2)).toMatch(/map\/k7d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(overview(false, 0)).toMatch(/map\/k7\/f0\/6\/32_32\.webp$/); // the basement is ours too
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
   });

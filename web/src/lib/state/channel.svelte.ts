@@ -5,12 +5,15 @@
 // come on its first pick, and until they do its posts among the loaded ones stand in (the tap answers in the frame).
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumTag, type ForumWhy } from '../api';
 
-export type FeedKey = ChannelOrder | ForumTag;  // the feed whole ('new', the newest first) or one topic's
+/** the feed whole ('new', the newest first), one topic's, or the Minecraft server's builds ('mc', a post's `topic`:
+ *  their own place, screens/forum/Smp; the whole feed and the topics leave them out, as the server does) */
+export type FeedKey = ChannelOrder | ForumTag | 'mc';
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0, failed: false });
-export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag, ReturnType<typeof empty>>>>({ new: empty() });
+export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag | 'mc', ReturnType<typeof empty>>>>({ new: empty() });
 /** the feeds held: the whole one, and each topic's picked so far */
 export const feedKeys = () => Object.keys(pages) as FeedKey[];
-const page = (key: FeedKey) => (pages[key] ??= empty());
+// read back through the state: the assignment's own value is the plain object, which no screen watches
+const pageOf = (key: FeedKey) => { pages[key] ??= empty(); return pages[key]!; };
 export const channel = $state({
   visit: null as ChannelVisit | null, order: 'new' as ChannelOrder, tag: null as ForumTag | null,
   focus: null as number | null, why: {} as Record<number, ForumWhy>,
@@ -19,18 +22,18 @@ export const channel = $state({
     const tag = this.tag;
     return (tag && pages[tag]?.posts) ?? (tag ? pages[this.order].posts?.filter((p) => p.tag === tag || p.id < 0) ?? null : pages[this.order].posts);
   },
-  set feed(posts: ChannelFeedPost[] | null) { page(this.key).posts = posts; },
+  set feed(posts: ChannelFeedPost[] | null) { pageOf(this.key).posts = posts; },
   get more() { return !!pages[this.key]?.cursor; },
 });
 
 export function refreshChannel(key = channel.key) {
-  page(key).paging = false;
+  pageOf(key).paging = false;
   return loadChannel(key);
 }
 
 export function updateChannelPosts(update: (posts: ChannelFeedPost[]) => ChannelFeedPost[]) {
   for (const key of feedKeys()) {
-    const p = page(key);
+    const p = pageOf(key);
     if (p.posts || key === channel.order) p.posts = update(p.posts ?? []);
   }
 }
@@ -113,7 +116,7 @@ export const keepNews = (again: () => void) => { if (reads) heard.push(again); }
 /** false: it failed, what is shown stays. */
 export const loadChannel = (key: FeedKey = channel.key): Promise<boolean> => reading((landed) => load(key, landed));
 async function load(key: FeedKey, landed: () => void): Promise<boolean> {
-  const page = pages[key] ??= empty();
+  const page = pageOf(key);
   const at = gen, request = ++page.request;
   page.failed = false;
   try {

@@ -6,9 +6,10 @@ import dataclasses
 import json
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot, db, logic
+from kbtu import app as server, bot_inline, db, logic
 from kbtu.logic.seats import ev_ref
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -43,9 +44,13 @@ def test_share_post_card_and_inline(env, monkeypatch):
     card = sent[-1]["result"]
     text = card["input_message_content"]["message_text"]
     assert "A secret thought" in text and "Ali" not in json.dumps(card)
-    assert card["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}_{ev_ref(bob['id'])}")  # the sharer's code
+    # an anonymous post's card carries nobody's code: once its author's alone had none, and that named them
+    theirs = card["reply_markup"]
+    assert theirs["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}")
     c.post("/api/share", headers=tma(61), json={"kind": "fp", "id": anon})
-    assert sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{anon}")  # my own anonymous one: none
+    assert sent[-1]["result"]["reply_markup"] == theirs, "the author's card can be told from anyone else's"
+    c.post("/api/share", headers=tma(62), json={"kind": "fp", "id": signed})
+    assert sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{signed}_{ev_ref(bob['id'])}")  # the sharer's code
     c.post("/api/share", headers=tma(61), json={"kind": "fp", "id": signed})
     assert sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=fp_{signed}_{ev_ref(ali['id'])}")
     c.post("/api/share", headers=tma(62), json={"kind": "fp", "id": signed})
@@ -62,7 +67,7 @@ def test_share_post_card_and_inline(env, monkeypatch):
 
     # inline: my own live signed posts only, never the anonymous one (the sender shows in the chat), nor others'
     def ask(tg):
-        return [r["id"] for r in bot.inline_answer(cfg, con, {"id": "q", "from": {"id": tg, "language_code": "en"}, "query": ""})["results"]]
+        return [r["id"] for r in bot_inline.inline_answer(cfg, con, {"id": "q", "from": {"id": tg, "language_code": "en"}, "query": ""})["results"]]
     assert [i for i in ask(61) if i.startswith("fp-")] == [f"fp-{signed}"]
     assert not any(i.startswith("fp-") for i in ask(62))
 
@@ -75,3 +80,11 @@ def test_share_link_for_the_web_app(env):
     r = c.post("/api/share", headers=tma(63), json={"kind": "rf", "link": True}).json()
     assert r["link"].startswith("https://t.me/") and "startapp=r_" in r["link"] and "id" not in r
     assert r["text"] and "<" not in r["text"] and r["link"] not in r["text"]  # the card's words; the link goes under them
+
+
+@pytest.mark.parametrize("ref", ["1e30", "1e999", str(2**63), "-1"])
+def test_share_refuses_an_id_past_sqlites_integers(env, ref):
+    c, _ = env
+    login(c, 63, "cy")
+    r = c.post("/api/share", headers=tma(63) | {"Content-Type": "application/json"}, content=f'{{"kind": "ev", "id": {ref}}}')
+    assert r.status_code == 400 and r.json()["error"] == "bad_input"

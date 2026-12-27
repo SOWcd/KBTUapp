@@ -4,7 +4,7 @@
   // muted, looped, resting on the Afisha; the files come with this lazy sheet, never with the app). The button opens
   // the install guide in the phone's browser. For its first 5 s it can't be closed (Back, the scrim and a pull spring
   // back: Sheet `hold`), so it is read first: the ring by "Not now" fills meanwhile (the owner's ask, Nov 22).
-  // `asked`: opened by the person (the floating button, ui/Assist): no wait and no "Not now"; the phone's own steps
+  // `asked`: opened by the person (the app's menu, ui/places.ts): no wait and no "Not now"; the phone's own steps
   // instead of the pitch (iOS: Safari, Share, Add to Home Screen; elsewhere the browser's install). Android phones get
   // the Google Play app instead (PlaySheet).
   import { onMount } from 'svelte';

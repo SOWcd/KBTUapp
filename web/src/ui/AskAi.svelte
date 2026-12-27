@@ -2,7 +2,7 @@
   // "Ask AI" on a card (no tab of its own, the assistant where the question comes up): opens it carrying
   // this card, its own suggestions first. Only with the assistant's switch (session.board), like the Afisha's sparkle.
   // One Row in its own Group, the look of the event's "Ask" row: a line icon, never a tinted tile.
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from './KriIcon.svelte';
   import Group from './Group.svelte';
   import Row from './Row.svelte';
   import { irisFrom, sheets } from '../lib/state/sheets';
@@ -15,5 +15,5 @@
 </script>
 
 {#if kriOn()}
-  <Group><Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(e) => { haptic.tap(); irisFrom(e, true); sheets.assistant(ctx); }} /></Group>
+  <Group><Row icon={KriIcon} title={t('as.askAi')} accessory="chevron" onclick={(e) => { haptic.tap(); irisFrom(e, true); sheets.assistant(ctx); }} /></Group>
 {/if}

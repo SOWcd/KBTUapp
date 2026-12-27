@@ -12,13 +12,14 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import Award from '@lucide/svelte/icons/award';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import type { CreditItem, CreditKind, CreditPerson, PersonRef } from '../../lib/api';
   import type { Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadCredits } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadCredits } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
+  import { inApp } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { lineOf } from '../../lib/credits';
   import { sponsorMedal, tierName } from '../../lib/awards';
@@ -56,14 +57,10 @@
     const put = (r: CreditPerson, role?: string, home?: CreditKind) => {
       const of = (k: CreditKind) => r.items.filter((i) => i.kind === k);
       if (!r.person && !r.gh && !home) { for (const k of KINDS) anon[k].push(...of(k)); return; }
-      // no lines and no role yet (a medal alone): in the first section
-      const nowhere = !home && !r.items.length;
-      let honor = r.honor;
       for (const k of KINDS) {
         const items = of(k);
-        if (!items.length && k !== home && !(nowhere && k === 'idea')) continue;
-        rows[k][home === 'idea' && k === 'idea' ? 'unshift' : 'push']({ ...r, role: k === home ? role : undefined, honor, items });
-        honor = false; // the medal's line once: in the first section they stand in
+        if (!items.length && k !== home) continue;
+        rows[k][home === 'idea' && k === 'idea' ? 'unshift' : 'push']({ ...r, role: k === home ? role : undefined, items });
       }
     };
     for (const r of c.team) put(r, t('cr.team'), 'code');
@@ -101,7 +98,6 @@
         <span class="tx">
           <b class="nm">{p ? (e.role ? realOf(p) : p.name) : login || t(e.role ? 'cr.student' : 'cr.students')}</b>
           {#if e.role}<span class="rl">{e.role}</span>{/if}
-          {#if e.honor}<span class="ln"><span class="ki"><Award size={14} /></span><span>{t('ach.honor.name')}</span></span>{/if}
           {@render lines(e.items)}
         </span>
         {#if p}<span class="mk"><ChevronRight size={18} /></span>{:else if login}<span class="mk"><ArrowUpRight size={18} /></span>{/if}
@@ -150,7 +146,7 @@
 
       <!-- everyone who supported, unless they hid (server donations.py), each with their medal and total unless hidden. The server
            orders it: tier, then the shown totals, so a place never hints at an amount someone hid -->
-      {#if data.sponsors?.length || session.donate}
+      {#if !inApp && (data.sponsors?.length || session.donate)}
         <div {@attach jump}><div class="up" style:--d="4">
           <Group caption={t('cr.support')} note={data.sponsors?.length ? String(data.sponsors.length) : undefined} footnote={t('sp.listHint')}>
             {#each data.sponsors ?? [] as p, i (i)}
@@ -187,7 +183,6 @@
   .nm { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.01em; overflow-wrap: anywhere; }
   .rl { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--accent-text); }
   .ln { display: flex; gap: 6px; font: 450 var(--fs-body)/1.35 var(--font-text); letter-spacing: -0.008em; color: var(--text-2); overflow-wrap: anywhere; }
-  .ki { flex: none; display: inline-flex; align-items: center; height: 1.35em; color: var(--text-3); }
   .mk { flex: none; display: inline-flex; margin-right: -4px; color: var(--text-3); opacity: 0.6; }
   /* under the lines, from the text's edge; 44 to the finger */
   .gl { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: calc(-1 * var(--s-3)) 0 0 calc(var(--s-4) + 40px + var(--s-3)); padding-right: var(--s-4);

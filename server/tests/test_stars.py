@@ -9,7 +9,7 @@ import time
 import httpx
 import pytest
 
-from kbtu import bot, bot_dm, logic, texts
+from kbtu import bot_ears, bot_dm, logic, texts, bot
 from test_core import BOT, env, tma  # noqa: F401  (env: the fixture)
 
 
@@ -41,7 +41,7 @@ class Telegram:
 def hear(cfg, tg):
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
     return asyncio.run(go())
 
 
@@ -59,7 +59,7 @@ def payment(uid=1, charge="c1", amount=50, payer=7):
 @pytest.fixture(autouse=True)
 def _fresh():
     logic.stars._asks.clear()
-    bot._checked.clear()
+    bot_ears._checked.clear()
 
 
 def wire(c):
@@ -119,6 +119,14 @@ def test_checkout_answered_once_and_says_nothing_else(env):
     assert len(tg.sent("answerPreCheckoutQuery")) == 1
 
 
+def test_no_charge_with_no_room_to_write_it_down(env, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(bot.db, "room", lambda _: False)
+    tg = Telegram([checkout()], [])
+    hear(cfg, tg)
+    assert [b["ok"] for b in tg.sent("answerPreCheckoutQuery")] == [False]
+
+
 def test_allowed_updates_ask_for_it(env):
     _, cfg = env
     tg = Telegram([], [])
@@ -140,7 +148,7 @@ def test_a_pre_checkout_doesnt_wait_behind_a_slow_batch(env, monkeypatch):
         answered_in_batch.append(bool(tg.sent("answerPreCheckoutQuery")))
 
     monkeypatch.setattr(bot_dm, "_tapped", slow)
-    monkeypatch.setattr(bot, "PEEK", 0.01)
+    monkeypatch.setattr(bot_ears, "PEEK", 0.01)
     hear(cfg, tg)
     assert answered_in_batch == [True] and tg.sent("answerPreCheckoutQuery")[0]["ok"] is True
     assert all(p["offset"] == "0" for m, p in tg.calls if m == "getUpdates")
@@ -171,7 +179,8 @@ def tap(uid):
     return {"update_id": uid, "callback_query": {"id": str(uid), "from": {"id": 9}}}
 
 
-def test_a_locked_database_keeps_the_payment_for_the_next_round(env, con, monkeypatch, quick_retry):
+@pytest.mark.parametrize("why", ["database is locked", "database or disk is full"])
+def test_a_failed_write_keeps_the_payment_for_the_next_round(env, con, monkeypatch, quick_retry, why):
     """A paid transfer the write failed for: the batch stops there, the same update comes again, and the retry counts once."""
     _, cfg = env
     tapped, real = [], logic.stars.paid
@@ -179,11 +188,11 @@ def test_a_locked_database_keeps_the_payment_for_the_next_round(env, con, monkey
     async def on_tap(_cfg, _http, _con, q, *_):
         tapped.append(q["id"])
 
-    def locked(*_):
-        raise sqlite3.OperationalError("database is locked")
+    def failed(*_):
+        raise sqlite3.OperationalError(why)
 
     monkeypatch.setattr(bot_dm, "_tapped", on_tap)
-    monkeypatch.setattr(logic.stars, "paid", locked)
+    monkeypatch.setattr(logic.stars, "paid", failed)
     batch = [tap(5), payment(6), tap(7)]
     assert hear(cfg, Telegram(batch, [])) == 6
     assert tapped == ["5"] and con.execute("SELECT count(*) FROM star_gifts").fetchone()[0] == 0
@@ -200,13 +209,13 @@ def test_a_failed_connect_leaves_no_watcher(env, monkeypatch):
     def broken(_):
         raise sqlite3.OperationalError("unable to open database file")
 
-    monkeypatch.setattr(bot.db, "connect", broken)
-    monkeypatch.setattr(bot, "PEEK", 0.01)
+    monkeypatch.setattr(bot_ears.db, "connect", broken)
+    monkeypatch.setattr(bot_ears, "PEEK", 0.01)
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
             with pytest.raises(sqlite3.OperationalError):
-                await bot.hear(cfg, http, 0)
+                await bot_ears.hear(cfg, http, 0)
             assert asyncio.all_tasks() == {asyncio.current_task()}
             await asyncio.sleep(0.05)
     asyncio.run(go())
@@ -216,33 +225,33 @@ def test_a_failed_connect_leaves_no_watcher(env, monkeypatch):
 @pytest.mark.parametrize("trouble", [[500], [429], [None], [500, 429, None]])
 def test_checkout_answer_retried_after_a_transient_error(env, monkeypatch, trouble):
     _, cfg = env
-    monkeypatch.setattr(bot, "CHECKOUT_RETRY", 0.01)
+    monkeypatch.setattr(bot_ears, "CHECKOUT_RETRY", 0.01)
     tg = Telegram([checkout()], [], answers=trouble)
     hear(cfg, tg)
-    assert len(tg.sent("answerPreCheckoutQuery")) == len(trouble) + 1 and "q1" in bot._checked
-    assert set(tg.timeouts) == {bot.CHECKOUT_HTTP}
+    assert len(tg.sent("answerPreCheckoutQuery")) == len(trouble) + 1 and "q1" in bot_ears._checked
+    assert set(tg.timeouts) == {bot_ears.CHECKOUT_HTTP}
 
 
 def test_checkout_refused_for_good_is_not_retried(env, monkeypatch):
     _, cfg = env
-    monkeypatch.setattr(bot, "CHECKOUT_RETRY", 0.01)
+    monkeypatch.setattr(bot_ears, "CHECKOUT_RETRY", 0.01)
     tg = Telegram([checkout()], [], answers=[400])
     hear(cfg, tg)
-    assert len(tg.sent("answerPreCheckoutQuery")) == 1 and "q1" in bot._checked
+    assert len(tg.sent("answerPreCheckoutQuery")) == 1 and "q1" in bot_ears._checked
 
 
 def test_checkout_retries_stop_in_time_and_stay_unanswered(env, monkeypatch):
     _, cfg = env
-    monkeypatch.setattr(bot, "CHECKOUT_RETRY", 0.01)
-    monkeypatch.setattr(bot, "CHECKOUT_WINDOW", 0.05)
+    monkeypatch.setattr(bot_ears, "CHECKOUT_RETRY", 0.01)
+    monkeypatch.setattr(bot_ears, "CHECKOUT_WINDOW", 0.05)
     tg = Telegram([checkout()], [], answers=[500] * 1000)
     hear(cfg, tg)
-    assert len(tg.sent("answerPreCheckoutQuery")) > 1 and "q1" not in bot._checked
+    assert len(tg.sent("answerPreCheckoutQuery")) > 1 and "q1" not in bot_ears._checked
 
 
 def test_a_failing_checkout_lets_its_neighbour_go_first(env, monkeypatch):
     _, cfg = env
-    monkeypatch.setattr(bot, "CHECKOUT_RETRY", 0.01)
+    monkeypatch.setattr(bot_ears, "CHECKOUT_RETRY", 0.01)
     tg = Telegram([checkout("a"), checkout("b")], [], answers=[500])
     hear(cfg, tg)
     assert [b["pre_checkout_query_id"] for b in tg.sent("answerPreCheckoutQuery")] == ["a", "b", "a"]

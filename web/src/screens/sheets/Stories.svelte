@@ -20,7 +20,8 @@
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { cancelCasting, data, loadNews, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { ago, relDay, time } from '../../lib/time';
+  import { ago, dayMonth, relDay, time } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { compact } from '../../lib/chats';
   import { coverFor, focusPos } from '../../lib/photo';
@@ -31,6 +32,7 @@
   import RichText from '../../ui/RichText.svelte';
   import { linkButtons } from '../../lib/social';
   import { menuAction } from '../../ui/menu';
+  import { calm } from '../../ui/fold';
 
   // at: open on that post of the first club (a club page's news list), else its first unread
   let { overlay, groups, start = 0, at }: { overlay: Overlay; groups: StoryGroup[]; start?: number; at?: number } = $props();
@@ -47,12 +49,16 @@
     gi = start; pi = at ?? storyStart(groups[start], seenEv);
     root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     haptic.soft();
-    return hideChrome();
+    return hideChrome(false, true);
   });
   function leave() {
     if (gone) return;
     gone = true;
-    const a = root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(0,${pull}px,0) scale(0.94)` }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+    // from where it is: under the finger that let it go (it went back to the top and came down again), or part-way in
+    // its opening; a pull goes on down the way the finger went, Back and the cross shrink it where it stands
+    // (reduced motion, power saving: it fades where it is)
+    const now = getComputedStyle(root), to = calm() ? now.transform : pull ? `translate3d(0,${pull + 160}px,0) scale(0.9)` : 'scale(0.94)';
+    const a = root.animate([{ opacity: now.opacity, transform: now.transform }, { opacity: 0, transform: to }], { duration: 220, easing: pull ? 'ease-out' : 'ease-in', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
     clearTimeout(timer); // the marks land before the Afisha dot is asked again
     if (read.size) void api.readPosts([...read]).catch(() => {}).then(() => loadMe());
@@ -123,7 +129,7 @@
       ...(q.canEdit ? [{ label: t('news.edit'), onselect: () => sheets.composer(q.org.id, q) },
         { label: q.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin() }] : []),
       ...(q.canEdit && q.casting && castingOn(q.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(q) }] : []),
-      ...(!q.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
+      ...(!q.canEdit && (session.me?.student || inApp) ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
       ...(q.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown() }] : []),
     ], { align: 'end' }) : null;
   });
@@ -181,6 +187,7 @@
       <div class="txt" class:card class:glass={card} class:theme-dark={card} class:plain={!p.photo}>
         {#if p.casting}<CastingBlock casting={p.casting} onphoto />{/if}
         {#if lt.rest}<h2>{#if rich}<RichText text={lt.rest} entities={p.titleFmt} />{:else}{lt.rest}{/if}</h2>{/if}
+        {#if p.importantUntil}<p>{t('news.lastDay', { day: dayMonth(p.importantUntil) })}</p>{/if}
         {#if lb.rest}<p class="scroll">{#if rich}<RichText text={lb.rest} entities={p.fmt} />{:else}<Linked text={lb.rest} />{/if}</p>{/if}
         {#if btns.length}<div class="links">{#each btns as b (b.url)}<button class="lk" onclick={() => openLink(b.url)}>{#if b.kind === 'telegram'}<TelegramMark size={17} />{/if}{b.join ? t('story.join') : b.kind === 'telegram' ? t('tg.open') : t('story.link')}</button>{/each}</div>{/if}
       </div>

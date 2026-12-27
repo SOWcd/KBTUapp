@@ -1,5 +1,7 @@
 <script lang="ts">
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
   import MapIcon from '@lucide/svelte/icons/map';
@@ -7,6 +9,7 @@
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import Music from '@lucide/svelte/icons/music';
   import Badge from './Badge.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick, untrack, type Component } from 'svelte';
@@ -14,14 +17,15 @@
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
   import { finder, topAction, ui } from '../lib/state/ui.svelte';
-  import { backButton, haptic, onAndroid } from '../lib/tg';
+  import { count } from '../lib/stats';
+  import { backButton, haptic, onAndroid, tg } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
   import { glass } from './glass';
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
-  // them has a look of its own (the map's switch), and the pills are that look's.
+  // them has a look of its own (the map's switch, a story), and the pills are that look's, as the capsule is.
   let { back, tint = null, theme, backOnly = false, inert = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean; inert?: boolean } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
@@ -41,6 +45,7 @@
       { icon: Newspaper, label: t('page.news'), go: iris('news') },
       // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
       ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: (e: MouseEvent) => { irisFrom(e); sheets.games(chessPlayer()); } }] : []),
+      { icon: Music, label: t('anthem.title'), go: (e) => { irisFrom(e); count('do.anthem'); sheets.anthem(); } }, // guests too
     ]);
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());
@@ -53,6 +58,8 @@
   $effect(() => { void owner; void one; untrack(() => (launching = false)); });
   const turn = (_: Element, { out = false } = {}) => ({ duration: calm() ? 0 : out ? 140 : 380, delay: out ? 0 : 60, easing: out ? cubicIn : backOut,
     css: (k: number) => `opacity: ${k}; transform: rotate(${(1 - k) * (out ? 30 : -30)}deg) scale(${0.55 + 0.45 * k})` });
+  // Telegram on a computer: the whole screen and back, beside the menu (never outside Telegram, nor before its 8.0)
+  const canFull = tg.can('8.0');
   function press(e: MouseEvent) {
     if (one) one.run(e);
     else if (launching) launching = false;
@@ -111,9 +118,9 @@
 <!-- the global search's results, once typed: over the page, under the bar and the tabs; a result's sheet puts Back in the field, and they step aside -->
 {#if shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
 
-<header class={['bar', theme && `theme-${theme}`]} class:handingOff style:--chrome-tint={tint} {inert}>
+<header class={['bar', theme && `theme-${theme}`]} class:handingOff class:full={ui.full} class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
-  <div class="glass glass-pill bar-body side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
+  <div class="glass glass-pill bar-body top-glass side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
     <button class="face" type="button" inert={shown} aria-label={back ? t('web.back') : t('web.search')} onclick={() => (back ? backButton.click() : void search())}>
       <span class="ico" aria-hidden="true"><i class="a"><Search size={15} strokeWidth={2.4} /></i><i class="b"><ChevronLeft size={18} strokeWidth={2.4} /></i></span>
@@ -128,8 +135,8 @@
   </div>
   {#if !backOnly}
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass bar-body shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
-  <button class="glass glass-pill bar-body side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
+  <div class="glass bar-body top-glass shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
+  <button class="glass glass-pill bar-body top-glass side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
     disabled={one?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={one ? one.haspopup : 'menu'} aria-expanded={one ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
@@ -138,6 +145,12 @@
       {#if one.icon}<one.icon size={17} strokeWidth={2.4} />{:else}{one.label}{/if}
     </span>{/key}{/if}
   </button>
+  {#if canFull}
+  <button class="glass glass-pill bar-body top-glass side expand" class:away={shown} class:tinted={!!tint} type="button" inert={shown} aria-label={t(ui.full ? 'full.exit' : 'reg.full')}
+    onclick={() => (ui.full ? tg.exitFullscreen() : tg.fullscreen())} use:glass={{ bloom: true }}>
+    <span class="tone-base" aria-hidden="true"></span>{#if ui.full}<Minimize2 size={15} strokeWidth={2.4} />{:else}<Maximize2 size={15} strokeWidth={2.4} />{/if}
+  </button>
+  {/if}
   <div class="grid" class:open={launching} class:away={shown} class:hid={!!one} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc} style:--rows={Math.ceil(tiles.length / 2)}>
     {#each tiles as x, i (i)}
       <button class="tile" class:on={x.on} type="button" role={x.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={x.on} disabled={x.off} style:--i={i}
@@ -153,33 +166,42 @@
 <style>
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .found { position: fixed; inset: 0; z-index: calc(var(--z-nav) - 1); background: var(--bg);
-    padding: var(--page-top) var(--gutter) var(--bottom); }
+    padding: var(--page-top) var(--gutter) max(var(--bottom), calc(var(--keyboard-h, 0px) + var(--gutter))); }
+  /* a computer: the tabs' own column (AppTabs), clear of the side rail */
+  @media (min-width: 800px) { :global(html:not([data-ntabs])) .found { width: min(100% - 224px, 600px); margin-inline: auto; } }
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
-    z-index: calc(var(--z-sheet) + 7); padding-inline: 12px; display: flex; align-items: center; pointer-events: none; }
+    z-index: calc(var(--z-sheet) + 7); padding-inline: var(--side); display: flex; align-items: center; pointer-events: none;
+    --side: 12px; --more: var(--pill); }
+  /* full screen: Telegram's Close and menu float in the window's right corner (its Back in the left), 104 px of it */
+  .bar.full { --side: max(12px, calc(108px - (100vw - var(--col)) / 2)); }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
-    transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the thick
-     strength every menu has; the capsule's twins (ui/Capsule.svelte): solid over a tinted page takes the page's mix */
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).bar-solid.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
-    background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
-  .side:active { transform: scale(var(--swell)); opacity: 1; }
+    transition: transform var(--t-spring) var(--ease-bounce), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
+  /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the tile menu's
+     strength; when all of these are clear or solid: base.css .top-glass, with the capsule */
+  .side:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press), 180ms, 460ms; } /* a glass island under the finger: the tab bar's round buttons' clock */
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
-  .more { position: absolute; right: 12px; top: 2px; display: flex; align-items: center; justify-content: center; }
-  .more.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
+  .more { position: absolute; right: var(--side); top: 2px; width: var(--more); display: flex; align-items: center; justify-content: center; }
+  .expand { position: absolute; right: calc(var(--side) + var(--more) + 8px); top: 2px; width: 34px; display: grid; place-items: center; }
+  /* a phone-sized window: the menu's pill gives it the room, and takes it back while a screen or its own shelf is open */
+  @media (max-width: 799.98px) {
+    .expand { right: calc(var(--side) + var(--pill) - 34px); }
+    .split { --more: calc(var(--pill) - 42px); }
+    /* one after the other, never two pills in one place: it is gone before the menu's pill has grown over it, and
+       comes back once that pill has given the room back (it used to show at once, on top of the pill still wide) */
+    .bar:not(.split) > .expand { opacity: 0; visibility: hidden; transition: opacity var(--t-press) var(--ease-in), visibility 0s var(--t-press); }
+    .bar.split > .expand:not(.away) { transition: transform var(--t-spring) var(--ease-bounce), opacity 180ms var(--ease) 220ms, visibility 0s 220ms; } /* unseen, it takes no tap from the menu's pill under it */
+  }
+  .more.away, .expand.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
   .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
-  .more > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
+  :is(.more, .expand) > .tone-base::after { content: ''; position: absolute; inset: -5px 0; pointer-events: auto; }
 
   /* The shelf springs 8 px below the bar with 2% overshoot. On closing, glass and tiles travel together;
      the glass fades before it shrinks to the dots, avoiding a dark box around them. */
-  .bar { --spring: var(--ease-spring); }
-  @supports (transition-timing-function: linear(0, 1)) {
-    .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
-  }
+  .bar { --spring: var(--ease-glass); }
   .catch { position: fixed; inset: 0; pointer-events: auto; }
-  .shelf { position: absolute; right: 12px; top: 2px; width: var(--pill); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
+  .shelf { position: absolute; right: var(--side); top: 2px; width: var(--more); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
   .shelf.open { width: 192px; height: calc(var(--rows) * 80px + 12px); /* a row of tiles 76 + 4, the shelf's 8 round them */ transform: translateY(42px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
@@ -187,24 +209,24 @@
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
   /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
-  .grid { position: absolute; top: 44px; right: 12px; width: 192px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
+  .grid { position: absolute; top: 44px; right: var(--side); width: 192px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
   .grid.open { pointer-events: auto; }
   /* the screen's action holds the pill: the dots draw into its middle and fade (the pill's centre in the grid's box) */
-  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--pill) / 2) -25px;
+  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--more) / 2) -25px;
     transition: transform 220ms var(--ease-in), opacity 140ms var(--ease-in); }
   .act { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
   .tile { position: absolute; left: 8px; top: 8px; width: 86px; height: 76px; padding-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
     color: var(--text); transform-origin: 50% 28px; transform: translate(var(--x), var(--y)) scale(.125);
-    --x: calc(136.5px - var(--pill) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
-  .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--pill) / 2); }
+    --x: calc(136.5px - var(--more) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
+  .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--more) / 2); }
   .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
   .handingOff :is(.shelf, .tile) { transition: none; }
   /* three tiles (no map here): the third under the middle of the two, its dot too */
-  .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--pill) / 2); }
+  .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--more) / 2); }
   /* a third row (Games beside the map): closed, its tiles hide in the second row's dots, so the pill keeps its four */
   .tile:nth-child(n + 5) { top: 168px; --y: -216.5px; }
-  .tile:nth-child(5):last-child { left: 53px; --x: calc(91.5px - var(--pill) / 2); }
+  .tile:nth-child(5):last-child { left: 53px; --x: calc(91.5px - var(--more) / 2); }
   .cnt { position: absolute; z-index: 1; top: -5px; right: -5px; pointer-events: none; } /* over the glass's own sheen */
   .n { position: absolute; top: -4px; right: -8px; }
   .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }
@@ -222,7 +244,7 @@
   .open .chip :global(svg), .open .lb, .open .n { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
   .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
   .open .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { max-width: calc(100% + 8px); /* the longest name (the anthem's, in Kazakh) takes the tiles' gap */ font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .face { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--pill); height: 100%; padding-inline: 6px;
     color: inherit; font: inherit; letter-spacing: inherit; transition: opacity 160ms var(--ease); }
@@ -256,6 +278,6 @@
   .x::after { content: ''; position: absolute; inset: -7px; } /* a 44 px target */
   @media (prefers-reduced-motion: reduce) {
     .side, .ico > i, .txt > i, .fld, .shelf, .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
-    .ico > i, .txt > i, .more.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
+    .ico > i, .txt > i, .more.away, .expand.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
   }
 </style>

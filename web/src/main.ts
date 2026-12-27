@@ -27,10 +27,10 @@ if (web && 'serviceWorker' in navigator) {
   });
 }
 // The side pills beside the capsule (ui/StandaloneBar): the web app's, and Telegram's on a computer, where Telegram's own
-// buttons are in the window's header (owner, Nov 28: those corners stood empty). Not in its full screen: there Telegram
-// draws its buttons over the page's corners, as on a phone.
+// buttons are in the window's header (owner, Nov 28: those corners stood empty). In its full screen too: there
+// Telegram draws its buttons over the window's corners, and the pills keep clear of them (ui.full).
 let hasDesktopBar = false;
-const pills = () => { ui.pills = web || (hasDesktopBar && !tg.isFullscreen()); document.documentElement.toggleAttribute('data-pills', ui.pills); };
+const pills = () => { ui.pills = web || hasDesktopBar; ui.full = tgDesktop && tg.isFullscreen(); document.documentElement.toggleAttribute('data-pills', ui.pills); };
 pills();
 if (tgDesktop) on('fullscreenChanged', pills);
 // the iPhone app draws the tab bar itself (UITabBar): Nav keeps only its corner button (lib/native.ts 'tabs')

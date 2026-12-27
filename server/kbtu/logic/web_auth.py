@@ -29,12 +29,12 @@ _AGE_LIMIT = f"""CASE WHEN u.role IN ('moderator', 'admin') OR u.is_founder OR {
 
 
 # Google Play's reviewer (android/README.md): one made-up account signed in by PLAY_DEMO's link (admin play-demo).
-# Never a student or staff, the bot never writes to it, and it reads the catalogue alone (DEMO_READS, app.viewer):
-# no route that shows a person or writes. Telegram ids have at most 52 significant bits, so no real one is this
+# Never a student or staff, the bot never writes to it, and the server gives it nothing but itself and the campus map
+# (DEMO_READS, app.viewer): no event, club, post or person, no write. The student, friends, tickets and Forum the
+# reviewer sees are made up in their own browser (web/src/lib/api/demoWorld.ts). Telegram ids have at most 52
+# significant bits, so no real one is this
 DEMO_TG_ID = 2**52
-DEMO_READS = frozenset({"/api/me", "/api/me/schedule", "/api/friends", "/api/events", "/api/events/past", "/api/events/{eid}",
-                        "/api/events/{eid}/ics", "/api/orgs", "/api/orgs/{oid}", "/api/posts", "/api/castings",
-                        "/api/posts/{pid}/video", "/api/map/graph", "/api/map/rooms"})
+DEMO_READS = frozenset({"/api/me", "/api/map/graph", "/api/map/rooms"})
 
 
 def demo_user(con, t: int) -> int:
@@ -137,7 +137,7 @@ def bot_sign_in(con, ask: str, tg: dict, key: bytes, admins: frozenset[int], t: 
         # Telegram messages have no photo URL; retain the previously verified photo.
         photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", uid)
         v = _upsert(con, {**tg, "allows_write_to_pm": True, "photo_url": photo[0] if photo else None}, admins)
-        guests.claim_username(con, v.id)
+        guests.claim_username(con, v.id, tg)
         token = _bot_session(row, key)
         con.execute("INSERT INTO web_sessions VALUES (?, ?, ?, ?)", (_digest(token), v.id, t, t))
         con.execute("UPDATE web_bot_logins SET tg_id = ?, session = ? WHERE digest = ?",
@@ -228,7 +228,7 @@ def touch(con, token: str, u, admins: frozenset[int], seen_every: int) -> bool:
     t = core.now()
     promote = u["tg_id"] != DEMO_TG_ID and u["tg_id"] in admins and u["role"] != "admin"
     seen = u["tg_id"] != DEMO_TG_ID and (t - u["seen_at"] > seen_every or day_of(t) != day_of(u["seen_at"]))
-    if t <= u["last_used_at"] and not (seen or promote):
+    if t - u["last_used_at"] < seen_every and not (seen or promote):  # one write per seen_every, not one per request
         return False
 
     def update() -> bool:

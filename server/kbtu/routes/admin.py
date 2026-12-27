@@ -2,12 +2,14 @@
 donations (logic/oversight.py, logic/inbox.py, logic/grants.py)."""
 from __future__ import annotations
 
+import contextlib
+
 import httpx
 from fastapi import APIRouter, Body, Request
 from fastapi.concurrency import run_in_threadpool
 
-from .. import llm, logic, media
-from ..app import Con, Me, NoStore, _visitor_ip
+from .. import download, eventpage, llm, logic, media
+from ..app import Con, Me, NoStore, _img, _visitor_ip
 from ..logic import ApiError, donations
 from ..logic.moderation import FORUM_TARGETS
 from .shared import Setup
@@ -67,7 +69,7 @@ def add(api: APIRouter, s: Setup) -> None:
         if target == "tgc":  # a comment in the channel's Telegram group: remove, keep, or keep and call the reports abuse
             logic.tgcomments.resolve(con, v, tid, "remove" if body.get("remove") else "abuse" if body.get("abuse") else "keep", body.get("rule"))
             return
-        media.drop(photos, logic.resolve_report(con, v, target, tid, bool(body.get("remove"))))
+        media.drop(photos, logic.resolve_report(con, v, target, tid, bool(body.get("remove")), body.get("seen"), body.get("photoRevision", False)))
 
     @api.post("/api/admin/club-applications/{aid}")
     def decide_club_application(aid: int, con: Con, v: Me, body: dict = Body(...)):
@@ -87,7 +89,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/admin/staff")
     def staff_set(con: Con, v: Me, body: dict = Body(...)):
-        return logic.set_staff(con, v, body.get("userId"), body.get("role"))
+        return logic.set_staff(con, v, body.get("userId"), body.get("role"), cfg.admins)
 
     @api.post("/api/admin/ban")
     def ban(con: Con, v: Me, body: dict = Body(...)):
@@ -103,7 +105,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/stats/andr", status_code=204)
     def android_page_stats(request: Request, con: Con, k: str = ""):
-        """kbtu.sow.kz/android.html's steps (a sendBeacon, signed out): the Android tester funnel's counts, no person
+        """kbtu.sow.kz/android.html's steps and the entrance's two (a sendBeacon, signed out): counts, no person
         (the address only throttles, in memory, this minute)"""
         logic.stats.page_hit(con, k, _visitor_ip(request))
 
@@ -265,6 +267,38 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/admin/events/{eid}", status_code=204)
     def admin_delete_event(eid: int, con: Con, v: Me):
         logic.admin_delete_event(con, v, eid)  # hidden now, gone a day later (the Undo's day)
+
+    # events outside KBTU (logic/outside.py): a pasted link read into drafts, each published or dropped by hand
+    @api.get("/api/admin/outside")
+    def outside_queue(con: Con, v: Me, _: NoStore):
+        return logic.outside.queue(con, v)
+
+    @api.post("/api/admin/outside/import")
+    async def outside_import(con: Con, v: Me, body: dict = Body(...)):
+        logic.core._admin(v)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "outside_import", 20)
+        cover = None
+        # strangers' sites: never the AI calls' client (its cookies would travel between them), nor a proxy (it would
+        # connect by the name, past download.py's checked address)
+        async with httpx.AsyncClient(trust_env=False) as http:
+            page = await eventpage.read(http, body.get("url"))
+            found = await eventpage.ask(cfg, con, s.ai_http(), page)
+            if len(found) == 1 and page.image:  # a digest's picture is no single event's
+                data = await download.fetch(http, page.image, download.ANYWHERE, media.MAX_BYTES, types=("image/",), seconds=15)
+                with contextlib.suppress(media.BadImage):
+                    cover = await _img(media.save, data, photos) if data else None
+
+        def keep() -> dict:
+            try:
+                return logic.outside.take(con, v, page.url, found, cover)
+            finally:
+                if cover and logic.photo_free(con, cover["path"]):  # no new card wears it, or nothing was kept
+                    media.drop(photos, [cover["path"]])
+        return await run_in_threadpool(keep)
+
+    @api.put("/api/admin/outside/{eid}")
+    def outside_save(eid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.outside.save(con, v, eid, body)
 
     # the pen pal's reports (logic/penpal.py): the app's staff; read while the area is off too, so none is left unhandled
     @api.get("/api/admin/penpal-reports")

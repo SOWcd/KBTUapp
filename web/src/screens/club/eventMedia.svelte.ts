@@ -1,5 +1,5 @@
 import { api, type CoverFormat, type Id, type Media, type Video } from '../../lib/api';
-import { autoFocus, shrink } from '../../lib/photo';
+import { autoFocus, shrink, videoWithoutPlace } from '../../lib/photoFile';
 import { coverColor } from '../../lib/color';
 import { t } from '../../lib/i18n/index.svelte';
 import { sw } from '../../lib/i18n/staff';
@@ -50,8 +50,10 @@ export function createEventMedia(getForm: () => EventMediaForm, gone: () => bool
     const p = await upload(ev, 'cover');
     if (!p) return;
     f.cover = p;
-    // the crops made for the old photo mean nothing on this one; a format's own photo stays
-    f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id));
+    // the crops made for the old photo mean nothing on this one; a format's own photo stays, unless it is this very one
+    // (the same picture is the same upload, and the server takes it in one role only)
+    f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id && o.id !== p.id));
+    f.slides = f.slides.filter((x) => x.id !== p.id);
     haptic.ok();
     const c = await readColor(p);
     if (c) f.color = c;
@@ -94,7 +96,7 @@ export function createEventMedia(getForm: () => EventMediaForm, gone: () => bool
     if (file.size > 500 * 1024 * 1024) { say(sw('ed.videoBig'), 'pleading_face_3d'); return; }
     if (slot === 'tall' && (await seconds(file)) > 60.5) { haptic.error(); say(sw('ed.videoLong'), 'pleading_face_3d'); return; }
     vUp[slot] = 0;
-    try { const x = await api.uploadVideo(file, (d) => (vUp[slot] = d), slot === 'wide', stop.signal); vids[slot] = x; f[KEY[slot]] = x.id; haptic.ok(); }
+    try { const x = await api.uploadVideo(await videoWithoutPlace(file), (d) => (vUp[slot] = d), slot === 'wide', stop.signal); vids[slot] = x; f[KEY[slot]] = x.id; haptic.ok(); }
     catch { if (!stop.signal.aborted) { haptic.error(); say(sw('ed.videoBad'), 'pleading_face_3d'); } }
     finally { vUp[slot] = -1; }
   }

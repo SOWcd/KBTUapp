@@ -14,12 +14,14 @@
   import { unreachable } from '../lib/api/errors';
   import { i18n, t } from '../lib/i18n/index.svelte';
   import { loadMe, session } from '../lib/state/session.svelte';
-  import { backButton, inTelegram, onIos, tg } from '../lib/tg';
-  import { entranceReadout, readShellCaches } from '../lib/entranceReadout';
+  import { backButton, inPlayApp, inTelegram, onIos, tg } from '../lib/tg';
+  import { entry } from '../lib/stats';
+  import { fiveTaps, layoutText } from '../lib/entranceReadout';
+  import LayoutReadout from '../ui/LayoutReadout.svelte';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
-  import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, tgAuthResult } from '../lib/native';
+  import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
   import { loadWebPush } from '../lib/webpush.svelte';
-  import { webPushHint } from '../lib/state/moments';
+  import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
@@ -27,35 +29,12 @@
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
   const canReadLayout = () => onIos && installed && !inTelegram && !inApp && screen.width < 500
     && matchMedia('(max-width: 599.98px)').matches;
-  let readout = $state<{ text: string } | null>(null), copied = $state(false);
-  let readoutField: HTMLTextAreaElement;
+  let readout = $state('');
   let emblem: HTMLButtonElement;
-  let taps = 0, lastTap = 0;
-  function measure() {
-    if (!canReadLayout() || view !== 'signin' || readout) return;
-    const now = performance.now();
-    taps = now - lastTap < 1500 ? taps + 1 : 1;
-    lastTap = now;
-    if (taps < 5) return;
-    taps = 0;
-    const snapshot = entranceReadout(); // before focus, Back, or any overlay can change the measured layout
-    readout = { text: JSON.stringify(snapshot, null, 2) };
-    const shown = readout;
-    copied = false;
-    void readShellCaches(snapshot).then(() => { if (readout === shown) { readout.text = JSON.stringify(snapshot, null, 2); copied = false; } }); // a copy taken before is short of it
-  }
-  async function copyReadout() {
-    if (!readout) return;
-    const shown = readout;
-    try { await navigator.clipboard.writeText(shown.text); if (readout === shown) copied = true; }
-    catch {
-      if (readout !== shown) return;
-      readoutField.focus({ preventScroll: true }); readoutField.select(); readoutField.setSelectionRange(0, readoutField.value.length);
-    }
-  }
+  const measure = fiveTaps(() => { if (canReadLayout() && view === 'signin' && !readout) void layoutText().then((text) => (readout = text)); });
   $effect(() => {
     if (!readout || entered || view !== 'signin') return;
-    const off = backButton.onClick(() => { readout = null; emblem?.focus({ preventScroll: true }); });
+    const off = backButton.onClick(() => { readout = ''; emblem?.focus({ preventScroll: true }); });
     backButton.show();
     return () => { off(); backButton.hide(); };
   });
@@ -63,8 +42,9 @@
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
   // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
+  const START = /^[A-Za-z0-9_-]{1,64}$/; // a start param, as Telegram takes it
   const BOT = 'kb-bot-login', BOT_AGE = 120_000, BOT_RETRY = 60_000; // web_auth.BOT_AGE / BOT_RETRY
-  let bot = $state<{ nonce: string; url: string; until: number; start?: 'mc' } | null>(keptBot());
+  let bot = $state<{ nonce: string; url: string; until: number; start?: string } | null>(keptBot());
   let polling = false, signed = false;
   // The stores' reviewers have no Telegram: a visible username + password (the password is PLAY_DEMO's code)
   let pwOpen = $state(false), pwUser = $state(''), pwPass = $state('');
@@ -81,9 +61,9 @@
     if (back !== null) history.replaceState(null, '', location.pathname + location.search);
     let kept: { nonce?: string; until?: number; start?: string } | null = null;
     try { kept = JSON.parse(localStorage.getItem(BOT) ?? 'null'); } catch { /* storage unavailable */ }
-    // Only resume this intake from the same, unexpired browser login attempt; never treat it as a redirect URL.
-    if (kept?.start === 'mc' && typeof kept.until === 'number' && kept.until + BOT_RETRY > Date.now()
-        && (!back || kept.nonce === back)) tg.startParam ||= 'mc';
+    // The link this sign-in began from, only from the same, unexpired browser login attempt; never treated as a redirect URL.
+    if (typeof kept?.start === 'string' && START.test(kept.start) && typeof kept.until === 'number' && kept.until + BOT_RETRY > Date.now()
+        && (!back || kept.nonce === back)) tg.startParam ||= kept.start;
     if (back && /^[0-9a-f]{32}$/.test(back)) {
       const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE };
       try { localStorage.setItem(BOT, JSON.stringify(b)); } catch { /* this page still completes the return */ }
@@ -106,11 +86,26 @@
       const until = Date.now() + BOT_AGE;
       const { nonce: n, url } = await api.webBotStart();
       signed = false;
-      bot = { nonce: n, url, until, ...(tg.startParam === 'mc' ? { start: 'mc' as const } : {}) };
+      bot = { nonce: n, url, until, ...(START.test(tg.startParam) ? { start: tg.startParam } : {}) };
       try { localStorage.setItem(BOT, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
     } catch { tab?.close(); loginFailed = true; }
+    finally { busy = false; }
+  }
+
+  // the iPhone app with no Telegram on the phone (the shell says so, WebController.outside): the bot can't open, so
+  // Telegram's own page in the system's sign-in sheet signs in instead; closed: nothing happens
+  async function telegramSheet() {
+    if (entered || view !== 'signin') return; // signed in: some other tg: link failed, never a sign-in over this account
+    clearBot();
+    if (busy || !native.has('tglink')) return;
+    busy = true; loginFailed = false;
+    try {
+      const state = nonce(), { url } = await api.telegramSignInStart(state);
+      const proof = await telegramProof(url, state);
+      if (proof) { await api.webLogin(proof); await enter(); }
+    } catch { loginFailed = true; }
     finally { busy = false; }
   }
 
@@ -146,6 +141,7 @@
     // signed in at /smp: the creator's slides open (main.ts decides before the sign-in); never after the first check, which main.ts has just refused
     if (!limit && session.me?.founder && /^\/smp\/?$/.test(location.pathname)) return location.reload();
     entered = true;
+    if (seen && !session.me?.demo) entry('entry.collected');
     try { localStorage.removeItem(BOT); } catch { /* none kept */ }
     void telegramBack();
     void syncPush();
@@ -196,6 +192,9 @@
     finally { busy = false; }
   }
 
+  let seen = false; // the entrance was on the screen: this sign-in is counted (lib/stats.ts entry), a kept session isn't
+  $effect(() => { if (view === 'signin' && !seen) { seen = true; entry('entry.show'); } });
+
   // while the session is checked the page draws nothing: index.html's boot screen (its emblem) carries on
   async function check() {
     view = 'checking';
@@ -208,10 +207,10 @@
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
       const start = new URLSearchParams(location.search).get('startapp');
-      if (next === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
+      if (next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
-      kept = next === 'offline' ? keptTickets() : [];
+      kept = next === 'signin' ? [] : keptTickets(); // the server down is the door without a network too
       // their block's chunk before the page shows: it never lands a moment after the words
       if (kept.length) Tickets = await import('../ui/OfflineTickets.svelte').then((m) => m.default, () => undefined);
       view = next;
@@ -224,7 +223,8 @@
 
   onMount(() => {
     void check();
-    const ended = () => { if (entered) location.reload(); };
+    // (the first check gave up waiting, then its 401 came: no one's tickets stay on the screen of a browser signed out)
+    const ended = () => { if (entered) location.reload(); else if (kept.length) { dropTickets(); kept = []; view = 'signin'; } };
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();
@@ -232,12 +232,14 @@
     };
     const timer = setInterval(() => void pollBot(), 1500);
     addEventListener('pageshow', back);
+    addEventListener('kb:no-telegram', telegramSheet);
     addEventListener('kb:web-session-ended', ended);
     addEventListener('storage', switched);
     document.addEventListener('visibilitychange', back);
     return () => {
       clearInterval(timer);
       removeEventListener('pageshow', back);
+      removeEventListener('kb:no-telegram', telegramSheet);
       removeEventListener('kb:web-session-ended', ended);
       removeEventListener('storage', switched);
       document.removeEventListener('visibilitychange', back);
@@ -258,7 +260,9 @@
       { duration: 820, easing: 'cubic-bezier(.32, .72, 0, 1)' });
   }
 
-  const STEPS = ['web.step1', 'web.botStep2', 'web.botStep3'] as const;
+  // where to come back to from the bot: the app (a store's, or on the home screen), or this browser's tab
+  const inApps = installed || inApp || inPlayApp;
+  const STEPS = ['web.step1', 'web.botStep2', inApps ? 'web.botStep3' : 'web.botStep3Tab'] as const;
 
   // stuck: the dock floats over the page (a short window), which then dissolves into the ground under it
   function float(dock: HTMLElement) {
@@ -301,25 +305,16 @@
           <!-- It floats (sticky) at the bottom of a short window, the page passing under it: the way in is always in sight -->
           <div class="enter in" class:stuck style:--i={8} {@attach float}>
             <div class="dock glass glass-pill">
-              <button class="apple tg fs-body" onclick={byBot} disabled={busy}><Send size={18} />{t('logins.telegram')}</button>
+              <button class="apple fs-body" onclick={byBot} disabled={busy}><Send size={18} />{t('logins.telegram')}</button>
               {#if busy}<span class="spinner" role="status" aria-label={t('web.loading')}><LoaderCircle size={20} /></span>{/if}
             </div>
             {#if bot}
-              <p class="fs-sub dim" role="status">{t('web.botWaiting')} <a class="again" href={bot.url} target="_blank" rel="noopener">{t('web.botOpen')}</a></p>
-            {/if}
-            {#if pwOpen}
-              <form class="pw" onsubmit={byPassword}>
-                <input class="fs-body" name="username" autocomplete="username" placeholder={t('web.pwUser')} aria-label={t('web.pwUser')} bind:value={pwUser}>
-                <input class="fs-body" name="password" type="password" autocomplete="current-password" placeholder={t('web.pwPass')} aria-label={t('web.pwPass')} bind:value={pwPass}>
-                <button class="apple fs-body" type="submit" disabled={busy || !pwPass.trim()}>{t('web.pwGo')}</button>
-              </form>
-            {:else}
-              <button class="again pwlink fs-sub" type="button" onclick={() => (pwOpen = true)}>{t('web.pwOpen')}</button>
+              <p class="wait fs-body" role="status">{t(inApps ? 'web.botWaiting' : 'web.botWaitingTab')} <a class="again" href={bot.url} target="_blank" rel="noopener">{t('web.botOpen')}</a></p>
             {/if}
             {#if native.has('apple')}
               <!-- the same dock and size as Telegram's button: neither way in is the lesser one (App Store 4.8) -->
               <div class="dock glass glass-pill">
-                <button class="apple fs-body" onclick={apple} disabled={busy}>
+                <button class="apple sia fs-body" onclick={apple} disabled={busy}>
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
                   {t('logins.apple')}
                 </button>
@@ -328,19 +323,25 @@
             {/if}
             {#if loginFailed}<p class="fs-sub" role="alert">{t('web.signInFailed')}</p>{/if}
           </div>
-          <p class="fine fs-cap in" style:--i={9}>{t('web.cookie')} <a href="/privacy?lang={i18n.lang}" target="_blank" rel="noopener">{t('web.policy')}</a></p>
+          <p class="fine fs-cap in" style:--i={9}>{t('web.cookie')} <a href="/privacy?lang={i18n.lang}" target="_blank" rel="noopener">{t('web.policy')}</a>{#if inApp} · <a href="/terms?lang={i18n.lang}" target="_blank" rel="noopener">{t('login.terms')}</a>{/if}</p>
           {#if onIos && !installed && !inApp}<a class="fine hint fs-cap in" style:--i={10} href="/install"><SquareArrowUp size={14} /><span>{t('web.install')}</span></a>{/if}
+          <!-- the stores' reviewers alone: last on the page, so no student takes it for theirs; its words are in the review notes (ios/README.md, android/README.md) -->
+          {#if pwOpen}
+            <form class="pw" onsubmit={byPassword}>
+              <input class="fs-body" name="username" autocomplete="username" placeholder={t('web.pwUser')} aria-label={t('web.pwUser')} bind:value={pwUser}>
+              <input class="fs-body" name="password" type="password" autocomplete="current-password" placeholder={t('web.pwPass')} aria-label={t('web.pwPass')} bind:value={pwPass}>
+              <button class="apple fs-body" type="submit" disabled={busy || !pwPass.trim()}>{t('web.pwGo')}</button>
+            </form>
+          {:else}
+            <button class="pwlink fs-cap" type="button" onclick={() => (pwOpen = true)}>{t('web.pwOpen')}</button>
+          {/if}
         {/if}
       </div>
     {/if}
   </main>
   {#if readout && view === 'signin'}
     <StandaloneBar back backOnly />
-    <aside class="layout-readout" aria-label={t('web.layoutReadout')}>
-      <label class="fs-cap" for="entrance-layout">{t('web.layoutReadout')}</label>
-      <textarea id="entrance-layout" readonly value={readout.text} bind:this={readoutField} spellcheck="false"></textarea>
-      <Button kind="secondary" onclick={copyReadout}>{t(copied ? 'web.layoutCopied' : 'web.layoutCopy')}</Button>
-    </aside>
+    <div class="readout"><LayoutReadout text={readout} /></div>
   {/if}
 {/if}
 
@@ -358,19 +359,17 @@
   .tile { position: relative; display: grid; place-items: center; flex: none; width: 84px; height: 84px; margin-bottom: var(--s-6); color: var(--text); }
   .pane { position: absolute; inset: 0; border-radius: var(--r-l); }
   .mark { position: relative; display: flex; transform-origin: 0 0; }
-  .layout-readout { position: absolute; z-index: var(--z-sheet); top: var(--page-top); left: var(--s-4); right: var(--s-4);
-    display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-l);
-    background: var(--surface-solid); color: var(--text); border: 1px solid var(--line-2); }
-  .layout-readout textarea { width: 100%; height: min(32vh, 240px); resize: none; font: var(--type-cap);
-    overflow: auto; -webkit-touch-callout: default; }
+  .readout { position: absolute; z-index: var(--z-sheet); top: var(--page-top); left: var(--s-4); right: var(--s-4); }
   /* the words rise one after another behind the mark, all inside ~1.4 s */
   .in { animation: up 640ms var(--ease-spring) both; animation-delay: calc(200ms + var(--i) * 60ms); }
   @keyframes up { from { opacity: 0; transform: translateY(16px); } }
 
-  .pwlink { background: none; border: 0; padding: var(--s-1); cursor: pointer; }
-  .pw { display: flex; flex-direction: column; gap: var(--s-2); width: min(100%, 22rem); }
-  .pw input { padding: var(--s-3) var(--s-4); border-radius: var(--r-full); border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
+  .pwlink { min-height: var(--tap); max-width: 36ch; margin-top: var(--s-2); padding: var(--s-1); color: var(--text-3); font-weight: 450; line-height: 1.4; text-wrap: balance; }
+  .pw { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); width: min(100%, 22rem); margin-top: var(--s-4); }
+  .pw input { width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-full); border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
   .again { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+  .wait { font-weight: 600; }
+  .wait .again { white-space: nowrap; }
   .about { max-width: 28ch; margin-top: var(--s-3); text-wrap: balance; }
   .retry { margin-top: var(--s-6); }
   .kept { width: 100%; margin-top: var(--s-8); }
@@ -394,12 +393,12 @@
   .enter.stuck::before { opacity: 0.9; }
   .enter p { max-width: 30ch; text-wrap: balance; }
   .dock { position: relative; display: grid; place-items: center; padding: var(--s-2); border-radius: var(--r-full); }
-  /* Apple's own look: black on a light page, white on a dark one (its guidelines), Telegram's button's size */
   .apple { display: flex; align-items: center; justify-content: center; gap: var(--s-2); width: 238px; max-width: 100%; height: 40px;
     border-radius: var(--r-full); background: var(--text); color: var(--bg); font-weight: 600; }
   .apple:disabled { opacity: 0.35; }
-  /* Telegram's button: the app's own blue */
-  .tg { background: var(--accent); color: var(--on-accent); }
+  /* Apple's own look: pure black on a light page, white on a dark one (its guidelines), Telegram's button's size */
+  .sia { background: black; color: white; }
+  :global(:root[data-theme='dark']) .sia { background: white; color: black; }
 
   .fine { max-width: 36ch; margin-top: var(--s-4); color: var(--text-3); font-weight: 450; line-height: 1.4; text-wrap: balance; }
   .fine a, a.fine { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }

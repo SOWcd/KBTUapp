@@ -17,11 +17,11 @@ from .fchannel import COMMENT_GAP, HARM
 def to_send(con) -> list:
     """Live posts not in the channel yet, oldest first, with their signature: the one fixed when written (signature(),
     never a @username) or the anonymous line; and their photos' files (media paths), in order. A signed post of someone
-    banned since stays back (an anonymous one goes: held back, it would tell staff who wrote it). ponytail: one person's
+    banned since stays back (an anonymous one goes, and a club's: held back, it would tell staff who wrote it). ponytail: one person's
     burst goes first and Telegram's own rate limit spaces the round; an order by person would hint who wrote an
     anonymous post, so a flood is a moderator's (take-downs, a ban)"""
     ps = rows(con, """SELECT p.* FROM fchan_posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'live' AND p.tg_msg IS NULL
-        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR u.banned_at IS NULL) ORDER BY p.id LIMIT 5""", core.now())
+        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR p.org_id IS NOT NULL OR u.banned_at IS NULL) ORDER BY p.created_at, p.id LIMIT 5""", core.now())
     return [(p["id"], words(con, p["id"], p["body"]), _sign(con, p), [r[0] for r in rows(con, "SELECT path FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]) for p in ps]
 
 
@@ -47,11 +47,11 @@ def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
 
 def anon_mark(name: str) -> bool:
     """A name that reads as an anonymous author's mark: the bot's reply signature's words, any post's nick, or "Anon"
-    (letters only: orgnames._skeleton). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
+    (letters only: orgnames._skeleton), or as the team's (texts.FCH_TEAM_SIGN). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
     from .orgnames import _skeleton
     sign, nicks, anon = _marks()
     s = _skeleton(name)
-    return sign in s or s in anon or any(n in s for n in nicks)
+    return sign in s or s in anon or re.search("kbt[uy]app", s) is not None or any(n in s for n in nicks)
 
 
 def _anon_sign(p) -> str:
@@ -92,9 +92,9 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
                         AND EXISTS (SELECT 1 FROM audit_log WHERE action IN ('fchan_release', 'fchan_undo', 'fchan_restore', 'fchan_republish')
                                     AND target = 'fchan:' || f.id)""", pid)
         if a:
-            notify(con, a["user_id"], "fch_posted", f"fp:{pid}")
+            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con))
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
-        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND u.tg_id < 0", pid):
+        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.org_id IS NULL AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
     else:
         p = one(con, "SELECT status FROM fchan_posts WHERE id = ?", pid)
@@ -104,7 +104,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
 
 
 def edit_refused(con, pid: int, mark: int) -> None:
-    """Telegram refused an edited photo for good (400): the channel would keep a picture the post no longer has. Out of
+    """Telegram refused an edit for good (400): the channel would keep words or a picture the post no longer has. Out of
     the channel and held as a refused send (why 'tgno'): a moderator's release sends it anew, a take-down tells its
     author. A newer edit meanwhile (another mark): its own round tries again."""
     with tx(con):
@@ -162,8 +162,10 @@ def found(con, msg_id: int, text: str) -> None:
         # is this one plus n; each then leaves with the post (else only the first does). ponytail: consecutive
         # ids are how Telegram sends a media group; match the copies' media_group_id if that ever changes
         con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, pid))
-        if p["note"] in HARM:  # the AI's look came while it was held as lost
+        if p["note"] in HARM and guarded(con, p["note"]):  # the AI's look came while it was held as lost
             ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
+        elif p["note"] and p["note"] != "check":
+            flag(con, "p", pid)
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)
@@ -175,7 +177,7 @@ def rules_due(con) -> list[tuple[int, int]]:
     comes first, the copy or the send's answer, the round after both finds it. rules_for is the channel message it was
     written under: a post brought back (a new message) gets one again."""
     return [(p[0], int(p[1])) for p in rows(con, """SELECT p.id, m.value FROM fchan_posts p JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg
-        WHERE p.status = 'live' AND p.tg_msg > 0 AND p.rules_for IS NOT p.tg_msg AND p.created_at > ? ORDER BY p.id LIMIT 5""", core.now() - RULES_LATE)]
+        WHERE p.status = 'live' AND p.tg_msg > 0 AND p.rules_for IS NOT p.tg_msg AND p.created_at > ? ORDER BY p.created_at, p.id LIMIT 5""", core.now() - RULES_LATE)]
 
 
 def copied(con, msg_id: int, copy: int) -> None:
@@ -213,7 +215,7 @@ def rules_sent(con, pid: int, msg_id: int) -> None:
 
 
 def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "",
-              reply_to: int | None = None, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
+              reply_to: int | None = None, *, attached: tuple[str, str | None, str] | None = None, chat: int = 0) -> None:
     """A student's comment (msg_id in the group) in the thread under this group copy (tgc.gate): counted on the forum
     post it copies, if it is one, once per message (a batch replayed after a restart counts nothing twice), his face
     kept for the card, his words and Telegram display name kept for the app's thread (thread()), as the group shows them. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
@@ -238,11 +240,12 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
         # Couch critic: a first comment under a post may raise its level (profiles.CRITIC), told like any level
         before = profiles._levels(con, u["id"]) if p and u and profiles.CRITIC_ON else None
         # reply_to: the comment it answers in the thread (never the post's copy), for the app's quote
-        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to, photo_retry) VALUES (?, ?, ?, ?, ?, ?, ?, -1)",
+        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to, media, photo_source, photo_retry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, -1)",
                                    (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64],
-                                    reply_to if reply_to and reply_to != root else None)).rowcount:
-            if photo:
-                comment_photos.queue(con, msg_id, u["id"], photo[0], chat, photo[1])
+                                    reply_to if reply_to and reply_to != root else None,
+                                    attached and attached[0], attached and attached[2])).rowcount:
+            if attached and attached[1]:
+                comment_photos.queue(con, msg_id, u["id"], attached[1], chat, attached[2])
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
             under = answer and answer["id"] == p["id"]
             # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
@@ -253,43 +256,45 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
                 profiles._celebrate(con, u["id"], before)
 
 
-def comment_edited(con, msg_id: int, body: str, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
+def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | None, str] | None = None, chat: int = 0) -> None:
     """Mirror the edited caption. A replaced photo revokes the old copy before any new file is fetched."""
     with tx(con):
-        c = one(con, """UPDATE fchan_comments SET body = ? WHERE msg_id = ? AND body IS NOT NULL AND gone = 0
-            RETURNING user_id, post_id, photo_source""", body[:4096], msg_id)
-        source = photo[1] if photo else None
+        c = one(con, """UPDATE fchan_comments SET body = ?, media = ? WHERE msg_id = ? AND body IS NOT NULL AND gone = 0
+            RETURNING user_id, post_id, photo_source""", body[:4096], attached and attached[0], msg_id)
+        source = attached[2] if attached else None
         if c and source != c["photo_source"]:
             if con.execute("DELETE FROM fchan_comment_photos WHERE comment_id = ?", (msg_id,)).rowcount:
                 con.execute("INSERT INTO live_log (topic, ref) VALUES ('fc', ?)", (c["post_id"],))
             con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_source = ?, photo_retry = -1 WHERE msg_id = ?", (source, msg_id))
-            if photo:
-                comment_photos.queue(con, msg_id, c["user_id"], photo[0], chat, source)
+            if attached and attached[1]:
+                comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
 
 
-def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
-    """One private outbox row per post. While delivery is pending, further comments are covered by that row."""
+def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:
+    """One private outbox row per post. While delivery is pending, further comments are covered by that row.
+    masked: as fchannel_replies.answered (a signed post's author hears even of their own mask)."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
         SELECT u.id, 'fch_comments', 'fc:' || p.id, ?, ? FROM fchan_posts p JOIN users u ON u.id = p.user_id
-        WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.id != ? AND u.n_forum_comments = 1
+        WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND (u.id != ? OR ? AND p.anon = 0) AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
           sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        ('{"answer":true}' if answer else "{}", t, pid, commenter, t - COMMENT_GAP, t))
+        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con), pid, commenter, masked, t - COMMENT_GAP, t))
 
 
-def _reply_note(con, pid: int, uid: int) -> None:
+def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
     """Someone answered my comment under this post (fchannel.answered): one private outbox row per post, as _comment_note
-    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered."""
+    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
+    ref fm: my comment under a mask, while smart notices are on: a row of its own, the name's never waits for it."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
-        SELECT u.id, 'fch_comments', 'fa:' || p.id, '{}', ? FROM fchan_posts p JOIN users u ON u.id = ?
+        SELECT u.id, 'fch_comments', ? || p.id, '{}', ? FROM fchan_posts p JOIN users u ON u.id = ?
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after,
           sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        (t, uid, pid, t - COMMENT_GAP, t))
+        (f"{ref}:", t + fchannel_notices.wait(con), uid, pid, t - COMMENT_GAP, t))
 
 
 def reacted(con, upd: dict) -> None:
@@ -311,9 +316,12 @@ def sweep(con) -> None:
     expire_help(con)  # every round: an ask for help leaves on its minute
     if not core._once(con, "fch_sweep", str(core.now() // 300)):
         return
-    # (an appealed one stays its day from the appeal: appeals_left counts it)
-    expired = "status = 'gone' AND created_at < ? AND COALESCE(appealed_at, 0) < ? OR status = 'hidden' AND created_at < ?"
-    cutoff = (core.now() - 86400, core.now() - 86400, core.now() - 30 * 86400)
+    # a taken-down one's 30 days run from the take-down (an old post hidden today still has its Undo and its appeal)
+    fresh = "EXISTS (SELECT 1 FROM audit_log a WHERE a.target = '{}:' || {}.id AND a.action IN ({}) AND a.at >= ?)"
+    expired = "status = 'gone' AND created_at < ? OR status = 'hidden' AND created_at < ? AND NOT " + fresh.format(
+        "fchan", "fchan_posts", "'fchan_hide', 'fchan_ai_hide', 'fchan_auto_hide'")
+    month = core.now() - 30 * 86400
+    cutoff = (core.now() - 86400, month, month)
     with tx(con):
         con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || tg_msg,
             ? || CASE WHEN status = 'hidden' THEN ':moderator' ELSE '' END FROM fchan_replies
@@ -327,9 +335,12 @@ def sweep(con) -> None:
                 (core.now() // 3600 - 1,))  # the upload counts of past hours
     con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
-        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""")  # a swept post's notes too
+        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)
+        OR kind = 'fch_comments' AND ref LIKE 'fm:%' AND send_after < ?
+        OR kind = 'fch_pick' AND send_after < ?""", (core.now() - 86400, month))  # a swept post's notes too; a pick stays its month, it counts in the week's limit; who wears a mask here, a day
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
-    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ?", (core.now() - 30 * 86400,))
+    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ? AND NOT (status = 'hidden' AND "
+                + fresh.format("fchanr", "fchan_replies", "'fchan_reply_hide', 'fchan_reply_ai_hide', 'fchan_reply_auto_hide'") + ")", (month, month))
 
 
 def unposts(con) -> list:
@@ -375,10 +386,11 @@ def unposted(con, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
+from .fchannel_free import flag, guarded  # noqa: E402
 from .fchannel_post import _unpost, ai_hide  # noqa: E402

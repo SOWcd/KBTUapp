@@ -7,9 +7,15 @@ import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
+import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
+import { data, loadAfisha, loadSchedule, studioChanged } from './data.svelte';
+import { loadCredits } from './lists';
+import { mcTeamAllowed } from './mc.svelte';
+import { toggleGoing, toggleSaved, toggleSub } from './going';
+import { asLink } from './intent';
 import { teamHi } from './moments';
+import { recapOpen } from '../recapOpen';
 import { chunks, lazy, openDeepLink } from './openers';
 import { areaOn, asStudent, loadMe, session, takeAgain } from './session.svelte';
 import { sheets } from './sheets';
@@ -22,16 +28,18 @@ function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
+  if (inApp && (p === 'donate' || p === 'sponsors')) { ui.tab = 'profile'; return; } // no donations in the iPhone app
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
-  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
+  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) void sheets.mc(); return; }
   if (p === 'mc_apps') { asStudent(() => { if (mcTeamAllowed()) void sheets.mc(true); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
+  if (p.startsWith('verify_')) { const to = asLink(p.slice(7)); asStudent(() => deepLink(to, true), to); return; } // from the browser (intent.ts verifyLink): confirmed here, then what they wanted there; asLink: a crafted verify_go_5 only opens the event
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
   if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
   if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
-  if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
+  if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards(), p); return; }
   if (p === 'feed') { ui.tab = 'afisha'; sheets.feed(); return; }
   if (p === 'exit') { sheets.map(undefined, true); return; } // the owner's "help me get out" link
   if (p === 'friends') { ui.tab = 'profile'; sheets.friends(); return; }
@@ -40,13 +48,15 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'ask') { ui.tab = 'profile'; if (session.me?.ask) sheets.askHuman(); return; } // the bot: my question to a person has an answer (old messages)
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
+  if (p === 'slot') { ui.tab = 'profile'; if (session.me?.psych) sheets.psych(); return; } // the bot: my appointment in an hour (a link that never names the service)
+  if (p === 'recap') { if (recapOpen()) sheets.recap(); return; } // the semester recap, a guest's too; closed: the app as it is
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
-  if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
+  if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal(), p); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check
   if (p === 'voices') { sheets.adminVoices(); return; }                       // the bot, to the creator: a line or an offer to help came
-  if (p === 'newclub') { asStudent(() => sheets.createClub()); return; }      // the bot: my application's answer
+  if (p === 'newclub') { asStudent(() => sheets.createClub(), p); return; }      // the bot: my application's answer
   if (p === 'news') { ui.tab = 'afisha'; sheets.news(); return; } // every post: Afisha's "All"
   if (p === 'research') { if (session.channel) ui.tab = 'forum'; sheets.research(); return; }
   if (p === 'sched') {
@@ -57,7 +67,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
     }, p);
     return;
   }
-  if (p === 'rq') { asStudent(() => sheets.rosterRequests()); return; } // the bot: someone says they're in our DMP list
+  if (p === 'rq') { asStudent(() => sheets.rosterRequests(), p); return; } // the bot: someone says they're in our DMP list
   if (p === 'people') { // the bot's "shall we name you?": Made together, and my answer's sheet over it while something there is mine
     ui.tab = 'profile';
     void Promise.all([loadCredits(), lazy(chunks.people, {})]).then(() => { if (data.credits?.mine) sheets.creditAsk(); });
@@ -79,17 +89,17 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
 // A scan of a check-in QR (a roll call's, a club meetup's): the server keeps it at once; a guest signs in (the sheet
 // comes back to Telegram by itself) and the same scan again shows it counted (the server counted it at the sign-up already)
 // The answer in the middle of the screen, not a toast (owner, Nov 10: guests at the door couldn't tell they were in)
-const ciResult = (props: { kind: CiKind; title: string; onsign?: () => void }) =>
+const ciResult = (props: { kind: CiKind; title: string; guests?: boolean; onsign?: () => void }) =>
   lazy(() => import('../../screens/sheets/CheckinResult.svelte'), props);
 async function checkIn(p: string, again = false): Promise<void> {
   try {
     const r = await api.qrCheckin(p);
     count('do.qr');
-    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
+    const kind = r.refused ? 'no' : r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
     if (kind === 'wait' && again) return;
-    void ciResult({ kind, title: r.title, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
+    void ciResult({ kind, title: r.title, guests: r.guests, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
   }
 }
 
@@ -103,18 +113,25 @@ async function takeDoor(token: string): Promise<void> {
 
 // force: the Microsoft return's own call (its start param is ms_, nothing else to open)
 export function msBack(force = false) {
-  if (!inTelegram) return;
-  // go_<id>: a guest's "I'm going" from before the sign-in, kept on the phone only (never a start param: a shared link
-  // must not sign anyone up)
-  const again = () => {
-    const p = takeAgain(), go = p?.match(/^go_(\d+)$/);
-    if (!go) { if (p) deepLink(p, true); return; }
-    const id = Number(go[1]), st = eventById(id)?.my?.status;
-    sheets.event(id);
-    if (st !== 'going' && st !== 'hold' && st !== 'waitlist') toggleGoing(id, () => sheets.pay(id));
-  };
-  if (session.me?.msPending || session.me?.msMove) sheets.login(again);
-  else if (session.me?.student && (force || !tg.startParam)) again();
+  // (a plain browser confirms in Telegram, so nothing waits for it here)
+  if ((session.me?.msPending || session.me?.msMove) && (inTelegram || inApp)) sheets.login(() => resume(true));
+  else if (session.me?.student && (force || !tg.startParam)) resume(true);
+}
+
+/** What the guest wanted before signing in, after the page that held it is gone: its event, club or card opens. act: back
+ *  from that very sign-in, so the tap itself is finished too; without it (a later launch, a sign-in from Profile) it stays one tap away. */
+export function resume(act = false) {
+  const p = takeAgain();
+  if (!p) return;
+  count('intent.complete');
+  deepLink(act && /^(?:rc|iv)_/.test(p) ? p : asLink(p), true);
+  const mine = act && p.match(/^(go|save|sub)_(\d+)$/);
+  if (!mine) return;
+  const id = Number(mine[2]);
+  if (mine[1] === 'go') toggleGoing(id, () => sheets.pay(id), undefined, true);
+  else if (mine[1] === 'save') toggleSaved(id, true);
+  else if ([...data.orgs, ...data.small].some((o) => o.id === id)) toggleSub(id, true);
+  else void loadAfisha().then(() => toggleSub(id, true)); // a cold launch: the clubs are still on their way
 }
 
 /** A club's invite link, asked first. `pres`: the admin's one-time President link: the club is mine to lead, and
@@ -133,5 +150,5 @@ function acceptLink(org: number, token: string, pres: boolean) {
       haptic.ok(); if (pres) burst();
       if (!teamHi(() => to(o.id))) { say(t(pres ? 'pres.done' : 'join.linkDone', { club: o.name }), 'party_popper_3d'); to(o.id); }
     } catch { haptic.error(); say(t('join.linkDead'), 'pleading_face_3d'); if (!pres) sheets.club(org); } // used or old: the club, to apply there
-  });
+  }, `${pres ? 'pres' : 'join'}_${org}_${token}`);
 }

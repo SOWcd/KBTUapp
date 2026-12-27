@@ -13,7 +13,7 @@ const form = (patch: Partial<EventForm> = {}): EventForm => ({ ...blankForm('Tes
 const context = (): Parameters<typeof formErrors>[1] => {
   const now = Math.floor(Date.now() / 1000);
   return { startTs: now + 86400, endTs: null, regTs: now + 3600, live: false, placeChoice: null,
-    isMeeting: false, capSeats: null, teamsOk: true, regMode: 'date', santaDrawn: false };
+    canPrice: true, isMeeting: false, capSeats: null, teamsOk: true, regMode: 'date', santaDrawn: false };
 };
 
 it.each([
@@ -31,6 +31,15 @@ it('accepts the existing valid boundaries and optional free-ticket count', () =>
   }
 });
 
+it('stops the questions the server would refuse', () => {
+  const q = (label: string, opts?: string) => ({ label, kind: opts === undefined ? 'text' as const : 'choice' as const, opts: opts ?? '', required: false });
+  const bad = (...list: ReturnType<typeof q>[]) => formErrors(form({ form: list }), context()).form;
+  expect(bad(q('Size', '1,2,3,4,5,6,7,8'), q('Team'))).toBe('');
+  expect(bad(q('Size', '1,2,3,4,5,6,7,8,9'))).toBe('ed.formBad');
+  expect(bad(q('Size', `S,${'x'.repeat(41)}`))).toBe('ed.formBad');
+  expect(bad(q('Your  team'), q('your team '))).toBe('ed.formBad');
+});
+
 it('explains missing, past and too-late registration deadlines', () => {
   const x = context();
   expect(formErrors(form(), { ...x, regTs: NaN }).reg).toBe('ed.regInvalid');
@@ -42,4 +51,13 @@ it('provides the error hints in all three organizer dictionaries', () => {
   for (const words of [ru, kk, en]) for (const key of ['ed.priceRange', 'ed.payToShort', 'ed.freeFirstRange', 'ed.seatsRange', 'ed.regInvalid', 'ed.phoneBad'] as const) {
     expect(words[key].trim().length).toBeGreaterThan(0);
   }
+});
+
+
+it('allows a title correction when the viewer cannot read or edit payment details', () => {
+  const hidden = form({ payTo: '', payPhone: '', price: '2000', title: 'Corrected title' });
+  const errors = formErrors(hidden, { ...context(), canPrice: false });
+  expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  expect(formErrors(hidden, context()).payPhone).toBe('ed.phoneBad');
+  expect(formErrors(hidden, context()).payTo).toBe('ed.payToShort');
 });

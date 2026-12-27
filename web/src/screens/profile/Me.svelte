@@ -2,8 +2,8 @@
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
   // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
   // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
-  // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
-  // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
+  // The app's card (AppCard) and the event-report log live in Settings (About, Privacy); the library
+  // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
@@ -23,7 +23,8 @@
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
-  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { untrack, flushSync, type Component } from 'svelte';
   import { say, ui, open, close, removeOverlay, overlays } from '../../lib/state/ui.svelte';
   import { calm } from '../../ui/fold';
@@ -32,7 +33,9 @@
   import { photosFirst } from '../../lib/faces';
   import { sheets } from '../../lib/state/sheets';
   import { api } from '../../lib/api';
-  import { nextUp, nameOf, whenOf, semester, termsOf, MASTER } from '../../lib/academic';
+  import { whenOf, MASTER } from '../../lib/academic';
+  import { nextUp, nameOf, semester } from '../../lib/semester';
+  import { myCalendar } from '../../lib/classes';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
   import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';
   import { helpDone, helpDue, helpSeen } from '../../lib/helpus';
@@ -54,14 +57,18 @@
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
+  import Segmented from '../../ui/Segmented.svelte';
   import Notice from '../../ui/Notice.svelte';
 
-  // today: Me stays mounted and the app can stay open for days, so it moves on when the app comes back
+  // today: Me stays mounted and the app can stay open for days, so it moves on when the app comes back (outside Telegram
+  // only the page's own event says so) and when the tab is opened
   let today = $state(dateInput(nowTs()));
-  onMount(() => on('activated', () => (today = dateInput(nowTs()))));
-  // my calendar by my student ID's letter (master's: M)
-  const terms = $derived(termsOf(session.me?.student?.studentId));
-  const up = $derived(nextUp(today, terms)), sem = $derived(semester(today, terms));
+  const newDay = () => { today = dateInput(nowTs()); };
+  onMount(() => on('activated', newDay));
+  $effect(() => { if (ui.tab === 'profile') newDay(); });
+  // my calendar by my student ID's letter (master's: M) and my school (ISE's own dates)
+  const cal = $derived(myCalendar()), terms = $derived(cal[0]);
+  const up = $derived(nextUp(today, ...cal)), sem = $derived(semester(today, ...cal));
   // the strip's month under its first week, in the app's language
   const semFrom = $derived(sem ? new Intl.DateTimeFormat(i18n.lang, { month: 'short', timeZone: 'UTC' }).format(new Date(sem.start)).replace('.', '') : '');
   const me = $derived(session.me);
@@ -117,10 +124,12 @@
   let phase = $state<'idle' | 'entering' | 'on' | 'leaving'>('idle');
   let set = $state(false);   // after the swap: the away blocks gone, the list in
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
-  let List = $state<Component<{ editing: boolean; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
+  let List = $state<Component<{ editing: boolean; part: 'skin' | 'frame'; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
   // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
-  // settings' (etok), so Back returns to the list; Save saves and leaves the settings
-  let edit = $state(false), etok = 0;
+  // settings' (etok), so Back returns to the list; Save saves and leaves the settings. The badge stays in sight while
+  // its list scrolls under it; right under the card, the switch between what is changed (the badge or the frame: `part`)
+  // and Save, so every pick is seen on the card at once and nothing floats over a name
+  let edit = $state(false), etok = 0, part = $state<'skin' | 'frame'>('skin');
   let list = $state<{ photoMenu: (at: Element) => void }>();
   let lift = $state<HTMLDivElement>(), gear = $state<HTMLSpanElement>(), shield = $state<HTMLSpanElement>();
   let tok = 0, run = 0, pending = false, liftA: Animation | undefined, fades: Animation[] = [];
@@ -173,6 +182,7 @@
   function lanyard() {
     if (phase !== 'on' || edit || !me) return;
     ui.look = { skin: me.skin, frame: me.frame ?? null };
+    part = 'skin';
     etok = open(SettingsMode, { title: 'look.lanyard', onclose: unedit });
     swapEdit(true);
   }
@@ -181,15 +191,14 @@
   function untry() {
     if (ui.tryOn) { say(t(isArchived(ui.tryOn.id) ? 'look.archived' : ui.tryOn.school ? (session.me?.student?.school ? 'look.lockedSchool' : 'look.noSchoolYet') : 'look.locked', { name: ui.tryOn.name }), 'locked_3d'); ui.tryOn = null; }
   }
-  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, drop it, or stay
+  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, or back to how it was (a tap outside stays)
   async function unedit() {
     if (dirty()) {
       const o = overlays.find((x) => x.id === etok);
       if (o) o.closing = false;
-      let dropped = false;
-      const yes = await sheets.ask({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('common.cancel'), drop: { label: t('look.discardGo'), go: () => (dropped = true) } });
+      const yes = await sheets.choose({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('look.discardGo') });
       if (edit && yes) save();
-      if (!edit || !dropped) return;
+      if (!edit || yes !== false) return; // null: a tap outside, still in the editor
     }
     haptic.soft();
     ui.tryOn = null; ui.look = null;
@@ -256,12 +265,14 @@
   const term = () => { count('do.term'); sheets.academic(); };
 
   async function keepAccount() {
-    try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }
+    try { await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); setTimeout(() => location.reload(), 900); } // the word is read, then all of the account loads again
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>
 
-<div class="page scroll stagger" class:set class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
+<svelte:document onvisibilitychange={newDay} />
+
+<div class="page scroll stagger" class:set class:edit={set && edit} class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
@@ -273,7 +284,7 @@
       </span>
     {/if}
     <!-- settings in place. In them no gear and no check: they apply at once and Back leaves them; the editor's draft has
-      its Save at the bottom. A guest's gear sits in the sign-in card's corner -->
+      its Save under the card. A guest's gear sits in the sign-in card's corner -->
     <span class="gear" class:gone={phase === 'entering' || phase === 'on'} bind:this={gear}>
       <Button kind="gray" size="s" round label={t('me.settings')} onclick={enter}>{#snippet icon()}<SettingsIcon size={18} strokeWidth={2} />{/snippet}</Button>
     </span>
@@ -281,7 +292,12 @@
   {#if me?.student}
     <!-- my photo: settings, or in them the photo's menu at it -->
     {#if shown}<div class="lift" bind:this={lift}><Hero p={shown} qr={me.qr} live={ui.tab === 'profile'}
-      onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} /></div>{/if}
+      onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} />
+      {#if set && edit}<div class="pick" data-unit>
+        <span class="sw"><Segmented label={t('look.lanyard')} items={[{ value: 'skin' as const, label: t('look.badge') }, { value: 'frame' as const, label: t('look.frame') }]} bind:value={part}
+          onchange={() => { haptic.select(); if (page) page.scrollTop = 0; }} /></span>
+        <Button kind="primary" size="s" disabled={!dirty()} onclick={save}>{#snippet icon()}<Check size={18} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button>
+      </div>{/if}</div>{/if}
     <!-- an organisation's list has data about me: "is this you?" (its own chunk, only then) -->
     {#if rest && me.claims?.length}{#await import('./Claims.svelte') then m}<div data-away><m.default {me} claims={me.claims} /></div>{/await}{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
@@ -364,18 +380,18 @@
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
+    <!-- KBTU's psychologist, back here (owner, Dec 24): students looked for it in Profile and did not find it in Clubs -->
+    {#if session.me?.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
     <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
   </Group></div>
   <div data-away><MadeRow /></div>
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
-  {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} onlanyard={lanyard} />
+  {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} {part} onlanyard={lanyard} />
     {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
-  <!-- the editor's Save where the tab bar was, there only once something changed -->
-  {#if set && edit && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
 </div>
 
 <style>
@@ -395,12 +411,19 @@
   .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
   .gear { display: flex; transition: opacity 150ms; }
   .gear.gone { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 150ms; }
-  /* a line with no height at the page's end that stays over the screen's bottom edge; the button stands on it, solid
-     (no glass over a scrolling list) */
-  .dock { position: sticky; bottom: var(--nav-bottom); z-index: 2; height: 0; margin-top: calc(-1 * var(--s-4)); display: flex; justify-content: center; align-items: flex-end; }
-  .dock span { display: flex; border-radius: var(--r-full); box-shadow: var(--elev-3); animation: dock 320ms var(--ease-bounce) backwards; }
-  @keyframes dock { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
-  :global(html.lowfx) .dock span { animation: none; }
+  /* the editor: the badge holds its place while the list scrolls under it, on the page's own ground up to the top bar
+     and out to the screen's sides (nothing shows behind the capsules or beside the strap), the list fading out under its
+     edge. No blur, no script: a sticky block. A window too short for the card and a list (a phone on its side) scrolls
+     as one page */
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
+  .sw { flex: 1 1 160px; min-width: 0; }
+  @media (min-height: 560px) {
+    /* top 0: measured from inside the page's top padding, so this is where the badge already stands */
+    .page.edit .lift { position: sticky; top: 0; z-index: 3; }
+    .page.edit .lift::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--page-top)) calc(-1 * var(--gutter)) 0; background: var(--bg); }
+    .page.edit .lift::after { content: ''; position: absolute; top: 100%; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: var(--s-4); pointer-events: none;
+      background: linear-gradient(var(--bg), transparent); }
+  }
 
   /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; a
      line that opens the card keeps clear of the gear in the corner (a guest's opens with the mark, clear already) */
@@ -409,8 +432,10 @@
   .lone p { color: var(--text-2); }
 
   /* my friends and my invite: two squares under the badge (Invite.svelte is the right one), plain surfaces */
-  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-  .sq { position: relative; overflow: hidden; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
+  .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); place-items: stretch; gap: var(--s-3); }
+  /* square, taller only when a large text size needs it (`clip`, not `hidden`: that would switch the automatic minimum
+     height off); the two stay as tall as each other */
+  .sq { position: relative; overflow: hidden; overflow: clip; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
   .sq:active { transform: scale(0.97); }
   .cluster { position: relative; display: block; width: 100%; aspect-ratio: 132 / 104; }
   .spot { position: absolute; aspect-ratio: 1; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid);
@@ -422,7 +447,7 @@
   /* no friends yet: the places waiting for them, the biggest with a plus (not a waving hand) */
   .ghost .spot { align-items: center; justify-content: center; background: var(--fill); box-shadow: none; color: var(--text-2); }
   .ghost .spot:not(:first-child) { opacity: 0.55; }
-  .ft { display: flex; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
+  .ft { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
   .ft i { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .ft b { font-weight: inherit; } /* a <b> in a 700 line is "bolder": 900 */
   .fn { color: var(--text-3); }
@@ -434,7 +459,7 @@
   /* a <button> doesn't stretch its flex children on older iOS WebKit: the track had no width and every label sat on the
      left ("3midterms", Oct 31) */
   .sem > * { width: 100%; }
-  .sem-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .sem-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) 10px; }
   .sem-h b { font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text); white-space: nowrap; }
   .left, .sem-l { font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
   .left { flex: none; }

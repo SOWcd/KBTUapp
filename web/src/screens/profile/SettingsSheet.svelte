@@ -3,7 +3,7 @@
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
   // sees what; the policy; deleting the account) and About
-  // (the app's card, its anthem, the web app's own rows, the papers).
+  // (the app's card, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import SettingsIdentity from './SettingsIdentity.svelte';
   import SettingsDonate from './SettingsDonate.svelte';
@@ -21,7 +21,8 @@
   import { dateInput } from '../../lib/time';
   import { session, loadMe, saveSwitch, areaOn } from '../../lib/state/session.svelte';
   import { onMount } from 'svelte';
-  import { data, phrase, loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/data.svelte';
+  import { data, phrase } from '../../lib/state/data.svelte';
+  import { loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/lists';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { api, type MyMark, type MyMarks } from '../../lib/api';
@@ -29,18 +30,18 @@
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
+  import { MAIL } from '../../lib/feedback';
+  import { inApp } from '../../lib/native';
   import { haptic, inTelegram, on, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
   import SettingsList from './SettingsList.svelte';
   import AppCard from './AppCard.svelte';
-  import Music from '@lucide/svelte/icons/music';
   import Send from '@lucide/svelte/icons/send';
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
-  import { notificationSettings } from './notificationSettings';
+  import { shownNotifications, type notificationSettings } from './notificationSettings';
   import { loadWebPush, setWebPush, webPush } from '../../lib/webpush.svelte';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
@@ -108,9 +109,16 @@
     catch { session.me = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 
+  let citySaving = $state(false);
   async function cityHidden(on: boolean) {
+    const city = me?.city;
+    if (citySaving || !city) return;
+    const was = city.hidden;
+    city.hidden = on;
+    citySaving = true;
     try { session.me = await api.updateMe({ cityHidden: on }); void loadMyCard(); haptic.select(); }
-    catch { say(t('common.error'), 'warning_3d'); }
+    catch { if (me?.city === city) city.hidden = was; say(t('common.error'), 'warning_3d'); }
+    finally { citySaving = false; }
   }
   // what goes, then a week to change one's mind (a President's club passes on at the deletion: the sheet says so)
   function deleteData() {
@@ -161,12 +169,12 @@
           { label: t('set.viaTg'), checked: me.notify.via === 'telegram', onselect: () => void pickVia('telegram') }]} />
       </Group></div>
     {/if}
-    {#each notificationSettings as [k, title, hint], i (k)}
+    {#each shownNotifications(me) as [k, title, hint], i (k)}
       <div class={{ sw: i > 0 || both || deviceSwitch }}><Group footnote={t(hint)}><Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} /></Group></div>
     {/each}
     <p class="foot always">{t('set.always')}</p>
   {:else if ['me', 'name', 'phone', 'city', 'last', 'first', 'middle', 'course', 'school'].includes(kind)}
-    <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} title={(p) => TITLE[p][0]} />
+    <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} {citySaving} title={(p) => TITLE[p][0]} />
   {:else if kind === 'privacy'}
     <!-- what others see of me (my data: About me) -->
     {#if me?.student}
@@ -186,7 +194,7 @@
         {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
             await set('mutualNames', on, true); }} />{/key}{/if}
-        {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />{/if}
+        {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} disabled={citySaving} onchange={(on) => cityHidden(on)} />{/if}
         <!-- Made together (lib/credits.ts): shown unless I hid; only while something there is mine, or my yes stands.
              The switch shows what is SAVED: a tap on goes back at once and opens the sheet (what everyone would see, the
              yes or the no), and it turns on only when the server kept the yes; off: at once, my name gone from the list -->
@@ -235,20 +243,18 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; outside Telegram, the web
+    <!-- the app's card (channel, group, helping; Google Play on Android); outside Telegram, the web
          app's own rows (open in Telegram, share, reload); then the papers -->
     <AppCard />
-    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
-    </Group></div>
     {#if !inTelegram}<div class="gap"><Group>
-      <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />
+      {#if !inApp}<Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />{/if}
       <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />
-      <Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />
+      {#if !inApp}<Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />{/if}
     </Group></div>{/if}
     <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-      {@render link(t('set.write'), () => openLink('https://t.me/Sowers'), '@Sowers', true)}
+      {@render link(t('set.write'), () => openLink(inApp ? `mailto:${MAIL}` : 'https://t.me/Sowers'), inApp ? MAIL : '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
     </Group></div>
   {:else if kind === 'donate'}

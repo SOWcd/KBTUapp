@@ -90,14 +90,27 @@ test('a paid ticket: the receipt uploaded from the phone, the ticket, the organi
   await mine.look('ticket after the organiser accepted');
 });
 
-test('profile: a bio written in About me shows on my profile after a relaunch and to a friend', async ({ open, page }) => {
+test("the bot's reminder of an appointment opens the booked hour", async ({ open, page }) => {
+  await page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), psych: true } });
+  });
+  await page.route((u) => u.pathname === '/api/slots', (route) => route.fulfill({ json: { booked: Math.floor(Date.now() / 1000) + 3600 } }));
+  await open('Ali', { path: '/?startapp=slot' });
+  await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
+});
+
+test('profile: a bio written in About me shows on my profile after a relaunch', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');
   const about = await settingsPage(ali, 'set.aboutMe');
   await about.getByRole('button', { name: new RegExp(`^${esc(tr('look.bio'))}`) }).click();
   const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: tr('look.bio'), exact: true }) }); // the question sheet, its title the field's
-  await ask.getByRole('textbox', { name: tr('look.bio') }).fill(BIO);
-  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  const field = ask.getByRole('textbox', { name: tr('look.bio') });
+  await field.click(); // as a hand does: an iPhone's keyboard is on its way, the sheet stands above it when Save is pressed
+  await field.fill(BIO);
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click({ delay: 300 }); // a press lasts: nothing may slide from under it
   await expect(ask).toBeHidden();
   await expect(about.getByText(BIO)).toBeVisible();
   await expect.poll(async () => (await ali.api<{ bio: string }>('/api/me')).bio).toBe(BIO);
@@ -106,10 +119,15 @@ test('profile: a bio written in About me shows on my profile after a relaunch an
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await expect(page.getByText(BIO, { exact: true }).first()).toBeVisible();
   await ali.look('my profile with a bio');
+});
 
+test('profile: a friend sees my bio', async ({ open, qa }) => {
+  const BIO = 'Second year at SITE, chess on Fridays';
+  qa.sql(`UPDATE users SET bio = '${BIO}' WHERE id = 2`);
   // Dana, his friend, opens him from the event they are both on
   const dana = await open('Dana');
-  await dana.page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+  // (its card at the top, a chunk of its own: before it is in, the first such button is the list's row, whose middle is the room's own button)
+  await dana.page.locator('.heroes').getByRole('button', { name: 'Board games night', exact: true }).click();
   await dana.page.getByRole('dialog', { name: tr('cap.event') }).getByRole('button', { name: 'Ali N', exact: true }).click();
   await expect(dana.page.getByRole('dialog', { name: tr('cap.person') }).getByText(BIO, { exact: true })).toBeVisible();
   await dana.look('Ali\'s profile with his bio');
@@ -134,6 +152,33 @@ test('map search: a room number typed on the keypad lands on its floor and card'
   await expect(third).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: tr('map.routeHere') })).toBeVisible();
   await ali.look('room 305 found');
+});
+
+test('map search by keyboard: focus goes into the keypad, its keys type once each, Tab stays in it, the card takes the focus', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } })); // qa has no timetable
+  await (await mapItem(page, tr('map.open'))).click();
+  const find = page.getByRole('button', { name: tr('map.find') });
+  await find.focus();
+  await page.keyboard.press('Enter');
+  const pad = page.getByRole('dialog', { name: tr('pad.findTitle') });
+  await expect(pad).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); // round to its last control, never the map behind
+  expect(await pad.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await pad.getByRole('button', { name: tr('common.close'), exact: true }).press('Enter');
+  await expect(pad).toBeHidden();
+  await expect(find).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  const key = (k: string) => page.locator('.pad').getByRole('button', { name: k, exact: true });
+  await key('3').press('Enter');
+  await key('0').press('Space');
+  await key('5').click(); // a finger's press and its click are one digit
+  await expect(pad.getByRole('status')).toHaveText('305');
+  await pad.getByRole('button', { name: tr('pad.find'), exact: true }).press('Enter');
+  await expect(pad).toBeHidden();
+  await expect(page.locator('.msheet')).toBeFocused();
 });
 
 test('notifications off: the reminder switch stops the bot\'s reminders and stays off', async ({ open, qa, page }) => {

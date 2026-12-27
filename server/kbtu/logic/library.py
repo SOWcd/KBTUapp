@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import json
 import secrets
 
 from ..db import tx
@@ -398,11 +399,16 @@ def admin_list(con, v: Viewer) -> list[dict]:
         return _rooms(con, core.now(), codes=True)
 
 
+def _log(con, v: Viewer, what: str, i: int, data: dict) -> None:
+    core.log_action(con, v.id, f"lib_{what}", f"lib_{what}:{i}", json.dumps(data))
+
+
 def add_room(con, v: Viewer, body: dict) -> list[dict]:
     _admin(v)
     name = _name(body.get("name"), 60)
     with tx(con):
-        con.execute("INSERT INTO lib_rooms (name, screen, created_at) VALUES (?, ?, ?)", (name, secrets.token_urlsafe(18), core.now()))
+        rid = con.execute("INSERT INTO lib_rooms (name, screen, created_at) VALUES (?, ?, ?)", (name, secrets.token_urlsafe(18), core.now())).lastrowid
+        _log(con, v, "room", rid, {"new": True})
         return admin_list(con, v)
 
 
@@ -420,6 +426,7 @@ def edit_room(con, v: Viewer, rid: int, body: dict) -> list[dict]:
             con.execute("UPDATE lib_sits SET ended_at = ?, why = 'gone' WHERE ended_at IS NULL AND table_id IN (SELECT id FROM lib_tables WHERE room_id = ?)", (t, rid))
         elif body.get("gone") is False:
             con.execute("UPDATE lib_rooms SET gone_at = NULL WHERE id = ?", (rid,))
+        _log(con, v, "room", rid, {k: body[k] for k in ("name", "gone") if k in body})
         return admin_list(con, v)
 
 
@@ -451,6 +458,7 @@ def add_tables(con, v: Viewer, rid: int, body: dict) -> list[dict]:
         for label in labels:
             con.execute("INSERT INTO lib_tables (room_id, label, seats, code, created_at) VALUES (?, ?, ?, ?, ?)",
                         (rid, label, seats, _new_code(con), core.now()))
+        _log(con, v, "room", rid, {"tables": n, "seats": seats})
         return admin_list(con, v)
 
 
@@ -474,6 +482,7 @@ def edit_table(con, v: Viewer, tid: int, body: dict) -> list[dict]:
             con.execute("UPDATE lib_sits SET ended_at = ?, why = 'gone' WHERE table_id = ? AND ended_at IS NULL", (t, tid))
         elif body.get("gone") is False:
             con.execute("UPDATE lib_tables SET gone_at = NULL WHERE id = ?", (tid,))
+        _log(con, v, "table", tid, {k: body[k] for k in ("label", "seats", "gone") if k in body})
         return admin_list(con, v)
 
 

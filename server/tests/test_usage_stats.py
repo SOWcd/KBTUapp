@@ -44,6 +44,24 @@ def test_android_page_counts_signed_out(env, monkeypatch):
     assert "sheet 1 → go 1 → page 1 → join 2 → optin 3 → play 0" in stats.fields(con, 7)["android"]
 
 
+def test_the_newcomers_road(env, monkeypatch):
+    """The entrance counts signed out; the server's own steps can't be sent by a client; the week's line is one cohort's."""
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    for k in ("entry.show", "entry.show", "entry.collected", "verify.complete", "ms.start"):
+        assert c.post(f"/api/stats/andr?k={k}").status_code == 204
+    post(c, 11, {"verify.show": 1, "intent.want": 1, "verify.complete": 5, "ms.claim": 5, "entry.show": 5, "guest.first": 5})
+    assert totals(con) == {"entry.show": 2, "entry.collected": 1, "verify.show": 1, "intent.want": 1}
+    a, b = (login(c, uid, name)["id"] for uid, name in ((12, "ann"), (13, "ben")))
+    con.execute("UPDATE users SET created_at = ?", (at(MONDAY - 40),))
+    con.execute("UPDATE users SET created_at = ? WHERE id IN (?, ?)", (at(MONDAY - 9), a, b))
+    con.execute("UPDATE students SET verified_at = ? WHERE user_id = ?", (at(MONDAY - 3), a))
+    con.execute("UPDATE students SET verified_at = ? WHERE user_id = ?", (at(MONDAY - 1), b))  # on the eighth day: not within seven
+    assert stats.newcomers(con, MONDAY - 14, MONDAY - 7) == (2, 1)
+    assert "  🌱 newcomers of the week before: 2, confirmed within 7 days 1 (50%)" in stats.week(con, MONDAY).split("\n")
+
+
 def test_android_page_flood_writes_nothing_past_the_cap(env, monkeypatch):
     """A loop on the signed-out page: at the day's cap it returns before the database, so it takes no write lock."""
     c, _ = env
@@ -120,6 +138,16 @@ def test_one_client_runs_out_of_budget(env):
     assert totals(con)["sheet.news"] == before + 1
 
 
+def test_smp_signin_counts_have_no_person_or_free_text(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    post(c, 9, {"mc.signin.show": 1, "mc.signin.tap": 1, "mc.signin.user.9": 1, "mc.signin.nickname": "Test_Miner"})
+    post(c, 10, {"mc.signin.show": 1})
+    assert totals(con) == {"mc.signin.show": 2, "mc.signin.tap": 1}
+    assert [r[1] for r in con.execute("PRAGMA table_info(usage_days)")] == ["day", "key", "n"]
+
+
 def test_no_person_is_stored(env, con):
     _, cfg = env
     assert [r[1] for r in con.execute("PRAGMA table_info(usage_days)")] == ["day", "key", "n"]
@@ -131,6 +159,7 @@ def test_web_names_match_the_allowlist():
     src = (Path(__file__).parents[2] / "web/src/lib/stats.ts").read_text(encoding="utf-8")
     assert set(re.findall(r"'((?:tab|sheet|do|from)\.[a-z]+)'", src)) == {*stats.SCREENS, *stats.ACTIONS, *stats.SOURCES}
     assert set(re.findall(r"'(lock\.[a-z]+)'", src)) == set(stats.LOCKS)
+    assert set(re.findall(r"'(mc\.signin\.[a-z]+)'", src)) == set(stats.MC_SIGNIN)
     edges = lambda name: len(re.search(rf"{name} = \[(.*?)\]", src).group(1).split(","))  # noqa: E731  (one bucket more than edges)
     assert edges("SESS_EDGES") + 1 == len(stats.SESSIONS) and edges("DAY_EDGES") + 1 == len(stats.DAY_TIMES)
     assert {"uniq.do.qr", "uniq.tab.club", "sess.6", "time.6"} <= stats.KEYS and "uniq.from.qr" not in stats.KEYS and "sess.7" not in stats.KEYS
@@ -150,7 +179,9 @@ def test_web_flows_errors_and_timings_match_the_allowlist():
     assert "r.status === 403 ? (data as ApiError | null)?.message" in client and "why === 'consent' ? 'consent' : why === 'init_data' ? 'expired'" in client
     assert len(re.search(r"TTI_EDGES = \[(.*?)\]", src).group(1).split(",")) + 1 == len(stats.TTI)
     for steps, ends in stats.FUNNELS.values():                              # every step is a key someone can count
-        assert all(k in stats.KEYS or k.startswith("andr.") for k in (*steps, *ends))
+        assert all(k in stats.KEYS or k.startswith("andr.") or k in (*stats.ENTRY, *stats.ROAD_SERVER) for k in (*steps, *ends))
+    road = {k for k in re.findall(r"'((?:entry|guest|verify|intent)\.[a-z_]+)'", src)}
+    assert road == {*stats.ROAD_APP, *stats.ENTRY}
 
 
 def test_errors_timings_and_flows_counted_by_class_only(env):

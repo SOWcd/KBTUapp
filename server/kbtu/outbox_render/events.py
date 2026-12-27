@@ -8,6 +8,11 @@ from ..logic import one, rows
 
 SANTA_KINDS = frozenset({"santa_open", "santa_soon", "santa_nudge", "santa_drawn", "santa_changed", "santa_wish", "santa_two", "santa_alone", "santa_eve",
                          "santa_few", "santa_wait", "santa_late", "santa_msg", "santa_reply"})
+# <prefix>:<event>[:...], each with a button to that event: quiet for whoever can't open it now (the last block has its own check)
+OPENS_EVENT = frozenset({"team_ask", "team_ask_yes", "team_ask_no", "rate", "photo_report", "photo_call", "comment_question", "comment_answer",
+                         "volunteer_yes", "volunteer_no", "team_left", "team_consent", "team_placed", "team_removed", "team_missed",
+                         "leaders_invite", "meeting_invite", "friend_invite", "u18_leave", "org_ask"})
+LOST = ("event_cancelled", "seat_removed", "receipt_rejected")  # a seat or money of theirs: they hear it whatever they can open now
 
 
 def render(con, m, kind: str, ref: list[str], lang: str):
@@ -25,6 +30,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         text, button = texts.bot_message(lang, kind, list="\n".join(f"• {logic.title_in(e, lang)}, {texts.when(e['starts_at'], lang)}" for e in evs))
         return text, button, f"ev_{evs[0]['id']}"
 
+    if kind in OPENS_EVENT and (e := one(con, "SELECT * FROM events WHERE id = ?", int(ref[1]))) and not logic.seats.sees(con, m["user_id"], e):
+        return None  # its club hidden, made team-only or a school's own since: it would open nothing for them
     if kind == "end_ask":  # ee:<event>: has it ended? (logic/evend.py) while my ask is open; Yes / Still on, a tap each
         e = logic.evend.open_ask(con, m["user_id"], int(ref[1]))
         if not e:
@@ -49,7 +56,9 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind == "team_ask":  # ta:<event>:<member>:<day>, to the club's President and Vices; gone once answered, withdrawn or too late
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"])
+        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"]) \
+            and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", e["org_id"], p["id"]) \
+            and logic.teamseats.may_decide(con, logic.seats.as_viewer(con, m["user_id"]), e["id"])  # still the club's, asker and reader
         return (*texts.bot_message(lang, kind, name=logic.short_name(p), title=logic.title_in(e, lang)), f"mg_{e['id']}") if ok else None
     if kind in ("team_ask_yes", "team_ask_no"):  # tad:<event>:<day>, to the member; quiet if it changed since or sign-up is over
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
@@ -57,14 +66,15 @@ def render(con, m, kind: str, ref: list[str], lang: str):
                                                 e["id"], m["user_id"], kind.rsplit("_", 1)[1])
         return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "rate":  # rate:<event>, an hour after the end, to those checked in; not if rated already or reminders are off
-        e = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published'", int(ref[1]))
+        e = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         ok = e and reminders() and not one(con, "SELECT 1 FROM event_ratings WHERE event_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ev_{ref[1]}") if ok else None
-    if kind == "event_update":  # upd:<id>; gone if the organizer deleted it or the event is no longer on
-        u = one(con, """SELECT e.id, e.title, e.i18n, o.name FROM event_updates x JOIN events e ON e.id = x.event_id JOIN orgs o ON o.id = e.org_id
-            WHERE x.id = ? AND x.body != ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'""",
-            int(ref[1]), logic.core.REMOVED_UPDATE)
-        return (*texts.bot_message(lang, kind, title=logic.title_in(u, lang), org=u["name"]), f"ev_{u['id']}") if u else None
+    if kind == "event_update":  # upd:<id>; gone if the organizer deleted it, the event is no longer on or I'm not in it
+        u = one(con, """SELECT e.*, o.name AS org_name FROM event_updates x JOIN events e ON e.id = x.event_id JOIN orgs o ON o.id = e.org_id
+            WHERE x.id = ? AND x.body != ? AND e.status = 'published' AND e.hidden_at IS NULL
+            AND EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = ? AND r.status IN ('going', 'hold', 'waitlist'))""",
+            int(ref[1]), logic.core.REMOVED_UPDATE, m["user_id"])
+        return (*texts.bot_message(lang, kind, title=logic.title_in(u, lang), org=u["org_name"]), f"ev_{u['id']}") if u and logic.seats.sees(con, m["user_id"], u) else None
     if kind == "event_reported":  # er:<event>:<its oldest open report>, to moderators: 3 people reported it; quiet once decided or taken down
         r = one(con, "SELECT 1 FROM reports r JOIN events e ON e.id = r.target_id AND e.hidden_at IS NULL WHERE r.id = ? AND r.status = 'open'", int(ref[2]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
@@ -92,11 +102,17 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang), org=e["name"]), f"cm_{e['id']}")
     if kind == "comment_reply":  # cr:<post|event>:<id>:<hour>, to whoever was answered; follows the reminders switch
+        if not logic.moderation._sees(con, logic.seats.as_viewer(con, m["user_id"]), ref[1], int(ref[2])):
+            return None  # the thread's own rule: a team-only event, a post for clubs' people
         x = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL" if ref[1] == "event"
-                else "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
+                else "SELECT title, i18n FROM posts WHERE id = ?", int(ref[2]))
+        # an answer of that hour still up, not by someone they blocked: the AI or its author may have taken it since
+        x = one(con, f"""SELECT 1 FROM comments c JOIN comments p ON p.id = c.reply_to WHERE c.{'event_id' if ref[1] == 'event' else 'post_id'} = ? AND p.user_id = ?
+            AND c.user_id != p.user_id AND c.deleted_at IS NULL AND c.created_at / 3600 = ? AND {logic.core.NOT_BLOCKED.format(u='c.user_id')}""",
+                int(ref[2]), m["user_id"], int(ref[3]), m["user_id"]) and x
         return (*texts.bot_message(lang, kind, title=logic.title_in(x, lang)), f"{'cm' if ref[1] == 'event' else 'cp'}_{ref[2]}") if x and reminders() else None
     if kind in ("volunteer_yes", "volunteer_no"):  # vo:<event>:<when>; quiet if the decision changed since or the event is over
-        e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.starts_at > ?",
+        e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at > ?",
                 int(ref[1]), logic.now())
         x = e and one(con, "SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"])
         if not x or x["status"] != kind.split("_")[1]:
@@ -121,31 +137,35 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}")
     if kind in ("leaders_invite", "meeting_invite"):  # li: / mi:<event>, to everyone invited; quiet once they've answered or it's over
-        e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.starts_at > ?",
+        e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at > ?",
                 int(ref[1]), logic.now())
         ok = e and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"])
         return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "friend_invite":  # fi:<event>:<inviter>; gone if the event is off or has started, they're in already, or no longer friends (an unfriend, a block)
-        e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND starts_at > ?", int(ref[1]), logic.now())
+        e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND starts_at > ?", int(ref[1]), logic.now())
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
         if not e or not p or not one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(p["id"], m["user_id"]), max(p["id"], m["user_id"])) or one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('going', 'hold', 'waitlist')",
-                                 e["id"], m["user_id"]) or not logic.seats.sees_school(con, m["user_id"], e):
+                                 e["id"], m["user_id"]):
             return None
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p), **ev(e)), f"ev_{e['id']}")
     if kind == "saved_tomorrow":  # sv:<day>: my saved events tomorrow I'm not going to (gone if I signed up meanwhile)
         day = int(ref[1])
-        evs = rows(con, """SELECT e.id, e.title, e.i18n, e.starts_at FROM saved_events s JOIN events e ON e.id = s.event_id WHERE s.user_id = ?
-            AND e.status = 'published' AND e.starts_at >= ? AND e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM registrations r
+        if day != logic.core.day_of(logic.now()):
+            return None  # held through the night: "tomorrow" is today by now
+        evs = rows(con, """SELECT e.* FROM saved_events s JOIN events e ON e.id = s.event_id WHERE s.user_id = ?
+            AND e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at >= ? AND e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM registrations r
             WHERE r.event_id = e.id AND r.user_id = s.user_id AND r.status IN ('going', 'hold', 'waitlist')) ORDER BY e.starts_at""",
                    m["user_id"], (day + 1) * 86400 - 5 * 3600, (day + 2) * 86400 - 5 * 3600)
+        evs = logic.seats.visible_events(con, logic.seats.as_viewer(con, m["user_id"]), evs)
         return listed(evs) if evs else None
     if kind == "place_tba":  # tba:<day>, to an event's maker: all their coming events still without a place
-        evs = rows(con, """SELECT id, title, i18n, starts_at FROM events WHERE created_by = ? AND status = 'published'
+        evs = rows(con, """SELECT * FROM events WHERE created_by = ? AND status = 'published' AND hidden_at IS NULL
             AND place = '' AND online IS NULL AND starts_at > ? AND id NOT IN (SELECT event_id FROM santa_events) ORDER BY starts_at""",
                    m["user_id"], logic.now())
+        evs = logic.seats.visible_events(con, logic.seats.as_viewer(con, m["user_id"]), evs)
         return listed(evs) if evs else None
     if kind == "santa_reported":  # srp:<report>, to moderators: a Santa chat was reported; quiet once handled
-        r = one(con, "SELECT 1 FROM santa_msgs WHERE id = ? AND text IS NULL AND done_at IS NULL", int(ref[1]))
+        r = one(con, "SELECT 1 " + logic.santa._OPEN_FOR + " AND id = ?", m["user_id"], m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
     if kind in SANTA_KINDS:
         return _santa(con, m, lang)
@@ -155,32 +175,52 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             AND COALESCE(e.ends_at, e.starts_at + ?) > ? AND o.status = 'active' AND (c.org_id = e.org_id OR EXISTS (SELECT 1 FROM event_cohosts x
             WHERE x.event_id = e.id AND x.org_id = c.org_id AND x.status = 'accepted'))""", int(ref[1]), m["user_id"], logic.NO_END, logic.now())
         return (*texts.bot_message(lang, kind, org=e["org"], **ev(e)), f"ev_{e['id']}") if e else None
+    if kind in ("cohost_removed", "cohost_left") and (was := json.loads(m["payload"] or "{}")).get("event"):  # the co-hosting is over: told as it was (seats.as_was)
+        if not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", was["to"]) or m["user_id"] not in logic.cohosts._leaders(con, was["to"]):
+            return None  # no longer that club's President or Vice: its title isn't theirs to read
+        if one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND org_id = ? AND status = 'accepted'", int(ref[1]), int(ref[2])):
+            return None  # back in since
+        e = one(con, "SELECT * FROM events WHERE id = ?", int(ref[1]))
+        return (*texts.bot_message(lang, kind, host=was["event"]["org_name"], org=was["org"], **ev(was["event"])),
+                f"ev_{e['id']}" if e and logic.seats.sees(con, m["user_id"], e) else "afisha")
     if kind.startswith("cohost_"):  # ch: / chd: / che:<event>:<club> (logic/cohosts.py): quiet once what it says is no longer so
         e = one(con, """SELECT e.*, h.name AS host, c.name AS org, x.status AS co FROM events e JOIN orgs h ON h.id = e.org_id JOIN orgs c ON c.id = ?
             LEFT JOIN event_cohosts x ON x.event_id = e.id AND x.org_id = c.id WHERE e.id = ? AND e.status != 'cancelled' AND e.hidden_at IS NULL
-            AND h.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
+            AND h.status = 'active' AND c.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
         want = {"cohost_invite": "pending", "cohost_yes": "accepted", "cohost_no": "declined", "cohost_changed": "accepted"}.get(kind)
         if not e or (e["co"] != want if want else e["co"] == "accepted"):
             return None
+        if kind in ("cohost_yes", "cohost_no"):  # to whoever invited, while they still run the host's events (the admin: from Admin)
+            v = logic.seats.as_viewer(con, m["user_id"])
+            if v.role != "admin" and not logic.can(con, v, e["org_id"], "events"):
+                return None
+        elif m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if kind == "cohost_left" or ref[4:] == ["co"] else int(ref[2])):
+            return None  # no longer that club's President or Vice
         # the invite opens our Studio (its To do answers it); the rest open the event
         who = e["org"] if kind == "cohost_changed" and ref[4:] == ["co"] else e["host"]  # chc:...:co: the co-host moved it, the host's leaders hear
         return (*texts.bot_message(lang, kind, host=who, org=e["org"], **ev(e)), f"st_{ref[2]}" if kind == "cohost_invite" else f"ev_{e['id']}")
     e = one(con, "SELECT e.*, o.name AS org_name, o.status AS org_status FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?", int(ref[1]))
-    # a moderator's take-down (hidden_at) or the admin's hidden club: nobody can open it, so nobody hears of it (a cancel still goes)
-    if not e or (kind != "event_cancelled" and (e["status"] != "published" or e["hidden_at"] or e["org_status"] == "hidden")):
+    # a moderator's take-down (hidden_at) or the admin's hidden club: nobody can open it, so nobody hears of it (LOST still goes)
+    if kind not in LOST and (not e or e["status"] != "published" or e["hidden_at"] or e["org_status"] == "hidden"):
         return None
-    if not logic.seats.sees_school(con, m["user_id"], e):  # a school's own event: only to whom it shows (its signed-up keep theirs)
+    seen = bool(e) and kind != "event_cancelled" and logic.seats.sees(con, m["user_id"], e)
+    if kind in LOST:  # the event as it was when they lost it (seats.as_was), edited, hidden or deleted since
+        e = json.loads(m["payload"] or "{}").get("event") or e
+    if not e or not seen and kind not in LOST:
         return None
     if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
+    if kind == "event_changed" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?
+            AND status IN ('going', 'hold', 'waitlist')""", e["id"], m["user_id"]):
+        return None  # it waits 10 minutes: they left meanwhile
     # "pay within 30 minutes" only while that hold lasts: a late send (a queue behind a broadcast) would ask money for a gone seat
     # and only that hold's: promote() stamps the hold's created_at with the ref's moment, so an older unsent one stays quiet
     if kind == "seat_hold" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'hold' AND hold_until >= ?
             AND (? IS NULL OR created_at = ?)""", e["id"], m["user_id"], logic.now(), *[int(ref[2]) if len(ref) > 2 else None] * 2):
         return None
-    if e["visibility"] != "public" and kind in ("remind_2h", "seat_free", "going_ok", "door_open"):  # a club's own event has no ticket
+    if kind in ("remind_2h", "seat_free", "going_ok", "door_open") and e["visibility"] != "public":  # a club's own event has no ticket
         kind += "_team"
     if kind.startswith("door_open") and (not one(con, "SELECT n_door FROM users WHERE id = ?", m["user_id"])[0] or not one(
             con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going' AND checked_in_at IS NULL", e["id"], m["user_id"])):
@@ -192,12 +232,18 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if via and not one(con, """SELECT 1 FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
             WHERE x.event_id = ? AND x.org_id = ? AND x.status = 'accepted' AND o.status = 'active'""", e["id"], via):
         return None
+    if kind == "new_event" and not one(con, """SELECT 1 FROM subscriptions WHERE user_id = ? AND (org_id = ? OR org_id IN (SELECT x.org_id
+            FROM event_cohosts x JOIN orgs o ON o.id = x.org_id AND o.status = 'active' WHERE x.event_id = ? AND x.status = 'accepted'))""",
+            m["user_id"], e["org_id"], e["id"]):
+        return None  # it may wait for the morning: unfollowed meanwhile
     # Use the generic template if the payload has no recognized rejection reason.
     why = texts.pick(texts.REJECT_WHY, lang).get(json.loads(m["payload"] or "{}").get("why")) if kind == "receipt_rejected" else None
     if why:
         kind = "receipt_rejected_why"
     text, button = texts.bot_message(lang, kind, org=e["org_name"] + (f" × {co[0]}" if co else ""), why=why or "", **ev(e))
-    return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{e['id']}"
+    if not seen:  # a cancel's button says the other events; an event they can't open would open nothing
+        return text, button, "afisha"
+    return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{int(ref[1])}"
 
 
 def _santa(con, m, lang: str) -> tuple[str, str | None, str] | None:
@@ -229,7 +275,7 @@ def _santa(con, m, lang: str) -> tuple[str, str | None, str] | None:
     ring = one(con, "SELECT COUNT(*) FROM santa_people WHERE event_id = ?", e["id"])[0]
     if kind == "santa_two" and ring != 2 or kind == "santa_alone" and ring != 1:
         return None  # the ring changed again since: a newer message says how it stands
-    if kind in ("santa_changed", "santa_eve", "santa_wish") and not one(con, "SELECT 1 FROM santa_people WHERE event_id = ? AND user_id = ? AND gives_to != user_id", e["id"], uid):
+    if kind in ("santa_drawn", "santa_changed", "santa_eve", "santa_wish") and not one(con, "SELECT 1 FROM santa_people WHERE event_id = ? AND user_id = ? AND gives_to != user_id", e["id"], uid):
         return None  # everyone else left: no person to give to (santa_alone says so)
     if kind == "santa_eve" and len(ref) > 2 and int(ref[2]) != e["starts_at"]:
         return None  # the gifts day moved since: the new eve has its own message

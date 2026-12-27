@@ -2,6 +2,18 @@
 
 BASE = 267
 
+
+def _whole_words(table: str, most: dict[str, int], sets: str, only: str) -> str:
+    """Migration 349: a table's translations (i18n) cut at their limit, often inside a word, end at a whole word."""
+    got = {k: f"json_extract(value, '$.{k}')" for k in most}
+    cut = {k: f"(length({got[k]}) = {n} AND substr({got[k]}, -1) != '…')" for k, n in most.items()}
+    # one long word (a link) has no whole word to end at: cut where it is
+    to = ", ".join(f"""'$.{k}', iif({cut[k]}, coalesce(nullif(rtrim(rtrim(substr({got[k]}, 1, {n - 1}), replace(substr({got[k]}, 1, {n - 1}), ' ', '')),
+        ' ,.:;-'), ''), substr({got[k]}, 1, {n - 1})) || '…', {got[k]})""" for k, n in most.items())
+    return f"""UPDATE {table} SET i18n = (SELECT json_group_object(key, json_replace(value, {to})) FROM json_each(i18n)), {sets}
+        WHERE i18n IS NOT NULL AND {only} AND EXISTS (SELECT 1 FROM json_each(i18n) WHERE {" OR ".join(cut.values())});"""
+
+
 # Append the next (user_version, SQL) step here, starting at BASE + 1.
 MIGRATIONS: list[tuple[int, str]] = [
     # certificates an org issues in bulk (logic/certs.py): a template's background (a JPEG, in the row: backed up and
@@ -1080,5 +1092,213 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_posts_noted ON fchan_posts(id) WHERE note IS NOT NULL;
     CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
     """),
-
+    (345, """CREATE TABLE outside_events (  -- events held outside KBTU (logic/outside.py): the admin's, from a pasted link
+      id INTEGER PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'dropped')),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      starts_at INTEGER NOT NULL,
+      timed INTEGER NOT NULL CHECK (timed IN (0, 1)),          -- 0: only the day is known
+      ends_at INTEGER,
+      over_at INTEGER NOT NULL,                                -- when it leaves the list
+      place TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL,                                       -- its registration, or the page about it
+      source TEXT NOT NULL,                                    -- the link it was read from
+      read_title TEXT NOT NULL,                                -- as it was read there, whatever the form made of it: the
+      read_day INTEGER NOT NULL,                               -- same page pasted again brings no second card
+      cover_file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+      emoji TEXT NOT NULL,
+      color TEXT NOT NULL,
+      views INTEGER NOT NULL DEFAULT 0,                        -- opened, once a person a day
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      published_at INTEGER) STRICT;
+    CREATE INDEX outside_events_ahead ON outside_events(status, over_at);
+    CREATE INDEX outside_events_day ON outside_events(starts_at);
+    CREATE INDEX outside_events_read ON outside_events(read_day);
+    CREATE INDEX outside_events_cover ON outside_events(cover_file_id) WHERE cover_file_id IS NOT NULL;
+    CREATE TABLE outside_going (
+      event_id INTEGER NOT NULL REFERENCES outside_events(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (event_id, user_id)) STRICT;
+    CREATE INDEX outside_going_user ON outside_going(user_id);
+    CREATE TABLE outside_opens (  -- today's, for the once-a-day check; the count is outside_events.views
+      event_id INTEGER NOT NULL REFERENCES outside_events(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day INTEGER NOT NULL,
+      PRIMARY KEY (event_id, user_id, day)) STRICT;
+    CREATE INDEX outside_opens_user ON outside_opens(user_id);
+    ALTER TABLE users ADD COLUMN n_outside INTEGER NOT NULL DEFAULT 0;  -- their notices: only for who turned them on
+    """),
+    # FORUM_GROW (logic/fchannel_hot.py): each student's fixed forum-notice arm and their win-back stages this absence
+    (346, """CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),       -- 1: the holdout, no forum notices
+      winback_seen INTEGER NOT NULL DEFAULT 0,                  -- the seen_at the stages below belong to
+      winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
+    ) STRICT;
+    CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);"""),
+    # KBTU App's own org leaves the clubs, search, profiles and News (owner, Dec 24): hidden, nothing removed (as admin_hide_org)
+    (347, """INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || id, '{"hidden": true, "by": "owner"}', unixepoch()
+        FROM orgs WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';
+    UPDATE orgs SET status = 'hidden' WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';"""),
+    # tags left behind by an admin's removal from a club: coming back must not bring its departments with them
+    (348, """DELETE FROM member_tags WHERE NOT EXISTS (SELECT 1 FROM org_tags g JOIN org_members m ON m.org_id = g.org_id
+        WHERE g.id = member_tags.tag_id AND m.user_id = member_tags.user_id);"""),
+    # translations cut inside a word: whole words at once, and back in the translator's queue (queues.ai_next) to be made
+    # again to fit; a past event or an older post isn't taken there and keeps the whole words
+    (349, _whole_words("events", {"title": 80, "description": 2000}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")
+     + _whole_words("orgs", {"description": 600}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")
+     + _whole_words("posts", {"title": 120, "body": 2000}, """ai_tries = 0, lang = iif(created_at > unixepoch() - 6 * 86400, NULL, lang),
+        tr_by = iif(created_at > unixepoch() - 6 * 86400, NULL, tr_by)""", "tr_by = 'ai'")
+     + """UPDATE org_roles SET ai_wait = 1, ai_tries = 0 WHERE fixed = 0 AND src IS NOT NULL AND (
+        length(name) = 24 AND src != 'ru' AND instr(hand, 'ru') = 0 OR length(name_kk) = 24 AND src != 'kk' AND instr(hand, 'kk') = 0
+        OR length(name_en) = 24 AND src != 'en' AND instr(hand, 'en') = 0);"""),
+    # once more for the events: while 349's release switched, the container on its way out translated one again with the old cut
+    (350, _whole_words("events", {"title": 80, "description": 2000}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")),
+    # the check of comments under events and news (logic/moderation.py): 'check' until the AI answers, then its doubt
+    (351, """ALTER TABLE comments ADD COLUMN note TEXT;
+    CREATE INDEX comments_noted ON comments(created_at) WHERE note IS NOT NULL;"""),
+    # fewer notes (fchannel.doubt): noise and a signed author's words about a person leave the queue; a comment that waited
+    # for the AI over a rude word shows, with what note it still has
+    (352, """UPDATE fchan_posts SET note = NULL WHERE note = 'noise' OR note = 'person' AND anon = 0;
+    UPDATE fchan_replies SET note = NULL WHERE note = 'person' AND id IN (SELECT reply_id FROM fchan_signed WHERE anon = 0);
+    -- Studio's "questions waiting" goes by ids: whoever read on past a waiting one hasn't seen it
+    UPDATE comment_reads SET last_id = MIN(last_id, (SELECT MIN(c.id) - 1 FROM comments c WHERE c.event_id = comment_reads.event_id
+        AND c.note IN ('check', 'person', 'ai') AND c.deleted_at IS NOT NULL))
+      WHERE event_id IN (SELECT event_id FROM comments WHERE note IN ('check', 'person', 'ai') AND deleted_at IS NOT NULL);
+    UPDATE comments SET deleted_at = NULL WHERE note IN ('check', 'person', 'ai') AND deleted_at IS NOT NULL;
+    UPDATE comments SET note = NULL WHERE note = 'person';"""),
+    # logic/held.py: a picture taken out but kept for an Undo is refused by /media at once; its addresses are queued here
+    # for the CDN's purge (chores.purge_cdn), whichever code hid it
+    (353, """CREATE INDEX events_hidden ON events(id) WHERE hidden_at IS NOT NULL;
+    CREATE INDEX posts_by_photo ON posts(photo_file_id) WHERE photo_file_id IS NOT NULL;
+    CREATE TRIGGER held_event AFTER UPDATE OF hidden_at ON events WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT NEW.cover_file_id
+        UNION SELECT file_id FROM event_slides WHERE event_id = NEW.id UNION SELECT file_id FROM event_covers WHERE event_id = NEW.id
+        UNION SELECT file_id FROM event_photos WHERE event_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE id IN (NEW.video_id, NEW.wide_video_id) AND path IS NOT NULL;
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id = NEW.id;
+    END;
+    CREATE TRIGGER held_fchan_post AFTER UPDATE OF status ON fchan_posts WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id = NEW.id;
+    END;
+    CREATE TRIGGER held_post AFTER UPDATE OF hidden_at ON posts WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.photo_file_id;
+    END;
+    CREATE TRIGGER held_report AFTER INSERT ON reports WHEN NEW.target = 'photo' AND (SELECT COUNT(DISTINCT reporter_id) FROM reports
+        WHERE target = 'photo' AND target_id = NEW.target_id AND status = 'open') >= 3 BEGIN  -- evextras.PHOTO_HIDE
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.target_id;
+    END;
+    CREATE TRIGGER held_takedown AFTER INSERT ON takedowns WHEN NEW.file_id IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.file_id;
+    END;
+    CREATE TRIGGER held_org AFTER UPDATE OF status ON orgs WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE org_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT photo_file_id FROM posts WHERE org_id = NEW.id);
+    END;
+    -- and what is out already
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'))
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'))
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE kind != 'receipt' AND id IN (SELECT file_id FROM takedowns
+      UNION SELECT photo_file_id FROM posts WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')
+      UNION SELECT target_id FROM reports WHERE target = 'photo' AND status = 'open' GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= 3);
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id IN (SELECT id FROM fchan_posts WHERE status = 'hidden');"""),
+    # core.next_id's mark for events, before any new one: past every id still named somewhere, a deleted event's too
+    (354, """INSERT INTO meta (key, value) SELECT 'seq:events', CAST(COALESCE(MAX(n), 0) AS TEXT) FROM (
+        SELECT MAX(id) AS n FROM events
+        UNION ALL SELECT MAX(CAST(substr(target, 7) AS INTEGER)) FROM audit_log WHERE target LIKE 'event:%'
+        UNION ALL SELECT MAX(target_id) FROM reports WHERE target = 'event'
+        UNION ALL SELECT MAX(CAST(substr(ref, instr(ref, ':') + 1) AS INTEGER)) FROM bot_outbox WHERE ref LIKE 'event:%'
+          OR kind LIKE 'cohost_%' OR kind LIKE 'santa_%' AND kind NOT IN ('santa_open', 'santa_nudge', 'santa_reported')
+          OR kind IN ('team_ask', 'team_ask_yes', 'team_ask_no', 'rate', 'photo_report', 'photo_call', 'comment_question', 'comment_answer',
+            'volunteer_yes', 'volunteer_no', 'team_left', 'team_consent', 'team_placed', 'team_removed', 'team_missed', 'leaders_invite',
+            'meeting_invite', 'friend_invite', 'u18_leave', 'org_ask', 'end_ask', 'event_reported', 'event_review', 'event_approved',
+            'event_returned', 'crew_added', 'meet_call', 'door_open', 'auto_event', 'group_event')
+        UNION ALL SELECT MAX(CAST(substr(ref, 10) AS INTEGER)) FROM bot_outbox WHERE kind = 'comment_reply' AND ref LIKE 'cr:event:%'
+        UNION ALL SELECT MAX(CAST(substr(ref, 4 + instr(substr(ref, 4), ':')) AS INTEGER)) FROM bot_outbox WHERE kind IN ('santa_open', 'santa_nudge')
+      ) WHERE true ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(meta.value AS INTEGER);"""),
+    # the honor medal is gone (Bug hunter, Idea generator and Vibe coder say it): nothing of it stays on a profile
+    (355, """DELETE FROM achievement_grants WHERE code = 'honor';
+    DELETE FROM achievement_levels WHERE code = 'honor';
+    DELETE FROM grant_links WHERE code = 'honor';
+    DELETE FROM link_opens WHERE link = 'aw_honor';
+    DELETE FROM bot_outbox WHERE kind = 'achievement' AND ref LIKE 'ach:honor:%';
+    UPDATE users SET showcase = trim(replace(',' || showcase || ',', ',honor,', ','), ',') WHERE ',' || showcase || ',' LIKE '%,honor,%';"""),
+    # what a Telegram comment holds besides words (tgc_photos.KINDS); the wordless ones already here are asked of Telegram
+    # once more by the bot's session (photo_retry -2: tgc_photos._history)
+    (356, """ALTER TABLE fchan_comments ADD COLUMN media TEXT;
+    UPDATE fchan_comments SET media = 'photo' WHERE photo_file IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);
+    UPDATE fchan_comments SET photo_retry = -2 WHERE body = '' AND gone = 0 AND photo_file IS NULL
+      AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);"""),
+    # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, until the nightly forget_past_weeks
+    (357, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
+    UPDATE schedule_classes SET term = '2026-fall';"""),
+    # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
+    (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
+    # the Forum's channel beside the app's two (logic/appchats.py); known: which of them Telegram has answered for; and the
+    # app's asks to come in: how many times each was drawn, the look that drew it, my answer, whether I came in after
+    (359, """ALTER TABLE app_chats ADD COLUMN forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1));
+    ALTER TABLE app_chats ADD COLUMN known INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE join_asks (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind    TEXT NOT NULL CHECK (kind IN ('channel', 'group', 'forum')),
+      look    TEXT NOT NULL CHECK (look IN ('a', 'b')),
+      shown   INTEGER NOT NULL DEFAULT 1,
+      said    TEXT CHECK (said IN ('go', 'no', 'push')),
+      joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind)
+    ) STRICT, WITHOUT ROWID;"""),
+    # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
+    # 346's table never got a row in production
+    (360, """DROP TABLE forum_notice_state;
+    CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
+      unopened INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
+    # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
+    (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
+    ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
+    # Graduates on the Minecraft server: no account to apply with, the club's team adds a nick; the adder's link goes with their account
+    (362, """CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
+    INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The owner's named invite links (account.named_link): each counts on a nameless users row, as a student's own link does on
+    # theirs. The code lives here, where an older image never matches it, and the triggers keep that row free of medals and bot
+    # messages whichever image runs: after a rollback the older one takes it for a student who brought somebody
+    (363, """CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;"""),
 ]
+
+# Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
+if [n for n, _ in MIGRATIONS] != list(range(BASE + 1, BASE + 1 + len(MIGRATIONS))):
+    raise RuntimeError("migration numbers repeat or skip")

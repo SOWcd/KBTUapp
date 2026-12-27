@@ -37,6 +37,7 @@ export const STAR = 'M0-15 3.97-5.46 14.27-4.64 6.42 2.09 8.82 12.14 0 6.75-8.82
 const TICKET = 'M-45-31H45a8 8 0 0 1 8 8V-7.5a7.5 7.5 0 0 0 0 15V23a8 8 0 0 1-8 8H-45a8 8 0 0 1-8-8V7.5a7.5 7.5 0 0 0 0-15V-23a8 8 0 0 1 8-8Z';
 const FLAME = 'M2-52C6-34 28-22 28 6a28 28 0 0 1-56 0C-28-8-20-16-15-27C-12-18-8-13-5-13C-9-28-4-42 2-52Z';
 const INNER = 'M0-4C2 6 13 10 13 21a13 13 0 0 1-26 0C-13 13-4 8 0-4Z';
+const BUBBLE = 'M-30-37H30a13 13 0 0 1 13 13V9a13 13 0 0 1-13 13H-3L-19 38V22H-30a13 13 0 0 1-13-13V-24a13 13 0 0 1 13-13Z';
 const HEART = 'M0 42C-42 14-48-10-40-27C-31-44-8-42 0-23C8-42 31-44 40-27C48-10 42 14 0 42Z';
 
 export const EMBLEMS: Record<string, Emblem> = {
@@ -119,16 +120,6 @@ export const EMBLEMS: Record<string, Emblem> = {
       N('M-27 43V-12a27 27 0 0 1 54 0V43H17V-12a17 17 0 0 0-34 0V43Z'),
     ] },
   ] },
-  // Honor medal: a piece of the app, the star on it
-  honor: { e: ['rgb(89, 46, 164)', 'rgb(46, 20, 101)', 'rgb(13, 6, 32)', 'rgb(31, 13, 68)', 'rgb(190, 150, 255)'], layers: [
-    { z: 2.5, p: [
-      F('M40 -46Q41.6 -37.6 50 -36Q41.6 -34.4 40 -26Q38.4 -34.4 30 -36Q38.4 -37.6 40 -46ZM-43 -29Q-41.9 -23.1 -36 -22Q-41.9 -20.9 -43 -15Q-44.1 -20.9 -50 -22Q-44.1 -23.1 -43 -29ZM42 24Q43 29 48 30Q43 31 42 36Q41 31 36 30Q41 29 42 24Z'),
-    ] },
-    { z: 6, t: 'translate(-4 4) rotate(-10) scale(1.3)', p: [
-      N('M-24-24H-7a9 9 0 1 1 14 0H24V-7a9 9 0 1 1 0 14V24H7a9 9 0 1 0-14 0H-24V7a9 9 0 1 0 0-14Z'),
-      I(STAR, 'scale(0.75)'),
-    ] },
-  ] },
   // Idea generator: the bulb, lit
   ideas: { e: INDIGO, layers: [
     { z: 2.5, p: [
@@ -190,6 +181,11 @@ export const EMBLEMS: Record<string, Emblem> = {
   streak: { e: ['rgb(163, 49, 28)', 'rgb(95, 20, 14)', 'rgb(28, 6, 6)', 'rgb(64, 13, 10)', 'rgb(255, 170, 80)'], layers: [
     { z: 2.5, t: 'translate(9 2) rotate(16) scale(1.06)', p: [F(FLAME)] },
     { z: 6, t: 'translate(-3 2)', p: [N(FLAME), A(INNER, 'translate(0 1)')] },
+  ] },
+  // Voice of the Forum: what I say, the flame kept in it
+  forum: { e: ['rgb(20, 104, 134)', 'rgb(9, 55, 78)', 'rgb(3, 16, 25)', 'rgb(7, 37, 53)', 'rgb(255, 178, 92)'], layers: [
+    { z: 2.5, t: 'translate(9 -8)', p: [F(BUBBLE)] },
+    { z: 6, t: 'translate(-4 2)', p: [N(BUBBLE), I(FLAME, 'translate(0 -3) scale(0.54)'), A(INNER, 'translate(0 -3) scale(0.54)')] },
   ] },
   // Team-building terror: the thunderhead and its bolt
   team: { e: ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'], layers: [

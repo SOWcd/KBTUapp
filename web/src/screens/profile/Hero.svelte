@@ -6,28 +6,29 @@
   // event badge on a lanyard — clubs print their titles in English on theirs, so this one does too. It hangs
   // from the capsule or the sheet's grip, swings in from the clip, then follows the phone's tilt; the
   // holographic strip is the only iridescence and stays inside the card. Data: lib/awards.ts.
-  // One badge a card, by the name; the corner never repeats it. Someone else's card has its organisation's medallion
-  // there (OrgMedal), or nothing where that is the mark by the name. Your own (`qr`, on Me) has the way to your QR: a tap
-  // turns the card over, then its QR plate opens the full-screen pass (MyQr). The key is a drawing, never the code: a
-  // screenshot of the face gives nobody your badge code. The code holds only a link into the app (your profile), never a
-  // student ID. Other people's cards never show it.
+  // Every card's corner is the emblem of the lanyard worn (OrgMedal): the school's shield, the organisation's avatar,
+  // KBTU's mark; mine too. Your own (`qr`, on Me) also has the way to your QR, a key at the strip's end, never in the
+  // emblem's place: a tap on it, the emblem or the card turns the card over, then its QR plate opens the full-screen pass
+  // (MyQr). The key is a drawing, never the code: a screenshot of the face gives nobody your badge code. The code holds
+  // only a link into the app (your profile), never a student ID. Other people's cards never show it.
   import type { PersonCard } from '../../lib/api';
   import { staffItem } from '../../lib/awards';
   import { glass } from '../../ui/glass';
   import Avatar from '../../ui/Avatar.svelte';
   import Frame from '../../ui/Frame.svelte';
   import Founder from '../../ui/Founder.svelte';
+  import DaysInRow from '../../ui/DaysInRow.svelte';
   import Shield from '../../ui/Shield.svelte';
   import Award from '../../ui/Award.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { session } from '../../lib/state/session.svelte';
-  import OrgMedal, { sealMark } from '../../ui/OrgMedal.svelte';
+  import OrgMedal from '../../ui/OrgMedal.svelte';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
   import { STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import CardBack from '../../ui/CardBack.svelte';
@@ -48,6 +49,7 @@
   const h = $derived(badge.h);
   const seen = $derived(badge.seen);
   const covered = $derived(badge.covered);
+  const pulled = $derived(badge.pulled);
   const flipped = $derived(badge.flipped);
   const side = $derived(badge.side);
   const backed = $derived(badge.backed);
@@ -81,6 +83,7 @@
       { duration: 420, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
     say(`${h.status}\n${t('seal.one')}`, p.founder ? 'seal:founder' : 'seal:idea', undefined, undefined, true); // low: at the top it lay on the strap
   }
+  function flameTap() { haptic.soft(); say(`${tn('fc.streak', p.flame!)}\n${t('fc.streakHow')}`, 'fire_3d', undefined, undefined, true); }
   // a name too long for its row steps down a size before it is cut (the Creator's lanyard keeps 84 px for the hand)
   function fit(node: HTMLElement, _key: string) {
     const run = () => {
@@ -100,8 +103,9 @@
 {#snippet pic(size: number)}<Avatar person={h.person} {size} tappable={false} /><Frame id={h.frame} />{@render sakura()}{/snippet}
 
 <section class="h">
-<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
+<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered} class:pulled>
   <div class="swing" bind:this={badge.swing}>
+    <i class="strap more lan-strap lan-up" aria-hidden="true"></i>
     <div class="strap lan-strap" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the QR key is the button for screen readers and keyboards) -->
     <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={badge.card}>
@@ -109,21 +113,21 @@
       {#if face === 'sower'}<SowerArt wide />{/if}
       {#if banded(face)}<LanyardBand look={face} wide qr />{/if}
       <span class="slot" aria-hidden="true"></span>
-      <!-- the QR key is also the keyboard target for turning my badge over -->
-      {#if mine}<button class="lan-key" onclick={toBack} aria-label={t('me.qr')}><QrCode size={24} strokeWidth={1.9} /></button>
-      {:else if !(seal && sealMark(face))}<span class="medal"><OrgMedal look={face} logo={medalLogo} /></span>{/if}
+      <!-- the emblem; on mine a tap on it turns the card over, as anywhere on the card -->
+      <span class="medal"><OrgMedal look={face} logo={medalLogo} /></span>
       <div class="top" class:mine>
         {#if mine}<button class="photo" onclick={(e) => onphoto?.(e.currentTarget)} aria-label={t('look.photo')}>{@render pic(74)}</button>
         {:else if h.person.avatar}<button class="photo" onclick={bigPhoto} aria-label={t('person.photo')}>{@render pic(86)}</button>
         {:else}<span class="photo">{@render pic(86)}</span>{/if}
         <span class="id">
-          <b class="nm" use:fit={h.name + face}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}</b>
+          <b class="nm" use:fit={h.name + face + !!p.flame}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}{#if p.flame}<button class="seal lit" onclick={flameTap} aria-label={tn('fc.streak', p.flame)}><DaysInRow n={p.flame} /></button>{/if}</b>
           {#if h.nick}<span class="meta nick ellipsis">{h.nick}</span>{/if}<!-- the real name first, the nick under it -->
           <span class="role clamp">{h.title}</span>
           <span class="meta clamp">{h.line}</span>
         </span>
       </div>
-      <span class="foot"><LanyardHolo look={face} no={h.no} />{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
+      <!-- the QR key at the strip's end is also the keyboard target for turning my badge over -->
+      <span class="foot" class:mine><LanyardHolo look={face} no={h.no} />{#if mine}<button class="lan-key low" onclick={toBack} aria-label={t('me.qr')}><QrCode size={18} strokeWidth={2} /></button>{/if}{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
       <i class="lan-shade" bind:this={badge.shade} aria-hidden="true"></i><i class="lan-glint" bind:this={badge.glint} aria-hidden="true"></i>
     </div>
     <!-- the back, mine only (ui/CardBack): my QR on a white plate, big enough to scan here; my name and number beside it,
@@ -140,7 +144,7 @@
     <!-- the next lanyard's art, unseen, while its pictures decode (change) -->
     {#if next}<div class="prep" bind:this={badge.prep} aria-hidden="true" inert>
       {#if next === 'sower'}<SowerArt wide />{/if}{#if banded(next)}<LanyardBand look={next} wide qr />{/if}
-      {#if !mine}<OrgMedal look={next} logo={orgOfLook(p, next)?.logo ?? null} />{/if}<LanyardHolo look={next} no={h.no} />
+      <OrgMedal look={next} logo={orgOfLook(p, next)?.logo ?? null} /><LanyardHolo look={next} no={h.no} />
       {#if next === 'japanesecultureclub'}<img src={jccPhoto} alt="" /><img src={jccLeft} alt="" /><img src={jccRight} alt="" />{/if}
     </div>{/if}
   </div>
@@ -176,6 +180,10 @@
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
   .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
+  /* the strap above the length it shows, under the strap itself: drawn only while the page is pulled down past its top
+     (heroMotion `pulled`). At rest it is not there: the capsule's glass would show it */
+  .more { top: -452px; height: 400px; padding: 0; visibility: hidden; }
+  .pulled .more { visibility: visible; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two
@@ -217,13 +225,15 @@
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); will-change: transform; }
   .slot { position: absolute; z-index: 1; top: 9px; left: 50%; width: 46px; height: 8px; margin-left: -23px; border-radius: 4px;
     background: var(--lanyard-slot); box-shadow: var(--lanyard-slot-shadow); }
-  /* the name and the role give way to the medallion or the QR key (a 66 px corner; 52 px: bigger outweighs the photo),
+  /* the name and the role give way to the medallion (a 66 px corner; 52 px: bigger outweighs the photo),
      the course line has the card's width; the role and the course line wrap to two lines at most (long names fit) */
   /* the photo, the name and its lines don't move with the tilt: the light's --gx/--gy, written on the badge every frame
      the phone moves, stop here, so the 80-odd elements under it (the seal's SVG among them) aren't restyled each frame */
   .top { position: relative; display: flex; gap: 14px; align-items: center; padding: 0 18px; --gx: 0; --gy: 0; }
   /* Cheerleading and Knights: their art is the card's background (LanyardBand), under everything here */
   .foot { position: relative; display: block; margin: 16px 18px 0; } /* above the art (LanyardBand) */
+  .foot.mine { display: flex; gap: var(--s-2); } /* the strip, then the QR key (ui/lanyard.css) */
+  .foot.mine > :global(.holo) { flex: 1; min-width: 0; }
   .medal { position: absolute; z-index: 1; top: 14px; right: 14px; width: 52px; height: 52px; }
 
   .photo { position: relative; z-index: 1; flex: none; padding: 3px; border-radius: 21px; background: rgba(255, 255, 255, 0.16); }
@@ -242,6 +252,7 @@
   .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .nm :global(svg) { flex: none; }
   .seal { flex: none; display: inline-flex; padding: 10px; margin: -10px; transition: transform var(--t-fast) var(--ease); } /* a 39 px target */
+  .lit :global(.days) { color: inherit; } /* the look's own ink */
   .seal:active { transform: scale(0.88); }
   .ink .seal { --seal-tile: rgb(30, 30, 30); --seal-mark: rgb(255, 255, 255); } /* dark letters: the Creator's tile dark too */
   .role { font: 760 var(--fs-tab)/1.3 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
@@ -281,6 +292,12 @@
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }
   @media (max-width: 359px) { .diceanddestinykbtu .id { padding-right: 88px; } }
+  /* AUTOGRAPH: the signature drawn in the card's corner is the emblem, so the tile over it is unseen (still there to
+     tap), and every line ends before the drawing (a long name cuts, a long title or school wraps) */
+  .autograph .medal { opacity: 0; }
+  .autograph .id { padding-right: 68px; }
+  .autograph .nm, .autograph .id > .role { padding-right: 0; }
+  @media (max-width: 359px) { .autograph .id { padding-right: 62px; } }
   /* the template's clubs (lib/awards.ts CLUB_LOOKS, as CSS variables): the card under the band, the strap, the photo's
      ring; the role's colour comes as --role itself */
   .club .badge { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }

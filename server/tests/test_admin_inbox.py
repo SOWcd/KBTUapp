@@ -109,8 +109,8 @@ def test_undo_chat_decline_and_remove(env):
     k = con.execute("SELECT value FROM meta WHERE key = ?", (f"chatdel:{live}",)).fetchone()[0]
     con.execute("UPDATE meta SET value = ? WHERE key = ?", (json.dumps({**json.loads(k), "at": 0}), f"chatdel:{live}"))
     logic.chats_gone(con)
-    row = next(x for x in c.get("/api/admin/inbox", headers=tma(61)).json()["done"] if x["action"] == "chat_remove" and x["undo"])
-    assert c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(61)).status_code == 404
+    row = next(x for x in c.get("/api/admin/inbox", headers=tma(61)).json()["done"] if x["action"] == "chat_remove")
+    assert not row["undo"] and c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(61)).status_code == 404
 
 
 def test_undo_event_delete(env):
@@ -120,6 +120,7 @@ def test_undo_event_delete(env):
     assert c.get("/api/events/1", headers=tma(63)).status_code == 404          # hidden from everyone at once
     assert c.get("/api/admin/orgs/1/events", headers=tma(60)).json() == []
     assert c.delete("/api/admin/events/1", headers=tma(60)).status_code == 409
+    assert _done(c, "event_delete")["undo"]
     assert _undo_event(c, con).status_code == 204                                       # the inbox's undo
     assert c.get("/api/events/1", headers=tma(63)).status_code == 200
     # past its day the bot's round deletes it for good
@@ -127,7 +128,58 @@ def test_undo_event_delete(env):
     con.execute("UPDATE meta SET value = json_set(value, '$.due', 0) WHERE key = 'evdel:1'")
     logic.events_gone(con)
     assert not con.execute("SELECT 1 FROM events WHERE id = 1").fetchone() and not con.execute("SELECT 1 FROM meta WHERE key = 'evdel:1'").fetchone()
-    assert _undo_event(c, con).status_code == 404
+    assert not _done(c, "event_delete")["undo"] and _undo_event(c, con).status_code == 404
+
+
+def test_undo_only_where_it_works(env):
+    """Done offers no Undo for a post wiped by its club's right, a comment its author deleted, nor one's own comment."""
+    c, con, ids = _setup(env)
+    pid = con.execute("INSERT INTO posts (org_id, author_id, title, body, created_at) VALUES (1, ?, 'News', 'x', ?)", (ids["pres"], logic.now())).lastrowid
+    con.execute("UPDATE posts SET hidden_at = ? WHERE id = ?", (logic.now(), pid))
+    _audit(con, ids["mod"], "post_hide", f"post:{pid}")
+    assert _done(c, "post_hide")["undo"]
+    with db.tx(con):
+        logic.newsfeed.wipe_post(con, pid)
+    assert not _done(c, "post_hide")["undo"]
+    cid = _report(c, con)
+    assert c.post(f"/api/admin/reports/comment/{cid}", headers=tma(61), json={"remove": True}).status_code == 204
+    assert _done(c, "report_remove")["undo"]
+    con.execute("UPDATE comments SET user_id = ? WHERE id = ?", (ids["boss"], cid))
+    row = _done(c, "report_remove")
+    assert not row["undo"] and c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(60)).status_code == 403
+    con.execute("UPDATE comments SET user_id = ?, deleted_by = ? WHERE id = ?", (ids["ali"], ids["ali"], cid))
+    assert not _done(c, "report_remove")["undo"]
+
+
+def test_no_undo_for_my_photo_an_expired_post_or_a_reply_under_a_gone_one(env):
+    c, con, ids = _setup(env)
+    undo = lambda row: c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(60)).status_code  # noqa: E731
+    f = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('p', 'event_photo', 'image/webp', 1, 'ab/p', ?, 0)""", (ids["boss"],)).lastrowid
+    con.execute("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (1, ?, 1, ?)", (f, ids["boss"]))
+    con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'photo', ?, 'spam', 0)", (ids["ali"], f))
+    logic.resolve_report(con, Viewer(ids["mod"], "moderator", True), "photo", f, True)
+    row = _done(c, "report_remove")
+    assert not row["undo"] and undo(row) == 403
+    con.execute("UPDATE takedowns SET user_id = ?", (ids["ali"],))
+    assert _done(c, "report_remove")["undo"]                                                             # anyone else's: offered
+
+    pid = _fpost(con, ids["ali"], ids["pres"])
+    con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', help_until = ? WHERE id = ?", (logic.now() + 3600, pid))
+    _audit(con, ids["mod"], "fchan_hide", f"fchan:{pid}")
+    assert _done(c, "fchan_hide")["undo"]
+    con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.now() - 1, pid))
+    row = _done(c, "fchan_hide")
+    assert not row["undo"] and undo(row) == 409
+
+    con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, help_until = NULL WHERE id = ?", (pid,))
+    rid = con.execute("INSERT INTO fchan_replies (post_id, body, status, why, created_at) VALUES (?, 'a reply', 'hidden', 'moderator', ?)",
+                      (pid, logic.now())).lastrowid
+    _audit(con, ids["mod"], "fchan_reply_hide", f"fchanr:{rid}")
+    assert _done(c, "fchan_reply_hide")["undo"]
+    con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator' WHERE id = ?", (pid,))
+    row = _done(c, "fchan_reply_hide")
+    assert not row["undo"] and undo(row) >= 400
 
 
 def test_admin_delete_leaves_studio_too(env):
@@ -167,6 +219,10 @@ def test_done_undo_takedown_and_people(env):
 
 
 # ---- the adversarial review's fixes (Nov 3), one test each
+
+
+def _done(c, action):
+    return next(x for x in c.get("/api/admin/inbox", headers=tma(60)).json()["done"] if x["action"] == action)
 
 
 def _undo_event(c, con):
@@ -228,6 +284,8 @@ def test_event_delete_restore_ics_and_cancel_first(env):
     event is gone; one with people still ahead is cancelled first; the old DELETE goes the same way for the admin."""
     c, con, ids = _setup(env)
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', 'T1', 0, 0)", (ids["ali"],))
+    e = c.get("/api/admin/orgs/1/events", headers=tma(60)).json()[0]
+    assert e["endsAt"] == con.execute("SELECT ends_at FROM events WHERE id = 1").fetchone()[0]              # the app cancels one still running first
     r = c.delete("/api/admin/events/1", headers=tma(60))
     assert r.status_code == 409 and r.json()["message"] == "cancel_first"
     assert c.post("/api/events/1/cancel", headers=tma(60)).status_code == 200                               # the admin may cancel

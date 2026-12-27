@@ -4,11 +4,12 @@ import UIKit
 
 // Sign in with Apple (Bridge "apple"): Apple's own sheet, no name or email asked (the policy keeps only Apple's ID for
 // this app). The request carries SHA-256 of the web's one-time nonce; the server checks the token's nonce against it.
+// The answer: { token, code }, the code for ending Sign in with Apple when the account is deleted (logic/apple.py revoke).
 final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private var done: ((String?) -> Void)?
+    private var done: (([String: String]?) -> Void)?
     private weak var window: UIWindow?
 
-    func start(nonce: String, window: UIWindow?, done: @escaping (String?) -> Void) {
+    func start(nonce: String, window: UIWindow?, done: @escaping ([String: String]?) -> Void) {
         self.done = done
         self.window = window
         let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -21,8 +22,10 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        let token = (authorization.credential as? ASAuthorizationAppleIDCredential)?.identityToken
-        finish(token.flatMap { String(data: $0, encoding: .utf8) })
+        let id = authorization.credential as? ASAuthorizationAppleIDCredential
+        let text = { (d: Data?) in d.flatMap { String(data: $0, encoding: .utf8) } }
+        guard let token = text(id?.identityToken) else { return finish(nil) }
+        finish(["token": token, "code": text(id?.authorizationCode) ?? ""])
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
@@ -33,8 +36,8 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
         window ?? ASPresentationAnchor()
     }
 
-    private func finish(_ token: String?) {
-        done?(token)
+    private func finish(_ got: [String: String]?) {
+        done?(got)
         done = nil
     }
 }

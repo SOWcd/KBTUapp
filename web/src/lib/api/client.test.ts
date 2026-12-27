@@ -3,6 +3,8 @@ import type { Me } from './types';
 
 vi.mock('../tg', () => ({ inTelegram: false, tg: { initData: '', user: null, kind: 'web' } }));
 vi.mock('../i18n/index.svelte', () => ({ i18n: { lang: 'en' } }));
+const askTerms = vi.hoisted(() => vi.fn());
+vi.mock('../state/terms', () => ({ askTerms }));
 vi.mock('../state/sheets', () => ({ sheets: { consent: vi.fn() } }));
 
 const values = new Map<string, string>();
@@ -31,7 +33,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 async function signedIn() {
   const { loadMe, session } = await import('../state/session.svelte');
   const { recovery, accountRequest } = await import('../state/recovery');
-  const { server } = await import('./client');
+  const { server } = await import('./server');
   await loadMe(false, false, { id: 7, tg: { id: 17 }, settings: {} } as Me);
   for (const key of ['snapshot', 'tickets', 'kb-round-1']) recovery.write(recovery.scope(), key, '["saved"]');
   return { loadMe, session, recovery, server, request: accountRequest() };
@@ -143,6 +145,7 @@ async function networkClient() {
   const { onFail } = await import('./client');
   const failed = vi.fn();
   onFail.fn = failed;
+  vi.spyOn(Math, 'random').mockReturnValue(0); // the retries' shortest waits
   vi.useFakeTimers();
   return { ...client, failed };
 }
@@ -167,6 +170,17 @@ it.each(['starts hidden', 'hides during fetch', 'returns before rejection'])('a 
   await expect(result).resolves.toEqual([]);
   hide(true); hide(false);
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('a failed call to the psychologist is never counted, any other is', async () => {
+  const { server, failed } = await networkClient();
+  const no = () => Promise.resolve(new Response('{"error":"full","message":"taken"}', { status: 409 }));
+  fetcher.mockImplementation(no);
+  await expect(server.bookHour({})).rejects.toMatchObject({ code: 'full' });
+  await expect(server.forgetSlot()).rejects.toMatchObject({ code: 'full' });
+  expect(failed).not.toHaveBeenCalled();
+  await expect(server.applyRound(1, application)).rejects.toMatchObject({ code: 'full' });
+  expect(failed).toHaveBeenCalledOnce();
 });
 
 it.each([false, true])('a write is never replayed after a fetch failure (hidden: %s)', async (hidden) => {
@@ -280,4 +294,33 @@ it('HTTP failures still count as server errors while hidden', async () => {
   await result;
   expect(fetcher).toHaveBeenCalledTimes(5);
   expect(failed.mock.calls).toEqual([['server', 'GET /castings']]);
+});
+
+it('the borrowed Studio lends its club to requests and recruitment, never to his own application', async () => {
+  const { server } = await import('./server');
+  const { staffOrg } = await import('./client');
+  Object.assign(staffOrg, { id: 1, full: true });
+  fetcher.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
+  const lent = async (go: () => Promise<unknown>) => { await go(); return new Headers(fetcher.mock.lastCall![1].headers).get('X-Staff-Org'); };
+  expect(await lent(() => server.decideJoin(5, true))).toBe('1');
+  expect(await lent(() => server.decideRemoval(8, true))).toBe('1');
+  expect(await lent(() => server.roundApps(7))).toBe('1');
+  expect(await lent(() => server.dropSlot(5))).toBe('1');
+  expect(await lent(() => server.cohostAnswer(2, false))).toBe('1');
+  expect(await lent(() => server.applyRound(7, application))).toBeNull();
+  expect(await lent(() => server.bookSlot(7, 5))).toBeNull();
+  staffOrg.full = false;
+  expect(await lent(() => server.roundApps(7))).toBeNull();
+});
+
+it('a write refused for the Terms asks once and goes again after the yes; after a no it fails', async () => {
+  const { server } = await signedIn();
+  const terms = () => new Response(JSON.stringify({ error: 'forbidden', message: 'terms' }), { status: 403 });
+  askTerms.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  fetcher.mockResolvedValueOnce(terms()).mockResolvedValueOnce(new Response('{"id":1}', { status: 200 }));
+  await expect(server.applyRound(1, application)).resolves.toEqual({ id: 1 });
+  expect(fetcher.mock.calls[0][1].body).toBe(fetcher.mock.calls[1][1].body);
+  fetcher.mockResolvedValueOnce(terms());
+  await expect(server.applyRound(1, application)).rejects.toMatchObject({ message: 'terms' });
+  expect(askTerms).toHaveBeenCalledTimes(2);
 });

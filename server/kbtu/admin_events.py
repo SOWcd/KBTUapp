@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import admin_common as cli, config, db
+from . import admin_common as cli, config, db, push
 from .admin_common import CLI_ID, EVENT_STDIN, print
 from .logic import ApiError, Viewer, log_action, notify, now, one, rows
 from .logic.core import TZ
@@ -162,29 +162,6 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _demo_seed(con, eids: list[int]) -> None:
-    """The stores' reviewers see the app with something in it (android/README.md): the demo account gets a ticket with
-    its QR to each event given (a coming, published, free one the owner's own club runs; its door list shows the made-up
-    name). Only into a free seat, never one a student is waiting for; no bot message: nobody real is told.
-    `play-demo unseed` takes them all back."""
-    from .logic import seats, taken, web_auth
-    t = now()
-    with db.tx(con):
-        uid = web_auth.demo_user(con, t)
-        for eid in eids:
-            e = one(con, "SELECT starts_at, status, price, hidden_at, seats FROM events WHERE id = ?", eid)
-            if not e or e["status"] != "published" or e["hidden_at"] or e["starts_at"] <= t or e["price"]:
-                sys.exit(f"event {eid}: not a coming, published, free event (nothing seeded)")
-            if e["seats"] is not None and taken(con, eid) >= e["seats"] and not one(
-                    con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", eid, uid):
-                sys.exit(f"event {eid}: full, the seat is a student's (nothing seeded)")
-            con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at)
-                VALUES (?, ?, 'going', ?, ?, ?) ON CONFLICT (event_id, user_id) DO UPDATE SET status = 'going', cancel_reason = NULL""",
-                        (eid, uid, seats._ticket_code(con, eid), t, t))
-        log_action(con, None, "demo_seed", "demo", json.dumps({"events": eids}))
-    print(len(eids), "demo tickets")
-
-
 def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str | None) -> None:
     cmd = args[0]
     if cmd == "event-new" and len(args) == 2:
@@ -254,8 +231,6 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 web_auth.demo_user(con, now())
         print("demo sessions signed out" if args[1:] else f"https://{cfg.domain}/play-demo?k={cfg.play_demo}")
-    elif cmd == "play-demo" and args[1:2] == ["seed"] and len(args) >= 3 and all(re.fullmatch(r"[0-9]{1,9}", a) for a in args[2:]):
-        _demo_seed(con, [int(a) for a in args[2:]])
     elif cmd == "play-demo" and args[1:] == ["unseed"]:
         from .logic import promote, web_auth
         with db.tx(con):
@@ -269,8 +244,8 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             log_action(con, None, "demo_unseed", "demo", json.dumps({"tickets": n}))
         print(n, "demo tickets removed")
     elif cmd == "round-nudge" and len(args) in (2, 3) and args[1].isdigit() and args[2:] in ([], ["--dry"]):
-        from . import casting
-        n = casting.nudge_now(con, int(args[1]), dry=bool(args[2:]))
+        from . import casting_slots
+        n = casting_slots.nudge_now(con, int(args[1]), dry=bool(args[2:]))
         print(f"{'would send now' if args[2:] else 'sending now'} {n}")
     elif cmd == "meeting" and len(args) == 7 and args[1] == "new" and CLI_ID.fullmatch(args[4]):
         from .logic import create_event, publish_event
@@ -333,8 +308,8 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         e = one(con, "SELECT id, title FROM events WHERE id = ? AND status = 'published'", int(args[1]))
         if not e:
             sys.exit("no published event with that id")
-        to = [r[0] for r in rows(con, """SELECT r.user_id FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ?
-            AND r.checked_in_at IS NOT NULL AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0
+        to = [r[0] for r in rows(con, f"""SELECT r.user_id FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ?
+            AND r.checked_in_at IS NOT NULL AND {push.reach(now())} AND u.banned_at IS NULL AND u.tg_id > 0
             AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'photo_call' AND b.ref = ?)""", e["id"], f"ph2:{e['id']}")]
         if args[2:]:
             with db.tx(con):

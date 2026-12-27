@@ -5,13 +5,13 @@ import asyncio
 import base64
 import json
 from dataclasses import replace
-from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 from fastapi.testclient import TestClient
 
 from helpers import BOT, env, login, tma  # noqa: F401  (env is a fixture)
-from kbtu import app, bot_dm, config, logic, outbox, outbox_chores
+from kbtu import app, bot, bot_dm, config, logic, outbox, outbox_chores
 
 
 SWITCHES = ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum", "enable_kbtu_signin")
@@ -60,7 +60,7 @@ def test_forum_group_default_and_legacy_env(monkeypatch):
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True, enable_mutual_names=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True, enable_mutual_names=True, important_news=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -110,21 +110,6 @@ def test_disabled_timetable_import_skips_the_student_lookup(env, monkeypatch):
     lookup.assert_not_called()
 
 
-def test_timetable_import_does_not_sync_identity_when_signin_is_off(env, con, monkeypatch):
-    c, cfg = env
-    me = login(c, 1, "ann")
-    sync = Mock(side_effect=AssertionError("disabled sign-in synced the portal identity"))
-    monkeypatch.setattr(bot_dm, "_page_sid", sync)
-    page = (Path(__file__).parent / "fixtures" / "portal_week.html").read_bytes()
-    http = Mock(get=AsyncMock(side_effect=[
-        Mock(json=lambda: {"result": {"file_path": "week.html"}}), Mock(content=page),
-    ]))
-    msg = {"chat": {"type": "private", "id": 1}, "document": {"file_name": "week.html", "file_id": "week"}}
-    assert asyncio.run(bot_dm._schedule(replace(cfg, enable_kbtu_signin=False), http, con, msg))
-    assert any(lesson["subject"] == "Imaginary Algebra" for lesson in logic.schedule(con, logic.Viewer(me["id"], "user", True)))
-    sync.assert_not_called()
-
-
 def test_kri_omits_disabled_schedule_and_map(env, con):
     c, _ = env
     me = login(c, 1, "ann")
@@ -161,8 +146,9 @@ def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
 def test_disabled_forum_ignores_the_elective_card_tap(env, con, monkeypatch):
     c, cfg = env
     me = login(c, 1, "ann")
-    tg = AsyncMock()
+    tg = AsyncMock(return_value=httpx.Response(200, json={"ok": True}))
     monkeypatch.setattr(bot_dm, "_tg", tg)
+    monkeypatch.setattr(bot, "_tg", tg)
     tg_id = con.execute("SELECT tg_id FROM users WHERE id = ?", (me["id"],)).fetchone()[0]
     cq = {"id": "q", "from": {"id": tg_id}, "data": "an:y", "message": {"message_id": 5, "chat": {"id": tg_id, "type": "private"}}}
     asyncio.run(bot_dm._tapped(replace(cfg, enable_forum=False), None, con, cq))

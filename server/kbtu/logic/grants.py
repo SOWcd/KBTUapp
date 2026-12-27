@@ -38,19 +38,17 @@ def _item(con, gid: int) -> dict:
 
 def grant(con, v: Viewer, uid: object, code: object, org: object = None, reason: object = None) -> dict:
     """The admin gives a manual award to a person picked in the app: "Bug hunter" one more time, the rest once.
-    `reason`: Honor's inscription, or Bug hunter's note (which bug; kept on the grant, shown nowhere).
+    `reason`: Bug hunter's note (which bug; kept on the grant, shown nowhere).
     Celebrated like any new level (the bot's card with a button, the unlock moment); audited. Undo: ungrant(id).
     Club founder names its club (`org`): an official one or one at the Ascent's top; the award stays whatever the club
     does later (a new President, hidden). ponytail: one per person; a founder of two clubs needs a grant per club."""
     with tx(con):
         code = _giver(con, v, code)
-        # A contributor can have an app account before linking (or after unlinking) a student profile.
-        target = "SELECT 1 FROM users WHERE id = ? AND tg_id > 0" if code == "honor" else "SELECT 1 FROM students WHERE user_id = ?"
-        if type(uid) is not int or not one(con, target, uid):
+        if type(uid) is not int or not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
             raise ApiError("bad_input")
         note = None
         if reason is not None:
-            if code not in ("honor", "bugs") or not isinstance(reason, str) or len(reason) > 140 or any(not ch.isprintable() for ch in reason):
+            if code != "bugs" or not isinstance(reason, str) or len(reason) > 140 or any(not ch.isprintable() for ch in reason):
                 raise ApiError("bad_input", "reason")
             note = reason.strip() or None
         if code == "club_founder":
@@ -67,8 +65,8 @@ def _grant(con, by: int | None, uid: int, code: str, batch: str | None = None, l
     if code != "bugs" and one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = ? AND created_at >= ?", uid, code, since):
         raise ApiError("conflict")
     before = _levels(con, uid)
-    gid = con.execute("INSERT INTO achievement_grants (user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?)",
-                      (uid, code, by, core.now(), batch, note)).lastrowid
+    gid = con.execute("INSERT INTO achievement_grants (id, user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (core.next_id(con, "achievement_grants"), uid, code, by, core.now(), batch, note)).lastrowid
     if log:  # a link's use is logged as that (use_grant_link), not as the maker's own grant
         log_action(con, by, "grant", f"user:{uid}", json.dumps({"code": code, **({"batch": batch} if batch else {})}))
     _celebrate(con, uid, before, core.now() + CARD_WAIT)
@@ -152,14 +150,15 @@ def my_links(con, v: Viewer) -> list[dict]:
     """Admin → Awards' links: mine from the last 30 days (the owner's: everyone's), live first, with who used each."""
     _admin(v)
     mine = _owner(con, v)
-    links = rows(con, """SELECT * FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
+    links = rows(con, """SELECT *, (SELECT COUNT(*) FROM grant_link_uses u WHERE u.token = grant_links.token) AS used
+        FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
         ORDER BY expires_at > ? DESC, created_at DESC, rowid DESC LIMIT 40""", core.now() - 30 * 86400, mine, v.id, core.now())
     people: dict[str, list] = {}
     for g in rows(con, f"""SELECT g.id AS gid, g.code, g.created_at, g.batch, {PERSON_COLS} FROM achievement_grants g JOIN users u ON u.id = g.user_id
             LEFT JOIN students s ON s.user_id = u.id WHERE g.batch IN ({','.join('?' * len(links)) or "''"}) ORDER BY g.id DESC""",
                   *(f"l_{x['token']}" for x in links)):
         people.setdefault(g["batch"], []).append({"id": g["gid"], "code": g["code"], "at": g["created_at"], "person": person_ref(g)})
-    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"],
+    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"], "used": x["used"],
              "people": people.get(f"l_{x['token']}", [])} for x in links]
 
 
@@ -202,7 +201,8 @@ def undo_batch(con, v: Viewer, batch: object) -> int:
 
 def take_back(con, v: Viewer, uid: object, code: object) -> dict:
     """The admin takes back a manual award from a person at any time (Bug hunter given to a friend by mistake while
-    testing, ten times over): every grant of it, by a person or a link; never the sign-in's "First 500"."""
+    testing, ten times over): every grant of it, by a person or a link; never the sign-in's "First 500", and one the owner
+    gave only the owner takes back."""
     with tx(con):
         code = _giver(con, v, code)
         if not isinstance(uid, int) or isinstance(uid, bool):
@@ -210,16 +210,16 @@ def take_back(con, v: Viewer, uid: object, code: object) -> dict:
         gs = rows(con, "SELECT * FROM achievement_grants WHERE user_id = ? AND code = ? ORDER BY id DESC", uid, code)
         if not gs:
             raise ApiError("not_found")
+        if not _owner(con, v) and one(con, f"SELECT 1 FROM users WHERE is_founder = 1 AND id IN ({','.join('?' * len(gs))})", *(g["granted_by"] for g in gs)):
+            raise ApiError("forbidden", "owner")
         for g in gs:
             _drop_grant(con, v, g)
-        result = awards_of(con, v, uid)
-        if code == "honor":
-            result["reason"] = gs[0]["note"]  # Undo restores the inscription too
-        return result
+        return awards_of(con, v, uid)
 
 
 def _drop_grant(con, v: Viewer, g) -> None:
     with tx(con):
+        core.next_id(con, "achievement_grants")  # reserve legacy IDs before deleting the newest grant
         con.execute("DELETE FROM achievement_grants WHERE id = ?", (g["id"],))
         level = _levels(con, g["user_id"])[g["code"]]
         con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'achievement' AND ref LIKE ? AND sent_at IS NULL AND CAST(substr(ref, ?) AS INTEGER) > ?",

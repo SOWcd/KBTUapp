@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from kbtu import checkin, db, logic
 from test_core import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -88,6 +90,13 @@ def test_creator_only_and_take_back(env):
     give(61, "init26f"); give(61, "bugs")
     assert c.get(f"/api/admin/grants/of/{ann['id']}", headers=tma(61)).json()["has"] == ["bugs", "init26", "init26f"]
     assert c.get(f"/api/admin/grants/of/{ann['id']}", headers=tma(62)).status_code == 403
+    # an award the owner gave is not an admin's to take back, his own beside it neither falls
+    r = back(61, "init26")
+    assert r.status_code == 403 and r.json()["message"] == "owner"
+    give(60, "bugs")
+    assert back(61, "bugs").status_code == 403 and back(61, "init26f").json()["has"] == ["bugs", "init26"]
+    assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE user_id = ? AND code = 'bugs'", (ann["id"],)).fetchone()[0] == 2
+    assert back(60, "bugs").json()["has"] == ["init26"]
     con.close()
 
 
@@ -137,6 +146,8 @@ def test_link_review_fixes(env):
     assert use(62, tok) == {"code": "init26"}
     assert c.post("/api/admin/grants/undo", headers=tma(61), json={"batch": f"l_{tok}"}).json() == {"undone": 1}
     assert use(62, tok) == {"code": "init26"} and use(63, tok)["error"] == "closed"
+    link = next(x for x in c.get("/api/admin/grant-links", headers=tma(61)).json() if x["token"] == tok)
+    assert (link["used"], link["max"], link["people"]) == (1, 1, [])
     assert not con.execute("SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26'", (ann["id"],)).fetchone()
     # a deleted account keeps its use (user_id goes NULL, the row stays)
     t2 = logic.grant_link(con, A, "init26f", 1, 7)
@@ -175,7 +186,7 @@ def test_link_review_fixes(env):
     con.close()
 
 
-def test_badge_qr(env):
+def test_badge_qr(env, monkeypatch):
     """Admin → Awards → Show QR (Nov 6): a rotating signed code; once per person; stale, forged or a bare token
     refused; closed with the screen; the creator's own two his alone on every path; bad codes rate-limited."""
     import time
@@ -203,7 +214,9 @@ def test_badge_qr(env):
     # the bare token (from a photo of the code) is no link
     assert c.post(f"/api/grant-links/{q['token']}", headers=tma(63)).json()["error"] == "closed"
     # forged, stale and future codes
-    slot = int(time.time()) // profiles.QR_SLOT
+    at = time.time()
+    monkeypatch.setattr(time, "time", lambda: at)  # the next slot must not begin between these requests
+    slot = int(at) // profiles.QR_SLOT
     assert claim(63, f"bq_{q['token']}_{slot}_{'0' * 16}").json()["message"] == "qr"
     old = slot - (profiles.QR_OK // profiles.QR_SLOT + 2)
     assert claim(63, f"bq_{q['token']}_{old}_{profiles._qr_sig(q['token'], old)}").json()["message"] == "qr_old"
@@ -254,95 +267,23 @@ def test_attendance_counts_once_a_meeting(env, dmp_on):
     assert c.post("/api/share", headers=tma(60), json={"kind": "gl", "code": "dmp", "uses": 1, "days": 1}).status_code == 400  # the hall only
 
 
-def test_honor_medal(env, monkeypatch, capsys):
-    import pytest
-    from kbtu import admin, outbox, texts
-    from kbtu.logic import credits
-    from test_core import delete_now
+def test_the_honor_medal_leaves_nothing_behind(env):
+    from kbtu.migrations import MIGRATIONS
 
     c, cfg = env
     con, boss, adm = _staff(c, cfg)
-    uid = login(c, 62, "ann")["id"]
-    body = {"code": "honor", "userId": uid}
-    reason = "For the TikTok bot"
-    def grant(tg, **extra):
-        return c.post("/api/admin/grants", headers=tma(tg), json={**body, **extra})
-
-    def listed():
-        return c.get("/api/credits", headers=tma(61)).json()["people"]
-
-    def medals():
-        card = c.get(f"/api/users/{uid}", headers=tma(61)).json()
-        return [a for a in card["awards"]["achievements"] if a["code"] == "honor"]
-
-    for tg in (61, 62):
-        assert grant(tg).status_code == 403
-    for bad in (9, "two\nlines", "a" * 141):
-        assert grant(60, reason=bad).status_code == 400
-    assert grant(60, reason=reason).status_code == 200
-    assert grant(60).status_code == 409
-    assert c.post("/api/admin/grants/scan", headers=tma(60), json=body).status_code == 400
-    assert c.post("/api/admin/grants/take-back", headers=tma(61), json=body).status_code == 403
-    assert medals()[0]["reason"] == reason and medals()[0]["level"] == 1
-    msg = dict(con.execute("SELECT * FROM bot_outbox WHERE ref = 'ach:honor:1'").fetchone())
-    for lang in ("ru", "kk", "en"):
-        text, button, link = outbox._render(con, {**msg, "lang": lang})
-        assert texts.ACH_NAMES[lang]["honor"] in text and reason not in text and button and link == "aw_honor"
-
-    mine = c.get("/api/credits", headers=tma(62)).json()["mine"]
-    assert mine["honor"] and mine["items"] == [] and listed() == []  # asked first: no entry before a yes
-    assert credits.asking(con, uid) == 62
-    consent = {"show": True, "rev": mine["rev"], "consent": credits.CONSENT}
-    assert c.put("/api/credits/consent", headers=tma(62), json=consent).status_code == 200
-    assert [(p["person"]["id"], p["honor"]) for p in listed()] == [(uid, True)]
-    cid = credits.add(con, 62, "code", "ru line", "kk line", "en line")
-    credits.ship(con, cid)
-    assert len(listed()) == 1 and len(listed()[0]["items"]) == 1 and reason not in str(listed())
-    c.put("/api/credits/consent", headers=tma(62), json={**consent, "show": False})
-    assert len(listed()) == 1 and listed()[0]["person"] is None and "honor" not in listed()[0]
-    credits.delete(con, cid)
-
-    monkeypatch.setattr(admin.config, "load", lambda: cfg)
-    con.execute("UPDATE users SET tg_username = 'helper' WHERE id = ?", (uid,))
-    monkeypatch.setattr("builtins.input", lambda _: "n")
-    with pytest.raises(SystemExit, match="cancelled"):
-        admin.main(["honor-off", "@helper"])
-    assert medals()
-    monkeypatch.setattr("builtins.input", lambda _: "y")
-    admin.main(["honor-off", "@helper"])
-    assert reason in capsys.readouterr().out and not medals()
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE ref = 'ach:honor:1'").fetchone()
-    admin.main(["honor", "--yes", str(uid), reason])
-    assert medals()[0]["reason"] == reason
-    assert ("achievement_grants", "user_id") in logic.account._DEL_GONE
-    delete_now(c, cfg, tma(62))
-    assert not con.execute("SELECT 1 FROM achievement_grants WHERE code = 'honor'").fetchone()
-    assert listed() == []
-    con.close()
-
-
-def test_honor_only_consent_after_move_and_unlink(env, monkeypatch):
-    import pytest
-    from kbtu import admin
-    from kbtu.logic import credits
-
-    c, cfg = env
-    con, boss, adm = _staff(c, cfg)
-    uid = login(c, 62, "ann")["id"]
-    c.get("/api/me", headers=tma(63, "Fresh"))
-    monkeypatch.setattr(admin.config, "load", lambda: cfg)
-    admin.main(["honor", "--yes", "62"])
-    admin.main(["move", "62", "63", "--yes"])
-    with pytest.raises(logic.ApiError) as stale:
-        credits.answer(con, logic.Viewer(uid, "user", True), {"show": True, "rev": None, "consent": credits.CONSENT})
-    assert (stale.value.code, stale.value.message) == ("conflict", "stale")
-    assert not c.get("/api/credits", headers=tma(61)).json()["people"]
-    admin.main(["unlink", "63", "--yes"])
-    admin.main(["honor-off", "--yes", "63"])
-    assert not con.execute("SELECT 1 FROM achievement_grants WHERE code = 'honor'").fetchone()
-    admin.main(["honor", "--yes", "63"])
-    assert con.execute("SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'honor'", (uid,)).fetchone()
-    assert not c.get("/api/credits", headers=tma(61)).json()["people"]
+    ann, bob = login(c, 62, "ann")["id"], login(c, 63, "bob")["id"]
+    con.execute("INSERT INTO achievement_grants (user_id, code, created_at) VALUES (?, 'honor', 0), (?, 'bugs', 0)", (ann, ann))
+    con.execute("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'honor', 1, 0), (?, 'bugs', 1, 0)", (ann, ann))
+    con.execute("UPDATE users SET showcase = 'bugs,honor,b5' WHERE id = ?", (ann,))
+    con.execute("UPDATE users SET showcase = 'honor' WHERE id = ?", (bob,))
+    con.executescript(dict(MIGRATIONS)[355])
+    assert [r[0] for r in con.execute("SELECT showcase FROM users WHERE id IN (?, ?) ORDER BY id", (ann, bob))] == ["bugs,b5", ""]
+    for table in ("achievement_grants", "achievement_levels"):
+        assert [r[0] for r in con.execute(f"SELECT code FROM {table} WHERE user_id = ?", (ann,))] == ["bugs"]
+    card = c.get(f"/api/users/{ann}", headers=tma(62)).json()
+    assert [a["code"] for a in card["showcase"]] == ["bugs"] and "honor" not in str(card)
+    assert c.post("/api/admin/grants", headers=tma(60), json={"code": "honor", "userId": ann}).status_code == 400
     con.close()
 
 
@@ -369,3 +310,22 @@ def test_cli_grant_bug(env, monkeypatch, capsys):
         admin.main(["grant", "bug", "--yes", "@nobody", "x"])
     assert len(bugs()) == 1
     con.close()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_stale_take_back_cannot_remove_the_next_recipients_grant(env, legacy):
+    c, cfg = env
+    con, boss, adm = _staff(c, cfg)
+    ann, bob = login(c, 62, "ann"), login(c, 63, "bob")
+    v = logic.Viewer(adm["id"], "admin", True)
+    tok = logic.grant_link(con, v, "init26", 2, 7)
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(62)).status_code == 200
+    old = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (ann["id"],)).fetchone()[0]
+    if legacy:
+        con.execute("DELETE FROM meta WHERE key = 'seq:achievement_grants'")
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 204
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(63)).status_code == 200
+    new = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (bob["id"],)).fetchone()[0]
+    assert new != old
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 404
+    assert con.execute("SELECT user_id FROM achievement_grants WHERE id = ?", (new,)).fetchone()[0] == bob["id"]

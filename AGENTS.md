@@ -32,11 +32,16 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 - `web/src/lib/i18n/{ru,kk,en}.ts` are ~70k tokens each: never read them whole. Add a string from `web/` with
   `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`; `--club` for a club's recruitment `cast.*` and memo
   `memo.*` words, read with `cw()`).
-- API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and the shared dependencies); find one
+- API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and re-exports the shared dependencies: who is calling in `deps.py`, each area's gate in `guards.py`); find one
   without reading them: `python3 server/tools/routes.py <text>`.
 - Today's tables: `server/kbtu/schema.current.sql` (generated). Never edit `schema.sql`: append to `MIGRATIONS` in
   `migrations.py` (one transaction), then run `server/tools/schema_dump.py`. SQLite can't alter a CHECK, and a table
-  rebuild with foreign keys on cascades deletes into children: prefer a new table or column.
+  rebuild with foreign keys on cascades deletes into children: prefer a new table or column. A column the image in
+  production still writes is dropped a release after the last use, so a rollback keeps working.
+- **A rollback stops at #1389.** An older image takes an 18+ guest's age for a check-in, and one from before #1378 that
+  starts on a restored copy marks called-off deletions as done without reading them: the account is then deleted. Restore a
+  copy only under #1378 or newer. Once clubs have written in the Forum (`admin forum clubs on`), an image without
+  `fchannel_club.py` shows each such post under its writer's name: no rollback past it.
 - A new nightly cleanup goes in `logic/daily.py::stats_day`. A per-day cap counts the table's own rows in the last
   86400 s inside `db.tx` and raises `ApiError("rate_limited", ...)`.
 - A client's build: `BRAND=<id> npm run build` reads `web/brands/<id>/brand.json` (name, mark, accent; `lib/brand.ts`);

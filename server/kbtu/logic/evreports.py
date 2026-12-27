@@ -16,7 +16,7 @@ import json
 
 from ..db import tx
 
-from . import account, cohosts, core
+from . import account, cohosts, core, guests
 from .core import PERSON, PERSON_COLS, ApiError, Viewer, can, log_action, one, person_ref, rows
 
 STATUSES = ("present", "late", "absent", "excused")
@@ -160,12 +160,13 @@ def _report(con, eid: int, oid: int) -> dict:
         CONSENT, r["filled_by"], r["edited_by"])} if r else {}
     counts = one(con, """SELECT COALESCE(SUM(status = 'going'), 0) AS signed, COALESCE(SUM(checked_in_at IS NOT NULL), 0) AS came
         FROM registrations WHERE event_id = ?""", eid)
+    listed, listed_came = guests.totals(con, eid)
     ids = {d["id"] for d in depts}
     return {
         "depts": [{"id": d["id"], "name": d["name"], "color": d["color"]} for d in depts],
         "dept": r["dept_id"] if r and r["dept_id"] in ids else None,
         "guests": r["guests"] if r else None, "note": r["note"] if r else "",
-        "signed": counts["signed"], "came": counts["came"],
+        "signed": counts["signed"] + listed, "came": counts["came"] + listed_came,
         "filledBy": by.get(r["filled_by"]) if r else None, "filledAt": r["filled_at"] if r else None,
         "editedBy": by.get(r["edited_by"]) if r else None, "editedAt": r["edited_at"] if r else None,
         "people": [{"person": person_ref(p), "fullName": _full_name(p),

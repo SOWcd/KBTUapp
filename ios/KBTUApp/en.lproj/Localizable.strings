@@ -4,3 +4,6 @@
 "offline.retry" = "Try again";
 "offline.tickets" = "My tickets";
 "offline.ticketsHint" = "Show the QR at the door: it works without the internet.";
+/* Scanner: the camera refused */
+"scan.denied" = "The camera is off for KBTU App. Turn it on in Settings to scan.";
+"scan.settings" = "Open Settings";

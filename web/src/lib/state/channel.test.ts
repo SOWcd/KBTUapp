@@ -89,6 +89,18 @@ it('lets the real card replace one marked "not sent" whose answer was only lost'
   expect(Object.keys(unsent)).toEqual([]);
 });
 
+it('keeps a photo retry until its own ordered attachments arrive', () => {
+  const photos = [1, 2].map((id) => ({ id, url: '', thumb: '', w: 1, h: 1, blur: '' }));
+  pages.new.posts = [{ ...post(-5), msg: null, photos }];
+  unsent[-5] = () => {};
+  applyLive([{ ...post(11), photos: [...photos].reverse() }, { ...post(12), photos: [] }], []);
+  expect(unsent[-5]).toBeDefined();
+  expect(pages.new.posts!.some((p) => p.id === -5)).toBe(true);
+  applyLive([{ ...post(13), photos }], []);
+  expect(unsent[-5]).toBeUndefined();
+  expect(pages.new.posts!.some((p) => p.id === -5)).toBe(false);
+});
+
 it('searches further pages with the same query', async () => {
   const query = 'chess';
   const matches = () => (channel.feed ?? []).filter((p) => hit(query, [p.body]));
@@ -162,6 +174,20 @@ it('restores the last confirmed emoji if a queued switch fails without replacing
   await failed;
   expect(pendingReactions[8]).toBeUndefined();
   expect(channel.feed[0]).toMatchObject({ pick: heart, hearts: 1, comments: 2 });
+});
+
+it('sends the last tap when the one before it failed', async () => {
+  let refuse!: (e: Error) => void;
+  setChannelReaction.mockReset().mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
+    .mockResolvedValueOnce(reactions(heart, [{ emoji: heart, n: 1 }]));
+  channel.feed = [{ ...post(8), ...reactions(null, []) }];
+  const saving = toggleReaction(channel.feed[0], fire);
+  await toggleReaction(channel.feed[0], heart);
+  refuse(new Error('offline'));
+  await saving;
+  expect(setChannelReaction.mock.calls).toEqual([[8, fire], [8, heart]]);
+  expect(pendingReactions[8]).toBeUndefined();
+  expect(channel.feed[0]).toMatchObject({ pick: heart, hearts: 1 });
 });
 
 it('blocks a duplicate vote immediately and keeps hidden counts hidden through refreshes', async () => {

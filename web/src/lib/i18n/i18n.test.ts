@@ -31,6 +31,22 @@ it('keeps the same holes in ru, kk and en', () => {
   expect(bad).toEqual([]);
 });
 
+// The app says "sen" in Kazakh, as "ty" in Russian; admissions (ako) alone write to applicants formally. The three left are
+// formal in Russian too.
+it('speaks to a student informally in Kazakh', () => {
+  const L = 'а-яәғқңөұүһі', formal = new RegExp(`[${L}]{2}ң[ыі]з|(^|[^-${L}])сіз(ді|дің|ге|бен)?(?![${L}])`, 'i'), both = ['as.note', 'pymk.namesAskTitle', 'pymk.namesAskText'];
+  const bad = [kk, skk, ckk, fkk].flatMap((d) => Object.entries(d)).filter(([k, v]) => formal.test(JSON.stringify(v).replace(/маңыз|теңіз/gi, '')) && !both.includes(k)).map(([k]) => k);
+  expect(bad).toEqual([]);
+});
+
+// a client's build puts its own name in place of ours (brand.ts), so a string that names the app names it in every language
+it('names KBTU App in Kazakh and English where Russian does', () => {
+  const named = (v: unknown) => /KBTU[ \u00a0]App/.test(JSON.stringify(v));
+  const bad = SETS.flatMap(([, ru, kk, en]) => Object.entries(ru).filter(([, v]) => named(v))
+    .filter(([k]) => ![kk, en].every((d) => named((d as Record<string, unknown>)[k]))).map(([k]) => k));
+  expect(bad).toEqual([]);
+});
+
 // kk.ts and en.ts list their keys in ru.ts's order, so one key sits at the same spot in all three and a new one goes
 // in at the same anchor (tools/i18n.mjs add). The first key out of place is named.
 it('keeps the keys of ru, kk and en in one order', () => {

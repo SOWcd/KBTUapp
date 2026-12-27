@@ -36,20 +36,22 @@ export function applyLive(cards: ChannelFeedPost[], gone: number[]): void {
 }
 function putLive(cards: ChannelFeedPost[], gone: number[]): void {
   // sent after all, its answer lost on the way: the real card takes over from the one marked "not sent"
-  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon)) discardUnsent(p.id);
+  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon
+    && c.photos.length === p.photos.length && p.photos.every((photo, i) => photo.id != null && photo.id === c.photos[i].id))) discardUnsent(p.id);
   for (const key of feedKeys()) {
     const page = pages[key]!;
     if (!page.posts) continue;
     const have = new Set(page.posts.map((p) => p.id));
     // under the last page read: it comes with "Show earlier"
     const end = page.cursor ? Math.min(...page.posts.map((p) => p.msg ?? Infinity)) : 0;
-    const mine = cards.filter((c) => have.has(c.id) || (key === channel.order || c.tag === key) && (c.msg ?? Infinity) > end);
+    const mine = cards.filter((c) => have.has(c.id) || (key === 'mc' ? c.topic === 'mc' : c.topic !== 'mc' && (key === channel.order || c.tag === key)) && (c.msg ?? Infinity) > end);
     if (mine.length || gone.some((id) => have.has(id))) page.posts = place(page.posts, mine, gone);
   }
 }
 
 // A refresh can replace a card while a tap is in flight. Pending choices cover every copy until confirmed.
-export const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥'] as const;
+// the five are ones Telegram's own reactions have too, so the channel's message and the app's row read as one set
+export const REACTIONS = ['❤️', '👍', '🤣', '😢', '🔥'] as const;
 export const pendingReactions = $state<Record<number, ChannelReactions>>({});
 export const pendingVotes = $state<Record<number, ChannelPoll>>({});
 
@@ -71,7 +73,8 @@ function reactionAt(current: ChannelReactions, pick: string | null): ChannelReac
   return { picks, pick, hearts: Math.max(0, current.hearts + Number(!!pick) - Number(!!current.pick)), hearted: !!pick };
 }
 
-/** One request per post at a time; tapping the current emoji removes it, another replaces it. */
+/** One request per post at a time; tapping the current emoji removes it, another replaces it. The last tap is what
+ *  counts: a request that failed under a newer one is that one's to make good. */
 export async function toggleReaction(post: ChannelFeedPost, emoji: string): Promise<void> {
   const id = post.id, pending = pendingReactions[id];
   const current = pending ?? { ...post, picks: post.picks ?? [], pick: post.pick ?? null };
@@ -79,7 +82,10 @@ export async function toggleReaction(post: ChannelFeedPost, emoji: string): Prom
   if (pending) return;
   try {
     for (;;) {
-      const result = await api.setChannelReaction(id, pendingReactions[id].pick);
+      const sent = pendingReactions[id].pick;
+      let result: ChannelReactions;
+      try { result = await api.setChannelReaction(id, sent); }
+      catch (e) { if (pendingReactions[id].pick === sent) throw e; continue; }
       put(post, result);
       const wanted = pendingReactions[id].pick;
       if (result.pick === wanted) break;
@@ -140,9 +146,9 @@ export async function toggleComing(post: ChannelFeedPost): Promise<void> {
 }
 
 /** Continue the current snapshot. Restart from the top when it expires. */
-export const loadOlder = (): Promise<number[]> => reading(older);
-async function older(landed: () => void): Promise<number[]> {
-  const key = channel.key, page = pages[key], cursor = page?.cursor;
+export const loadOlder = (key: FeedKey = channel.key): Promise<number[]> => reading((landed) => older(key, landed));
+async function older(key: FeedKey, landed: () => void): Promise<number[]> {
+  const page = pages[key], cursor = page?.cursor;
   if (!page || !cursor) return [];
   const at = stamp(), request = ++page.request, wasPaging = page.paging;
   page.paging = true;

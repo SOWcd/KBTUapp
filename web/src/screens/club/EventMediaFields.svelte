@@ -133,7 +133,7 @@
   .vframe.add:active { transform: scale(0.97); }
   .vframe.busy { opacity: 0.7; }
   .vframe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .prog { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); transition: width 300ms linear; }
+  .prog { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--text); transition: width 300ms linear; }
   .vx { right: 6px; top: 6px; width: 28px; height: 28px; }
   .vx::after { inset: -8px; }
 </style>

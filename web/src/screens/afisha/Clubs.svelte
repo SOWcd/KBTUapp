@@ -14,15 +14,17 @@
   import { untrack } from 'svelte';
   import type { Membership, Org, OrgCategory, OrgRef, Post } from '../../lib/api';
   import { clubLook, lookVars, skinOf } from '../../lib/awards';
-  import { byWeight, clubSub, hit, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
+  import { byWeight, clubSub, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
+  import { clubHit as hit } from '../../lib/search';
   import { coverOf } from '../../lib/covers';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { byRank, canLeave, roleLabel } from '../../lib/perms';
   import { castingState, castingStatus } from '../../lib/posts';
   import { nameOf, shortOf } from '../../lib/short';
-  import { chatsFor, currentCastings, data, leaveClub, loadChats, toggleJoin } from '../../lib/state/data.svelte';
+  import { chatsFor, currentCastings, data, loadChats } from '../../lib/state/data.svelte';
+  import { leaveClub, toggleJoin } from '../../lib/state/going';
   import { asStudent, session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { riseFrom, sheets } from '../../lib/state/sheets';
   import { ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
@@ -82,7 +84,7 @@
   // take applications any time. The covers show the first ten; the Recruiting chip lists every one
   const outside = (o: Org) => !memberOf.has(o.id) && !o.myRole;
   const castings = $derived(currentCastings().filter((p) => !memberOf.has(p.org.id)));
-  const rounds = $derived(data.orgs.filter((o) => o.round && outside(o)).sort((a, b) => +!a.official - +!b.official || b.members - a.members || a.round!.closesAt - b.round!.closesAt));
+  const rounds = $derived(data.orgs.filter((o) => o.round && !o.round.closed && outside(o)).sort((a, b) => +!a.official - +!b.official || b.members - a.members || a.round!.closesAt - b.round!.closesAt));
   const always = $derived(clubs.filter((o) => o.recruiting && !o.round && outside(o)).sort(byWeight));
   // a badge: the club, what it is in caps (its interest; a casting says to come), its people with my friends' faces, when
   type Call = { key: string; org: OrgRef; tag?: string; when: string; live?: boolean; sub: string; faces?: Org['friends']; open: () => void; cta?: { label: string; done: boolean; off?: boolean; run: () => void } };
@@ -141,14 +143,14 @@
     { key: 'quiet', label: t('clubs.quiet'), orgs: quiet },
   ].filter((g) => g.orgs.length));
   // an open door reads on the club's own row too (the badges above show ten at most)
-  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && !!(o.round || o.recruiting);
+  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && (o.round ? !o.round.closed : o.recruiting);
 
   // a row's one line: a school's full name; else the club's life (what's next there, its people), in the
   // full ink when something is coming up. Recruiting is the badges' to say: a row says it only where the badges
   // aren't, in the Recruiting filter and in search, any kind of it in the same words and colour
   function line(o: Org): { text: string; hot: boolean; soon: boolean } {
     if (SCHOOLISH.has(o.kind)) return { text: o.abbr && o.abbr !== nameOf(o) ? o.name : '', hot: false, soon: false };
-    if ((filter === 'recruit' || searching) && outside(o) && !waitsDmp(o) && (o.round || o.recruiting))
+    if ((filter === 'recruit' || searching) && doorOpen(o))
       return { text: o.round ? `${t('clubs.openNow')} · ${roundDue(o.round.closesAt)}` : t('clubs.openNow'), hot: true, soon: false };
     return { text: clubSub(o, next), hot: false, soon: !waitsDmp(o) && next.has(o.id) };
   }
@@ -165,7 +167,8 @@
   {@const l = line(o)}
   {@const cta = filter === 'recruit' && !searching ? ctaOf.get(o.id) : undefined}
   <div class="row">
-    <button class="rt" onclick={() => sheets.club(o.id)}>
+    <!-- the club's page grows out of its row and goes back into it (ui/rise.ts) -->
+    <button class="rt" onclick={(ev) => { riseFrom(ev.currentTarget.parentElement); void sheets.club(o.id); }}>
       <span class="lg"><OrgLogo org={o} size={46} /></span>
       <span class="tx">
         <b><span class="ellipsis">{nameOf(o)}</span>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</b>
@@ -254,7 +257,7 @@
           {#if look === 'shelves' && g.key !== 'quiet'}
             <div class="dock hscroll">
               {#each g.orgs as o (o.id)}
-                <button class="me press" onclick={() => sheets.club(o.id)}>
+                <button class="me press" onclick={(ev) => { riseFrom(ev.currentTarget); void sheets.club(o.id); }}>
                   <span class="lg"><OrgLogo org={o} size={60} /></span>
                   <b class="clamp-2">{shortOf(o)}</b>
                   <small class="ellipsis">{doorOpen(o) ? t('tag.recruiting') : o.members ? tn('club.members', o.members) : o.abbr ?? ''}</small>
@@ -309,7 +312,9 @@
      right, the name with its caps line and a grey line under it, and at the foot the lanyard's strip in its own metal,
      here saying until when, the one button on it */
   .calls { margin-inline: calc(-1 * var(--gutter)); padding-bottom: 2px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); gap: var(--s-3); }
-  .call { position: relative; flex: none; width: 90%; height: 172px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
+  /* a computer: the row ends inside the page, not at the screen's edge: a card goes out softly there */
+  @media (min-width: 800px) { .calls { --go: linear-gradient(90deg, transparent, var(--text) var(--gutter) calc(100% - var(--gutter)), transparent); -webkit-mask-image: var(--go); mask-image: var(--go); } }
+  .call { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); width: 90%; min-height: 172px; padding: 18px 14px 14px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); transition: transform 450ms var(--ease-bounce); }
   .one .call { width: 100%; }
   .call:has(.open:active) { transform: scale(0.98); transition-duration: 80ms; }
@@ -321,18 +326,18 @@
   .rim { display: block; padding: 3px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.85); box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.4); }
   .rim :global(.logo) { border-radius: var(--r-s) !important; }
   /* the words keep to the left: the medallion and the lanyard's figure own the right (a long name wraps, never runs under them) */
-  .id { position: absolute; inset: 18px 50% auto 18px; display: flex; flex-direction: column; }
-  .id b { font: 700 var(--fs-t3)/1.12 var(--font-display); letter-spacing: -0.025em; text-shadow: var(--tsh, 0 1px 10px rgba(0, 0, 0, 0.28)); }
+  .id { position: relative; width: calc(50% - 4px); margin-left: 4px; display: flex; flex-direction: column; }
+  .id b { font: 700 var(--fs-t3)/1.12 var(--font-display); letter-spacing: -0.025em; overflow-wrap: break-word; text-shadow: var(--tsh, 0 1px 10px rgba(0, 0, 0, 0.28)); }
   .id i { margin-top: 6px; font: 700 var(--fs-micro)/1.3 var(--font-text); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--role, inherit); }
   .id small { display: flex; align-items: center; gap: 6px; margin-top: 3px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ink2, rgba(255, 255, 255, 0.84)); }
   /* the strip: LanyardHolo's metal for a lanyard (its --h colours), pearl for a club without one */
-  .strip { position: absolute; inset: auto 14px 14px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); height: var(--ctl-s); padding-left: var(--s-3);
+  .strip { position: relative; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--ctl-s); padding-left: var(--s-3);
     border-radius: var(--r-s); background: linear-gradient(100deg, var(--h1, white), var(--h2, rgb(232, 236, 246)) 50%, var(--h1, white)); color: var(--h3, var(--ink));
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 -1px 2px rgba(0, 0, 0, 0.18), 0 4px 12px -6px rgba(0, 0, 0, 0.45); }
   .when { display: flex; align-items: center; gap: 6px; min-width: 0; font: 800 var(--fs-micro)/1 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
   .when.live::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--success); }
   /* the one button: words on the strip itself, no pill in a tray */
-  .go { position: relative; z-index: 2; flex: none; height: 100%; padding: 0 var(--s-3); color: inherit; font: 700 var(--fs-sub)/1 var(--font-text); }
+  .go { position: relative; z-index: 2; flex: none; align-self: stretch; padding: 4px var(--s-3); color: inherit; font: 700 var(--fs-sub)/1 var(--font-text); }
   .go::after { content: ''; position: absolute; inset: -4px 0; } /* 44 to the finger */
   .go:not(.done)::before { content: ''; position: absolute; left: 0; top: 25%; bottom: 25%; width: 1px; background: currentColor; opacity: 0.25; }
   .go.done, .go:disabled { opacity: 0.6; }
@@ -341,7 +346,7 @@
   /* no lanyard yet: its logo's colours (coverOf) under a white gleam and a soft shade behind the words */
   .lit { position: absolute; inset: 0; background: radial-gradient(80% 110% at 100% 0%, rgba(255, 255, 255, 0.34), transparent 62%), linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 60%); }
   /* past the first ten: the rest, in the list below */
-  .call.rest { width: calc(var(--ctl-l) * 2); border-radius: var(--r-l); display: grid; place-items: center; background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--accent-text); font: 600 var(--fs-body)/1.2 var(--font-text); }
+  .call.rest { width: calc(var(--ctl-l) * 2); padding: 0; border-radius: var(--r-l); display: grid; place-items: center; background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--accent-text); font: 600 var(--fs-body)/1.2 var(--font-text); }
 
   /* my clubs: a shelf of marks in its card, as the medals in Awards, each name whole on two lines. No ring: a club
      with an event ahead wears its time as a small tab on the mark's foot, in the card's own ink */

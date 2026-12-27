@@ -17,7 +17,7 @@
   import { sw } from '../../lib/i18n/staff'; // this sheet's own words sit with the staff's, out of the start bundle
   import { haptic, inTelegram, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
 
-  let { overlay, after, lock = false }: { overlay: Overlay; after?: () => void; why?: 'go' | 'other'; lock?: boolean } = $props();
+  let { overlay, after, lock = false }: { overlay: Overlay; after?: () => void; again?: string | null; lock?: boolean } = $props();
 
   const legal = (doc: 'privacy' | 'terms') => { haptic.tap(); openLink(`${location.origin}/${doc}?lang=${i18n.lang}`); };
   const WAIT = 60; // the server's minute between two codes (memberlist.RESEND)

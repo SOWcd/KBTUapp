@@ -9,7 +9,8 @@
   // once, so the QR has no mark in its middle: near-black dots on a white plate, every module there.
   import type { Id } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
+  import { data, eventById, eventDetails, goingPending, confirmationPending } from '../../lib/state/data.svelte';
+  import { toggleGoing, declineInvite, askDm } from '../../lib/state/going';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -17,12 +18,14 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import Ticket from '@lucide/svelte/icons/ticket';
   import { relDay, time, nowTs, multiDay, daySpan } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { calendarUrl } from '../../lib/calendar';
   import { endOf } from '../../lib/eventTime';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Receipt from '@lucide/svelte/icons/receipt';
   import Bell from '@lucide/svelte/icons/bell';
   import { glass } from '../../ui/glass';
   import { passMotion, press, release } from '../../ui/pass.svelte';
@@ -33,13 +36,13 @@
   import { keepAwake } from '../../lib/wake';
   import { nameOf } from '../../lib/short';
   import { onMount } from 'svelte';
-  import { wrapTab } from '../../ui/tabWrap';
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
   const e = $derived(eventById(id));
   $effect(() => { overlay.title = t('cap.ticket'); overlay.icon = Ticket; overlay.theme = 'dark'; }); // the capsule, dark as the scrim
   const my = $derived(e?.my);
+  const addReceipt = $derived(!!e?.guestList && !!my?.holdUntil && my.holdUntil >= nowTs() && my.receipt === 'none');
   const pending = $derived(goingPending.has(id));
   const valid = $derived(!!e && e.status !== 'cancelled' && my?.status === 'going' && !!my.ticketCode);
   // no ticket of mine here (the entrance's QR, an old link): the event instead, its sign-up or sign-in
@@ -56,13 +59,8 @@
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
   passMotion(() => overlay, () => ({ wrap, scrim }));
-  // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
-  onMount(() => {
-    const from = document.activeElement as HTMLElement | null, sleep = keepAwake(), keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
-    wrap.addEventListener('keydown', keep);
-    requestAnimationFrame(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) wrap.focus({ preventScroll: true }); });
-    return () => { sleep(); wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
-  });
+  onMount(() => { void eventDetails(id).catch(() => {}); }); // moved or cancelled since the list was read: the pass says so
+  onMount(() => keepAwake());
 
   async function cancelReg() {
     if (pending) return;
@@ -75,7 +73,7 @@
 </script>
 
 <div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
+<div class="wrap theme-dark" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
     <div class="stage">
@@ -126,9 +124,10 @@
 
     {#if valid && !my?.checkedInAt}<p class="hint">{#if data.offline}<span class="off"><WifiOff size={13} />{t('tk.offline')}</span>{/if}{t('tk.hint')}</p>{/if}
     <!-- the receipt looks wrong: why, and another file in its place, in the pay sheet -->
-    {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>{/if}
-    <!-- the bot may not write yet: no reminders, no ticket in the chat -->
-    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
+    {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>
+    {:else if valid && addReceipt}<button class="pill glass glass-pill" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><Receipt size={17} />{t('pay.upload')}</button>{/if}
+    <!-- the bot may not write yet (the iPhone app has its own notifications): no reminders, no ticket in the chat -->
+    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo && !inApp}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
     {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->
       <button class="cancel" disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
     {/if}
@@ -199,7 +198,7 @@
   .fact { display: flex; flex-direction: column; min-width: 0; text-align: left; }
   button.fact { min-height: 44px; }
   .fact i { display: flex; align-items: center; gap: 5px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
-  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: 24px; } /* the place's tap line is 24px: the two values stand on one line */
+  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: max(24px, 1.3em); } /* the place's tap line is 24px: the two values stand on one line */
   .code { text-align: right; }
   .code i { justify-content: flex-end; }
   .code b { letter-spacing: 0.08em; }
@@ -208,7 +207,7 @@
   .qrbox { position: relative; z-index: 1; width: min(256px, 100%); margin: 0 auto; padding: 22px; border-radius: var(--r-l); background: white; }
   .qrbox.used :global(.qr) { opacity: 0.25; }
   .stamp {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 16px); text-align: center;
     padding: 10px 16px; border-radius: var(--r-full); color: #13884A; background: white; border: 1.5px solid currentColor;
     font: 700 var(--fs-body)/1 var(--font-text);
   }
@@ -222,10 +221,10 @@
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
+  .pill { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* the way out is there, but it is not what the ticket is for: plain words, the question after it is the loud one */
   .cancel { min-height: 44px; padding: 0 16px; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--ticket-text-2); }
   .cancel:active { opacity: 0.65; }
-  .doubt { height: 40px; padding: 0 18px; color: #FFD27A; background-color: rgba(255, 176, 32, 0.18); font-size: 14px; }
+  .doubt { min-height: 40px; padding: 6px 18px; color: #FFD27A; background-color: rgba(255, 176, 32, 0.18); font-size: 14px; }
 </style>

@@ -6,6 +6,7 @@ import hmac
 import io
 import re
 import secrets
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -62,6 +63,9 @@ def _room(con, a, who: str, trying: bool) -> None:
         raise ApiError("rate_limited", "ako_uploads")
     if one(con, "SELECT COALESCE(SUM(bytes), 0) FROM ako_uploads WHERE ip = ? AND at > ?", who, t)[0] >= ako.ADDR_BYTES_A_DAY \
             or one(con, "SELECT COALESCE(SUM(bytes), 0) FROM ako_uploads WHERE org_id = ? AND at > ?", a["org_id"], t)[0] >= ako.ORG_BYTES_A_DAY:
+        raise ApiError("rate_limited", "ako_uploads")
+    if shutil.disk_usage(ako.root_of(con).parent).free < ako.DISK_FREE:
+        core.log.error("admissions: uploads refused, the disk is nearly full")
         raise ApiError("rate_limited", "ako_uploads")
 
 
@@ -120,8 +124,8 @@ def drop_file(con, token: str, fid: int) -> None:
     ako._unlink(ako.root_of(con), [f["path"]])
 
 
-def _sig(key: bytes, what: str, exp: int) -> str:
-    return hmac.new(key, f"ako-dl:{what}:{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+def _sig(key: bytes, what: str, exp: int, uid: int) -> str:
+    return hmac.new(key, f"ako-dl:{what}:{exp}:{uid}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
 def _bound(con, what: str, xid: int) -> str | None:
@@ -132,20 +136,24 @@ def _bound(con, what: str, xid: int) -> str | None:
 
 def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes) -> dict:
     """A download link for one file ("f") or a whole package ("z") of this org: signed, five minutes, no session in it
-    (Telegram's webview and a browser tab can't send our headers on a download)."""
+    (Telegram's webview and a browser tab can't send our headers on a download); it opens only while its asker may still
+    read them (signed)."""
     ako._team(con, v, oid)
     ako._found(one(con, "SELECT 1 FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ? AND a.org_id = ?", xid, oid) if what == "f"
            else one(con, "SELECT 1 FROM ako_apps WHERE id = ? AND org_id = ?", xid, oid))
     exp = core.now() + ako.LINK_TTL
     core.log_action(con, v.id, "ako_download", f"ako:{what}{xid}")
-    return {"url": f"/api/ako/{what}/{xid}?e={exp}&s={_sig(key, _bound(con, what, xid), exp)}"}
+    return {"url": f"/api/ako/{what}/{xid}?e={exp}&u={v.id}&s={_sig(key, _bound(con, what, xid), exp, v.id)}"}
 
 
-def signed(con, what: str, xid: int, e: object, s: object, key: bytes) -> None:
+def signed(con, what: str, xid: int, e: object, s: object, key: bytes, uid: int) -> None:
     b = _bound(con, what, xid)
     if not (b and isinstance(e, str) and e.isascii() and e.isdigit() and len(e) < 12 and isinstance(s, str) and s.isascii()
-            and hmac.compare_digest(s, _sig(key, b, int(e))) and int(e) >= core.now()):
+            and hmac.compare_digest(s, _sig(key, b, int(e), uid)) and int(e) >= core.now()):
         raise ApiError("not_found")
+    org = one(con, "SELECT a.org_id FROM ako_files f JOIN ako_apps a ON a.id = f.app_id WHERE f.id = ?" if what == "f"
+              else "SELECT org_id FROM ako_apps WHERE id = ?", xid)
+    ako._team(con, core.viewer_of(con, uid), org[0])
 
 
 def file_for(con, fid: int) -> tuple[Path, str, str]:
@@ -161,13 +169,22 @@ def zip_of(con, aid: int) -> tuple[Path, str]:
     a = ako._found(one(con, "SELECT name FROM ako_apps WHERE id = ?", aid))
     root, seen = ako.root_of(con), {}
     root.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".zip-", dir=root)
-    out = Path(tmp)
-    with open(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEGs and PDFs are compressed already
-        for f in rows(con, "SELECT doc, path, mime FROM ako_files WHERE app_id = ? ORDER BY doc, id", aid):
-            seen[f["doc"]] = seen.get(f["doc"], 0) + 1
-            try:
-                z.write(root / f["path"], f"{f['doc']}-{seen[f['doc']]}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}")
-            except FileNotFoundError:
-                continue
+    if not ako._zip.acquire(blocking=False):
+        raise ApiError("rate_limited", "ako_busy")
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".zip-", dir=root)
+        out = Path(tmp)
+        try:
+            with open(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEGs and PDFs are compressed already
+                for f in rows(con, "SELECT doc, path, mime FROM ako_files WHERE app_id = ? ORDER BY doc, id", aid):
+                    seen[f["doc"]] = seen.get(f["doc"], 0) + 1
+                    try:
+                        z.write(root / f["path"], f"{f['doc']}-{seen[f['doc']]}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}")
+                    except FileNotFoundError:
+                        continue
+        except BaseException:  # the disk filled: no half of it left there
+            out.unlink(missing_ok=True)
+            raise
+    finally:
+        ako._zip.release()
     return out, f"{_base(a['name'], aid)}.zip"

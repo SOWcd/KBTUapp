@@ -4,13 +4,16 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
+import sqlite3
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import bot_dm, config, db, logic, receipt, app as server, texts
+from kbtu import bot_dm, chores, config, db, logic, receipt, app as server, texts
 from helpers import delete_now, env, INTAKE, it_club, login, _paid, set_clock, _shot, _status, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
@@ -160,6 +163,7 @@ def test_receipt_reading(env, monkeypatch):
             return r
         async def post(self, url, json=None, **kw):
             self.posts.append((url.rsplit("/", 1)[1], json))
+            return httpx.Response(200, json={"ok": True})
     http = Http()
     doc = lambda uid, mid: {"message_id": mid, "chat": {"id": uid, "type": "private"}, "from": {"id": uid}, "date": int(time.time()),  # noqa: E731
                             "document": {"file_id": f"f{mid}", "mime_type": "application/pdf", "file_size": 900}}
@@ -443,17 +447,16 @@ def test_receipt_without_number_is_flagged(env, monkeypatch):
     assert mine["receiptFlags"] != [], "a second ticket from the same receipt, with nothing for the organizer to see"
 
 
-def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
+@pytest.mark.parametrize("callback", [False, True])
+def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch, callback):
     """A receipt sent to the bot while a burst of sign-ups holds the write lock: was, "database is locked" fell to the
     catch-all, the update was consumed with no answer and the hold ran out (paid, no seat). Now the same update comes
     again next round, and the receipt is taken then."""
     import asyncio
     import json
-    import sqlite3
-
     import httpx
 
-    from kbtu import bot
+    from kbtu import bot, bot_ears
     c, cfg = env
     con, eid = _paid(c, cfg)
     c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
@@ -462,6 +465,10 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
     monkeypatch.setattr(bot.asyncio, "sleep", lambda s: nap(0))
     batch = [{"update_id": 5, "message": {"message_id": 1, "chat": {"id": 10, "type": "private"}, "from": {"id": 10}, "date": int(time.time()),
                                           "document": {"file_id": "R", "mime_type": "image/png", "file_size": 900}}}]
+    if callback:
+        original = batch[0].pop("message")
+        batch[0]["callback_query"] = {"id": "q", "from": original["from"], "data": f"rc:{eid}",
+            "message": {"message_id": 2, "chat": original["chat"], "reply_to_message": original}}
     sent = []
 
     def telegram(request: httpx.Request) -> httpx.Response:
@@ -471,12 +478,13 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
             return httpx.Response(200, json={"ok": True, "result": {"file_path": "R"}})
         if "/file/" in request.url.path:
             return httpx.Response(200, content=_shot())
-        sent.append(json.loads(request.content))
+        if not request.url.path.endswith("/answerCallbackQuery"):
+            sent.append(json.loads(request.content))
         return httpx.Response(200, json={"ok": True, "result": {}})
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     add = logic.add_receipt
 
     def locked(*a, **k):
@@ -488,6 +496,81 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
     assert asyncio.run(hear(5)) == 6                                  # the lock is gone: taken, answered once
     assert _status(c, eid, 10) == "going" and [m["chat_id"] for m in sent] == [10]
     assert con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("make_free", [False, True])
+def test_expired_paid_hold_gives_the_waitlist_its_seat(env, monkeypatch, make_free):
+    c, cfg = env
+    t = logic.now()
+    set_clock(monkeypatch, lambda: t)
+    con, eid = _paid(c, cfg)
+    for tg, status in ((10, "hold"), (11, "waitlist")):
+        assert c.post(f"/api/events/{eid}/registration", headers=tma(tg), json={}).json()["my"]["status"] == status
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    set_clock(monkeypatch, lambda: t + logic.core.HOLD + 1)
+    if make_free:
+        r = c.patch(f"/api/events/{eid}", headers=tma(20), json={"title": e["title"], "place": e["place"],
+            "startsAt": e["starts_at"], "emoji": e["emoji"], "color": e["color"], "seats": e["seats"], "price": None})
+        assert r.status_code == 200 and r.json()["price"] is None
+    else:
+        monkeypatch.setattr(logic, "stats_day", lambda con: None)
+        monkeypatch.setattr(chores, "backup_day", lambda cfg, con: None)
+        chores._chores(cfg, con)
+    assert [tuple(r) for r in con.execute("""SELECT u.tg_id, r.status, r.cancel_reason FROM registrations r
+        JOIN users u ON u.id = r.user_id WHERE r.event_id = ? ORDER BY u.tg_id""", (eid,))] == [
+        (10, "cancelled", "hold_expired"), (11, "going" if make_free else "hold", None)]
+    assert [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind IN ('seat_hold', 'seat_free')")] == [
+        "seat_free" if make_free else "seat_hold"]
+    con.close()
+
+
+def test_identical_receipt_reuses_existing_record(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    first = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()
+    stored = tuple(con.execute("SELECT id, file_id, flags FROM receipts").fetchone())
+    again = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()
+    assert again["my"] == first["my"]
+    assert tuple(con.execute("SELECT id, file_id, flags FROM receipts").fetchone()) == stored
+    assert not con.execute("SELECT 1 FROM receipt_replaced").fetchone()
+    assert len(list((Path(cfg.db_path).parent / "receipts").rglob("*.webp"))) == 2
+    con.close()
+
+
+def test_database_failure_drops_uncommitted_receipt(env, monkeypatch):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(logic, "add_receipt", fail)
+    failed = TestClient(c.app, raise_server_exceptions=False).post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot())
+    assert failed.status_code == 500
+    assert not con.execute("SELECT 1 FROM files WHERE kind = 'receipt'").fetchone()
+    assert not [p for p in (Path(cfg.db_path).parent / "receipts").rglob("*") if p.is_file()]
+    assert _status(c, eid, 10) == "hold"
+    con.close()
+
+
+def test_age_sweep_keeps_referenced_receipt_files(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    root = Path(cfg.db_path).parent / "receipts"
+    kept = {p for p in root.rglob("*") if p.is_file()}
+    old = receipt.take(_shot(239), root)[0]["path"]
+    new = receipt.take(_shot(238), root)[0]["path"]
+    old_files = set(root.glob(f"{old}.*"))
+    new_files = set(root.glob(f"{new}.*"))
+    for f in kept | old_files:
+        os.utime(f, (1, 1))
+    logic.receipts.sweep_orphans(con)
+    assert {p for p in root.rglob("*") if p.is_file()} == kept | new_files
+    con.close()
 
 
 def test_replaced_receipt(env, con):
@@ -516,3 +599,107 @@ def test_replaced_receipt(env, con):
         assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot(color=color)).status_code == 200
     r = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot(color=(0, 250, 250)))
     assert r.status_code == 429 and len(list(root.rglob("*.webp"))) == 2 * 2                     # refused; on disk: Bob's and Ali's last
+
+
+@pytest.mark.parametrize("paid", [False, True])
+def test_paid_audience_cannot_narrow(env, paid):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    held = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()
+    if paid:
+        assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    response = c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "visibility": "members"})
+    assert response.status_code == 409
+    assert response.json()["message"] == "paid_audience"
+    fresh = c.get(f"/api/events/{eid}", headers=tma(10)).json()
+    assert fresh["visibility"] == "public"
+    assert fresh["my"]["status"] == ("going" if paid else held["my"]["status"])
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "New title"}).status_code == 200
+
+
+def test_price_waits_for_a_live_hold(env, monkeypatch):
+    c, cfg = env
+    clock = [logic.core.now()]
+    set_clock(monkeypatch, lambda: clock[0])
+    con, eid = _paid(c, cfg, start_in=86400)
+    held = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()
+    body, change = c.get(f"/api/events/{eid}", headers=tma(20)).json(), {"price": 3000}
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 409
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "Updated"}).status_code == 200
+    assert con.execute("SELECT price FROM events WHERE id = ?", (eid,)).fetchone()[0] == 2000
+    clock[0] = held["my"]["holdUntil"] + 1
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"price": None}, {"payToName": "Other A."}, {"payPhone": "87071234568"}])
+def test_a_live_hold_leaves_the_payee_and_free_entry_open(env, change):
+    c, cfg = env
+    con, eid = _paid(c, cfg, start_in=86400)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
+    assert _status(c, eid, 10) == ("going" if "price" in change else "hold")
+
+
+def test_accepting_rejected_receipt_is_a_conflict(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    rid = con.execute("SELECT id FROM receipts").fetchone()[0]
+    v = logic.Viewer(uid_of(con, 20), "user", True)
+    logic.receipts.review_receipt(con, v, rid, True, "short")
+    logic.receipts.review_receipt(con, v, rid, True, "short")  # retrying a rejection stays idempotent
+    with pytest.raises(logic.ApiError) as error:
+        logic.receipts.review_receipt(con, v, rid, False)
+    assert error.value.code == "conflict"
+    assert con.execute("SELECT status FROM receipts WHERE id = ?", (rid,)).fetchone()[0] == "rejected"
+    assert _status(c, eid, 10) == "cancelled"
+
+
+@pytest.mark.parametrize("quota", [1, 2, 3])
+@pytest.mark.parametrize("capped", [False, True])
+def test_promotion_counts_free_allowance_once_without_changing_seat_rules(env, con, monkeypatch, quota, capped):
+    from kbtu.logic import seats
+    from helpers import ev_row, _reg
+
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres = login(c, 20, "pres")
+    uid = {tg: login(c, tg, f"guest{tg}")["id"] for tg in range(10, 16)}
+    it_club(con, pres["id"], official=1)
+    ev_row(con, start=now + 86400, by=pres["id"], seats=4, price=2000, free_first=quota, pay_to_name="Test T.", pay_phone="+77000000000")
+    for tg, who in uid.items():
+        _reg(con, 1, who, f"T{tg}")
+        con.execute("UPDATE students SET manual = 0, course = 1, student_id = ?, ms_oid = ? WHERE user_id = ?",
+                    (f"{INTAKE % 100:02d}B{who:07d}", f"oid{who}", who))
+        con.execute("UPDATE students SET ms_profile = json_object('employeeId', student_id) WHERE user_id = ?", (who,))
+        if tg != 10:
+            con.execute("UPDATE registrations SET status = 'waitlist', waitlisted_at = ? WHERE user_id = ?", (tg, who))
+    con.execute("UPDATE registrations SET free = 1 WHERE user_id = ?", (uid[10],))
+    con.execute("UPDATE students SET course = 2 WHERE user_id = ?", (uid[11],))
+    con.execute("UPDATE students SET ms_oid = NULL WHERE user_id = ?", (uid[13],))
+    monkeypatch.setattr(seats, "_unchecked", lambda *_: seats.UNCHECKED_CAP if capped else 0)
+    event = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    sql = []
+    con.set_trace_callback(sql.append)
+    try:
+        with db.tx(con):
+            seats.promote(con, event)
+    finally:
+        con.set_trace_callback(None)
+    assert len([s for s in sql if s.startswith("SELECT COUNT(*) FROM registrations") and "free = 1" in s]) == 1
+    expected = {10: ("going", 1), **{tg: ("waitlist", 0) for tg in range(11, 16)}}
+    if capped:
+        for tg in (12, 14)[:quota - 1]:
+            expected[tg] = ("going", 1)
+    else:
+        expected.update({11: ("hold", 0), 12: ("going", 1) if quota > 1 else ("hold", 0), 13: ("hold", 0)})
+    got = {r["tg_id"]: (r["status"], r["free"]) for r in con.execute("SELECT u.tg_id, r.status, r.free FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = 1")}
+    assert got == expected
+    holds = list(con.execute("SELECT hold_until FROM registrations WHERE status = 'hold'"))
+    assert all(r[0] == now + seats.HOLD for r in holds)
+    told = {r["tg_id"]: r["kind"] for r in con.execute("SELECT u.tg_id, b.kind FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind IN ('seat_hold','seat_free')")}
+    assert told == {tg: "seat_hold" if status == "hold" else "seat_free" for tg, (status, _) in expected.items() if tg != 10 and status != "waitlist"}

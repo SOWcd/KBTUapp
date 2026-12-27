@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AlbumPhoto } from './api';
-import { bySite, exifGps, placeOf, sited } from './place';
+import { bySite, exifGps, placeOf, sited, wipeGps } from './place';
 
 /** A JPEG's head with an EXIF block: taken at `when`, at lat/lon (degrees, minutes, seconds as the camera writes them). */
 function jpeg(lat: number, lon: number, when = '2026:11:20 19:30:00'): ArrayBuffer {
@@ -34,6 +34,16 @@ describe('place', () => {
     expect(exifGps(jpeg(-33.8568, -151.2153))?.[0]).toBeLessThan(0);
     expect(exifGps(new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 1, 2]).buffer)).toBeUndefined();
     expect(exifGps(jpeg(43.25, 76.9).slice(0, 60))).toBeUndefined();
+  });
+  it('wipes the spot and leaves the rest of the file', () => {
+    const buf = jpeg(43.25345, 76.90935), was = new Uint8Array(buf.slice(0));
+    expect(wipeGps(buf)).toBe(true);
+    const now = new Uint8Array(buf);
+    expect(exifGps(buf)).toBeUndefined();
+    expect(now.slice(12 + 130, 12 + 178).every((x) => x === 0)).toBe(true); // the numbers themselves, not only the way to them
+    expect([...now.slice(0, 12 + 56)]).toEqual([...was.slice(0, 12 + 56)]);
+    expect(new TextDecoder().decode(now.slice(12 + 110, 12 + 129))).toBe('2026:11:20 19:30:00');
+    expect(wipeGps(new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 1, 2]).buffer)).toBe(false);
   });
   it('returns only the place label from a file with GPS and a capture time', async () => {
     expect(await sited(new Blob([jpeg(43.2385, 76.9456)]))).toBe('away');

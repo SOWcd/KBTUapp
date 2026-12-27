@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 import zipfile
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -89,20 +90,20 @@ def test_destructive_commands_default_to_no(cli, monkeypatch):
     assert con.execute("SELECT target FROM audit_log WHERE action = 'founder' ORDER BY id DESC LIMIT 1").fetchone()[0] == f"user:{founder[0]['id']}"
 
 
-def test_move_refuses_banned_source(cli):
+def test_move_carries_the_ban_to_both(cli):
+    """The support moves a stolen account that got banned: the Telegram that earned it stays banned"""
     c, con = cli
     first = login(c, 10, "first")
     c.get("/api/me", headers=tma(11))
     con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (first["id"],))
-    with pytest.raises(SystemExit, match="source is banned"):
-        admin.main(["move", "10", "11", "--yes"])
-    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 10
-    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_move'").fetchone()
+    admin.main(["move", "10", "11", "--yes"])
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 11
+    assert [r[0] for r in con.execute("SELECT banned_at FROM users WHERE tg_id IN (10, 11)")] == [1, 1]
 
 
 @pytest.mark.parametrize("merge_credits", [False, True])
 @pytest.mark.parametrize("table, column", [
-    ("subscriptions", "user_id"), ("saved_events", "user_id"), ("post_reactions", "user_id"),
+    ("subscriptions", "user_id"), ("saved_events", "user_id"), ("outside_going", "user_id"), ("post_reactions", "user_id"),
     ("broadcast_votes", "user_id"), ("blocks", "user_id"), ("blocks", "blocked_id"),
 ])
 def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
@@ -115,6 +116,10 @@ def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
         con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (target,))
     elif table == "saved_events":
         con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (target, eid))
+    elif table == "outside_going":
+        con.execute("""INSERT INTO outside_events (id, title, starts_at, timed, over_at, url, source, read_title, read_day, emoji, color, created_at)
+            VALUES (1, 'Fest', 0, 0, 1, 'https://a.kz', 'https://a.kz', 'Fest', 0, 'x', 'x', 0)""")
+        con.execute("INSERT INTO outside_going (event_id, user_id, created_at) VALUES (1, ?, 0)", (target,))
     elif table == "post_reactions":
         pid = con.execute("INSERT INTO posts (org_id, title, created_at) VALUES (1, 'Test', 0)").lastrowid
         con.execute("INSERT INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, 'heart')", (pid, target))
@@ -134,16 +139,20 @@ def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
 
 def test_move_signs_out_both_telegrams(cli):
     """A move puts the account on another Telegram: a browser or iPhone signed in under the old one is signed out
-    (whoever holds that Telegram now keeps no way into the account), and so is the target's own."""
+    (whoever holds that Telegram now keeps no way into the account), and so is the target's own; the calendar
+    subscribed there stops too."""
     c, con = cli
     first = login(c, 10, "first")
     c.get("/api/me", headers=tma(11))
     target = con.execute("SELECT id FROM users WHERE tg_id = 11").fetchone()[0]
     for uid, d in ((first["id"], b"a" * 32), (target, b"b" * 32)):
         con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, 0, 0)", (d, uid))
+    feed = urlsplit(c.post("/api/me/calendar", headers=tma(10)).json()["feed"]).path
+    assert c.get(feed).status_code == 200
     admin.main(["move", "10", "11", "--yes"])
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 11
     assert not con.execute("SELECT 1 FROM web_sessions").fetchone()
+    assert c.get(feed).status_code == 404
 
 
 @pytest.mark.parametrize("bad", [str(2**63), "\u0661", "\u00b2"])

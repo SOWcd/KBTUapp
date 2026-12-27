@@ -7,7 +7,8 @@ import time
 
 from kbtu import ai, db, outbox, texts
 from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
-from test_fchannel import setup
+from test_fchannel import setup, tick
+from test_tgcomments import Telegram
 
 
 def test_appeal(env, monkeypatch):
@@ -56,6 +57,23 @@ def test_appeal(env, monkeypatch):
     assert con.execute("SELECT ai_reason FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()[0] == "Looks like a threat."
     assert c.delete(f"/api/forum-posts/{r['id']}", headers=tma(2)).status_code == 204
     assert con.execute("SELECT ai_reason FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()[0] is None
+
+
+def test_a_new_take_down_of_a_restored_post_can_be_appealed(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch, "threat")
+    login(c, 1, "ann")
+    login(c, 3, "mod")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    said["why"] = {"reason": "First explanation"}
+    pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "First post about the group project"}).json()["id"]
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1)).status_code == 200
+    assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    tick(cfg, Telegram(), con)
+    said["why"] = None
+    assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Updated post about the group project"}).status_code == 200
+    assert tuple(con.execute("SELECT status, appealed_at, ai_reason FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("hidden", None, None)
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1)).status_code == 200
 
 
 def test_explained():

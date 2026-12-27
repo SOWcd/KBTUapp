@@ -9,7 +9,8 @@
   import { api, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
-  import { data, loadStudio } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadStudio } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
@@ -77,7 +78,7 @@
   .dim { margin: 0; color: var(--text-2); }
   ul { display: flex; flex-direction: column; gap: var(--s-4); width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
   li { display: flex; align-items: center; gap: var(--s-3); animation: rise 420ms var(--ease) both; animation-delay: calc(140ms + var(--i) * 80ms); }
-  li :global(svg) { flex: none; color: var(--accent); }
+  li :global(svg) { flex: none; color: var(--text); }
   li span { text-wrap: pretty; }
   .set { width: 100%; margin-top: var(--s-5); }
   .acts { display: flex; flex-direction: column; gap: var(--s-1); }

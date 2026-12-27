@@ -106,6 +106,8 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `BRAND_NAME`, `BRAND_SHORT`: the server's own words for a client's deploy (default `KBTU App` and `KBTU`): bot texts,
   share cards, page titles, the calendar and the wallet pass say `BRAND_NAME`; texts naming the place ("the KBTU
   forum") say `BRAND_SHORT`. The web build's brand is `BRAND` at build time (`web/brands/`).
+- `IMPORTANT_NEWS=1`: a club's Head marks a post "Important" till a last day: its followers get one notice from the bot
+  and one reminder a day before, until they open it or press "Read"; one a week per club. **Off by default.**
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.
@@ -116,9 +118,22 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `forum_streak` in `meta`: off unless `flame` or `medal` (`python -m kbtu.admin forum-streak flame|medal|off`). A flame
+  with the number of days in a row by a name in the Forum and on the profile, from 2 days on: a day counts (Almaty) with
+  a signed post or comment still up, one missed day in seven breaks nothing. Masked words count nowhere, not even on
+  their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
+- `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
+  `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
+  week, around the hour of their last visit; a fifth of students gets none, to compare. It replaces the hot-post notice,
+  the AI also names each new post's topic (as with `FORUM_TAGS`), and an author, signed or anonymous, hears of answers,
+  reactions and a moderator's decision 2 to 12 minutes later, at random. Switch it off before going back to an image without it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.
+- `FORUM_MC=1`: the students' Minecraft server's place in the Forum (`screens/forum/Smp`); **off by default**. On, a forum post may be a
+  build (topic `mc`, with `mc: {x, y, z, world}`): the server writes its first line, `⛏ KBTU SMP · X … Y … Z …`, and the rest is an ordinary
+  post (the AI's look, masks, answers, reactions, the Telegram channel). Builds have their own feed (`tag=mc`) and stay out of the whole
+  feed, the Forum tab's dot and the "hot" notices. Off, the topic is refused and the app shows no way in.
 - `FORUM_PLUS=1`: private answers and the answer guarantee; **off by default**. Private answers stay in the app,
   visible only to the post author and writer. They use the same named and anonymous choices and shared comment
   limits. Private masks have their own names inside each thread. Sending records consent for that private answer.
@@ -169,9 +184,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   under Profile → Settings → Notifications. Tapping a notification opens its screen. Turning the switch off or
   signing out removes this device's subscription.
 - `PLAY_DEMO=<32+ random characters>`: the store reviewers' code (Google Play and the App Store): typed in "Sign in with
-  a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up, read-only account that is
-  never a student or staff (`android/README.md`); `admin play-demo seed <event id>...` gives it tickets. Unset: a 404
-  and every demo session ends. Only while a review is due.
+  a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up student with tickets,
+  friends and a Forum that exist only in the reviewer's browser (`android/README.md`); the server gives that account
+  nothing real. Unset: a 404 and every demo session ends. Only while a review is due.
 - `ANDROID_CERT_SHA256=<AA:BB:...>[,...]`: the Android app's signing certificates for `/.well-known/assetlinks.json`
   (the upload key's and Play's app signing key's); unset: no file, the app shows a browser bar.
 - `WALLET_PASS_CERT` + `WALLET_PASS_KEY` + `WALLET_PASS_TYPE_ID` + `APPLE_TEAM_ID`: "Add to Apple Wallet" under My QR

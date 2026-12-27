@@ -2,7 +2,7 @@
 
 export type Id = number;
 /** an archived lanyard (web awards.ts ARCHIVE_LOOKS, server logic.ARCHIVE): the creator's to wear, and theirs he grants (Me.looks) */
-export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil';
+export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil' | 'autograph';
 export type Ts = number;
 export type Lang = 'ru' | 'kk' | 'en';
 export type OrgRole = 'member' | 'head' | 'vice' | 'president';
@@ -61,7 +61,8 @@ export interface RegistryHit extends DmpPerson { clubs: { org: OrgRef; role: Org
 
 /** A comment under a post or an event: a student (short name) or the club itself. */
 export interface Comment { id: Id; person: PersonRef | null; org: OrgRef | null; body: string; at: Ts; mine: boolean; canDelete: boolean;
-  replyTo?: { id: Id; name: string; body: string } | null /* the comment it answers, quoted while still up */ }
+  replyTo?: { id: Id; name: string; body: string } | null /* the comment it answers, quoted while still up */;
+  held?: 'threat' | 'sexual' | 'private' /* mine, hidden by the AI till a moderator lets it in: why (server moderation.NOTED) */ }
 /** A thread: oldest first; the club's Head+ moderate it and may write as the club (`asOrg`). */
 export interface CommentThread { items: Comment[]; on: boolean; canModerate: boolean; asOrg: OrgRef | null }
 export type ReportReason = 'spam' | 'insult' | 'danger' | 'other' | 'rules' | 'offtopic' | 'me'; // rules, offtopic, me: a photo's own three
@@ -70,7 +71,7 @@ export type TgcRule = 'abuse' | 'fake' | 'spam' | 'pdata' | 'disrupt' | 'other';
 /** The admin's queue: one row per reported thing still up. */
 /** Something the admin took down from the reports in the last 30 days, still down: Restore undoes it. */
 /** The app's team: the owner (admin + founder), admins, moderators; and who is banned (why). */
-export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean }
+export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean; adminBan?: boolean /* banned while an admin: the owner's to lift */ }
 export interface StaffMute { kind: string; on: boolean } // Admin → My notifications: a work item the bot sends me, on or off
 export interface Staff { team: StaffRow[]; banned: StaffRow[]; owner: boolean /* me: may give the admin role, reads the log */ }
 export interface AuditRow { id: Id; actor: PersonRef | null; action: string; target: string; targetName: string | null; data: Record<string, unknown>; at: Ts }
@@ -91,8 +92,6 @@ export interface ChannelReactions extends ChannelHeart { picks: { emoji: string;
 export interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
 export type ChannelPollDraft = Pick<ChannelPoll, 'options' | 'days'>;
 interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
-/** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
-export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
 export type ChannelOrder = 'new';
 /** a forum post's topic, named by the AI's moderation look (server ai.POST_TAGS); the feed's filter */
 export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'life'] as const;
@@ -106,9 +105,11 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
-  person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
-  /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
-   *  id, no name (name: one letter, the photo's fallback) */
+  person: PersonRef | null /* a signed post's author; never on an anonymous one, nor a club's */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
+  /** signed as a club (sign: its name); by: who of its team wrote it, to that team and the owner alone */
+  org?: OrgRef | null; by?: PersonRef; ours?: boolean /* I may write as that club: edit it if I wrote it, delete it whoever did */
+  /** the newest commenters, three at most, for students only (a guest: []): a face, no id, no name (name: one letter, the
+   *  photo's fallback); a masked one: no photo and no letter, never whose */
   faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
   /** Telegram's top reactions on the channel post; a custom emoji as "custom:<id>", a paid one as "paid" */
   reactions: { emoji: string; n: number }[]
@@ -128,7 +129,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
 export type ForumHarm = 'threat' | 'sexual' | 'private';
 /** The moderators' list: held posts and the ones the AI hid (why), noted ones (up, note: what the AI doubts) and this week's live ones. An anonymous
  *  post's author is null for everyone; the owner's reveal is separate and audited. */
-export type ChannelModPost = ChannelPost & { note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
+export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; org?: OrgRef | null /* a club's (author: its writer, to its team and the owner alone) */; undo?: boolean
   /** an edit of a live post waiting for a moderator (body, photos: the new ones; was: the live words) */
   edit?: { id: Id; was: string } };
 /** removed: taken down by a moderator this week; undo: its channel message still up (the first minute), Undo keeps it */
@@ -141,16 +142,18 @@ export interface ChannelReply { id: Id; body: string; comment: number | null; st
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
-export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean } | { gone: true };
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
+export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null; org?: OrgRef } | { gone: true };
+/** What a comment written in Telegram holds besides words (server tgc_photos.KINDS) */
+export type CommentKind = 'photo' | 'sticker' | 'gif' | 'round' | 'video' | 'voice' | 'audio' | 'file';
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; org?: OrgRef | null /* signed as a club */; by?: PersonRef /* who wrote it, to that club's team and the owner alone */; ours?: boolean /* I may delete that club's */; flame?: number /* as a post's */; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
-export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
+export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
-export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
+export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; ttl?: number /* s the code lives after the last poll */; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
-export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | null }
+export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | 'door' /* let in by the event's scanner or its lists */ | null }
 export interface RollOther { user: Id; name: string; note: string | null; at: Ts; student: boolean }
-export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
+export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; shut?: 'not_open' | 'over' | null /* its event's door is: nobody new is marked */; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
 /** The check-in the capsule shows (/api/me): one I run (ScreenSheet's numbers, for its first frame). until: when its event is over */
 export type MyCheckin = ScreenSession & { until: Ts };
 /** text: a photo's thumbnail path (media/...), a profile's nick and "about me", else the words */
@@ -169,8 +172,9 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
   msMonths?: Record<string, number>; msCutoff?: string | null;
-  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
-  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
+  /** invite links, the best first: a student's own (person) or one the owner named (name); of those who signed in by it, how many
+   *  did each thing. As of last night, in whole fives, null under five; signed null: all of them are (server daily.links_night) */
+  links?: { id: Id; name: string | null; person: PersonRef | null; opens: number | null; signed: number | null; back: number | null; week: number | null; events: number | null; clubs: number | null; forum: number | null }[] }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */
@@ -187,17 +191,23 @@ export interface AdminAi { on: boolean; today: number; error: string | null; cha
 export type AssistAction = { type: 'map'; room?: string } | { type: 'event' | 'club' | 'studio' | 'new_event' | 'route'; id: number }
   | { type: 'timetable' | 'gallery' | 'news' | 'ask' | 'afisha' | 'clubs' | 'profile' | 'forum' | 'tickets' | 'friends' | 'awards' | 'subjects' | 'post' }
   | { type: 'settings'; kind: 'school' | 'course' | 'notify' };
-export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string }
+export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string; quick?: true /* said at once, with no model: nothing was thought about */ }
+/** What the server is reading for an answer, in its order (server logic/assistant_live.py); `thinking`: the model has been asked. */
+export type AssistStep = 'card' | 'places' | 'timetable' | 'events' | 'clubs' | 'docs' | 'thinking';
+/** One event of an answer being written: step*, thought, delta*, done; reset: the model died midway, the words go and it starts again. */
+export type AssistEvent = { type: 'step'; step: AssistStep; about?: string /* the room or the document being read */ } | { type: 'thought'; ms: number } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'done'; answer: AssistReply };
 /** One of the owner's manual grants ("You gave" on the Awards page). */
-export interface GrantItem { id: Id; code: 'bugs' | 'dmp' | 'creator_laugh' | 'creator_found' | 'init26' | 'init26f' | 'init26p' | 'supporter' | 'club_founder' | 'honor'; at: Ts; person: PersonRef }
+export interface GrantItem { id: Id; code: 'bugs' | 'dmp' | 'creator_laugh' | 'creator_found' | 'init26' | 'init26f' | 'init26p' | 'supporter' | 'club_founder'; at: Ts; person: PersonRef }
 export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'tgc' | 'fpost'; id: Id; text: string; where: { kind: 'post' | 'event' | 'person' | 'ask' | 'tgc' | 'fpost' | 'gallery'; id: Id; link?: string | null; msg?: number /* fpost: its message in the forum channel */ }; count: number; reasons: Partial<Record<ReportReason, number>>;
   notes: { reason: ReportReason; note: string; at: Ts }[] /* what reporters wrote, newest first, never who */; at: Ts;
   // a Telegram comment (tgc): removed on the reports and the AI (confirm or restore), the AI's word, each reporter as
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
+  photoRevision?: string | null;
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
   was?: string | null /* fpost: its words when reported, if edited since */
-  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */ }
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */; org?: OrgRef | null /* or a club's */
+  note?: string | null /* comment: the check's doubt (forum's words, whyLine), reported or not; removed: held out of sight */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
 export interface LeadersAnswer { org: OrgRef; people: { person: PersonRef; fullName: string; role: OrgRole; answer: 'yes' | 'no' | 'none' }[] }
@@ -241,14 +251,14 @@ export interface OrgRef { id: Id; slug: string; name: string; short: string; emo
 
 /** A club as the admin sees it (pilot): its leaders by Telegram name, and how many members it has. `student`: signed in
  *  with KBTU — a role counts only then. */
-export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean }
+export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean; founder?: true }
 export interface AdminOrg extends OrgRef { team: AdminMember[]; members: number; hidden: boolean; shortLinks: string[]; awards: OrgAward[] }
 /** a KBTU Awards nomination a club won (the ceremony's English name), newest year first */
 interface OrgAward { year: number; title: string }
 /** a club's own kbtu.sow.kz/<slug>: only ever into the app (the club, one of its events, its round) */
 export interface ShortLink { slug: string; kind: 'club' | 'event' | 'round'; eventId: Id | null; eventTitle: string | null; createdAt: Ts }
 // a club's event in Admin's delete list, with what deleting it takes along
-export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; people: number; came: number; paid: number; photos: number }
+export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; endsAt: Ts | null; people: number; came: number; paid: number; photos: number }
 
 export type OrgCategory = 'it' | 'art' | 'sport' | 'business' | 'science' | 'volunteer';
 
@@ -257,6 +267,7 @@ export interface Org extends OrgRef {
   description: string;
   links: string[];              // socials: Instagram, TikTok, YouTube, a site (lib/social.ts names them); never Telegram (its chats are `chats`)
   groupLink?: string | null;    // the group invite of the round that took me (api.org only, members)
+  clubChat?: boolean;           // I'm new here and the club has a chat our bot lets me into (api.org only)
   contact?: string | null;      // "Message the club": the President's @username, else a Vice's; none for a club hiding its members; api.org only, to students
   writable?: boolean;           // there is a `contact` to write to: its yes or no, in the list too (a club's sheet lays its footer out before api.org lands)
   subscribers: number;
@@ -269,7 +280,7 @@ export interface Org extends OrgRef {
   leaders?: Member[];           // President and Vice, from api.org only
   chats?: OrgChat[];            // its Telegram chats, the main channel first, from api.org only
   myRequest: 'pending' | 'rejected' | null; // my application; rejected = declined < 30 days ago, no new one yet
-  round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick
+  round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean; closed?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick; closed: its intake is over, only on my own application
   subscribed: boolean;
   myRole: OrgRole | null;
   myTitle?: string | null;      // the club's own name for my role
@@ -302,14 +313,14 @@ export interface PersonRef { birthdayToday?: boolean; id: Id; name: string; nick
  *  own (nothing says two of them are one person's), nothing else comes */
 export type CreditKind = 'idea' | 'find' | 'code';
 export interface CreditItem { kind: CreditKind; text: Record<Lang, string>; on: string /* YYYY-MM-DD it shipped */ }
-export interface CreditPerson { honor?: boolean; person: PersonRef | null; gh?: string /* a GitHub login: a nameless card's lines together under it, or a named person's own */; items: CreditItem[] }
+export interface CreditPerson { person: PersonRef | null; gh?: string /* a GitHub login: a nameless card's lines together under it, or a named person's own */; items: CreditItem[] }
 export interface Credits {
   founder: PersonRef | null;
   idea: CreditPerson | null;       // the idea's author (named after her own yes); null: nobody marked
   team: (CreditPerson & { person: PersonRef })[];  // the core developers the creator picked, first added first; who said yes
   people: CreditPerson[];          // newest shipped first, a named person's lines together
   /** what is mine there; consent: my yes, my no (hidden), or null (never answered: not named yet, asked once); null: nothing of mine, nothing is asked */
-  mine: { honor?: boolean; consent: boolean | null; rev: number | null /* my latest answer: a yes names it, so a late one never undoes a no */; idea: boolean; team?: boolean; items: CreditItem[]; gh?: string /* the GitHub login my named card would show */ } | null;
+  mine: { consent: boolean | null; rev: number | null /* my latest answer: a yes names it, so a late one never undoes a no */; idea: boolean; team?: boolean; items: CreditItem[]; gh?: string /* the GitHub login my named card would show */ } | null;
   version: string;                 // the consent text's version a yes sends back (server credits.CONSENT)
 }
 /** at the door (Member+): the real short name beside a nick */
@@ -321,9 +332,9 @@ export interface Settings {
   nRemind: boolean;
   nDoor: boolean;
   nNewEvents: boolean;
+  nOutside: boolean;            // events outside KBTU: the one that starts off
   nForumComments: boolean;
-  nForumDigest: boolean;        // the Forum's Friday message (counts only)
-  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
+  nForumHot: boolean;           // a post worth joining, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
@@ -346,6 +357,7 @@ interface StudentProfile {
   course: number | null;
   courseMin: number | null; // the year the ID says: Settings raises the course from it, never below (null: no year in it)
   school: string | null;
+  schoolSlug?: string | null; // the school as its org's slug, whatever way `school` is written; absent in an older saved copy
   program: string | null;
   syncedAt: Ts;
   ms: boolean;     // signed in with the KBTU Microsoft account
@@ -371,7 +383,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
@@ -394,6 +406,8 @@ export interface Me {
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
+  forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
+  forumClubs?: OrgRef[]; // GET /api/me only: the clubs I may write as in the Forum; absent: none
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
@@ -405,9 +419,10 @@ export interface Me {
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
+  terms?: boolean;     // GET /api/me only, in the iPhone app: the Terms wait for my yes before a first post (server apple.terms_due)
   donate?: string;     // GET /api/me only: the creator's Kaspi number for "Support the app" (DONATE_PHONE); absent: no row
   tgComment?: boolean; // GET /api/me only: a comment of mine the bot deleted in the channel's Telegram group waits for me
-  msMove?: { name: string; mail: string; token: string } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)
+  msMove?: { name: string; mail: string; token: string; join: boolean /* the iPhone app: my Apple sign-in joins it, its Telegram stays */; apple: boolean /* it was made on an iPhone and has no Telegram: only that phone links one, this screen says how */ } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)
   relink?: boolean; // typed in before Oct 20 (no Microsoft): signed out until Microsoft confirms that row
   role: PlatformRole;
   canDm: boolean;               // the bot may write (Telegram's "allow messages", or the chat opened)
@@ -424,10 +439,16 @@ export interface Me {
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
+  outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
+  inForum?: boolean;            // in the Forum's Telegram channel
+  // an ask to come into one of them is due (server appchats.asks; absent: none, and always while `admin join` is off).
+  // look: a, a card in the page's flow; b, a sheet. ask: on the Afisha; forum: on the Forum tab, notice: with the phone's notices
+  join?: { look: 'a' | 'b'; ask?: 'channel' | 'group'; forum?: true; notice?: true };
   chessInvites?: number;
   game?: { game: Room['game']; id: Id } | null; // a game I'm still in (server rooms.mine): the launch opens it again
   androidApp?: boolean; // opened the installed Android app (Google Play) in the last 90 days: no install row, no tester sheet
@@ -493,6 +514,16 @@ export interface EventReport {
   people: ReportPerson[]; // the club's team, and anyone marked who has left it
 }
 export type ReportPatch = Partial<Pick<EventReport, 'dept' | 'guests' | 'note'>>;
+
+/** An event held outside KBTU as the app's admin runs it (server logic/outside.py); `timed` false: only its day is known. */
+export interface OutsideEvent {
+  id: Id; title: string; description: string; startsAt: Ts; endsAt: Ts | null; timed: boolean; place: string;
+  url: string; leadsTo: string /* the registration's site, for people */; cover: Media | null; emoji: string; color: string;
+  status: 'draft' | 'published' | 'dropped'; source: string; over: boolean;
+  views: number /* opened, once a person a day */; going: number;
+}
+export type OutsidePatch = { status?: OutsideEvent['status']; title?: string; description?: string; place?: string; url?: string;
+  date?: string; start?: string; endDate?: string; end?: string; coverId?: Id | null };
 
 export interface EventCard {
   teamsConsent?: boolean; // a team event's sign-up only: my teams consent after it (server evteams.signup)
@@ -656,7 +687,7 @@ export type AppStage = 'new' | 'maybe' | 'next' | 'yes' | 'no';
 export interface Round { id: Id; title: string; picks: number; closesAt: Ts; resultsBy: Ts | null; open: boolean; status: 'open' | 'closed' | 'done';
   nextText: string; interviews: boolean /* slots or a next-steps text: the student's steps show the audition */;
   departments: (RoundDepartment & { name: string; color: string })[]; questions: (RoundQuestion & { id: Id })[];
-  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean;
+  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean; canBook?: boolean;
     slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null } | null;
   team?: boolean; counts?: Partial<Record<AppStage, number>>; declineText?: string; groupLink?: string | null /* the team, and me once accepted */ }
 /** One application as the casting team sees it: the profile, picks and answers, the team's votes, and what only the app knows. */
@@ -770,7 +801,7 @@ export interface AttendeeReceipt {
 /** The door list for check-in by name (Member+, short names only): going people, the ones still to come first.
  *  `manual` = checked in by hand (no QR). */
 /** a row of the organizers' list at the door (server guests.door_list): by name, not in the app; walkIn: added at the door */
-export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean }
+export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean; theirs?: boolean /* their own scan, or (this phone only) another helper let them in: nothing of mine to undo */ }
 /** what a guest list does (server guests.load), the same for its preview: rows kept, in the app already, by name on the list,
  *  repeated rows skipped, bad rows (1-based, why), app seats the first list ends, old list rows a corrected file drops */
 export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long'; value: string }[]; badCount: number; dropped: number; removed: number }
@@ -818,7 +849,8 @@ export type CheckinResult =
   | { result: 'cancelled' | 'not_found' | 'not_open' | 'closed' | 'paid' };
 
 export interface ClassItem { weekday: number; begins: string; ends: string; subject: string; kind: string | null; room: string | null; teacher: string | null;
-  names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */ }
+  names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */;
+  term?: string /* the term it is for ("2027-spring"); none in a copy the phone kept from before: autumn's */ }
 
 export type TextEntity = [kind: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' | 'code' | 'pre' | 'blockquote' | 'text_link' | 'url',
   offset: number, length: number, url?: string | null];
@@ -855,6 +887,7 @@ export interface Post {
   /** an offline casting: people just come (no sign-up); its state is computed (lib/posts castingState). A club's page may
    *  hold one its club deleted before the end: no title then, cancelled */
   casting?: Casting | null;
+  importantUntil?: Ts | null; // an "Important" post's last day (its end); its club's followers hear of it till then
 }
 export interface Casting { from: Ts; to: Ts; place: string; cancelled: boolean }
 
@@ -862,8 +895,8 @@ export interface Casting { from: Ts; to: Ts; place: string; cancelled: boolean }
 export type PostTag = 'important' | 'recruiting' | 'results' | 'news';
 /** A new post (Head+): `clubs` only for broadcast orgs (DMP, KBTU App); the photo is one of my uploads. */
 /** Editing a post (its club's Head+): only what is sent changes; who sees it stays. */
-export interface PostPatch { title?: string; body?: string; tag?: PostTag | string | null; photoId?: Id | null; pinned?: boolean; casting?: Omit<Casting, 'cancelled'> }
-export interface PostInput { title: string; body: string; tag: PostTag | null; photoId?: Id | null; audience?: 'public' | 'clubs'; pinned?: boolean; casting?: Omit<Casting, 'cancelled'> }
+export interface PostPatch { title?: string; body?: string; tag?: PostTag | string | null; photoId?: Id | null; pinned?: boolean; casting?: Omit<Casting, 'cancelled'>; importantUntil?: Ts }
+export interface PostInput { title: string; body: string; tag: PostTag | null; photoId?: Id | null; audience?: 'public' | 'clubs'; pinned?: boolean; casting?: Omit<Casting, 'cancelled'>; importantUntil?: Ts }
 
 interface AwardLevel { need: number; reached: boolean; rarity: number; events?: number }
 export interface Achievement {
@@ -878,7 +911,6 @@ export interface Achievement {
   season?: string;              // season medals: '2026-fall'
   at?: Ts | null;               // when its current level was reached (null: before the dates were kept)
   now?: number;                 // the streak only: weeks in a row up to this one
-  reason?: string;              // The public inscription on a contribution medal
   org?: OrgRef | null;          // Club founder only: the club founded (to those who see someone's clubs)
   /** a badge with variants (the initiation's: guest, volunteer, performer): mine, the highest I hold, its medal in `emoji` */
   variant?: string | null;
@@ -890,7 +922,7 @@ export interface BadgeHolder { person: PersonRef; username: string | null; has: 
 /** an award link (Admin → Awards): `max` people (null: no cap) until `until`; who used it, each undoable */
 /** Admin → Awards → Show QR: the screen's current code (startapp param), seconds to the next, how many got it there */
 export interface BadgeQr { token: string; code: GrantItem['code']; param: string; next: number; until: Ts; got: number }
-export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; people: GrantItem[] }
+export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; used: number; people: GrantItem[] }
 export interface BadgeSession { id: Id; title: string; at: Ts; done: number }
 export interface Badge { eventId: Id; title: string; org: OrgRef; emoji: string; color: string; at: Ts }
 export interface Awards { achievements: Achievement[]; badges: Badge[] }
@@ -921,6 +953,7 @@ export interface PersonCard extends PersonRef {
   school: string | null;
   city?: string | null;         // from the club's roster, unless they hid it
   bio: string;
+  flame?: number;               // days in a row in the Forum under their own name (as a post's flame)
   attended: number;
   clubs: (Omit<Membership, 'role'> & { role: OrgRole | null /* only to the club's own team */ })[];
   past: { org: OrgRef; role: OrgRole | null; since: Ts; until: Ts }[]; // where they were before, by itself (org_history); role as above
@@ -954,7 +987,7 @@ export interface SharedCv {
   contacts: string;
   sections: { key: SharedCvSection; items: { title: string; sub: string; description: string }[] }[];
 }
-/** The app-wide streak board (server logic/medals.py `board`): the first 50 by current weeks in a row, then by record;
+/** The app-wide streak board (server logic/medals_board.py `board`): the first 50 by current weeks in a row, then by record;
  *  equals share a `place`. `me`: my place, null when I have no run alive or turned "Show me in the leaderboard" off.
  *  `total`: how many are on it. */
 export interface StreakBoard { top: { person: PersonRef; now: number; best: number; place: number }[]; me: { place: number } | null; total: number }
@@ -1101,7 +1134,7 @@ export interface ResearchImport { title: string; goal: string; questions: Resear
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {
-  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean; closed?: boolean; // closed: by its author, nothing left to undo
 }
 /** the author's view: each answer sheet as given, nothing about who gave it */
 export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5
@@ -1185,5 +1218,7 @@ export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { i
 export interface McApplication { nickname: string; discord: string; code: string }
 export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
 export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** A graduate the club's team let in by nick; `by`: who added them, null once that account is deleted */
+export interface McGraduate { id: Id; nickname: string; code: string; by: string | null }
 /** The game server's whitelist token: `token` only in the answer that made it, shown once */
 export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

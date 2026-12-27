@@ -26,10 +26,15 @@ def _open(e: sqlite3.Row) -> bool:
     return e["status"] != "cancelled" and e["starts_at"] is not None and core.now() <= end_of(e)
 
 
+def _works(e: sqlite3.Row) -> bool:
+    """The event has helpers at all: open, and not made team-only or a partner's since (the team's own door then)."""
+    return _open(e) and e["visibility"] == "public" and not e["meeting"] and not e["guest_host"]
+
+
 def kind(con, v: Viewer, e: sqlite3.Row) -> str | None:
     """My helper's right at this event, if it still holds: its club still runs it, neither club banned me since."""
-    if not v.student or not _open(e) or e["visibility"] != "public" or e["meeting"] or e["guest_host"]:
-        return None  # made team-only or a partner's since: the team's own door
+    if not v.student or not _works(e):
+        return None
     r = con.execute(f"""SELECT kind FROM event_crew WHERE event_id = :e AND user_id = :u AND org_id IN ({_RUNNING})
         AND NOT EXISTS (SELECT 1 FROM org_bans WHERE user_id = :u AND org_id IN ({_RUNNING}))""", {"e": e["id"], "u": v.id}).fetchone()
     return r and r["kind"]

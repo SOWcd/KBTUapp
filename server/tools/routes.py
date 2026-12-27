@@ -54,8 +54,8 @@ def _area(tree: ast.Module, file: str, consts: dict[str, str]) -> list[tuple[str
 
 def routes() -> list[tuple[str, str, str, str, list[str]]]:
     """(method, path, "routes/<area>.py:line", handler, calls), area by area as the app adds them."""
-    app = ast.parse((KBTU / "app.py").read_text(encoding="utf-8"))
-    consts = {t.id: n.value.value for n in app.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+    deps = ast.parse((KBTU / "deps.py").read_text(encoding="utf-8"))
+    consts = {t.id: n.value.value for n in deps.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
               for t in n.targets if isinstance(t, ast.Name)}   # MATCH_SCORE_ROUTE = "/api/..."
     init = ast.parse((KBTU / "routes" / "__init__.py").read_text(encoding="utf-8"))
     areas = next(n.value.elts for n in init.body if isinstance(n, ast.Assign) and n.targets[0].id == "AREAS")

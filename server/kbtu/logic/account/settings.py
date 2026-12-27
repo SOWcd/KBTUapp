@@ -25,9 +25,9 @@ class _Taken(ApiError):
 
 
 def sid_tries(con, uid: int) -> int:
-    """Student IDs tried on this account in a day, from Settings or a schedule page (bot_dm._page_sid): one count of 5, or
+    """Student IDs tried on this account in a day: one count of 5, or
     "taken" would tell anyone which IDs are registered. Read it and add to it under one write lock."""
-    return one(con, """SELECT COUNT(*) FROM audit_log WHERE target = ? AND at > ? AND (action IN ('sid_try', 'sid_page_taken', 'sid_page_year', 'sid_page_fixed')
+    return one(con, """SELECT COUNT(*) FROM audit_log WHERE target = ? AND at > ? AND (action = 'sid_try'
         OR action = 'identity_fix' AND json_extract(data, '$.field') = 'student_id')""", f"user:{uid}", core.now() - 86400)[0]
 
 
@@ -113,7 +113,7 @@ def _spend(con, uid: int, s, col: str, val) -> None:
                     (",".join(filter(None, [*s["fixed"].split(","), col])), json.dumps({**was, col: s[col]} if col == "school" else was, ensure_ascii=False), uid))
 
 
-def update_me(con, v: Viewer, patch: dict) -> dict:
+def update_me(con, v: Viewer, patch: dict) -> None:
     """Settings' save, all or nothing: one transaction, so a refused field leaves the others unsaved."""
     err = None
     held = lambda: [tuple(r) for r in con.execute("SELECT student_id FROM students WHERE user_id = ?", (v.id,))]  # noqa: E731
@@ -133,7 +133,6 @@ def update_me(con, v: Viewer, patch: dict) -> dict:
         con.execute("RELEASE patch")
     if err:
         raise err
-    return me(con, v)
 
 
 def _update_me(con, v: Viewer, patch: dict) -> None:
@@ -145,6 +144,7 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             birth_date = birthdays.validate(patch["birthDate"])
             if birth_date is not None and patch.get("birthDateConsent") is not True:
                 raise ApiError("bad_input", "birthDateConsent")
+            penpal.too_young(con, v.id, birth_date)
             sets.update(birth_date=birth_date, birth_date_consent_at=core.now() if birth_date else None)
             if birth_date is None:
                 sets["birthday_notify"] = 0
@@ -182,6 +182,8 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         pymk.name_switch(con, v.id, patch["mutualNames"])
     if "nick" in patch:
         sets["nick"] = clean_nick(patch["nick"])
+        if fchannel_club.taken(con, sets["nick"]):
+            raise ApiError("bad_input", "nick")
     if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or an archived look for the creator, null = the KBTU one (`_skin`)
         need_student(v)
         val = patch["skin"]
@@ -284,8 +286,16 @@ def _drop_photo(con, fid: int | None) -> list[str]:
 
 _FILE_REFS = (("users", "avatar_file_id"), ("orgs", "logo_file_id"), ("events", "cover_file_id"),
               ("donations", "file_id"), ("receipts", "file_id"), ("event_photos", "file_id"), ("posts", "photo_file_id"),
-              ("event_slides", "file_id"), ("takedowns", "file_id"), ("gallery_photos", "file_id"), ("event_covers", "file_id"))
+              ("event_slides", "file_id"), ("takedowns", "file_id"), ("gallery_photos", "file_id"), ("event_covers", "file_id"),
+              ("outside_events", "cover_file_id"))
 _FILE_USED = " UNION ALL ".join(f"SELECT 1 FROM {table} WHERE {col} = {{fid}}" for table, col in _FILE_REFS)
+def retire(con, *fids: int | None) -> None:
+    """Pictures an edit took off or replaced: what nothing shows any more goes, its row now, its files with the bot's
+    next round (drain_deleted_files). Inside the caller's tx."""
+    con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",
+                    [(f"del-file:media:{p}",) for f in set(fids) for p in _drop_unused(con, f)])
+
+
 UNUSED_COVERS = 20  # room for an editor's unsaved cover and slides
 
 
@@ -333,10 +343,10 @@ def drop_my_photo(con, v: Viewer) -> list[str]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, prefill, schedules, signin  # noqa: E402,F401
-from .. import chatlist, core  # noqa: E402
+from .. import chatlist, core, fchannel_club, penpal  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
 from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402
-from .me_page import SETTINGS, me  # noqa: E402
+from .me_page import SETTINGS  # noqa: E402
 from .prefill import LAT_COLS  # noqa: E402
 from .signin import id_clash  # noqa: E402

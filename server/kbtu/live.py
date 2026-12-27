@@ -86,13 +86,14 @@ def news(con, v: Viewer, since: int | None, *, forum: bool, plus: bool = False) 
     with db.tx(con, write=False):  # the number and the cards from one moment
         seq = head(con)
         first = logic.one(con, "SELECT COALESCE(MIN(seq), 1) FROM live_log")[0]
-        latest = {"latest": logic.one(con, "SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0")[0]} if forum else {}
+        latest = {"latest": logic.one(con, "SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND topic IS NOT 'mc'")[0]} if forum else {}
         if since is None or not first - 1 <= since <= seq:
             return {"seq": seq, "reset": True} | latest
         topics: dict[str, list[int]] = {}
         for r in logic.rows(con, "SELECT DISTINCT topic, ref FROM live_log WHERE seq > ? ORDER BY topic, ref", since):
             topics.setdefault(r["topic"], []).append(r["ref"])
-        ids = topics.pop("fp", [])
+        # a post's comments too: one taken down takes its face off the card at once, the count only once it left the group
+        ids = sorted({*topics.pop("fp", []), *topics.get("fc", [])})
         if not forum:
             ids = []
             topics.pop("fc", None)

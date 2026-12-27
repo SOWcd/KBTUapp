@@ -107,6 +107,13 @@ def test_event_updates(env, con):
     assert [(m[0], m[1]) for m in msg] == [(ali["id"], "event_update")]
     text = outbox._render(con, {"kind": "event_update", "ref": msg[0][2], "lang": "en", "user_id": ali["id"]})
     assert text[2] == "ev_1" and "Side door" not in text[0] and "Hack" in text[0]          # the template, not the words
+    changed = {"kind": "event_changed", "ref": "event:1:5", "lang": "en", "user_id": ali["id"], "payload": None}
+    assert outbox._render(con, changed)
+    con.execute("BEGIN")
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ali["id"],))   # left before it went
+    assert outbox._render(con, changed) is None
+    assert outbox._render(con, {**changed, "kind": "event_update", "ref": msg[0][2]}) is None
+    con.execute("ROLLBACK")
     c.post("/api/events/1/updates", headers=P, json={"body": "Bring a laptop"})
     c.post("/api/events/1/updates", headers=P, json={"body": "We start at 19:15"})
     assert c.post("/api/events/1/updates", headers=P, json={"body": "One more"}).status_code == 429   # three a day
@@ -556,6 +563,16 @@ def test_place_changes(env, con, monkeypatch):
     c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 3"})
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'event_changed' AND user_id = ? AND error IS NULL", (uid[12],)).fetchone()[0] == 1
 
+    # another building, the dormitory or an address with no 2GIS link is another venue too; a hall for a room is not
+    for was, to, everyone in (("Aud. 305", "Building 2", True), ("Building 2", "Aud. 305", True), ("Aud. 305", "Dormitory", True),
+                              ("", "Abay 150", True), ("Aud. 305", "305 Abay Ave", True), ("Aud. 305", "National Library", True), ("Aud. 305", "Atrium", False),
+                              ("\u0430\u0443\u0434. \u2116305", "\u0430\u0443\u0434. \u2116412", False), ("Main building, 305", "Independence Hall", False),
+                              ("Halyk", "Kunaev Hall", False), ("", "\u0422\u0411 \u00b7 3 \u044d\u0442\u0430\u0436 \u00b7 305", False)):
+        con.execute("DELETE FROM bot_outbox")
+        con.execute("UPDATE events SET place = ?, place_url = NULL WHERE id = ?", (was, e["id"]))
+        assert c.post(f"/api/events/{e['id']}/place", headers=tma(20), json={"place": to}).status_code == 200
+        assert set(told()) == ({uid[10], uid[11], uid[12]} if everyone else {uid[11]}), (was, to)
+
     # within 2 hours of the start: at once, only to who isn't in yet
     con.execute("DELETE FROM bot_outbox")
     con.execute("UPDATE events SET starts_at = ?, place = 'Aud. 305', place_url = NULL WHERE id = ?", (int(time.time()) - 600, e["id"]))
@@ -596,6 +613,179 @@ def test_online_to_room_tells_reminder_subscribers(env, con, monkeypatch, online
     notices = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'event_changed' AND sent_at IS NULL"))
     expected = {bob["id"]} if online is None else {ann["id"], bob["id"]}
     assert notices == {uid: clock + 600 for uid in expected}
+
+
+def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
+    """Signed up, volunteering, at its door, or its co-host's leaders: each once; a volunteer it turned down, a plain
+    member of the co-host, a club that declined or is hidden, a helper banned or whose club no longer runs it, who cancels it: not. The button opens the other events, as it says."""
+    c, cfg = env
+    uid = {tg: login(c, tg, f"p{tg}")["id"] for tg in (20, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)}
+    it_club(con, uid[20])
+    for oid, tg, role in ((2, 14, "vice"), (2, 15, "member"), (3, 16, "president")):
+        con.execute("INSERT OR IGNORE INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (?, ?, 'club', 'C', 'C', 'laptop_3d', 0)", (oid, f"c{oid}"))
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", (oid, uid[tg], role))
+    ev_row(con, by=uid[20])
+    assert c.post("/api/events/1/registration", headers=tma(10), json={}).status_code == 200
+    con.executemany("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, ?, 0)",
+                    [(uid[10], "yes"), (uid[11], "yes"), (uid[12], "asked"), (uid[13], "no")])
+    con.executemany("INSERT INTO event_crew (event_id, user_id, org_id, kind, created_at) VALUES (1, ?, ?, 'scan', 0)", [(uid[17], 1), (uid[18], 3), (uid[19], 1)])
+    con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (1, ?, 0)", (uid[19],))
+    con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (uid[20],))
+    con.executemany("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, ?, ?, 0)", [(2, "accepted"), (3, "declined")])
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
+    assert [r["tg_id"] for r in told] == [10, 11, 12, 14, 17]
+    assert {outbox._render(con, r)[2] for r in told} == {"afisha"}
+    con.execute("DELETE FROM bot_outbox")
+    con.execute("UPDATE events SET status = 'published', cancelled_at = NULL")
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 2")
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ?", (uid[14],)).fetchone()
+    con.execute("DELETE FROM bot_outbox")  # made team-only first: its door helper's right is over, those signed up still hear
+    con.execute("UPDATE events SET status = 'published', cancelled_at = NULL, visibility = 'members'")
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
+    assert [r["tg_id"] for r in told] == [10, 11, 12] and all(outbox._render(con, r) for r in told)
+
+
+@pytest.mark.parametrize("kind, ref", [("new_event", "event:1"), ("event_changed", "event:1:5"), ("event_update", "upd:1"), ("comment_answer", "ca:1:1"),
+                                       ("comment_reply", "cr:event:1:0"), ("saved_tomorrow", "sv:{day}")])
+def test_a_queued_notice_goes_only_to_who_may_open_the_event_now(env, con, kind, ref):
+    """Made team-only after the notice was queued: the outsider hears nothing of the new title, a member still does."""
+    c, cfg = env
+    pres, ann, bob = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (10, "ann"), (11, "bob")))
+    it_club(con, pres, (bob, "member"))
+    today = logic.core.day_of(logic.now())
+    ev_row(con, start=logic.core.day_start(logic.now()) + 86400 + 18 * 3600, by=pres)
+    con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (1, 1, ?, 'xx', 0)", (pres,))
+    con.executemany("INSERT INTO comments (id, event_id, user_id, body, reply_to, created_at) VALUES (?, 1, ?, 'x', ?, 0)",
+                    [(1, ann, None), (2, bob, None), (3, pres, 1), (4, pres, 2)])
+    for i, uid in enumerate((ann, bob)):
+        con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid,))
+        if kind == "saved_tomorrow":
+            con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, 1, 0)", (uid,))
+        else:
+            con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', ?, 0, 0)", (uid, f"tk{i}"))
+    heard = lambda uid: outbox._render(con, {"kind": kind, "ref": ref.format(day=today), "lang": "en", "user_id": uid, "payload": "{}"}) is not None  # noqa: E731
+    assert heard(ann) and heard(bob)
+    con.execute("UPDATE events SET visibility = 'members'")
+    assert not heard(ann) and heard(bob)
+
+
+@pytest.mark.parametrize("kind", ["seat_removed", "receipt_rejected"])
+@pytest.mark.parametrize("closed", [{"visibility": "members"}, {"school": "bs"}])
+def test_a_lost_seat_is_told_whatever_the_event_became(env, con, kind, closed):
+    """Their seat or money: heard even once the event is closed to them, the button then opens the other events."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    ev_row(con, by=pres)
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'cancelled', 'tk1', 0, 0)", (ann,))
+    m = {"kind": kind, "ref": "event:1:5", "lang": "en", "user_id": ann, "payload": "{}"}
+    assert outbox._render(con, m)[2] == "ev_1"
+    con.execute(f"UPDATE events SET {next(iter(closed))} = ?", tuple(closed.values()))
+    assert outbox._render(con, m)[2] == "afisha"
+
+
+@pytest.mark.parametrize("after", ["UPDATE events SET status = 'cancelled'", "UPDATE events SET hidden_at = 1", "UPDATE orgs SET status = 'hidden'",
+                                   "UPDATE events SET visibility = 'members'", "DELETE FROM events"])
+def test_a_lost_seat_is_told_as_it_was(env, con, after):
+    """A paid seat taken away, a receipt rejected: heard whatever happened to the event since, by the title it had then."""
+    c, cfg = env
+    pres, ann, bob = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (10, "ann"), (11, "bob")))
+    it_club(con, pres)
+    ev_row(con, by=pres, price=1000, pay_to_name="Pres", pay_phone="+77000000000", title="First", online="https://meet.example/secret", i18n=json.dumps({"kk": {"title": "Birinshi", "description": "long"}}))
+    con.executemany("INSERT INTO registrations (id, event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, 1, ?, 'going', ?, 0, 0)",
+                    [(1, ann, "tk1"), (2, bob, "tk2")])
+    con.execute("INSERT INTO files (id, owner_id, kind, path, mime, bytes, sha256, created_at) VALUES (1, ?, 'receipt', 'r.jpg', 'image/jpeg', 1, 'x', 0)", (bob,))
+    con.execute("INSERT INTO receipts (id, registration_id, file_id, via, created_at) VALUES (1, 2, 1, 'app', 0)")
+    v = logic.seats.as_viewer(con, pres)
+    logic.remove_seats(con, v, 1, uid=ann)
+    logic.review_receipt(con, v, 1, True, "short")
+    con.execute("UPDATE events SET title = 'Secret', i18n = NULL")
+    con.execute(after)
+    for uid, kind in ((ann, "seat_removed"), (bob, "receipt_rejected")):
+        m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE user_id = ? AND kind = ?", (uid, kind)).fetchone()
+        text, _, start = outbox._render(con, m)
+        assert "First" in text and "Secret" not in text and "meet.example" not in m["payload"] and "long" not in m["payload"]
+        assert start == ("ev_1" if "cancelled" in after else "afisha")
+        assert "Birinshi" in outbox._render(con, dict(m) | {"lang": "kk"})[0]
+
+
+def test_unfollowed_before_the_new_event_went(env, con):
+    """Queued in the night, unfollowed before the morning: quiet; a follower of the co-host alone still hears."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    ev_row(con, by=pres)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'c2', 'club', 'C', 'C', 'laptop_3d', 0)")
+    heard = lambda: outbox._render(con, {"kind": "new_event", "ref": "event:1", "lang": "en", "user_id": ann, "payload": "{}"}) is not None  # noqa: E731
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ann,))
+    assert heard()
+    con.execute("UPDATE subscriptions SET org_id = 2")
+    assert not heard()
+    con.execute("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, 2, 'accepted', 0)")
+    assert heard()
+
+
+def test_event_ids_start_past_every_old_one(env, con):
+    """The first deploy: an event already deleted, still named by the queue, the log or a report, never lends its number."""
+    from kbtu.migrations import MIGRATIONS
+    c, cfg = env
+    pres = login(c, 20, "pres")["id"]
+    it_club(con, pres)
+    ev_row(con, 5, by=pres)
+    seed = lambda: con.executescript(dict(MIGRATIONS)[354]) and int(con.execute("SELECT value FROM meta WHERE key = 'seq:events'").fetchone()[0])  # noqa: E731
+    con.execute("DELETE FROM meta WHERE key = 'seq:events'")
+    assert seed() == 5
+    con.execute("INSERT INTO audit_log (action, target, at) VALUES ('event_delete', 'event:7', 0)")
+    assert seed() == 7
+    for n, (kind, ref) in enumerate((("event_cancelled", "event:{}"), ("team_ask", "ta:{}:900:20000"), ("comment_reply", "cr:event:{}:900"),
+                                     ("santa_open", "so:900:{}"), ("tgc_removed", "tr:900")), 8):
+        logic.notify(con, pres, kind, ref.format(n))
+        assert seed() == min(n, 11)  # a comment's tr: is no event
+    con.execute("UPDATE meta SET value = '50' WHERE key = 'seq:events'")
+    assert seed() == 50 and logic.core.next_id(con, "events") == 51
+
+
+def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
+    """Cancelled and deleted before the bot's round: the cancel still goes, with that event's words; the next event is
+    another number, so nothing queued for the first ever speaks of it."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    body = {"title": "First", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 5}
+    eid = c.post("/api/orgs/1/events", headers=tma(20), json=body).json()["id"]
+    c.post(f"/api/events/{eid}/publish", headers=tma(20))
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 200
+    logic.notify(con, ann, "new_event", f"event:{eid}")
+    con.execute("UPDATE events SET online = 'https://meet.example/secret' WHERE id = ?", (eid,))
+    c.post(f"/api/events/{eid}/cancel", headers=tma(20))
+    due = {r["kind"]: r for r in con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE user_id = ?", (ann,))}  # read before the delete, as a batch is
+    assert c.delete(f"/api/events/{eid}", headers=tma(20)).status_code == 204
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE payload LIKE '%meet.example%'").fetchone()  # the link goes with the event
+    new = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "title": "Second"}).json()["id"]
+    c.post(f"/api/events/{new}/publish", headers=tma(20))
+    assert new > eid and outbox._render(con, due["new_event"]) is None
+    text, _, start = outbox._render(con, due["event_cancelled"])
+    assert "First" in text and start == "afisha"
+
+
+@pytest.mark.parametrize("kind, ref", [("volunteer_yes", "vo:1:0"), ("meeting_invite", "mi:1"), ("rate", "rate:1")])
+def test_a_notice_of_a_hidden_event_stays_quiet(env, con, kind, ref):
+    """Taken down by a moderator, or its club hidden by the admin, before the notice went: its link would open nothing."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
+    con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (ann["id"],))
+    m = {"kind": kind, "ref": ref, "lang": "en", "user_id": ann["id"], "payload": "{}"}
+    assert outbox._render(con, m)[2] == "ev_1"
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert outbox._render(con, m) is None
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = 1")
+    assert outbox._render(con, m) is None
 
 
 def test_comment_replies(env, con):
@@ -645,6 +835,20 @@ def test_saved_tomorrow(env, con, monkeypatch):
     logic.saved_day(con)
     rows_ = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'saved_tomorrow'").fetchall()
     assert len(rows_) == 1 and "Quiz" in outbox._render(con, rows_[0])[0]           # Ann only, once
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (e["id"],))
+    assert outbox._render(con, rows_[0]) is None                                     # taken down meanwhile: its link would open nothing
+    con.execute("UPDATE events SET hidden_at = NULL")
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert outbox._render(con, rows_[0]) is None                                     # its club hidden: the same
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (e["id"],))
+    con.execute("DELETE FROM bot_outbox WHERE kind = 'saved_tomorrow'")
+    con.execute("DELETE FROM meta WHERE key = 'saved_day'")
+    logic.saved_day(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'saved_tomorrow'").fetchone()
+    con.execute("UPDATE events SET hidden_at = NULL WHERE id = ?", (e["id"],))
+    set_clock(monkeypatch, lambda: midnight + 86400 + 9 * 3600)
+    assert outbox._render(con, rows_[0]) is None                                     # held through the night: it is today by now
     monkeypatch.undo()
     c.post(f"/api/events/{e['id']}/registration", headers=tma(10), json={})
     assert outbox._render(con, rows_[0]) is None                                     # she signed up meanwhile
@@ -703,6 +907,9 @@ def test_event_questions(env, con, monkeypatch):
     for bad in (None, A("Bugs", "XL")[:1], A("", "M"), A("Bugs", "XL"), A("x" * 201, ""), A({"x": [1]}, ""),
                 [{"q": "Phone", "a": "Bugs"}, {"q": "T-shirt", "a": "M"}]):                    # a question that changed: refused
         assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": bad}).status_code in (400, 409)
+    for old in (None, A("Bugs", "M")[:1]):  # the form loaded before a question was added: the app reads it again
+        r = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": old})
+        assert (r.status_code, r.json()["message"]) == (409, "answers")
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": A("  Bugs  Bunny ", "M")}).json()["my"]["status"] == "going"
     seen = c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()
     assert seen[0]["answers"] == [{"q": "Your team?", "a": "Bugs Bunny"}, {"q": "T-shirt", "a": "M"}]
@@ -837,3 +1044,99 @@ def test_cal_token_first_two_taps_keep_one(env, con, monkeypatch):
     monkeypatch.setattr(logic.seats.secrets, "token_urlsafe", other_tap_first)
     assert logic.cal_token(con, Viewer(ali["id"], "user", True)) == "first"
     assert con.execute("SELECT cal_token FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] == "first"
+
+
+def test_leaving_stale_waitlist_keeps_promoted_ticket(env, con):
+    c, cfg = env
+    pres = login(c, 20, "pres")
+    login(c, 21, "first")
+    login(c, 22, "waiter")
+    it_club(con, pres["id"])
+    ev_row(con, seats=1, by=pres["id"])
+    assert c.post("/api/events/1/registration", headers=tma(21), json={}).json()["my"]["status"] == "going"
+    assert c.post("/api/events/1/registration", headers=tma(22), json={}).json()["my"]["status"] == "waitlist"
+    assert c.delete("/api/events/1/registration", headers=tma(21)).status_code == 200
+    ticket = c.get("/api/events/1", headers=tma(22)).json()["my"]
+    assert ticket["status"] == "going"
+    stale = c.delete("/api/events/1/registration?expected=waitlist", headers=tma(22))
+    assert stale.status_code == 409 and stale.json()["message"] == "changed"
+    assert c.get("/api/events/1", headers=tma(22)).json()["my"] == ticket
+    assert c.delete("/api/events/1/registration?expected=going", headers=tma(22)).json()["my"]["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("hours", [1, 4])
+def test_reschedule_batches_notices_and_preserves_recipients(env, con, monkeypatch, hours):
+    from kbtu.logic import evlife
+    from helpers import _reg
+
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres = login(c, 20, "pres")
+    uid = {tg: login(c, tg, f"guest{tg}")["id"] for tg in range(10, 19)}
+    it_club(con, pres["id"])
+    ev_row(con, start=now + 86400, by=pres["id"])
+    for tg, who in uid.items():
+        _reg(con, 1, who, f"T{tg}")
+        logic.seats.notify(con, who, "remind_2h", f"event:1:{now + 86400}")
+    con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid[11],))
+    for tg, status in ((12, "hold"), (13, "waitlist"), (14, "cancelled")):
+        con.execute("UPDATE registrations SET status = ? WHERE user_id = ?", (status, uid[tg]))
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE user_id = ?", (now, uid[15]))
+    for tg in (16, 17, 18):
+        logic.seats.notify(con, uid[tg], "event_changed", "event:1:old")
+    con.execute("UPDATE bot_outbox SET error = 'no_dm' WHERE kind = 'event_changed' AND user_id = ?", (uid[17],))
+    con.execute("UPDATE bot_outbox SET sent_at = ? WHERE kind = 'event_changed' AND user_id = ?", (now, uid[18]))
+    before = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    con.execute("UPDATE events SET starts_at = ?, updated_at = ? WHERE id = 1", (now + hours * 3600, now))
+    after = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    sql = []
+    con.set_trace_callback(sql.append)
+    try:
+        with db.tx(con):
+            evlife._changed(con, None, before, after)
+    finally:
+        con.set_trace_callback(None)
+    inserts = {s for s in sql if s.startswith("INSERT OR IGNORE INTO bot_outbox")}  # a set: the trace repeats a statement for each row its trigger looks at
+    assert len(inserts) == (2 if hours > 2 else 1)  # independent of the number of attendees
+    assert not any(s.startswith("SELECT n_remind") for s in sql)
+    reminders = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'remind_2h' AND ref = ?", (f"event:1:{after['starts_at']}",)))
+    assert reminders == ({uid[tg]: after["starts_at"] - 7200 for tg in (10, 15, 16, 17, 18)} if hours > 2 else {})
+    notices = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'event_changed' AND ref = ?", (f"event:1:{now}",)))
+    expected = {uid[tg] for tg in (10, 11, 12, 13, 17, 18)} | ({uid[15]} if hours > 2 else set())
+    assert notices == {who: now for who in expected}
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed'", (uid[16],)).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("kind", ["event", "post"])
+def test_comment_window_includes_new_question_before_marking_read(env, con, monkeypatch, kind):
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
+    it_club(con, pres["id"])
+    if kind == "event":
+        ev_row(con, by=pres["id"])
+    else:
+        con.execute("INSERT INTO posts (id, org_id, author_id, title, created_at) VALUES (1, 1, ?, 'News', ?)", (pres["id"], now))
+    col, url = f"{kind}_id", f"/api/{kind}s/1/comments"
+    con.executemany(f"INSERT INTO comments ({col}, user_id, body, created_at) VALUES (1, ?, ?, ?)",
+                    [(ann["id"], f"Question {n}", now - 1000) for n in range(300)])
+    old = [r[0] for r in con.execute(f"SELECT id FROM comments WHERE {col} = 1 ORDER BY id")]
+    # Deleted comments must not consume a place in the bounded visible window.
+    con.execute(f"INSERT INTO comments ({col}, user_id, body, created_at, deleted_at) VALUES (1, ?, 'Gone', ?, ?)",
+                (ann["id"], now - 10, now))
+    response = c.post(url, headers=tma(10), json={"body": "Newest question", "replyTo": old[-1]})
+    assert response.status_code == 200
+    items = response.json()["items"]
+    latest = con.execute(f"SELECT MAX(id) FROM comments WHERE {col} = 1").fetchone()[0]
+    assert [x["id"] for x in items] == old[1:] + [latest]
+    assert items[-1]["body"] == "Newest question" and items[-1]["mine"]
+    assert items[-1]["replyTo"]["id"] == old[-1]
+    if kind == "event":
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 301
+    seen = c.get(url, headers=tma(20)).json()["items"]
+    assert [x["id"] for x in seen] == old[1:] + [latest]
+    if kind == "event":
+        assert con.execute("SELECT last_id FROM comment_reads WHERE event_id = 1 AND user_id = ?", (pres["id"],)).fetchone()[0] == latest
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 0

@@ -9,5 +9,5 @@
 <span class="gov" title={t('clubs.gov')} role="img" aria-label={t('clubs.gov')}><Vote {size} strokeWidth={2.2} /></span>
 
 <style>
-  .gov { display: inline-flex; flex: none; color: var(--accent-text); }
+  .gov { display: inline-flex; flex: none; color: var(--accent); }
 </style>

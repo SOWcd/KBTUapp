@@ -21,7 +21,9 @@ export const ui = $state({
   look: null as { skin: number | 'sower' | Archived | null; frame: string | null } | null, // my lanyard being edited in the settings (Me): shown, saved by the check
   busy: '',                // the capsule says this while a tap's work runs ("Making the link…"; no sign otherwise)
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
+  aim: null as Tab | null, // a finger rests on this tab in the bar (ui/Nav): its page is drawn ahead, unseen (AppTabs' .drawing)
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
+  full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
   acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });
@@ -113,15 +115,39 @@ export function toClubs(): void {
   ui.club = null; ui.tab = 'club';
 }
 
-/** While any sheet or full-screen overlay is up the nav hides; the capsule stays above it, says the top overlay's
- *  title and takes no taps (it never disappears). Returns the undo. */
-export function hideChrome(): () => void {
+const tops: { clear: boolean }[] = []; // the views up now, the top one last (hideChrome)
+/** While any sheet or full-screen overlay is up the nav hides (html[data-navoff]); the capsule stays above it, says the
+ *  top overlay's title and takes no taps (it never disappears; html[data-sheet]). `under`: the overlay lies over the tab
+ *  bar and leaves it where it is (the Forum's writing window: the keyboard covers the bar, and the bar is there when the
+ *  keyboard goes: nothing to slide away and pop back). Returns the undo; `undo(true)` gives the tab bar alone back (an
+ *  overlay that starts to leave: the bar returns in that frame, under it, not after it), the capsule at the whole undo.
+ *  `clear`: a view with a ground of its own, nothing dimmed under the top bars: while it is the top one they stay clear
+ *  glass (html[data-clear], base.css .top-glass). */
+export function hideChrome(under = false, clear = false): (bar?: boolean) => void {
   const d = document.documentElement.dataset;
-  d.sheet = String(Number(d.sheet || 0) + 1);
-  return () => {
-    const left = Number(d.sheet || 1) - 1;
-    if (left > 0) d.sheet = String(left); else delete d.sheet;
+  const bump = (k: 'sheet' | 'under' | 'navoff', by: number) => { const n = Number(d[k] || 0) + by; if (n > 0) d[k] = String(n); else delete d[k]; };
+  let bar = !under, on = true; // this one holds the tab bar away; this one is up
+  const me = { clear }, tone = () => { if (tops.at(-1)?.clear) d.clear = ''; else delete d.clear; };
+  tops.push(me); tone();
+  bump('sheet', 1); bump(under ? 'under' : 'navoff', 1);
+  return (barOnly = false) => {
+    if (bar) { bar = false; bump('navoff', -1); }
+    if (barOnly === true || !on) return; // (=== true: an undo handed over as a callback gets an event or a value)
+    on = false; tops.splice(tops.indexOf(me), 1); tone(); bump('sheet', -1); if (under) bump('under', -1);
   };
+}
+
+/** A leaving overlay's scrim, the tab bar in sight again under it: a tap there is the bar's. Passed on by hand: with
+ *  pointer-events none on the scrim a swipe latches to the document on iPhone (WebKit bug 222654). The tabs get the finger
+ *  itself as it comes down (ui/Nav captures it), so one let go after the scrim has gone still counts; a round button, the
+ *  click. Only where the bar is the very next thing under the scrim: not through another overlay that lies on it. */
+export function barThrough(scrim: HTMLElement): void {
+  const at = (e: MouseEvent, what: string) => {
+    const all = document.elementsFromPoint(e.clientX, e.clientY);
+    return all[all.indexOf(scrim) + 1]?.closest<HTMLElement>(what);
+  };
+  scrim.addEventListener('pointerdown', (e) => at(e, '.dock .nav')?.dispatchEvent(new PointerEvent('pointerdown', e)));
+  scrim.addEventListener('click', (e) => at(e, '.dock > button')?.click());
 }
 
 /** sheets whose chunk is still on its way (openers.ts lazy). A moment waits for them as for an open sheet: its own
@@ -157,7 +183,7 @@ export function say(text: string, emoji = 'sparkles_3d', undo?: () => void, togg
     if (key) text = t(key);
   });
   toast.text = text; toast.emoji = emoji; toast.undo = undo ?? null; toast.toggle = toggle ?? null; toast.low = low; toast.id++;
-  hideToast(undo ? 5000 : 2600); // an Undo stays long enough to reach
+  hideToast(Math.max(undo ? 5000 : 2600, text.length * 60)); // an Undo stays long enough to reach, a long note to be read
 }
 let held = false; // a new phrase under the finger waits for the finger too
 const hideToast = (ms: number) => { clearTimeout(toastTimer); if (!held) toastTimer = setTimeout(() => (toast.text = ''), ms); };

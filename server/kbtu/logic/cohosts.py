@@ -189,9 +189,15 @@ def end(con, v: Viewer, eid: int) -> None:
         if x["status"] != "accepted":
             return  # an invite taken back: its message renders to nothing now (outbox._render)
         _touch(con, eid)
-        for uid in _leaders(con, x["org_id"] if host else e["org_id"]):  # the other side's leaders now (the inviter may have left)
+        name = one(con, "SELECT name FROM orgs WHERE id = ?", x["org_id"])[0]
+        # an earlier end of theirs still waiting: only this one is told
+        con.execute("DELETE FROM bot_outbox WHERE kind IN ('cohost_removed', 'cohost_left') AND ref LIKE ? AND sent_at IS NULL AND error IS NULL",
+                    (f"che:{eid}:{x['org_id']}:%",))
+        to = x["org_id"] if host else e["org_id"]
+        for uid in _leaders(con, to):  # the other side's leaders now (the inviter may have left)
             if uid != v.id:
-                notify(con, uid, "cohost_removed" if host else "cohost_left", f"che:{eid}:{x['org_id']}")
+                notify(con, uid, "cohost_removed" if host else "cohost_left", f"che:{eid}:{x['org_id']}:{core.now()}",  # each time: invited again, it may end again
+                       as_was(con, eid, org=name, to=to))
 
 
 def changed(con, e: sqlite3.Row, after: sqlite3.Row) -> None:
@@ -262,4 +268,4 @@ from . import core  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
 from .evfields import place_fields  # noqa: E402
 from .evlife import _changed, _tell_after, tell_followers  # noqa: E402
-from .seats import end_of, notify  # noqa: E402
+from .seats import as_was, end_of, notify  # noqa: E402

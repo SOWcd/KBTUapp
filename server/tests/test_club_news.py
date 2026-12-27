@@ -285,6 +285,7 @@ def test_posts_scope_non_ascii_digit(env):
     login(c, 1, "ann")
     assert c.get("/api/posts?scope=org:%C2%B2", headers=tma(1)).status_code == 400
     assert c.get("/api/posts?scope=org:%D9%A3", headers=tma(1)).status_code == 400  # an Arabic-Indic three
+    assert c.get("/api/posts?scope=org:" + "9" * 30, headers=tma(1)).status_code == 400  # past SQLite's integers
     assert c.get("/api/posts?scope=all", headers=tma(1)).status_code == 200
 
 

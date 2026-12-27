@@ -109,7 +109,7 @@
 
 <style>
   h2, h3, p { margin: 0; }
-  .cap { font: 600 var(--fs-micro)/1.2 var(--font-text); letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+  .cap { font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
   .hint { font: var(--type-sub); color: var(--text-3); text-wrap: balance; }
   /* content sits on solid cards, each with its own head: the title left, its count right */
   .card { border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; }
@@ -119,7 +119,7 @@
   .em { font-size: var(--fs-t3); line-height: 1; font-style: normal; }
 
   .clock { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding-top: var(--s-2); }
-  .ct { font: 600 var(--fs-micro)/1.2 var(--font-text); letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+  .ct { font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
   .cn { font: 700 calc(var(--fs-title) * 2)/1 var(--font-display); letter-spacing: -0.045em; transition: color var(--t-base) var(--ease); }
   .bar { width: 132px; height: 3px; margin-top: var(--s-2); border-radius: var(--r-full); background: var(--fill-2); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transform-origin: left; transition: transform 250ms linear; }

@@ -350,7 +350,7 @@ def test_medal_ranking_sums_levels_and_breaks_ties_by_last_reach(env, con):
     c, _ = env
     ali, bea, cat, dan = (login(c, 80 + i, name)["id"] for i, name in enumerate(("ali", "bea", "cat", "dan")))
     con.executemany("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)", [
-        (ali, "regular", 3, 50), (ali, "honor", 1, 140),
+        (ali, "regular", 3, 50), (ali, "first_in", 1, 140),
         (bea, "regular", 2, 80), (bea, "streak", 2, 120),
         (cat, "first50", 1, 25), (cat, "init26", 1, 25),
         (dan, "regular", 4, 150), (dan, "bugs", 1, 160),
@@ -534,3 +534,21 @@ def test_new_levels_come_quietly(env, con):
     assert lv(bob["id"]) == (2, 1)
     assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = 'ach:referral:2'", (bob["id"],)).fetchone()
     assert texts.tier_name("en", 2, 9) == "II" and texts.tier_name("en", 9, 9) == "Legend" and texts.tier_name("en", 3, 3) == "III"
+
+
+@pytest.mark.parametrize("hidden", ["event", "club"])
+def test_hidden_events_do_not_break_attendance_streak(env, con, hidden):
+    c, cfg = env
+    pres = login(c, 90, "pres")
+    it_club(con, pres["id"])
+    now = logic.core.now()
+    earlier, missed = now - 21 * 86400, now - 7 * 86400
+    ev_row(con, start=missed, by=pres["id"])
+    mine = {logic.profiles._week(earlier)}
+    week = logic.profiles._week(now)
+    assert logic.profiles._streak(mine, logic.profiles._busy(con, earlier), week)[1] == 0
+    if hidden == "event":
+        con.execute("UPDATE events SET hidden_at = ? WHERE id = 1", (now,))
+    else:
+        con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert logic.profiles._streak(mine, logic.profiles._busy(con, earlier), week) == (1, 1)

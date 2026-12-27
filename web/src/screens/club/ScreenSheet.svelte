@@ -9,7 +9,8 @@
   import { api, ApiErr, type Id, type ScreenSession, type VolDoor } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { data, eventById, loadMeetups, loadMeetupSetup } from '../../lib/state/data.svelte';
+  import { data, eventById } from '../../lib/state/data.svelte';
+  import { loadMeetups, loadMeetupSetup } from '../../lib/state/lists';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { may } from '../../lib/perms';
   import { t } from '../../lib/i18n/index.svelte';
@@ -279,7 +280,7 @@
 <style>
   .pg { display: flex; flex-direction: column; gap: var(--gap-group); padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
   .hero { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; padding: 12vh var(--s-2) var(--s-4); }
-  .mark { display: grid; place-items: center; width: 76px; height: 76px; border-radius: var(--r-l); background: var(--accent-soft, var(--fill-2)); color: var(--accent); margin-bottom: var(--s-2); }
+  .mark { display: grid; place-items: center; width: 76px; height: 76px; border-radius: var(--r-l); background: var(--accent-soft, var(--fill-2)); color: var(--text); margin-bottom: var(--s-2); }
   .lead { margin: 0 0 var(--s-3); font-size: var(--fs-card); line-height: 1.35; color: var(--text-2); max-width: 30ch; }
   .sub { margin: 0; color: var(--text-3); font-size: var(--fs-sub); }
   .head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }

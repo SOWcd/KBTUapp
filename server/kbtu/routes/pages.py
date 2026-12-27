@@ -13,13 +13,17 @@ from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .. import db, logic, media, msauth, texts
+from .. import db, logic, media, msauth, releases, texts
 from ..app import ANDROID_PACKAGE, Con, _signed_in, _visitor_ip, _web_cookie, _web_csrf, json_body
 from ..config import BRAND_NAME
-from ..logic import ApiError, web_auth
+from ..logic import ApiError, held, web_auth
 from .shared import Setup
 
 BRAND_HTML = escape(BRAND_NAME)  # the pages' titles
+
+# headers Cloudflare keeps copies apart by, which no page of ours sends for a picture: such a copy a purge would miss
+KEYED = ("origin", "x-http-method-override", "x-http-method", "x-method-override", "x-host", "x-original-url", "x-rewrite-url", "forwarded")
+
 
 def add(api: APIRouter, s: Setup) -> None:
     cfg, pool, dist, photos = s.cfg, s.pool, s.dist, s.photos
@@ -27,7 +31,9 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the frontend
 
     @api.get("/healthz")
-    def health():
+    async def health():  # on the loop: a busy thread pool must not read as a dead server
+        if s.app.state.stopping:  # a deploy stops this container (app.py leave): no new requests here
+            return Response("stopping", status_code=503, media_type="text/plain")
         return Response("ok", media_type="text/plain")
 
     @api.get("/.well-known/assetlinks.json")
@@ -83,7 +89,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """Where Microsoft sends a student back (msauth.py): the code is traded in this browser (a single-page app's must
         be), the token goes to /api/ms/finish, then back to Telegram"""
         return Response(MS_HTML.replace("__T__", json.dumps(texts.MS_PAGE, ensure_ascii=False)).replace("__CLIENT__", msauth.CLIENT)
-                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username).replace("__BRAND__", BRAND_HTML), media_type="text/html",
+                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username).replace("__BRAND__", BRAND_HTML).replace("__SCHEME__", logic.apple.APP_SCHEME), media_type="text/html",
                         headers={"cache-control": "no-store", "referrer-policy": "no-referrer"})
 
     legal = Path(__file__).parent.with_name("i18n") / "legal"
@@ -143,9 +149,9 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     def page() -> Response:
         return Response((dist / "index.html").read_text(encoding="utf-8"), media_type="text/html", headers={"Cache-Control": "no-cache"})
 
-    def file(path: str, request: Request) -> Response | None:
-        f = (dist / path).resolve()
-        if not path or path == "index.html" or not f.is_file() or dist not in f.parents:
+    def file(path: str, request: Request, root: Path = dist) -> Response | None:
+        f = (root / path).resolve()
+        if not path or path == "index.html" or not f.is_file() or root not in f.parents:
             return None
         # Vite puts a content hash into every name under assets/, so those never change; nor do the map's tiles, whose
         # folder names their cut (map/u2/: a new cut gets a new folder). The rest of public/ (emoji, icons, the howto
@@ -180,12 +186,24 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         return Response(media.poster_jpg(f"#{c}", emoji), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @api.get("/media/{path:path}")
-    def media_file(path: str):
+    def media_file(path: str, request: Request, k: str = ""):
         f = (photos / path).resolve()
         if not f.is_file() or photos not in f.parents or (photos / "forum-comments") in f.parents:
             raise ApiError("not_found")
-        # an event's document's pages go soon after it is replaced or removed; the rest is named by content hash
-        return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else "public, max-age=31536000, immutable"})
+        # one spelling per file: the CDN keeps "//", "%61" or "?x" apart, and a removed picture is purged by its plain address
+        if str(f.relative_to(photos)) != path or request.scope["raw_path"].split(b"?")[0] != f"/media/{path}".encode():
+            raise ApiError("not_found")
+        rel = held.bare(path)
+        with pool.conn() as con:
+            out = held.held(con, rel)
+        if out and not held.lent(rel, k):  # never cached: an Undo brings it back
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        play = ", no-transform" if f.suffix == ".mp4" else ""  # as in file() above: an iPhone plays a video only with Range answered
+        if out or request.url.query or any(h in request.headers for h in KEYED):
+            return FileResponse(f, headers={"Cache-Control": "private, no-store" + play})
+        # an event's document's pages go soon after it is replaced or removed; the rest never changes under its name
+        return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else
+                                        "public, max-age=31536000, immutable" + play})
 
     # HEAD too: uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers them 405
     @api.api_route("/{path:path}", methods=["GET", "HEAD"])
@@ -199,6 +217,15 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             return RedirectResponse(f"https://t.me/{cfg.bot_username}?startapp", status_code=302)
         if f := file(path, request) or (path.isalpha() and file(f"{path}.html", request)):  # kbtu.sow.kz/pitch: pitch.html
             return f
+        if path.startswith("assets/") and (f := file(path, request, releases.shared(cfg.db_path))):  # another build's, a deploy apart
+            return f
+        if m := re.fullmatch(r"map/([a-z]+)\d+(d?)/(.+)", path):  # a tile of another build's cut (k6, k6d): today's of the same map
+            # (one grid in all its cuts). Never kept: this may be the old container, asked for the new cut
+            cut = next((d.name for d in (dist / "map").iterdir() if re.fullmatch(rf"{m[1]}\d+{m[2]}", d.name)), "") if (dist / "map").is_dir() else ""
+            r = file(f"map/{cut}/{m[3]}", request) if cut else None
+            r = r or Response(status_code=404)
+            r.headers["Cache-Control"] = "no-store"
+            return r
         if path.startswith("assets/") or path == "sw.js":  # gone with a deploy: a 404, never the page under a .js name
             # (the service worker would keep it as code; a build without sw.js stops its updates). Never cached: while two
             # releases overlap, the new page asks the old one for its scripts, and the CDN kept that 404 for 4 hours for
@@ -258,7 +285,13 @@ show(L.wait);
 // browser: a browser may ask or refuse without a tap), its button, and "Doesn't open?" for a browser where t.me opens
 // nothing (Telegram's own on Android shows it as a web page): then "Link to <name>?", and the app takes the sign-in
 // when it is back in sight
-function done(claim, name, auto) {
+function done(claim, name, auto, app) {
+  if (app) {  // the iPhone app's sign-in sheet: it closes on this address, which only the sheet receives; nothing to release
+    const back = "__SCHEME__://mslink?claim=" + claim;
+    show(L.okApp, "ok"); $("open").href = back; $("open").textContent = L.openApp; $("open").hidden = false;
+    if (auto) location.replace(back);
+    return;
+  }
   const go = "https://t.me/__BOT__?startapp=ms_" + claim;
   end("ok", "ok"); $("open").href = go; $("stuck").textContent = L.stuck; $("stuck").hidden = false;
   $("stuck").onclick = () => { show([L.ask[0].replace("{name}", () => name), L.ask[1]], ""); $("badge").hidden = $("open").hidden = $("stuck").hidden = true;
@@ -277,8 +310,10 @@ const kept = () => { try { const k = JSON.parse(sessionStorage.getItem("ms") || 
   if (q.get("error")) return end(nope(q.get("error"), q.get("error_description")), "bad");
   // Back from t.me to this page, or through Microsoft again (the same link: used): the finished sign-in, not "didn't work"
   const k = kept();
-  if (k && (!state || state === k.state)) return done(k.claim, k.name, false);
+  if (k && (!state || state === k.state)) return done(k.claim, k.name, false, k.app);
   if (!code || !state) return end("fail", "bad");
+  // the iPhone app's link on a Mac was forwarded, as /ms/go says of the other computers (an iPad calls itself a Macintosh too, with a touch screen)
+  if (state.includes(".app-") && navigator.userAgent.includes("Macintosh") && !navigator.maxTouchPoints) return end("expired", "bad");
   const v = await fetch("/api/ms/verifier?state=" + encodeURIComponent(state)).then((r) => r.ok ? r.json() : r.status === 404 ? 404 : null);
   if (v === 404) return end("expired", "bad");  // the link is older than 15 minutes (or not ours)
   if (!v) return end("fail", "bad");
@@ -292,8 +327,8 @@ const kept = () => { try { const k = JSON.parse(sessionStorage.getItem("ms") || 
   const j = await r.json().catch(() => ({}));
   // the app's start link carries a one-time claim that only the Telegram which started the sign-in can take (so a
   // forwarded sign-in link binds nothing). It went nowhere from this browser within the hour: no second try by itself
-  if (r.ok) { let went = 0; try { sessionStorage.setItem("ms", JSON.stringify({ state, claim: j.claim, name: v.name, at: Date.now() })); went = +localStorage.getItem("ms_went"); } catch {}
-    return done(j.claim, v.name, !(Date.now() - went < 36e5)); }
+  if (r.ok) { let went = 0; try { sessionStorage.setItem("ms", JSON.stringify({ state, claim: j.claim, name: v.name, app: j.app, at: Date.now() })); went = +localStorage.getItem("ms_went"); } catch {}
+    return done(j.claim, v.name, j.app || !(Date.now() - went < 36e5), j.app); }
   end({ linked: "linked", other_ms: "otherMs", not_kbtu: "notKbtu" }[j.message] || "fail", "bad");
 })().catch(() => end("fail", "bad"));
 </script></body></html>"""

@@ -30,8 +30,6 @@
                                 Instagram links (each is the feed's source by itself, read hourly/half-hourly), read, found,
                                 posts made; Telegram channels the mirror reads or not; TikTok links (none read)
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
-  .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
-  .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
   .venv/bin/python -m kbtu.admin look-grant <@username | telegram id> <look | all-dota>   an archived lanyard
                                 (badges.ARCHIVE) theirs to wear, as the creator's; look-revoke with the same words takes it back
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
@@ -101,9 +99,29 @@
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
-  .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
-                                card to that one person now (the owner's preview); on (after the owner's yes) every Friday
-                                at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
+                                default; alone: what is on. free on: no text is refused for links, names, numbers, length or
+                                repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
+                                back. The other four count while free is on: a threat, someone's private data, sexual words
+                                about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
+                                person in distress
+  .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
+                                posts; off by default: no new ones, the ones out stay
+  .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
+                                comment in the Forum (never masked words); medal: its medal too; off (the default)
+  .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
+                                by default: on (after the owner's yes) one post worth joining to four students in five, in
+                                place of the hot post, and authors hear 2 to 12 minutes late; off drops what waits.
+                                stats: four weeks, both groups, counts only; dry: how many would go today, by shape
+  .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
+                                alone (to look at it on prod); off (the default). Sends nothing to anyone
+  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group
+                                and the Forum's channel (logic/appchats.py): a, a row in the page's flow; b, a sheet; off (the
+                                default). notice on: the Forum's ask offers the phone's own notices too; only once a notice
+                                about new posts exists. Sends nothing to anyone. Alone: the switch and the counts so far
+  .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
+                                daily question, signed "KBTU App": one waiting poll (2-6 options) a day at 19:00 Almaty, in the
+                                app and the channel; list: what waits and what went out; drop: a waiting one; off by default
   .venv/bin/python -m kbtu.admin forum-answers on|off   invite a few helpers to unanswered questions; off by default.
                                 Only turn on after the owner approves fch_answer in all three languages; off cancels pending sends.
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
@@ -164,8 +182,8 @@
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
   .venv/bin/python -m kbtu.admin play-demo [revoke]   the store reviewers' link to the made-up demo account (PLAY_DEMO on;
                                 android/README.md); revoke signs every demo session out (after changing PLAY_DEMO)
-  .venv/bin/python -m kbtu.admin play-demo seed <event id>...   a demo ticket with its QR to each coming free event
-                                (the owner's own; its door list shows "Demo Reviewer"; nobody messaged); unseed: all back
+  .venv/bin/python -m kbtu.admin play-demo unseed   the tickets to real events the demo account was given before Dec 2026: all back
+                                (its tickets are made up in the browser now)
   .venv/bin/python -m kbtu.admin groups-draw <event id> <teams per group> <advance>   draw an event's group stage (an organizer's ask)
                                 JSON: title, description, starts_at and optional ends_at (ISO with offsets), place,
                                 optional poster_b64, guest_list: true, age_check: true. Prints the id and link.
@@ -197,6 +215,9 @@
   .venv/bin/python -m kbtu.admin claim new <code> --until YYYY-MM-DD   a link many open for an award (the volunteers'
                                 init26 in their chat): each signed-in student gets it once, at once, until that day ends
                                 (Almaty); prints the t.me link. claim close <token>: it stops now
+  .venv/bin/python -m kbtu.admin invite-link "<name>"   an invite link of its own for a contact, a channel or a poster:
+                                prints its t.me link (the same name again: the same link); who came by each link and what
+                                they did, in whole fives counted each night (a new link shows from the next one): Admin -> Statistics
   .venv/bin/python -m kbtu.admin meeting new "<title>" "<YYYY-MM-DD HH:MM>" <minutes> "<place>" "<description>"   a DMP leaders meeting
                                 (Heads and up of every club; Almaty time), published as DMP by the creator, which invites them at once; prints its id
   .venv/bin/python -m kbtu.admin meeting call <event id> [--test|--send]   "in an hour" (bot meet_call) to the club boards it invites (never ordinary
@@ -247,10 +268,18 @@
   .venv/bin/python -m kbtu.admin chatsync auto                   the main groups linked by themselves, and those in doubt (logic/chatauto.py)
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
-                                status changes. Before starting the app, put the newest surviving deletions.log and its
-                                matching deletions.salt beside the database, even for a snapshot from before the first
-                                deletion. The copy's own journal only covers changes present when that copy was taken.
+  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy, before starting the app: replay erasures,
+                                removed Apple sign-ins, deletions asked for or called off and certificate status changes;
+                                remove from media/ what was deleted before the copy; sign browsers out; hold back the
+                                messages that were due (restore.py). First stop the app and remove kbtu.db-wal and
+                                kbtu.db-shm: SQLite would write a leftover one over the copy. Then put media/, receipts/ and
+                                the newest surviving deletions.log with its matching deletions.salt beside the database, even
+                                for a snapshot from before the first deletion: the copy's own journal only covers changes
+                                present when that copy was taken, the newest is the bucket's last journal/ object. A copy made
+                                by db.copy gets all of this at the app's start too; an older one only here. A single post,
+                                comment or photo deleted after the copy is in no journal: it comes back. The log names the
+                                accounts whose old sign-in was taken back: their owners confirm KBTU again in Telegram, or
+                                `move '#<account id>' @new`.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -270,6 +299,8 @@ from . import (
     admin_recognition,
     config,
     db,
+    media,
+    restore,
 )
 from .admin_common import EVENT_STDIN as EVENT_STDIN
 from .admin_common import print
@@ -293,10 +324,11 @@ def main(args: list[str]) -> None:
     if cmd == "redelete":
         if len(args) != 1:
             sys.exit(__doc__)
-        cli._confirm("Replay account deletions and sign out all web sessions", confirmed)
+        cli._confirm("Replay account deletions, remove pictures deleted before this copy, hold back its due messages and sign out all web sessions", confirmed)
         db.init(cfg.db_path)  # the restored file can predate tables that erasure now covers
     con = db.connect(cfg.db_path)
-    from .logic import vol
+    from .logic import mc_smp, vol
+    mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
     if cmd == "mc":
@@ -323,9 +355,9 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum-digest", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join"):
         admin_messages.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("credit", "team", "donation", "honor", "honor-off", "claim"):
+    elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
     elif cmd in (
         "orgs", "org", "office", "ako", "ako-review", "ako-preview", "auto-publish", "org-logo", "logos-trim",
@@ -339,9 +371,10 @@ def main(args: list[str]) -> None:
     ):
         admin_maintenance.run(con, cfg, args, gz, __doc__)
     elif cmd == "redelete":
-        con.execute("DELETE FROM web_sessions")  # a restored copy must not bring signed-out sessions back
         n, total = replay_deletions(con)
-        print(f"{n} deleted again ({total} in deletions.log)")
+        media.PURGE = media.cdn(cfg)
+        pictures = restore.settle(cfg, con)
+        print(f"{n} deleted again ({total} in deletions.log), {pictures} pictures")
     else:
         sys.exit(__doc__)
 

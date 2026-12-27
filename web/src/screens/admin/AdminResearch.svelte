@@ -51,7 +51,7 @@
           <dt>{t('research.organizer')}</dt><dd>{r.organizer}</dd>
         </dl>
         <div class="decision"><span class="t-foot">{t(r.approved ? 'research.approved' : 'research.pending')}</span>
-          {#if owner}<Button kind="gray" size="s" disabled={busy.includes(r.id)} onclick={() => approve(r)}>{sw(r.approved ? 'adm.undo' : 'research.approve')}</Button>{/if}
+          {#if owner && !r.closed}<Button kind="gray" size="s" disabled={busy.includes(r.id)} onclick={() => approve(r)}>{sw(r.approved ? 'adm.undo' : 'research.approve')}</Button>{/if}
         </div>
       </article>
     {/each}

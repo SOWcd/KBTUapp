@@ -21,7 +21,7 @@ STARS_INVOICE = {
     "kk": ("KBTU App-ты қолдау", "Ерікті қолдау. Сома мен төлем SPONSOR медалі үшін жеке қорытындыңда сақталады. Атың тек келісіміңмен жарияланады."),
     "en": ("Support KBTU App", "Voluntary support. Your payment and amount are saved in your private total for the SPONSOR medal. Your name is published only with your consent."),
 }
-# shown by Telegram when a pre-checkout is refused (bot._checkouts)
+# shown by Telegram when a pre-checkout is refused (bot_ears._checkouts)
 STARS_REFUSED = {"ru": "Не получилось. Попробуй ещё раз.", "kk": "Болмады. Қайта көр.", "en": "That didn't work. Please try again."}
 
 
@@ -67,7 +67,32 @@ TGC_RULES = {
 TEAM_NAME = {"ru": "Команда", "kk": "Команда", "en": "Team"}
 
 
+# the founder's message about forum texts the AI doubts (fch_flag): the kinds, the place, the buttons, what a tap on Remove did
+FORUM_FLAG = {
+    "ru": {"p": "Пост", "r": "Комментарий", "open": "Открыть", "remove": "Убрать", "more": "И ещё: {n}, все в Админке", "admin": "Админка",
+           "removed": "Убрано. Вернуть можно в Админке.", "gone": "Уже убрано.",
+           "why": {"ai": "ненависть, обман или незаконное", "person": "грубо о человеке, автор под маской", "ad": "реклама или спам",
+                   "threat": "угроза", "private": "чужие личные данные", "sexual": "сексуальный текст о человеке"}},
+    "kk": {"p": "Пост", "r": "Пікір", "open": "Ашу", "remove": "Алып тастау", "more": "Тағы: {n}, бәрі Әкімші панелінде", "admin": "Әкімші панелі",
+           "removed": "Алынды. Әкімші панелінде қайтаруға болады.", "gone": "Бұрын алынған.",
+           "why": {"ai": "өшпенділік, алдау немесе заңсыз", "person": "адам туралы дөрекі, авторы маскада", "ad": "жарнама немесе спам",
+                   "threat": "қоқан-лоққы", "private": "бөтеннің жеке деректері", "sexual": "адам туралы сексуалды мәтін"}},
+    "en": {"p": "Post", "r": "Comment", "open": "Open", "remove": "Remove", "more": "And {n} more, all in the Admin panel", "admin": "Admin panel",
+           "removed": "Removed. You can bring it back in the Admin panel.", "gone": "Already gone.",
+           "why": {"ai": "hate, a scam or something illegal", "person": "rude about a person, the author is masked", "ad": "an ad or spam",
+                   "threat": "a threat", "private": "someone's private data", "sexual": "sexual words about a person"}},
+}
+
+
 # why a forum request was hidden, said to its author (forum.hide_ask)
+# a post's topic in a smart notice (ai.POST_TAGS); None: none was named
+FCH_TOPICS = {
+    "ru": {None: "Форум", "study": "Учёба", "campus": "Кампус", "events": "События", "career": "Карьера", "market": "Объявления", "life": "Жизнь"},
+    "kk": {None: "Форум", "study": "Оқу", "campus": "Кампус", "events": "Іс-шаралар", "career": "Мансап", "market": "Хабарландырулар", "life": "Өмір"},
+    "en": {None: "Forum", "study": "Studies", "campus": "Campus", "events": "Events", "career": "Careers", "market": "Classifieds", "life": "Life"},
+}
+
+
 ASK_WHY = {
     "ru": {"reports": "на него пожаловались, и проверка это подтвердила", "moderator": "так решил модератор"},
     "kk": {"reports": "оған шағымданды, тексеру мұны растады", "moderator": "модератор осылай шешті"},
@@ -125,7 +150,7 @@ def broadcast_message(lang: str, name: str) -> tuple[str, str] | None:
     return (text, button) if button else None
 
 
-# a club's group moderated for swearing (bot_groups._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
+# a club's group moderated for swearing (bot_swear._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
 # public (a "2 of 3" under a name shames); on, off: the President's or Vice's language, the rest: the sender's
 SWEAR = {
     "ru": {"on": "🧹 Фильтр мата включён. Сообщения с матом удаляются, за каждое — предупреждение. Три за неделю — час без сообщений.",
@@ -187,6 +212,9 @@ def chat_reply(lang: str, got: list[tuple[str, str, str]]) -> str:
     return "\n\n".join(parts)
 
 
+
+# "you're in" (join_yes, round_yes): the second button, into the club's own chat (outbox._deliver)
+CLUB_CHAT = {"ru": "Вступить в чат", "kk": "Чатқа қосылу", "en": "Join the chat"}
 
 # an event's Telegram group (bot_groups.py _group): what the bot says there, in Russian (a group has no one language)
 CHAT_LINKED = "✅ Чат привязан к событию «{title}». Записавшиеся найдут ссылку в приложении, бот пускает только их."

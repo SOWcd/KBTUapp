@@ -50,10 +50,10 @@ CASES = [
     ("kk", "\u0435\u0440\u0442\u0435\u04a3 \u049b\u0430\u043d\u0434\u0430\u0439 \u0441\u0430\u0431\u0430\u049b\u0442\u0430\u0440 \u0431\u0430\u0440?", ("Their classes tomorrow: 09:00-09:50 Networks",), {"type": "timetable"}, ()),
     ("en", "do I have classes today?", ("Their classes today: 09:00-09:50 Calculus (lecture), room 305; 11:00-11:50 Physics",), {"type": "timetable"}, ()),
     # rooms on the map
-    ("ru", "\u0433\u0434\u0435 404?", ("404: floor 4.",), {"type": "map", "room": "404"}, ()),
-    ("ru", "\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f 251\u0430 \u0433\u0434\u0435 \u043d\u0430\u0445\u043e\u0434\u0438\u0442\u0441\u044f", ("251a: floor 2, the Tole bi street side.",), {"type": "map", "room": "251a"}, ()),
+    ("ru", "\u0433\u0434\u0435 404?", ("404: floor 4, the PF wing (Panfilov).",), {"type": "map", "room": "404"}, ()),
+    ("ru", "\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f 251\u0430 \u0433\u0434\u0435 \u043d\u0430\u0445\u043e\u0434\u0438\u0442\u0441\u044f", ("251a: floor 2, the TB wing (Tole bi).",), {"type": "map", "room": "251a"}, ()),
     ("en", "where is room 341", ("341: not on the app's map, its floor and place unknown",), None, ("341: floor",)),
-    ("en", "how do I get to 305", ("305: floor 3.",), {"type": "map", "room": "305"}, ()),
+    ("en", "how do I get to 305", ("305: floor 3, the PF wing (Panfilov).",), {"type": "map", "room": "305"}, ()),
     # campus places and offices
     ("ru", "\u0433\u0434\u0435 \u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f?", ("the basement, floor 0",), {"type": "map"}, ()),
     ("kk", "\u0430\u0441\u0445\u0430\u043d\u0430 \u049b\u0430\u0439\u0434\u0430?", ("the basement, floor 0",), {"type": "map"}, ()),
@@ -146,7 +146,7 @@ def test_the_brief_holds_the_answer(world, lang, q, need, button, never):
     con, viewer = world
     msgs, ok = assistant.prompt(con, viewer, {"q": q}, lang)
     facts = msgs[1]["content"]
-    assert len(facts) < assistant.FACTS_MAX + 1500  # the brief's bound, and the rooms and switches after it
+    assert len(facts) < assistant.FACTS_MAX + 2500  # the brief's bound, and the rooms and switches after it
     assert [x for x in need if x not in facts] == []
     assert [x for x in never if x in facts] == []
     if button:  # the model's button for it opens (nothing the brief lacks would)

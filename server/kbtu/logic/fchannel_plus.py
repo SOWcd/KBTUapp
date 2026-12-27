@@ -12,20 +12,25 @@ from contextlib import closing
 
 import anyio
 
-from .. import ai, db, llm, texts
-from . import core
-from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
+from .. import ai, db, llm, swear, texts
+from . import apple, core, fchannel_notices
+from .core import ApiError, PERSON, need_student, one, person_ref, rows, shown_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
-from .fchannel_replies import THREAD, _comment_nick
+from .fchannel_free import FLOOD, guarded, on
+from .fchannel_replies import _comment_nick
 
 log = logging.getLogger(__name__)
 PRIVATE_CONSENT = "fpa1"
 WAIT = 6 * 3600
 LEASE = 120
-UNANSWERED = """p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
+# the author is here: not leaving, not a deleted account's placeholder (created_at 0)
+PRESENT = "u.created_at > 0 AND u.delete_at IS NULL"
+# an anonymous post's author leaving or gone changes nothing anyone else sees: it stays open to answers and to the
+# fallback, and only the delivery to its author stops
+UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
-    AND EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.created_at > 0 AND u.delete_at IS NULL)
+    AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {PRESENT}))
     AND COALESCE(p.help_until, :now + 1) > :now
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
@@ -48,17 +53,20 @@ def sensitive(con, v, pid: int, value: object) -> None:
 
 def private_send(con, v, pid: int, body: dict) -> dict:
     need_student(v)
+    apple.need_terms(con, v)
     if body.get("consent") != PRIVATE_CONSENT:
         raise ApiError("forbidden", "consent")
-    text = _clean(body.get("body"))
-    if not _meaningful(text) or type(body.get("anon", False)) is not bool:
+    free = on(con, "free")
+    text = _clean(body.get("body"), free=free)
+    if not free and not _meaningful(text) or type(body.get("anon", False)) is not bool:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
-        p = one(con, """SELECT p.* FROM fchan_posts p JOIN users u ON u.id = p.user_id
-            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.created_at > 0 AND u.delete_at IS NULL""", pid)
-        if not p:
+        p = one(con, f"""SELECT p.*, {PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
+            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
+        if not p or p["org_id"] or not (p["anon"] or p["present"]):  # a club's post: a letter to it would reach one person of its team
             raise ApiError("not_found")
+        core.rate_attempt(con, v.id, "forum_private", 10 * (FLOOD if free else 1))
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
         nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
@@ -68,7 +76,10 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             rid = secrets.randbelow((1 << 53) - 1) + 1
         con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
-        _comment_note(con, pid, v.id, False)
+        # whom the author blocked: a signed answer never shows, quietly (a refusal would tell who wrote an anonymous post);
+        # an anonymous one stays, as an anonymous comment does: anything that went with the block would name its writer
+        if p["present"] and (anon or not one(con, "SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", p["user_id"], v.id)):
+            _comment_note(con, pid, v.id, False, anon and fchannel_notices.enabled(con))
         return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
 
@@ -78,10 +89,15 @@ def private_delete(con, v, rid: int) -> None:
             raise ApiError("not_found")
 
 
-def thread(con, v, p, until: int) -> list[dict]:
+def thread(con, v, p, bound: tuple[int, ...], limit: int) -> list[dict]:
     # Authorization is in SQL before LIMIT; staff and the founder have no override.
-    rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
-        AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
+    if p["user_id"] == v.id and (leaving := one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0]):
+        from .account.deletion import DELETE_WAIT
+        bound = min(bound, (leaving - DELETE_WAIT, 0, 0, 0))  # nothing that came since the author asked
+    rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND (created_at, 1, id, id) < (?, ?, ?, ?)
+        AND (user_id = ? OR ? = ?) AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = fchan_private.user_id
+            AND fchan_private.anon = 0)
+        ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], *bound, v.id, p["user_id"], v.id, v.id, limit)
     ids = {r["user_id"] for r in rs if not r["anon"]}
     people = {r["id"]: r for r in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = []
@@ -89,9 +105,10 @@ def thread(con, v, p, until: int) -> list[dict]:
         person = people.get(r["user_id"]) if not r["anon"] else None
         out.append({"id": r["id"], "body": r["body"], "at": r["created_at"], "state": "sent", "mine": r["user_id"] == v.id,
                     "anon": bool(r["anon"]), "nick": [r["nick_a"], r["nick_n"]] if r["anon"] else None,
-                    "name": short_name(person) if person else None, "person": person_ref(person) if person else None,
+                    "name": shown_name(person) if person else None, "person": person_ref(person) if person else None,
                     "tg": False, "private": True})
-    g = one(con, "SELECT * FROM fchan_guarantee WHERE post_id = ? AND body IS NOT NULL AND finished_at < ?", p["id"], until)
+    g = one(con, """SELECT * FROM fchan_guarantee WHERE post_id = ? AND body IS NOT NULL
+        AND (finished_at, 2, post_id, post_id) < (?, ?, ?, ?)""", p["id"], *bound)
     if g:
         out.append({"id": p["id"], "body": g["body"], "at": g["finished_at"], "state": "sent", "mine": False,
                     "anon": False, "nick": None, "name": None, "person": None, "tg": False, "assistant": True})
@@ -107,7 +124,7 @@ def claim(con) -> dict | None:
             AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.started_at > :lease)
             ORDER BY p.posted_at, p.id LIMIT 20""", {"now": t, "old": t - WAIT, "lease": t - LEASE}).fetchall()
         for p in candidates:
-            if distress(p["body"]):
+            if guarded(con, "help") and distress(p["body"]):
                 con.execute("""INSERT INTO fchan_guarantee (post_id, started_at, finished_at) VALUES (?, ?, ?)
                     ON CONFLICT(post_id) DO UPDATE SET finished_at = excluded.finished_at""", (p["id"], t, t))
                 continue
@@ -129,7 +146,7 @@ def finish(con, p: dict, text: str | None) -> bool:
             return False
         publish = bool(text)
         con.execute("UPDATE fchan_guarantee SET finished_at = ?, body = ? WHERE post_id = ?", (core.now(), text, p["id"]))
-        if publish:
+        if publish and one(con, f"SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND {PRESENT}", p["id"]):
             _comment_note(con, p["id"], 0, False)
         return publish
 
@@ -147,7 +164,7 @@ def usable(text: str) -> bool:
     if text.strip() == "SKIP":
         return True
     try:
-        return 20 <= len(text.strip()) <= 1000 and _clean(text).strip() == text.strip()
+        return 20 <= len(text.strip()) <= 1000 and _clean(text).strip() == text.strip() and not swear.find(text)
     except ApiError:
         return False
 
@@ -169,7 +186,7 @@ async def tick(cfg, http, con) -> bool:
                 check=usable, timeout=20, log_response=False)
             if draft.strip() == "SKIP":
                 text = None
-            elif await ai.screen_reply(cfg, http, draft, con=con, only=ai.EU_ONLY, log_response=False) == "ok":
+            elif await ai.screen_reply(cfg, http, draft, con=con, only=ai.EU_ONLY) == "ok":
                 text = draft.strip()
     except (llm.ChatFailure, TimeoutError):
         pass  # The localized next steps cover provider failure.

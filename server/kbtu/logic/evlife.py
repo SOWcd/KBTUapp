@@ -33,12 +33,14 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
     if guest_list:
         f.update(guest_list=1, age_check=1)
     with tx(con):  # bad slides leave no draft behind
+        if not (at_least(role_in(con, v, oid), "member") if member else can(con, v, oid, "events")):
+            raise ApiError("forbidden")  # out of the club, or the right gone, a moment ago
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)
             core.rate_attempt(con, v.id, "event_draft", 20)  # a leader sets up a term's sessions in one sitting
-        cur = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
-            VALUES (?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
+        cur = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
+            VALUES (?, ?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (core.next_id(con, "events"), oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
         _slides(con, v, body, e, f["cover_file_id"])
         _cover_by(con, v, body, e["id"], f["cover_file_id"], None)
@@ -108,6 +110,8 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         e = _draft_event(con, v, eid)
         if e["status"] == "cancelled":
             raise ApiError("closed")
+        if e["late_signup"] and f["late_signup"] and (f["starts_at"], f["ends_at"]) == (e["starts_at"], e["ends_at"]) and e["reg_until"] is not None and e["reg_until"] <= core.now():
+            f["reg_until"] = e["reg_until"]  # an unrelated save does not undo Close registration
         f |= _pay(con, v, body, org, e) | _partner(con, v, body, org, e) | evteams.settings(body) | online_fields(body, e["online"])
         if "schoolOnly" in body:
             f["school"] = _school_only(org, body["schoolOnly"])
@@ -117,11 +121,16 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         if (get("visibility") != "public" or get("meeting") or get("guest_host")) \
                 and one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND status != 'declined'", eid):
             raise ApiError("bad_input", "cohost")  # a co-host only on a public event (cohosts.py): remove it first
+        if e["visibility"] == "public" and get("visibility") != "public" and e["price"] and one(con,
+                """SELECT 1 FROM registrations WHERE event_id = ? AND free = 0
+                AND (status = 'going' OR status = 'hold' AND hold_until >= ?)""", eid, core.now()):
+            raise ApiError("conflict", "paid_audience")  # a ticket or transfer in progress keeps its audience
         _meeting_ok(con, v, e["org_id"], f, bool(f["price"] if "price" in f else e["price"]), (e["meeting"], e["meeting_tag"], e["for_board"]), e["visibility"])
         if f["seats"] is not None and f["seats"] < taken(con, eid):
             raise ApiError("conflict")  # seats can't drop below who is already in
         if f["needs_phone"] and not e["needs_phone"] and one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND status != 'cancelled'", eid):
             raise ApiError("conflict", "needs_phone")  # those in never agreed to give it here (the export sends it)
+        worn = _pictures(con, eid)
         f["cover_file_id"], f["cover_focus"], f["memo"] = _cover(con, v, body, e["cover_file_id"]), _focus(body, e["cover_focus"]), _memo(body, e["memo"]) if org and (org["official"] or org["top_at"]) and (v.lent_full or not v.staff_org) else e["memo"]  # the admin from Admin never touches the club's memo (the creator as its President)
         f["video_id"], f["wide_video_id"] = _video(con, v, body, e["video_id"]), _video(con, v, body, e["wide_video_id"], "wideVideoId")
         _slides(con, v, body, e, f["cover_file_id"])
@@ -137,7 +146,9 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         con.execute(f"UPDATE events SET {', '.join(k + ' = ?' for k in f)}, tint = ?, updated_at = ? WHERE id = ?",
                     (*f.values(), shade(f["color"]), core.now(), eid))
         after = one(con, "SELECT * FROM events WHERE id = ?", eid)
-        if not after["guest_list"] and e["price"] and not after["price"]:  # free now: whoever was about to pay is simply in
+        if e["price"] and not after["price"]:  # free now: whoever was about to pay is simply in
+            sweep_holds(con, eid)  # expire old holds under the new price so promoted waiters get free tickets
+            con.execute("UPDATE registrations SET hold_until = NULL WHERE event_id = ? AND status = 'going' AND hold_until IS NOT NULL", (eid,))
             for (uid,) in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status = 'hold'", eid):
                 con.execute("UPDATE registrations SET status = 'going', hold_until = NULL, updated_at = ? WHERE event_id = ? AND user_id = ?", (core.now(), eid, uid))
                 evteams.paid(con, one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)[0])
@@ -146,6 +157,8 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         _log_full(con, v, e["org_id"], eid, body)
         cohost_changed(con, e, after)
         promote(con, after)
+        retire(con, *worn)  # those it still wears stay
+        retire_videos(con, e["video_id"], e["wide_video_id"])
     return full(con, v, after)
 
 
@@ -162,22 +175,24 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
     if v:  # a person, not the system; fixing a room several times in a row is normal
         core.rate_attempt(con, v.id, "event_move", 30)
     soon = core.now() >= after["starts_at"] - 2 * 3600
-    quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and after["place"]  # a room on campus: TBA -> room, room -> room
+    # a room of the main building: TBA -> room, room -> room
+    quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and in_main(after["place"]) and (not e["place"] or in_main(e["place"]))
     if moved:  # one statement for every registration's old reminder, not one per person
         con.execute("""DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL AND user_id IN
             (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist'))""", (f"event:{eid}:%", eid))
         # a leaders meeting's "in an hour" (admin meeting call) follows the new start
         con.execute("""UPDATE bot_outbox SET send_after = MAX(?, ?) WHERE kind = 'meet_call' AND ref = ? AND sent_at IS NULL AND error IS NULL""",
                     (core.now(), after["starts_at"] - 3600, f"mc:{eid}"))
-    for r in rows(con, """SELECT r.user_id, r.status, r.checked_in_at, u.n_remind FROM registrations r JOIN users u ON u.id = r.user_id
-            WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')""", eid):
-        if moved:
-            if r["status"] == "going":  # holds and the waitlist get a reminder once paid or seated
-                _remind(con, r[0], after)
-        if soon and r["checked_in_at"] or quiet and not soon and r["n_remind"]:
-            continue
-        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL", r[0], f"event:{eid}:%"):
-            notify(con, r[0], "event_changed", f"event:{eid}:{after['updated_at']}", after=core.now() if soon or moved else core.now() + 600)  # always on
+    if moved and not soon:  # holds and the waitlist get a reminder once paid or seated
+        notify_many(con, "remind_2h", f"event:{eid}:{after['starts_at']}", """SELECT r.user_id FROM registrations r
+            JOIN users u ON u.id = r.user_id WHERE r.event_id = ? AND r.status = 'going' AND u.n_remind""",
+            eid, after=after["starts_at"] - 7200)
+    notify_many(con, "event_changed", f"event:{eid}:{after['updated_at']}", """SELECT r.user_id FROM registrations r
+        JOIN users u ON u.id = r.user_id WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')
+        AND (NOT ? OR COALESCE(r.checked_in_at, 0) = 0) AND NOT (? AND u.n_remind)
+        AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = r.user_id AND b.kind = 'event_changed'
+            AND b.ref LIKE ? AND b.sent_at IS NULL AND b.error IS NULL)""",
+        eid, soon, quiet and not soon, f"event:{eid}:%", after=core.now() if soon or moved else core.now() + 600)  # always on
     if placed and after["place"]:
         con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
                     (core.next_update_id(con), eid, v.id, f"📍 → {after['place']}", core.now()))
@@ -262,6 +277,8 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
     con.execute("""UPDATE events SET status = 'published', published_at = ?, updated_at = ?, silent_publish = ?
         WHERE id = ?""", (core.now(), core.now(), int(not announce), eid))
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it
+    from .. import roll  # imports logic: here, not at the top
+    roll.seatless(con, eid)
     told = None
     if announce:
         if e["visibility"] == "leaders":  # every invited leader hears at once (always on)
@@ -337,9 +354,10 @@ def set_reg_until(con, v: Viewer, eid: int, until: object) -> dict:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .cohosts import changed as cohost_changed, tell as cohost_tell  # noqa: E402
-from .seats import _remind, end_of, notify, notify_many, promote, sees_school  # noqa: E402
+from .seats import _remind, end_of, notify, notify_many, promote, sees_school, sweep_holds  # noqa: E402
 from .daily import _memo  # noqa: E402
-from .queues import _video  # noqa: E402
+from .queues import _video, retire_videos  # noqa: E402
+from .account.settings import retire  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402
-from .evfields import (campus_place, clean_event, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
+from .evfields import (campus_place, clean_event, in_main, online_fields, _meeting_ok, _cover, _focus, _pictures, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
     _school_only, _own_tr)

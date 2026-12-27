@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import string
 
-from kbtu import casting, logic, outbox, texts
+from kbtu import casting, casting_slots, logic, outbox, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_round_place import ANN, BOB, CAT, EVE, HOUR, PRES, T0, _setup
 
@@ -69,7 +69,7 @@ def test_the_time_gate_and_the_team_only(env, monkeypatch):
     assert _call(c, slot["a"], who=ANN).status_code == 403
     assert _call(c, slot["b"]).status_code == 409  # starts in five hours
     b = next(s for s in c.get(f"/api/rounds/{rid}/slots", headers=tma(PRES)).json() if s["id"] == slot["b"])
-    assert b["call"]["opensAt"] == b["startsAt"] - casting.CALL_AHEAD  # shown dim until two hours before
+    assert b["call"]["opensAt"] == b["startsAt"] - casting_slots.CALL_AHEAD  # shown dim until two hours before
     assert _call(c, 999999).status_code == 404
     clock[0] = T0 + 4 * HOUR  # A (14:00-16:00) is over, B starts in an hour
     assert _call(c, slot["a"]).status_code == 409 and _call(c, slot["b"]).status_code == 200
@@ -123,5 +123,6 @@ def test_an_invited_applicant_still_sees_the_round_after_the_intake_closed(env, 
     you = lambda tg: logic.Viewer(con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0], "user", True)  # noqa: E731
     seen = casting.view(con, you(BOB), oid)
     assert seen and not seen["open"] and seen["mine"]["invited"]  # invited, no result: their time and the call, no new applications
-    assert casting.view(con, you(EVE), oid) is None  # shortlisted, never invited
+    eve = casting.view(con, you(EVE), oid)  # shortlisted, never invited: sent, and nothing of the team's steps
+    assert eve["mine"]["stage"] == "sent" and not eve["mine"]["invited"] and "counts" not in eve and "groupLink" not in eve
     assert c.post(f"/api/rounds/{rid}/apply", headers=tma(BOB), json={"departments": [], "answers": {}}).status_code != 200

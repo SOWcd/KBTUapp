@@ -17,11 +17,10 @@ import anyio.to_thread
 import httpx
 
 from . import db, logic, media, portal, receipt, texts
-from .bot import FRESH, _bot_room, _student, _tg
+from .bot import FRESH, _answer, _bot_room, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
 from .logic import notifications, now, one, rows, web_auth
-from .logic.account.settings import _Taken
 from .logic.core import ApiError
 
 log = logging.getLogger("kbtu.bot")
@@ -254,12 +253,14 @@ def _sched_named(msg: dict) -> bool:
     return name.endswith(SCHED_FILES) or name.endswith(tuple("_" + e[1:] for e in SCHED_FILES)) or mime in SCHED_MIMES
 
 
-async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict | None:
+async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict, pick: str = "") -> dict | None:
     """A student's week from the portal's schedule page (portal.py; Share -> Web Archive ->
     Telegram -> the bot): it replaces their classes when the page's name is theirs (the Microsoft one), each class
     keeping its names in the languages sent before (the portal switched to another language, the page sent again).
     The answer has counts and language names only. The file is read in memory and never kept; nothing of the page
-    goes to the log. The student ID on it, once the name matched, may correct the account's (_page_sid)."""
+    goes to the log. A page with another student ID than the account's changes nothing. When the page
+    doesn't say its term, the answer names the one taken and has a button for the other; `pick`: the term they tapped (the
+    answer replies to the file's own message, as a receipt's does, so the tap reads the same file)."""
     chat = msg.get("chat") or {}
     if not cfg.enable_timetable or chat.get("type") != "private":
         return None
@@ -286,55 +287,36 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     # the Cyrillic names or the Latin ones (the portal may write either, transliterated its own way)
     if not any(portal.same_person(week.name, f or "", l or "") for f, l in ((u["first_name"], u["last_name"]), (u["first_lat"], u["last_lat"]))):
         return say("sched_other")
-    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
+    # a namesake's page ("Testov A." is Ali's and Aru's) or a typo in my ID: the page can't tell which, so nothing changes
+    # and I'm told, the same whether anyone holds that ID or not. Staff have no ID of their own to compare.
+    if week.sid and week.sid != u["student_id"] and not logic.core.is_staff(u):
+        return say("sched_sid", "me", sid=week.sid)
+    term, other = logic.week_terms(con, u["id"], week.dates(time.strftime("%Y-%m-%d", time.gmtime(logic.core.now() + logic.core.TZ))), week.lessons)
+    if pick and pick != term:
+        term, other = pick, term
+    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"], term=term, other=other, pick=bool(pick))
     if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
-    if cfg.enable_kbtu_signin:
-        await asyncio.to_thread(_page_sid, con, u["id"], week.sid, tg_id=chat["id"])
+
+    def termed(body: dict, saved: bool = True) -> dict:
+        if not other:
+            return body
+        words = texts.pick(texts.SCHED_TERM, lang)
+        to = other if saved else max(term, other, key=logic.account.schedules._rank)  # refused: the later term is the one to say it is
+        keys = [*body.get("reply_markup", {}).get("inline_keyboard", []), [{"text": words[to[5:]][1], "callback_data": f"st:{to}"}]]
+        return {**body, "text": body["text"] + ("\n" + words[term[5:]][0] if saved else ""), "reply_markup": {"inline_keyboard": keys},
+                "reply_parameters": {"message_id": msg.get("message_id")}}
+    if got.get("old"):
+        return termed(say("sched_old"), False)
     page, words = got["lang"], texts.pick(texts.SCHED_LANG, lang)
     same, changes = page in got["had"], got["added"] + got["removed"] + got["moved"]
-    if not got["was"] or not page or not same and len(got["has"]) < 2:
-        return say("sched_ok", "sched", n=len(week.lessons))  # the first week, or a new language with nothing of the old left
+    if pick or not got["was"] or not page or not same and len(got["has"]) < 2:
+        return termed(say("sched_ok", "sched", n=len(week.lessons)))  # the first week, or a new language with nothing of the old left
     said = (texts.bot_message(lang, "sched_same", language=words[page]) if same else
             texts.bot_message(lang, "sched_added", language=words[page], languages=", ".join(words[x] for x in got["has"])))[0]
     if changes or same:
         said += " " + texts.bot_message(lang, "sched_changed" if changes else "sched_nochange", n=changes)[0]
-    return _reply(chat["id"], said, texts.bot_message(lang, "sched_ok", n=len(week.lessons))[1], "sched", cfg)
-
-
-def _page_sid(con, uid: int, sid: str | None, *, tg_id: int | None = None) -> None:
-    """The student ID on a page whose name matched, written over the account's when it differs, silently, with the
-    audit line `kbtu.admin fix sid` leaves (old and new). A saved page is plain HTML anyone can edit, so it is trusted
-    no further than a typo: the same year and degree letter only (those decide the perks: a 1st-year bachelor's free
-    seats), and only as the account's one correction (My data's `fixed`, which this spends: after it a page is a
-    suggestion for support, an audit line, or an edited one could take a classmate's unclaimed ID). One held by another
-    account is left and the founder hears (no ID in the notice or the log). Tries count with Settings' (sid_tries). All
-    under one write lock: a parallel PATCH /api/me can't change the ID between the year check and the write."""
-    if not sid:
-        return
-    with db.tx(con):
-        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
-            return
-        s = one(con, "SELECT student_id, consent_version, manual, fixed FROM students WHERE user_id = ?", uid)
-        if not s or s["manual"] or logic.core.is_staff(s) or s["student_id"] == sid:
-            return  # unconfirmed: its name is self-typed, so a page "matching" it proves nothing; staff: a placeholder ID
-        if logic.sid_tries(con, uid) >= 5:
-            return
-        fixed = list(filter(None, s["fixed"].split(",")))
-        left = ("sid_page_year" if re.sub(r"\d+$", "", s["student_id"]) != re.sub(r"\d+$", "", sid)
-                else "sid_page_fixed" if "student_id" in fixed else None)
-        if left:
-            logic.log_action(con, None, left, f"user:{uid}")
-            return
-        try:
-            logic.fix_identity(con, uid, "student_id", sid, admin=True)
-            con.execute("UPDATE students SET fixed = ? WHERE user_id = ?", (",".join([*fixed, "student_id"]), uid))
-        except _Taken:
-            logic.log_action(con, None, "sid_page_taken", f"user:{uid}")
-            for (f,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND tg_id > 0"):
-                logic.notify(con, f, "sid_page_clash", f"sp:{uid}:{now() // 86400}")
-        except ApiError:  # an ID the app doesn't take (a course out of range): left
-            pass
+    return termed(_reply(chat["id"], said, texts.bot_message(lang, "sched_ok", n=len(week.lessons))[1], "sched", cfg))
 
 
 def _reply(chat: int, text: str, button: str | None = None, start: str = "", cfg: Config | None = None, keys: list | None = None) -> dict:
@@ -344,7 +326,7 @@ def _reply(chat: int, text: str, button: str | None = None, start: str = "", cfg
     return body
 
 
-async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: int | None = None, again: bool = False) -> dict | None:
+async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: int | None = None, update_id: int | None = None) -> dict | None:
     """A receipt sent to the bot (Kaspi → Share → Telegram → the bot): it goes to the sender's seat on hold, the
     only one, or the one they pick (the buttons answer the receipt's own message, so the pick finds the file in
     reply_to_message: nothing to keep in between). The answer to send, or None for a group chat."""
@@ -368,15 +350,20 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             return say("receipt_ok_team", f"ev_{eid}", title=title)
         return say("receipt_ok", f"tk_{eid}", title=title)
     viewer = logic.Viewer(u["id"], u["role"], True)
-    # again: the last process died in the middle of this very receipt (bot.hear). Taken already: the same answer, never
-    # "no seat on hold" (its seat isn't on hold any more), and never a second seat that went on hold meanwhile
-    if again and (e := one(con, """SELECT e.* FROM receipts c JOIN registrations r ON r.id = c.registration_id
-            JOIN events e ON e.id = r.event_id WHERE r.user_id = ? AND r.status = 'going' AND c.via = 'bot'
-            AND c.created_at >= ? AND (? IS NULL OR e.id = ?) ORDER BY c.id DESC""", u["id"], int(msg.get("date") or 0) - 60, eid, eid)):
-        return taken(e["id"], e["title"], logic.card(con, viewer, e))
+    # The bot processes updates in order. Its last committed receipt identifies an exact update, even if
+    # the process stopped before acknowledging it or another event got a hold in the meantime.
+    replay_key = f"{cfg.bot_token.split(':', 1)[0]}:{update_id}:" if update_id is not None else None
+    if replay_key and (last := one(con, "SELECT value FROM meta WHERE key = 'bot_receipt'")) and last[0].startswith(replay_key):
+        e = one(con, """SELECT e.* FROM registrations r JOIN events e ON e.id = r.event_id
+            WHERE r.user_id = ? AND r.status = 'going' AND e.status = 'published' AND e.id = ?""",
+                u["id"], int(last[0][len(replay_key):]))
+        return taken(e["id"], e["title"], logic.card(con, viewer, e)) if e else explain("receipt_none")
     logic.sweep_holds(con)
     holds = rows(con, """SELECT e.id, e.title FROM registrations r JOIN events e ON e.id = r.event_id
-        WHERE r.user_id = ? AND r.status = 'hold' ORDER BY r.hold_until""", u["id"])
+        WHERE r.user_id = ? AND (r.status = 'hold' OR r.status = 'going' AND e.guest_list = 1
+            AND NOT EXISTS (SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.created_at >= r.created_at))
+        AND r.hold_until >= ? AND e.status = 'published'
+        AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY r.hold_until""", u["id"], now(), logic.NO_END, now())
     if eid is None and len(holds) > 1:
         if not _bot_room("receipt_pick", chat["id"]):
             return None
@@ -398,26 +385,30 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             logic.receipt_open(con, viewer, eid)
     except logic.ApiError as exc:
         return explain("receipt_wait" if exc.code == "rate_limited" else "receipt_none")
+    root = Path(cfg.db_path).resolve().parent / "receipts"
     try:
         r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getFile", params={"file_id": f.get("file_id")})
         path = r.json()["result"]["file_path"]
         data = (await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{path}")).content
-        saved, read = await asyncio.to_thread(receipt.take, data, Path(cfg.db_path).resolve().parent / "receipts")  # as app.py
+        saved, read = await asyncio.to_thread(receipt.take, data, root)  # as app.py
     except receipt.NotReceipt:
         return say("receipt_not")
     except (httpx.HTTPError, ValueError, KeyError, TypeError, media.BadImage) as exc:
         log.warning("receipt: %s", type(exc).__name__)
         return say("receipt_bad")
-    root = Path(cfg.db_path).resolve().parent / "receipts"
     try:
         with db.tx(con):
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", viewer.id, chat["id"]):
                 raise ApiError("forbidden")
             c, gone = logic.add_receipt(con, viewer, eid, saved, read, via="bot")
-    except logic.ApiError:  # the hold ran out while the file was read: the picture goes, unless a row has the same one
-        media.drop(root, [] if one(con, "SELECT 1 FROM files WHERE path = ?", saved["path"]) else [saved["path"]])
-        return say("receipt_none")
-    media.drop(root, gone)  # the one it replaced
+            if replay_key:
+                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bot_receipt', ?)", (f"{replay_key}{eid}",))
+    except BaseException as exc:
+        media.drop(root, [saved["path"]])  # every upload has its own path
+        if isinstance(exc, ApiError):
+            return say("receipt_none")
+        raise
+    media.drop(root, gone)
     return taken(eid, next(h["title"] for h in holds if h["id"] == eid), c)
 
 
@@ -495,7 +486,7 @@ async def _login_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg: d
         web_auth.bot_delivered(con, signed[0], chat)
 
 
-async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bool = False) -> None:
+async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id: int | None = None) -> None:
     """A tap on the bot's buttons under a message they answer: "which event" for a receipt (rc:); and on the forum's
     cards (ct:, ps:). The question turns into the answer; someone else's tap does nothing."""
     msg, data = cq.get("message") or {}, str(cq.get("data") or "")
@@ -530,11 +521,24 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
             await _tg(cfg, http, "editMessageReplyMarkup", {
                 "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"], "reply_markup": {"inline_keyboard": kb[:1]}})
         return
+    if i := re.fullmatch(r"ir:(\d+)", data):  # an important post's Read: the tapper's own notice, no app needed
+        u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
+        if u and logic.newsfeed.read_notice(con, u["id"], int(i[1])) and msg.get("message_id") \
+                and (kb := (msg.get("reply_markup") or {}).get("inline_keyboard")):
+            await _tg(cfg, http, "editMessageReplyMarkup", {
+                "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                "reply_markup": {"inline_keyboard": [r for row in kb if (r := [b for b in row if b.get("callback_data") != data])]}})
+        return
     if e := re.fullmatch(r"ee:(\d+):([yn])", data):  # has the event ended? (logic/evend.py): my own ask's answer, the first one
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u and msg.get("message_id") and logic.evend.answer(con, u["id"], int(e[1]), e[2] == "y"):
-            await _tg(cfg, http, "editMessageText", {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
-                                                     "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
+            await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                                      "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
+        return
+    if x := re.fullmatch(r"fx:([pr]):(\d+)", data):  # Remove under a forum text the AI doubts: the founder's alone (fchannel_free)
+        if msg.get("message_id") and (left := logic.fchannel.flag_tap(con, sender, msg, x[1], int(x[2]), data)):
+            await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                                      "text": left[0], "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": left[1]}})
         return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
@@ -562,24 +566,28 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
             said = {"accepted": "contact_yes", "declined": "contact_no"}.get(st or "", "contact_gone")
         chat, thanks = (msg.get("chat") or {}).get("id"), texts.bot_message(u["lang"], said)[0]
         if f[5]:  # the post stays with its link; the question's buttons give way to the thanks
-            await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "text": f"{msg.get('text', '')}\n\n{thanks}",
-                                                     "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": [
-                                                         r for r in (msg.get("reply_markup") or {}).get("inline_keyboard", []) if all("url" in b for b in r)]}})
+            await _answer(cfg, http, {"chat_id": chat, "message_id": msg["message_id"], "text": f"{msg.get('text', '')}\n\n{thanks}",
+                                      "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": [
+                                          r for r in (msg.get("reply_markup") or {}).get("inline_keyboard", []) if all("url" in b for b in r)]}})
             return
-        await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
-                                                 "text": thanks, "reply_markup": {"inline_keyboard": []}})
+        await _answer(cfg, http, {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
+                                  "text": thanks, "reply_markup": {"inline_keyboard": []}})
+        return
+    if (s := re.fullmatch(r"st:(\d{4}-(?:spring|summer|fall))", data)) and same_sender and _sched_file(orig):  # which term a timetable is for: the file, taken again
+        if body := await _schedule(cfg, http, con, orig, s[1]):
+            await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
         return
     if not m or not same_sender:
         return
     if m[1] == "fo":  # another organisation: its name, typed as an answer to this (fwd_asked)
         if announcement(orig):
             link = f"https://{cfg.domain}/?fwd={orig['message_id']}"
-            await _tg(cfg, http, "sendMessage", {**_reply(msg["chat"]["id"], texts.bot_message(_lang(con, msg), "fwd_find", link=link)[0]),
-                                                 "reply_markup": {"force_reply": True}, "link_preview_options": {"is_disabled": True}})
+            await _answer(cfg, http, {**_reply(msg["chat"]["id"], texts.bot_message(_lang(con, msg), "fwd_find", link=link)[0]),
+                                      "reply_markup": {"force_reply": True}, "link_preview_options": {"is_disabled": True}})
         return
     if m[1] == "fw":  # which club a forwarded announcement is for: the forward itself, taken again with the pick
         body = await _forward(cfg, http, con, orig, int(m[2])) if announcement(orig) else None
     else:
-        body = await _receipt(cfg, http, con, orig, int(m[2]), again) if _file(orig) else None
+        body = await _receipt(cfg, http, con, orig, int(m[2]), update_id) if _file(orig) else None
     if body:
-        await _tg(cfg, http, "editMessageText", {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
+        await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})}, update_id)

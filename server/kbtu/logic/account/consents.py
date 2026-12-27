@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ...db import tx
-from ..core import ApiError, Viewer, one
+from ..core import ApiError, Viewer, one, rows
 
 
 CONSENT = "2026-12-22"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
@@ -58,6 +58,16 @@ def dm_on(con, v: Viewer, eid: object) -> dict:
 
 def keep_me(con, v: Viewer) -> dict:
     with tx(con):
+        # private answers that came while I was leaving were kept from me (fchannel_plus.thread): staying, I hear of them
+        from ..fchannel_bot import _comment_note
+        from .deletion import DELETE_WAIT
+        for (pid,) in rows(con, """SELECT DISTINCT r.post_id FROM fchan_private r JOIN fchan_posts p ON p.id = r.post_id
+                JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND r.deleted = 0 AND r.created_at >= u.delete_at - ?
+                AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = r.user_id AND r.anon = 0)""",
+                v.id, DELETE_WAIT):
+            _comment_note(con, pid, 0, False)
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:
+            wait_log(con, v.id, " dmp")  # a copy from these days would delete me at its deadline
         con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (v.id,))
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
     return me(con, v)
@@ -69,4 +79,5 @@ def keep_me(con, v: Viewer) -> dict:
 from . import badges, deletion, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatsync, core  # noqa: E402
 from ..seats import notify  # noqa: E402
+from .journal import wait_log  # noqa: E402
 from .me_page import me  # noqa: E402

@@ -24,7 +24,7 @@ def photo_room(con, v: Viewer) -> None:
     with tx(con):
         core.need_current_student(con, v)
         n = photo_slot(con, v.id)
-    if n > fchannel.PHOTO_UPLOADS:
+    if n > fchannel.PHOTO_UPLOADS * (fchannel.FLOOD if fchannel.on(con, "free") else 1):
         raise ApiError("rate_limited", "photos")
 
 
@@ -44,8 +44,10 @@ def add_photo(con, v: Viewer, saved: dict) -> dict:
         raise ApiError("bad_input", "photo_shape")
     with tx(con):
         core.need_current_student(con, v)
-        fid = con.execute("INSERT INTO fchan_photos (user_id, path, width, height, color, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                          (v.id, saved["path"], saved["width"], saved["height"], saved["color"], core.now())).lastrowid
+        # Old composers can still hold a swept id from before this sequence was introduced.
+        fid = core.next_id(con, "fchan_photos", floor=core.now())
+        con.execute("INSERT INTO fchan_photos (id, user_id, path, width, height, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (fid, v.id, saved["path"], saved["width"], saved["height"], saved["color"], core.now()))
     return {"id": fid} | _pic(saved)
 
 
@@ -58,8 +60,10 @@ def _photos(con, ids, own=()) -> dict[int, list[dict]]:
     """The posts' photos in order, one query for all of them; on my own posts (own) with their ids, for Edit to name."""
     ids = list(ids)
     out: dict[int, list[dict]] = {}
-    for r in rows(con, f"SELECT * FROM fchan_photos WHERE post_id IN ({','.join('?' * len(ids))}) ORDER BY post_id, n", *ids) if ids else []:
-        out.setdefault(r["post_id"], []).append(_pic(r) | ({"id": r["id"]} if r["post_id"] in own else {}))
+    for r in rows(con, f"""SELECT f.*, p.status FROM fchan_photos f JOIN fchan_posts p ON p.id = f.post_id
+            WHERE f.post_id IN ({','.join('?' * len(ids))}) ORDER BY f.post_id, f.n""", *ids) if ids else []:
+        pic = lend(_pic(r)) if r["status"] == "hidden" else _pic(r)  # its author's and the moderators' alone
+        out.setdefault(r["post_id"], []).append(pic | ({"id": r["id"]} if r["post_id"] in own else {}))
     return out
 
 
@@ -84,18 +88,20 @@ def pics_gone(con, root, prefix="fchpic:") -> None:
 
 def reported(con, pid: int) -> None:
     """moderation.report on a post with photos: PHOTO_HIDE_AT distinct people's open reports, and no moderator kept it
-    before, take it out of the channel at once (a picture can't wait for the queue); the reports stay open, the
+    before, hide it at once (a picture can't wait for the queue), its messages leaving after the undo minute as any
+    take-down's (a Keep inside it saves the comments); the reports stay open, the
     moderator's call removes it for good or brings it back (moderation.resolve_report). Words alone wait in the queue."""
     # a moderator's keep holds for what they saw: an edit after it (new photos) is judged again
     if not _has_photos(con, pid) or one(con, """SELECT 1 FROM reports r JOIN fchan_posts p ON p.id = r.target_id WHERE r.target = 'fpost' AND r.target_id = ?
             AND r.status = 'dismissed' AND COALESCE(r.resolved_at, 0) >= COALESCE(p.edited_at, 0)""", pid):
         return
-    if one(con, "SELECT COUNT(DISTINCT reporter_id) FROM reports WHERE target = 'fpost' AND target_id = ? AND status = 'open'", pid)[0] < PHOTO_HIDE_AT:
+    if one(con, """SELECT COUNT(DISTINCT r.reporter_id) FROM reports r JOIN students s ON s.user_id = r.reporter_id AND s.manual = 0
+            WHERE r.target = 'fpost' AND r.target_id = ? AND r.status = 'open'""", pid)[0] < PHOTO_HIDE_AT:  # a guest's (iPhone) waits for a moderator
         return
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live'", pid)
     if p:
-        _unpost(con, p, "moderator")
-        _post_off(con, pid)
+        _unpost(con, p, "moderator", fchannel.UNDO_WINDOW)
+        _post_off(con, pid, fchannel.UNDO_WINDOW)
         _edits_off(con, pid)
         con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'reports', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         log_action(con, None, "fchan_auto_hide", f"fchan:{pid}")
@@ -103,6 +109,7 @@ def reported(con, pid: int) -> None:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from .held import lend  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_edits import _edits_off  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

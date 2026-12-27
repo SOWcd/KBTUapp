@@ -4,6 +4,7 @@
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Building from '@lucide/svelte/icons/building-2';
+  import Globe from '@lucide/svelte/icons/globe';
   import MedalIcon from '@lucide/svelte/icons/medal';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
@@ -22,14 +23,15 @@
   import MessageSquareHeart from '@lucide/svelte/icons/message-square-heart';
   import { untrack, type Component, type Snippet } from 'svelte';
   import { api, staffEvents, type AdminOrg, type EventCard, type OrgRef, type StaffRow } from '../../lib/api';
-  import { hit } from '../../lib/clubs';
-  import { hit as match } from '../../lib/search';
+  import { clubHit as hit, hit as match } from '../../lib/search';
   import { CATALOG, manualMedal, manualTitle, type Manual } from '../../lib/awards';
   import { adminOrgs, byRecent, loadAdminOrgs, orgLine } from '../../lib/state/adminOrgs.svelte';
-  import { data, eventById, loadInbox } from '../../lib/state/data.svelte';
+  import { data, eventById } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { relDay } from '../../lib/time';
   import Poster from '../../ui/Poster.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { inApp } from '../../lib/native';
   import { session } from '../../lib/state/session.svelte';
   import { open, type Overlay } from '../../lib/state/ui.svelte';
   import { fmtNum, i18n, t } from '../../lib/i18n/index.svelte';
@@ -49,6 +51,7 @@
   import AdminQueue from './AdminQueue.svelte';
   import AdminStats from './AdminStats.svelte';
   import AdminAwards from './AdminAwards.svelte';
+  import AdminOutside from './AdminOutside.svelte';
   import AdminPeople from './AdminPeople.svelte';
   import AdminNotify from './AdminNotify.svelte';
   import AdminOrgPane from './AdminOrg.svelte';
@@ -107,13 +110,14 @@
     // a client's deployment: the organiser's member list people confirm themselves against (lazy: KBTU never loads it)
     { icon: ListChecks, title: sw('adm.memberList'), to: () => void import('./AdminMembers.svelte').then((m) => open(m.default, {})), on: admin && !!session.me?.memberList },
     { icon: Building, title: sw('adm.clubs'), to: () => sheets.adminClubs(), on: admin },
+    { icon: Globe, title: sw('out.title'), to: () => open(AdminOutside, {}), on: admin },
     { icon: MedalIcon, title: sw('adm.awards'), to: () => open(AdminAwards, {}), on: admin },
     { icon: Bell, title: sw('adm.notify'), to: () => open(AdminNotify, {}) },
     { icon: TelegramMark, title: sw('adm.chats'), to: () => sheets.adminChats() },
     { icon: MessagesSquare, title: sw('adm.forumChannel'), to: () => sheets.adminForum() },
     { icon: ChartNoAxesColumn, title: t('research.requests'), to: () => sheets.adminResearch(), count: data.researchRequests?.filter((r) => !r.approved).length ?? 0 },
-    { icon: HandHeart, title: t('sp.queue'), to: () => sheets.adminDonations(), count: data.donations?.filter((d) => d.status === 'pending').length ?? 0, on: owner },
-    { icon: Gift, title: t('santa.repTitle'), to: () => sheets.santaReports(), count: data.inbox?.santa ?? 0, on: !!data.inbox?.santa },
+    { icon: HandHeart, title: t('sp.queue'), to: () => sheets.adminDonations(), count: data.donations?.filter((d) => d.status === 'pending').length ?? 0, on: owner && !inApp }, // no donations in the iPhone app
+    { icon: Gift, title: sw('santa.repTitle'), to: () => sheets.santaReports(), count: data.inbox?.santa ?? 0, on: !!data.inbox?.santa },
     { icon: Mail, title: sw('ppa.repTitle'), to: () => sheets.penpalReports(), count: data.inbox?.penpal ?? 0, on: !!data.inbox?.penpal },
     // what people told the creator from the app: anonymous lines and offers to help, the unread on the row
     { icon: MessageSquareHeart, title: t('vo.title'), to: () => sheets.adminVoices(), count: data.inbox?.voices ?? 0, on: admin },

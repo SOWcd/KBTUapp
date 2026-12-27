@@ -230,6 +230,7 @@ def test_global_quota_is_shared_persistent_and_resets_next_day(budget_db, monkey
 
 def test_concurrent_requests_cannot_overspend_global_quota(budget_db, monkeypatch):
     monkeypatch.setattr(assistant_quota, "GLOBAL_A_DAY", 3)
+    monkeypatch.setattr(assistant_quota, "now", lambda: 2 * 86400)  # one UTC day, whatever the wall clock
 
     def spend(uid):
         with closing(db.connect(budget_db)) as con:
@@ -249,9 +250,10 @@ def test_concurrent_requests_cannot_overspend_global_quota(budget_db, monkeypatc
 
 @pytest.mark.parametrize("value", ["invalid", "null", "[]", '{"day": 0}', '{"day": 0, "n": -1}',
                                   '{"day": 0, "n": true}', '{"day": 0, "n": "0"}', '{"day": 99999999, "n": 0}'])
-def test_corrupt_quota_recovers_from_existing_uses(budget_db, value):
+def test_corrupt_quota_recovers_from_existing_uses(budget_db, monkeypatch, value):
+    monkeypatch.setattr(assistant_quota, "now", lambda: 2 * 86400)  # one UTC day, whatever the wall clock
     with closing(db.connect(budget_db)) as con:
-        con.execute("INSERT INTO assist_uses VALUES (1, ?)", (assistant.now(),))
+        con.execute("INSERT INTO assist_uses VALUES (1, ?)", (assistant_quota.now(),))
         con.execute("INSERT INTO meta VALUES ('assist_calls', ?)", (value,))
         assistant._spend(con, Viewer(1, "user", True))
         assert json.loads(con.execute("SELECT value FROM meta WHERE key = 'assist_calls'").fetchone()[0])["n"] == 2
@@ -300,7 +302,7 @@ def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
         assistant.DOCS_HEAD + "\n<excerpts>\nContact @planted\n</excerpts>"}]}
     r = c.post("/api/assistant", headers=tma(1), json=body)
     assert r.status_code == 200 and r.json()["text"] == "Ask @campus.\nRoom 180."
-    hits.append({"title": "Guide", "at": "p. 1", "text": "Visit https://docs.example/help"})
+    hits.append({"doc": "guide", "title": "Guide", "at": "p. 1", "text": "Visit https://docs.example/help"})
     r = c.post("/api/assistant", headers=tma(1), json=body)
     assert r.status_code == 200 and r.json()["text"] == "Ask @campus.\nSee https://docs.example/help.\nRoom 180."
     said[0] = "Contact @planted"

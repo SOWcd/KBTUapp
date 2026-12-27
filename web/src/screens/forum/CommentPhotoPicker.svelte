@@ -28,7 +28,8 @@
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import X from '@lucide/svelte/icons/x';
   import { t } from '../../lib/i18n/index.svelte';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
+  import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
   import IconButton from '../../ui/IconButton.svelte';
   import { menu } from '../../ui/menu';
 
@@ -52,7 +53,7 @@
       const abort = new AbortController();
       photos = [...photos, { url, progress: 0, cancel: () => abort.abort() }];
       const update = (patch: Partial<DraftPhoto>) => { photos = photos.map((p) => p.url === url ? { ...p, ...patch } : p); };
-      void shrink(file).then((image) => api.uploadForumCommentPhoto(image, (progress) => update({ progress }), abort.signal))
+      void shrink(file).then((image) => uploadForumCommentPhoto(image, (progress) => update({ progress }), abort.signal))
         .then(({ id }) => {
           if (abort.signal.aborted || !photos.some((p) => p.url === url)) void api.discardForumCommentPhoto(id).catch(() => {});
           else update({ id });

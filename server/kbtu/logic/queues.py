@@ -130,6 +130,7 @@ def video_shape(x: sqlite3.Row) -> dict:
                        "blur": "", "color": x["color"]} if ready else None, "error": x["error"]}
 
 
+UNUSED_VIDEOS = 4  # a person's ready clips on no event kept for an unsaved editor (as account.settings.UNUSED_COVERS)
 VIDEO_IDLE = 1800  # no piece for this long: given up (a dropped line, the editor closed); an 8 MB piece on a slow line takes minutes
 
 
@@ -145,13 +146,12 @@ def new_video(con, v: Viewer, size, wide: object = False, uploads: Path | None =
     with tx(con):
         core.upload_attempt(con, v, "video")  # completed and failed encodes also spend a slot
         if uploads is not None:
-            for r in rows(con, "SELECT id, created_at FROM videos WHERE owner_id = ? AND status = 'uploading'", v.id):
-                f = uploads / str(r["id"])
-                if max(r["created_at"], int(f.stat().st_mtime) if f.is_file() else 0) < core.now() - VIDEO_IDLE:
-                    con.execute("UPDATE videos SET status = 'failed', error = 'abandoned' WHERE id = ?", (r["id"],))
-                    f.unlink(missing_ok=True)
+            _give_up(con, uploads, v.id)
         if one(con, "SELECT COUNT(*) FROM videos WHERE owner_id = ? AND status IN ('uploading', 'queued', 'working')", v.id)[0] >= 2:
             raise ApiError("rate_limited")
+        # clips made and put on no event: the newest few wait for the editor's Save, the rest would only fill the disk
+        retire_videos(con, *(r[0] for r in rows(con, f"""SELECT id FROM videos WHERE owner_id = ? AND status = 'ready' AND id NOT IN {_ON_EVENT}
+            ORDER BY id DESC LIMIT -1 OFFSET ?""", v.id, UNUSED_VIDEOS)))
         # an id never used: the upload's file is uploads/<id>, and a swept newest row's leftover file or stale editor tab
         # would otherwise land on the next upload
         vid = core.next_id(con, "videos")
@@ -220,13 +220,35 @@ def video_done(con, vid: int, out: dict | None, error: str | None = None) -> Non
     core._SHARED.clear()  # a card shows its video once ready: here at once (other workers: core.SHARED_TTL)
 
 
-def stale_videos(con) -> list[tuple[int, str | None]]:
-    """Videos no event holds a day after their upload (replaced, taken off, the event deleted, or never saved): their
-    rows go; the caller deletes the files. (id, path)."""
+_ON_EVENT = """(SELECT video_id FROM events WHERE video_id IS NOT NULL
+                           UNION SELECT wide_video_id FROM events WHERE wide_video_id IS NOT NULL)"""
+
+
+def retire_videos(con, *vids: int | None) -> None:
+    """Ready videos no event holds any more: the rows go now, the files with the bot's next round (as settings.retire).
+    One still on its way waits for stale_videos. Inside the caller's tx."""
+    for vid in filter(None, set(vids)):
+        r = one(con, f"DELETE FROM videos WHERE id = ? AND status = 'ready' AND id NOT IN {_ON_EVENT} RETURNING path", vid)
+        if r and r["path"]:  # the same clip on another row: drain_deleted_files keeps its files
+            con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"del-file:media:{r['path']}",))
+
+
+def _give_up(con, uploads: Path, uid: int | None = None) -> None:
+    """Uploads with no piece for VIDEO_IDLE (one person's, or everyone's) fail, and the phone's own file goes."""
+    for r in rows(con, "SELECT id, created_at FROM videos WHERE status = 'uploading' AND (?1 IS NULL OR owner_id = ?1)", uid):
+        f = uploads / str(r["id"])
+        if max(r["created_at"], int(f.stat().st_mtime) if f.is_file() else 0) < core.now() - VIDEO_IDLE:
+            con.execute("UPDATE videos SET status = 'failed', error = 'abandoned' WHERE id = ?", (r["id"],))
+            f.unlink(missing_ok=True)
+
+
+def stale_videos(con, uploads: Path | None = None) -> list[tuple[int, str | None]]:
+    """Videos no event holds a day after their upload (never saved, or taken off before they were ready): their
+    rows go; the caller deletes the files. (id, path). uploads: where the pieces land, the idle ones given up."""
     with tx(con):
-        old = rows(con, """SELECT id, path FROM videos WHERE created_at < ? AND status != 'working'
-            AND id NOT IN (SELECT video_id FROM events WHERE video_id IS NOT NULL
-                           UNION SELECT wide_video_id FROM events WHERE wide_video_id IS NOT NULL)""", core.now() - 86400)
+        if uploads is not None:
+            _give_up(con, uploads)
+        old = rows(con, f"SELECT id, path FROM videos WHERE created_at < ? AND status != 'working' AND id NOT IN {_ON_EVENT}", core.now() - 86400)
         con.executemany("DELETE FROM videos WHERE id = ?", [(r["id"],) for r in old])
         # files are named by their content: the same clip kept by another row keeps its files
         return [(r["id"], None if r["path"] and one(con, "SELECT 1 FROM videos WHERE path = ?", r["path"]) else r["path"]) for r in old]

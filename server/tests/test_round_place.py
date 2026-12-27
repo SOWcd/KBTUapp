@@ -8,7 +8,7 @@ import string
 
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, casting, db, logic, outbox, texts
+from kbtu import app as server, casting, casting_slots, db, logic, outbox, texts
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -23,6 +23,7 @@ def _setup(env, monkeypatch):
     clock = [T0]
     set_clock(monkeypatch, lambda: clock[0])
     monkeypatch.setattr(casting, "now", lambda: clock[0])
+    monkeypatch.setattr(casting_slots, "now", lambda: clock[0])
     c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset())))
     ids = {tg: login(c, tg, f"p{tg}")["id"] for tg in (PRES, ANN, BOB, CAT, DAN, EVE)}
     con = db.connect(cfg.db_path)
@@ -38,11 +39,11 @@ def _setup(env, monkeypatch):
     a, b = con.execute(add, (rid, T0 + 2 * HOUR, 120)).lastrowid, con.execute(add, (rid, T0 + 5 * HOUR, 60)).lastrowid
     for tg in (ANN, BOB, CAT):
         casting.decide(con, boss, apps[tg], {"stage": "next"})
-    casting.invite(con, boss, rid)
+    casting_slots.invite(con, boss, rid)
     casting.decide(con, boss, apps[EVE], {"stage": "next"})  # shortlisted after the invitations went
     casting.decide(con, boss, apps[DAN], {"stage": "maybe"})
-    casting.book(con, you[ANN], rid, {"slotId": a})
-    casting.book(con, you[CAT], rid, {"slotId": b})
+    casting_slots.book(con, you[ANN], rid, {"slotId": a})
+    casting_slots.book(con, you[CAT], rid, {"slotId": b})
     return c, con, clock, rid, apps, {"a": a, "b": b}
 
 
@@ -96,7 +97,7 @@ def test_the_notice_is_about_the_edited_slot(env, monkeypatch):
     assert set(rows) == {apps[CAT], apps[BOB]}
     assert "17:00\u201318:00" in outbox._render(con, rows[apps[BOB]])[0] and "Hall 2" in outbox._render(con, rows[apps[BOB]])[0]
     bob = con.execute("SELECT user_id FROM round_apps WHERE id = ?", (apps[BOB],)).fetchone()[0]
-    casting.book(con, logic.Viewer(bob, "user", True), rid, {"slotId": slot["a"]})  # booked elsewhere before it went
+    casting_slots.book(con, logic.Viewer(bob, "user", True), rid, {"slotId": slot["a"]})  # booked elsewhere before it went
     assert outbox._render(con, rows[apps[BOB]]) is None and outbox._render(con, rows[apps[CAT]])
 
 
@@ -164,6 +165,19 @@ def test_three_notices_a_day(env, monkeypatch):
         assert _patch(c, slot["a"], f"Room {i}").status_code == 200
     r = _patch(c, slot["a"], "Room 99")
     assert r.status_code == 429 and con.execute("SELECT place FROM round_slots WHERE id = ?", (slot["a"],)).fetchone()[0] == "Room 3"
+
+
+def test_a_day_of_slots_can_move(env, monkeypatch):
+    """The limits are a slot's: everyone booked hears their own slot moved; who has no time yet still hears three a round."""
+    c, con, clock, rid, apps, slot = _setup(env, monkeypatch)
+    for i in range(3):
+        _patch(c, slot["a"], f"Hall {i}")
+        con.execute("UPDATE bot_outbox SET sent_at = ? WHERE kind = 'round_place'", (clock[0],))
+    assert _patch(c, slot["b"], "Hall 5").json()["notice"] == "sent"
+    assert [_app_of(x) for x in _notices(con) if not x["sent_at"]] == [apps[CAT]]  # not Bob: three already
+    for i in range(5):
+        assert _patch(c, slot["a"], f"Room {i}").status_code == 200
+    assert _patch(c, slot["a"], "Room 99").status_code == 429 and _patch(c, slot["b"], "Hall 6").status_code == 200
 
 
 def test_the_texts_name_the_same_fields():

@@ -24,12 +24,13 @@ def test_a_rooms_place_only_from_the_map(env, monkeypatch):
     ask = lambda q: c.post("/api/assistant", headers=tma(1), json={"q": q}).json()  # noqa: E731
 
     assert "first digit" not in assistant.SYSTEM and "Independence" not in assistant.SYSTEM  # the guessing rule is gone
-    r = ask("\u0413\u0434\u0435 404")                                       # "Where is 404"
-    assert "404: floor 4." in seen[-1] and r["actions"] == [{"type": "map", "room": "404"}]
-    r = ask("67")                                                           # not on the map
+    # asked with more than the place, so the model answers; "where is 404" alone needs none (test_assistant_quick.py)
+    r = ask("Is there a projector in 404")
+    assert "404: floor 4, the PF wing (Panfilov)." in seen[-1] and r["actions"] == [{"type": "map", "room": "404"}]
+    r = ask("Is there a projector in 67")                                   # not on the map
     assert "67: not on the app's map, its floor and place unknown" in seen[-1] and "67: floor" not in seen[-1]
     assert r["actions"] == []                                               # nothing made up opens
-    r = ask("\u0430\u0443\u0434 251\u0430")                                 # "aud 251a", the Cyrillic a: the map's 251a
-    assert "251a: floor 2, the Tole bi street side." in seen[-1] and r["actions"] == []              # the fake's Cyrillic room isn't the map's id
+    r = ask("\u043f\u0440\u043e\u0435\u043a\u0442\u043e\u0440 \u0432 251\u0430")  # "a projector in 251a", the Cyrillic a: the map's 251a
+    assert "251a: floor 2, the TB wing (Tole bi)." in seen[-1] and r["actions"] == []  # the fake's Cyrillic room isn't the map's id
     ask("\u043f\u0430\u0440\u0430 \u0432 10:30")                            # "class at 10:30": no room at all
     assert "Rooms the question names" not in seen[-1]

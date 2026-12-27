@@ -11,6 +11,7 @@
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
+  import { joinAsk, takeJoin } from './lib/state/join.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
@@ -18,8 +19,13 @@
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadNews, eventTeamChunk } from './lib/state/data.svelte';
+  import { loadCredits } from './lib/state/lists';
+  import { loadSupport, loadInbox } from './lib/state/staffData';
+  import { loadGallery } from './lib/state/gallery';
+  import { loadSkipped } from './lib/state/skips';
   import { opened } from './lib/greet';
+  import { ahead, lean } from './lib/lean';
   import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
@@ -28,6 +34,7 @@
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
   import { dayNo, nowTs } from './lib/time';
+  import { weekNow } from './lib/classes';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
@@ -43,17 +50,13 @@
   import './lib/map'; // its place in the import order; warmMap is lib/state/tabs.svelte.ts's
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
-  import { chessChallenges, deepLink, msBack } from './lib/state/links';
+  import { chessChallenges, deepLink, msBack, resume } from './lib/state/links';
   import { celebrate, dmHint, dmSheet, greet, installHint, tgComment, webLoginHint } from './lib/state/moments';
   import { liveAt } from './lib/state/live';
   import { keepLaunchCopy, loadMine } from './lib/state/keep.svelte';
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
-  import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
-  // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
-  // of its own fetched once the first screen is in, never where the pills are
-  let Assist = $state.raw<Component<{ inert?: boolean }>>();
-  if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
+  import { acted, CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
@@ -126,7 +129,7 @@
   });
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
-  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
+  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsLive && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
   const { built, pageReady, loadPage, prebuild } = shell;
@@ -146,7 +149,8 @@
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
-  const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
+  // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
+  const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -184,8 +188,8 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!covered && overlays.some((o) => !o.closing)) || !!backTo.fn));
-  $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
+  const backs = $derived(session.banned || session.revoked ? 0 : (covered ? 0 : overlays.filter((o) => !o.closing).length) + (backTo.fn ? 1 : 0)); // how many it closes, one by one
+  $effect(() => { if (backs) backButton.show(backs); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
     untrack(() => {
@@ -229,6 +233,17 @@
     untrack(() => { localize(data); localize(session.me); });
   });
 
+  // ---- an ask to come into the app's Telegram channel or group (lib/state/join.svelte.ts; nothing while the server's
+  // switch is off). Look B, a sheet: one of the launch's moments, queued when the first thing is opened, so it comes
+  // once that is closed and never at the entry; look A is a card in the Afisha's and the Forum's own flow ----
+  $effect(() => takeJoin(session.me?.join));
+  let joinQueued = false;
+  $effect(() => {
+    if (joinQueued || joinAsk.look !== 'b' || !joinAsk.ask || !overlays.length) return;
+    joinQueued = true;
+    moment(() => (joinAsk.ask ? lazy(() => import('./screens/join/JoinSheet.svelte'), { kind: joinAsk.ask }) : undefined));
+  });
+
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
   // (and after signing in later: a returning student may bring one)
   let booted = $state(false), wasStudent = false;
@@ -238,6 +253,7 @@
   $effect(() => {
     const st = !!session.me?.student;
     if (st !== wasStudent) untrack(() => void loadNews(true));
+    if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });
@@ -289,8 +305,8 @@
       if (inTelegram) {
         session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.off = snap.me?.off ?? []; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
       }
-      data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
-      data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
+      data.events = snap.events; data.orgs = snap.orgs; data.schedule = weekNow(snap.schedule, nowTs()); data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
+      data.scheduleReady = !!data.schedule.length; data.postsReady = !!snap.posts.length;
       // The photos can draw immediately. Add needs the current posting permission from loadGallery.
       data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
@@ -319,7 +335,7 @@
       const credits = settled.then(() => { if (!session.banned && !session.revoked) return loadCredits(); });
       if (session.banned || session.revoked) return;
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
-      requestAnimationFrame(() => setTimeout(warmNavigation));
+      if (lean()) ahead(warmNavigation, 0); else requestAnimationFrame(() => setTimeout(warmNavigation));
       // A Microsoft return without a start parameter can still carry a verified pending claim.
       const microsoftReturn = !!(session.me?.msPending || session.me?.msMove);
       // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
@@ -338,15 +354,25 @@
         // The greeting names the next class or event, so it still waits for the agenda.
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
-      if (tg.startParam) deepLink();
+      if (tg.startParam) {
+        deepLink();
+        const url = new URL(location.href);
+        if (!inTelegram && url.searchParams.has('startapp')) { url.searchParams.delete('startapp'); history.replaceState(history.state, '', url); } // once: a reload, or the next account here, must not run it again
+      }
       else if (microsoftReturn) msBack();
+      else if (session.me?.student) resume(); // confirmed while this page was gone (in Telegram, on another launch)
+      if (session.boardKnown && session.me && !session.me.student && !session.me.demo) acted.guest = () => {
+        if (session.me?.student) return;
+        try { if (localStorage.getItem('kb-guest')) return; localStorage.setItem('kb-guest', '1'); } catch { return; } // once on this device
+        count('guest.useful');
+      };
       void credits.then(() => {
         const v = data.credits?.version, k = `cr.asked.${v}`;
         if (data.credits?.mine?.consent !== null || data.credits?.mine == null || ui.gate) return;
         // marked asked as it shows, not as it queues: one the launch's budget dropped comes next launch
         moment(() => { try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; } sheets.creditAsk(); });
       });
-      setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
+      ahead(chunks.ticket, 1500); ahead(warmPages, 3000); ahead(warmChannel, 1800); ahead(warmSubjects, 3500); ahead(prebuild, 2500);
       setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
       webLoginHint();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.
@@ -400,9 +426,8 @@
     <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
-    {#if Assist && !ui.pills}<Assist inert={covered} />{/if}
+    <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

@@ -9,7 +9,7 @@ const V = data as unknown as {
   labels: Record<string, Row[]>; boxes: { old: Record<string, Box[]>; main: Record<string, Record<string, Box[]>> };
   rooms: Record<string, number[][]>[];
 };
-const PAPER: [string, string] = ['#ffffff', '#0d0d0d'];
+const PAPER: [string, string] = ['#ffffff', '#000000'];
 const OLD: Drawn = { rows: V.labels, boxes: V.boxes.old, paper: PAPER };
 
 /** a floor's labels on map `ver` (not ours: lib/mapgl.ts labelsOf). Uni-Q's: its numbers alone, each on a plate of the

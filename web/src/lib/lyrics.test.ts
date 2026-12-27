@@ -19,6 +19,8 @@ it('fills the word being sung, then the next', () => {
   expect(wordAt(o, 1, 4)).toEqual({ w: 1, f: 0.5 });
   expect(wordAt(o, 2.1, 4)).toEqual({ w: 2, f: 0.5 });  // the last word: HOLD (1.2 s) at most
   expect(wordAt(o, 1.7, 1.9)).toEqual({ w: 2, f: 0.5 }); // or until the line goes dark
+  expect(wordAt(o, 1, 4, [null, 0.75])).toEqual({ w: 1, f: 1 }); // its end marked: whole while the voice rests
+  expect(wordAt(o, 2.5, 4, [null, null, 3.5])).toEqual({ w: 2, f: 0.5 }); // or held longer than HOLD
   expect(wordAt(o, -1, 4)).toEqual({ w: 0, f: 0 });
 });
 
@@ -27,6 +29,7 @@ it('times every word of the anthem inside its line, in order', () => {
   for (const l of SUNG) {
     expect(l.o.length).toBe(l.w.length);
     expect(l.o.every((x, k) => k === 0 ? x === 0 : x > l.o[k - 1])).toBe(true);
+    l.e.forEach((x, k) => { if (x != null) { expect(x).toBeGreaterThan(l.o[k]); expect(l.t! + x).toBeLessThanOrEqual(l.end ?? s[l.i + 1]); if (k + 1 < l.o.length) expect(x).toBeLessThan(l.o[k + 1]); } });
     expect(l.t! + l.o[l.o.length - 1]).toBeLessThan(s[l.i + 1] ?? Infinity);
     if (l.end != null) expect(l.end).toBeGreaterThan(l.t! + l.o[l.o.length - 1]);
   }

@@ -4,6 +4,7 @@
   import Bell from '@lucide/svelte/icons/bell';
   import Bookmark from '@lucide/svelte/icons/bookmark';
   import Calendar from '@lucide/svelte/icons/calendar';
+  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -30,7 +31,7 @@
   import X from '@lucide/svelte/icons/x';
 
   // a name is added here when a screen needs it
-  export const ICONS = { 'arrow-left': ArrowLeft, bell: Bell, bookmark: Bookmark, calendar: Calendar, check: Check, 'chevron-down': ChevronDown,
+  export const ICONS = { 'arrow-left': ArrowLeft, bell: Bell, bookmark: Bookmark, calendar: Calendar, 'calendar-plus': CalendarPlus, check: Check, 'chevron-down': ChevronDown,
     'chevron-right': ChevronRight, more: Ellipsis, graduation: GraduationCap, heart: Heart, house: House, image: Image, languages: Languages, layers: Layers, map: Map, 'map-pin': MapPin,
     reply: MessageCircle, forum: MessagesSquare, moon: Moon, plus: Plus, search: Search, send: Send, settings: Settings, share: Share,
     sun: Sun, ticket: Ticket, users: Users, x: X };

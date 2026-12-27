@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import re
 import secrets
+from functools import partial
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
-from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
+from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name, shown_name
+from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, _stored_body, doubt
 
 
 # ---- the anonymous author's replies in the comments
@@ -25,10 +26,10 @@ COMMENT_LINK = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:s/)?(\w{4,32})/(
 OPAQUE_REPLY = 1 << 51  # a separate range within JavaScript's safe integers
 
 
-def _reserve_id(con, masked_photo: bool) -> int:
-    if not masked_photo:
+def _reserve_id(con, anonymous: bool) -> int:
+    if not anonymous:
         return _next_id(con, "fchan_replies", below=OPAQUE_REPLY)
-    # Reservation IDs are public thread pointers. An anonymous photo's ID must not reveal its place in the write queue.
+    # Reservation IDs are public thread pointers. An anonymous one must not reveal its place in the write queue.
     while one(con, "SELECT 1 FROM fchan_replies WHERE id = ?", rid := OPAQUE_REPLY + secrets.randbelow(OPAQUE_REPLY)):
         pass
     return rid
@@ -47,17 +48,14 @@ def reply_body(r) -> str:
     return r["body"].rstrip("\u2063")
 
 
-def _stored_body(text: str) -> str:
-    return text.ljust(2, "\u2063")
-
-
 def _reply_shape(r) -> dict:
     """What the author sees of a reply: its words and where it stands (checking, held, soon, sent, removed)."""
     state = ("checking" if r["why"] == "check" else "maybe" if r["why"] == "lost" else "held") if r["status"] == "held" else \
         ("sent" if r["tg_msg"] else "soon") if r["status"] == "live" else "missing" if r["why"] == "missing" else "removed"
+    harm = r["note"] if r["why"] == "moderator" else r["why"]
     # hidden by the AI: which harm, and its own reason once it gave one
     return {"id": r["id"], "body": reply_body(r), "comment": r["comment_msg"], "state": state, "at": r["created_at"]} | (
-        {"why": r["why"], "reason": r["ai_reason"]} if r["status"] == "hidden" and r["why"] in HARM else {})
+        {"why": harm, "reason": r["ai_reason"]} if r["status"] == "hidden" and harm in HARM else {})
 
 
 def own_reply(con, rid: int) -> dict:
@@ -95,7 +93,8 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     """A reply, live at once (its id and the words for the AI's look after); as many and as often as they like (owner, Dec 23). The comment by its link: under
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
-    pics, text = comment_photos.input_for(body, _clean)
+    apple.need_terms(con, v)
+    pics, text = comment_photos.input_for(body, partial(_clean, free=on(con, "free")))
     link = str(body.get("link") or "").strip()
     with tx(con):
         if pics:
@@ -105,23 +104,23 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         if link and comment is None:
             m = COMMENT_LINK.fullmatch(link)
             # a student's comment from Telegram, or one signed in the app (the bot's message: fchan_comments never sees it)
-            if not m or int(m[2]) != p["tg_msg"] or not (one(con, "SELECT 1 FROM fchan_comments WHERE msg_id = ? AND post_id = ? AND gone = 0", int(m[3]), pid)
+            if not m or int(m[2]) != p["tg_msg"] or not (one(con, "SELECT 1 FROM fchan_comments WHERE msg_id = ? AND post_id = ? AND gone = 0 AND photo_hidden = 0", int(m[3]), pid)
                     or one(con, "SELECT 1 FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.tg_msg = ? AND r.post_id = ? AND r.status = 'live'", int(m[3]), pid)):
                 raise ApiError("bad_input", "comment")
             comment = int(m[3])
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
-        rid = _reserve_id(con, bool(pics))
+        rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
         return rid, text
 
 
 def _publish(con, rid: int, pid: int, to: int | None, text: str) -> None:
-    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at) VALUES (?, ?, ?, ?, 'live', ?, ?)",
-                (rid, pid, to, _stored_body(text), core.now(), core.now()))
+    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at, note) VALUES (?, ?, ?, ?, 'live', ?, ?, ?)",
+                (rid, pid, to, _stored_body(text), core.now(), core.now(), "check" if text else None))
 
 
 def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
@@ -141,7 +140,7 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
 
 
-RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment
+RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
 def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
@@ -151,7 +150,7 @@ def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
             AND r.comment_msg IS :to AND r.created_at > :since AND {who}""",
-            {"pid": pid, "body": text, "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
+            {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
         raise ApiError("bad_input", "duplicate")
 
 
@@ -162,9 +161,12 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     (or, with to, as a reply to that comment there). An anonymous one keeps my id on fchan_signed (my delete, account erasure),
     as an anonymous post keeps it on its row; no answer, mirror or log ever carries it."""
     need_student(v)
+    apple.need_terms(con, v)
     anon = body.get("anon") is True
-    pics, text = comment_photos.input_for(body, _clean)
-    if not pics and not _meaningful(text):
+    free = on(con, "free")
+    org = club.asked(body)  # signed as my club (fchannel_club)
+    pics, text = comment_photos.input_for(body, partial(_clean, free=free))
+    if not free and not pics and not _meaningful(text):
         raise ApiError("bad_input", "short")
     with tx(con):
         if pics:
@@ -176,128 +178,162 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found", "copy")
         if p["anon"] and p["user_id"] == v.id:
             raise ApiError("conflict", "own")
+        if org is not None:
+            club.signature(con, v, org)
         to = _target(con, pid, body.get("to"))  # Reply on a comment: the bot answers that message, not the thread
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
-        rid = _reserve_id(con, anon and bool(pics))
+        rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)
-        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, ?, ?)", (rid, v.id, int(anon), *nick))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n, org_id) VALUES (?, ?, ?, ?, ?, ?)", (rid, v.id, int(anon), *nick, org))
         comment_photos.attach(con, rid, pics)
         return rid, text
 
 
 THREAD = 100  # comments in a thread's answer: the newest, oldest first
 QUOTE = 140   # characters of the answered comment a reply quotes
+THREAD_AT = "COALESCE(NULLIF(r.published_at, 0), r.created_at)"
+THREAD_ORDER = "CASE WHEN r.published_at > 0 AND r.tg_msg > 0 THEN r.tg_msg ELSE r.id END"
 
 
-def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0) -> list[dict]:
+def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0, cursor: str | None = None) -> list[dict] | dict:
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
     the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
     Telegram since the bot kept their words (tg; the words go after TG_KEEP days, daily.stats_day). A signed one, from
     the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
-    each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
-    p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
+    each stands). A reply carries what it answers (to: the quote, as this viewer sees that one).
+    Pass an empty cursor for the first page with a continuation, or the returned cursor for the next older page."""
+    p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND (anon = 1 OR org_id IS NOT NULL OR {NOT_BLOCKED.format(u='fchan_posts.user_id')})", pid, v.id)
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
-    rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
+    # The last three fields break ties even across sources and for an entire page in one second.
+    if cursor and not re.fullmatch(r"[0-9]{1,16}(?:\.[0-9]{1,16}){3}", cursor):
+        raise ApiError("bad_input", "cursor")
+    bound = tuple(map(int, cursor.split("."))) if cursor else (until, 0, 0, 0)
+    limit = THREAD + (cursor is not None)
+    signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id,)
+    rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, s.org_id AS org FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                      WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
-                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND r.why IN {HARM_SQL}))
-                      ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, THREAD)
-    visible_tg = """FROM fchan_comments c WHERE post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
+                      WHERE r.post_id = ? AND ({THREAD_AT}, 0, {THREAD_ORDER}, r.id) < (?, ?, ?, ?) AND (r.status = 'live' AND r.tg_msg > 0
+                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND {HID_SQL}))
+                        AND {signed}
+                      ORDER BY {THREAD_AT} DESC, {THREAD_ORDER} DESC, r.id DESC LIMIT ?""", pid, *bound, v.id, p["user_id"] == v.id, *mine, limit)
+    visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
-    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
-               pid, chat, until, THREAD) if v.student else []
+    tgs = rows(con, f"""SELECT msg_id, body, at, user_id, reply_to, media {visible_tg}
+        AND (at, 3, msg_id, msg_id) < (?, ?, ?, ?) ORDER BY at DESC, msg_id DESC LIMIT ?""", *mine, pid, chat, *bound, limit) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     # what each one answers (a Reply in the sheet, or in Telegram): the comment it quotes, shown as the thread shows it
     tos = {r["comment_msg"] for r in rs if r["comment_msg"]} | {c["reply_to"] for c in tgs if c["reply_to"]}
     q = ",".join("?" * len(tos))
-    to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
-        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q})""", pid, *tos) if tos else []
-    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", pid, chat, *tos) if tos and v.student else []
+    to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, s.org_id AS org FROM fchan_replies r
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {signed}""", pid, *tos, *mine) if tos else []
+    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id, media {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
-    ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
+    ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"] and not r["org"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
     people = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    clubs = club.voices(con, v, {(r["org"], r["who"]) for r in (*rs, *to_rs)})
 
+    flame = fchannel_streak.flames(con, v, ids)
     pics = comment_photos.pictures(con, {r["id"] for r in (*rs, *to_rs)}, {c["msg_id"] for c in (*tgs, *to_tgs)})
-    wordless = texts.WORDLESS.get((one(con, "SELECT lang FROM users WHERE id = ?", v.id) or [""])[0], texts.WORDLESS["ru"]) if any(
-        not c["body"] and (True, c["msg_id"]) not in pics for c in (*tgs, *to_tgs)) else ""
 
     def app(r) -> dict:
         me = r["who"] == v.id or r["who"] is None and p["user_id"] == v.id  # the post's author's own replies as its mask: to them alone
         own = _reply_shape(r) if me else {"state": "sent"}  # my hidden one says why, to me alone
+        voice = clubs.get((r["org"], r["who"]), {})
+        person = None if r["masked"] or r["org"] else people.get(r["who"])  # a club's: never its writer, who may be here by name too
         return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": reply_body(r), "at": r["published_at"] or r["created_at"],
                 "mine": me, "anon": r["who"] is None or bool(r["masked"]),
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
-                "name": short_name(people[r["who"]]) if r["who"] in people and not r["masked"] else None,
-                "person": person_ref(people[r["who"]]) if r["who"] in people and not r["masked"] else None, "tg": False,
-                "photos": pics.get((False, r["id"]), [])}
+                "name": voice["org"]["name"] if voice.get("org") else shown_name(person) if person else None,
+                "person": person_ref(person) if person else None, "tg": False,
+                **({"flame": flame[r["who"]]} if person and r["who"] in flame else {}),
+                "photos": pics.get((False, r["id"]), [])} | voice
 
     def tg(c) -> dict:
-        photos = pics.get((True, c["msg_id"]), [])
-        return {"id": c["msg_id"], "body": c["body"] or ("" if photos else wordless), "photos": photos, "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
-                "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True}
+        # kind: what it holds besides words; the app names it in its own language (the server doesn't know which that is)
+        return {"id": c["msg_id"], "body": "" if c["body"] in texts.WORDLESS else c["body"], "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
+                "nick": None, "name": shown_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True,
+                **({"flame": flame[c["user_id"]]} if c["user_id"] in flame else {})}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
-        return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {})
+        return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {}) | ({"kind": c["kind"]} if c.get("kind") else {}) | ({"org": c["org"]} if c.get("org") else {})
     quoted = {r["tg_msg"]: quote(app(r)) for r in to_rs} | {c["msg_id"]: quote(tg(c)) for c in to_tgs}
     # a reply whose comment left (deleted, taken down, its words forgotten, or Telegram's out of a guest's view): {"gone": true}
     out = [app(r) | {"to": quoted.get(r["comment_msg"], {"gone": True}) if r["comment_msg"] else None} for r in rs]
     out += [tg(c) | {"to": quoted.get(c["reply_to"], {"gone": True}) if c["reply_to"] else None} for c in tgs]
     if plus:
         from . import fchannel_plus
-        out += fchannel_plus.thread(con, v, p, until)
+        out += fchannel_plus.thread(con, v, p, bound, limit)
     sent_order = {r["id"]: r["tg_msg"] for r in rs if r["published_at"] and r["tg_msg"]}
-    return sorted(out, key=lambda c: (c["at"], c["tg"], sent_order.get(c["id"], c["id"]) if not c["tg"] else c["id"]))[-THREAD:]
+
+    def order(c):
+        kind = 3 if c["tg"] else 2 if c.get("assistant") else 1 if c.get("private") else 0
+        return c["at"], kind, c["id"] if kind else sent_order.get(c["id"], c["id"]), c["id"]
+
+    items = sorted(out, key=order)[-THREAD:]
+    if cursor is None:
+        return items
+    return {"items": items, "cursor": ".".join(map(str, order(items[0]))) if len(out) > THREAD else None}
 
 
 def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     """The AI's look (ai.screen_reply) at a reply already out, as fchannel_post.settle: HARM hides it (the word is
-    returned), another doubt is a note for the moderators, 'ok' or no answer changes nothing."""
-    if verdict in (None, "ok"):
+    returned), another doubt is a note for the moderators, none clears the note it was written with, no answer leaves it."""
+    if verdict is None:
         return None
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AND s.org_id IS NULL AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r:
             return None
-        if verdict not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
-            con.execute("UPDATE fchan_replies SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), rid))
+        note = doubt(verdict, bool(r["signed"]))
+        if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
-        _drop(con, r, verdict, "hidden")
+        if note not in HARM or r["status"] == "held" or not guarded(con, note):  # held: a lost or refused send, its moderator reads the note
+            con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
+            if note and note != r["note"] and r["status"] == "live":
+                flag(con, "r", rid)
+            return None
+        _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
         tell_hidden(con, r["author"], f"fy:{rid}")
-        return verdict
+        return note
 
 
 def _drop(con, r, why: str, status: str = "gone", delay: int = 0) -> None:
     """A reply off: the words wiped when its author deletes it (a takedown keeps them 30 days for an undo); out of the
-    group in the bot's round (now, or after the undo minute)."""
-    con.execute("""UPDATE fchan_replies SET status = ?, why = ?, note = NULL, body = CASE WHEN ? = 'gone' THEN '' ELSE body END,
+    group in the bot's round (now, or after the undo minute). A moderator's or the reports' leaves the note: an Undo must
+    not make unread words look read."""
+    con.execute("""UPDATE fchan_replies SET status = ?, why = ?, note = CASE WHEN ? IN ('moderator', 'reports') THEN note END, body = CASE WHEN ? = 'gone' THEN '' ELSE body END,
                    ai_reason = CASE WHEN ? = 'gone' THEN NULL ELSE ai_reason END, drop_at = ? WHERE id = ?""",
-                (status, why, status, status, core.now() + delay, r["id"]))
+                (status, why, why, status, status, core.now() + delay, r["id"]))
     if status == "gone" and r["tg_msg"] is None:
         con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ?", (r["id"],))
 
 
 def reply_delete(con, v: Viewer, rid: int) -> None:
-    """The author deletes their reply: through the post (no user id on an anonymous reply); a signed comment, by its commenter."""
+    """The author deletes their reply: through the post (no user id on an anonymous reply); a signed comment, by its commenter;
+    a club's, by whoever may write as it."""
     with tx(con):
-        r = one(con, """SELECT r.* FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                        WHERE r.id = ? AND (s.user_id = ? OR s.user_id IS NULL AND p.user_id = ?) AND r.status != 'gone'""", rid, v.id, v.id)
-        if not r:
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS writer, s.org_id AS org FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+                        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.status != 'gone'""", rid)
+        if not r or not club.may_delete(con, v, r["writer"], r["org"]):
             raise ApiError("not_found")
         _drop(con, r, "author")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_hidden' AND ref = ?", (f"fy:{rid}",))  # nothing ties me to it any more
+        con.execute("""DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_comments' AND ref = ? AND NOT EXISTS (SELECT 1 FROM fchan_replies r
+            JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND s.user_id = ? AND s.anon = 1)""",
+                    (v.id, f"fm:{r['post_id']}", r["post_id"], v.id))
 
 
 TG_KEEP = 30  # days the app keeps a Telegram comment's words: one its author deleted there (the Bot API never says) leaves the app by then
@@ -311,8 +347,22 @@ def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
         if not con.execute("UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND post_id = ? AND user_id = ? AND gone = 0",
                            (msg_id, pid, v.id)).rowcount:
             raise ApiError("not_found")
-        con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
+        _tg_uncount(con, pid, msg_id)
         later_delete(con, msg_id, core.now())
+
+
+def tg_comment_gone(con, msg_id: int) -> None:
+    """The bot takes a comment the app already mirrors out of the group (tgc._one): it leaves the app and the count too."""
+    with tx(con):
+        c = one(con, "UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND gone = 0 RETURNING post_id", msg_id)
+        if c:
+            _tg_uncount(con, c["post_id"], msg_id)
+
+
+def _tg_uncount(con, pid: int, msg_id: int) -> None:
+    """One comment fewer, unless it is of an older discussion (the present copy came after it): that count began at 0."""
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ? AND NOT EXISTS
+        (SELECT 1 FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg AND CAST(value AS INTEGER) > ?)""", (pid, msg_id))
 
 
 def tg_words_forget(con) -> None:
@@ -326,7 +376,9 @@ def _post_off(con, pid: int, delay: int = 0) -> None:
     keeps the sent ones: the round only takes a live reply out while its post isn't live); unsent ones never go. With
     an undo minute (delay) the unsent ones keep their state till the message is out for good (fchannel.unposted): an
     Undo finds them as they were (the round sends nothing under a post that isn't live)."""
-    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE post_id = ? AND tg_msg >= 0", (core.now() + delay, pid))  # 0: on its way, reply_sent keeps it
+    # (0: on its way, reply_sent keeps it; one already leaving never waits longer for its post)
+    con.execute("""UPDATE fchan_replies SET drop_at = CASE WHEN status = 'live' OR drop_at IS NULL THEN ? ELSE MIN(drop_at, ?) END
+        WHERE post_id = ? AND tg_msg >= 0""", (core.now() + delay, core.now() + delay, pid))
     if not delay:
         unsent_off(con, pid)
 
@@ -357,7 +409,7 @@ def reply_reported(con, reporter_tg: int, msg_id: int) -> bool:
 def reply_report(con, v: Viewer, rid: int) -> None:
     """The app's Report on a comment sent from the app (the thread's ⋯): as a /report on it in the group. The same
     answer whoever wrote it (my own anonymous one too: nothing to learn from it)."""
-    need_student(v)
+    apple.may_report(v)
     with tx(con):
         r = one(con, _REPORTABLE + "r.id = ?", rid)
         if not r:
@@ -407,17 +459,19 @@ def tg_comment_report(con, v: Viewer, pid: int, msg_id: int, chat: int) -> tuple
 
 def replies_to_send(con) -> list:
     """Replies due now: live, the post live in the channel (its author's ban plays no part: held back, it would tell
-    staff who wrote an anonymous post; nor an anonymous comment's), a signed one's commenter not banned: (id, words, the
+    staff who wrote an anonymous post; nor an anonymous comment's or a club's), a signed one's commenter not banned: (id, words, the
     message to answer: the comment or the post's copy in the group, the signature: the post's nick or the plain mark,
     an anonymous comment's own nick)."""
     out = []
-    for r in rows(con, """SELECT r.*, m.value AS root, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
+    for r in rows(con, """SELECT r.*, m.value AS root, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, o.name AS org FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
-        LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id LEFT JOIN orgs o ON o.id = s.org_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
-        AND (s.user_id IS NULL OR s.anon = 1 OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
+        AND (s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
         if r["masked"]:  # an anonymous comment: its nick marked as a comment, never the account nor the post author's bare mark
             sign = texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
+        elif r["org"]:
+            sign = r["org"]
         elif r["who"]:  # a signed comment: the commenter's short name, as a signed post's
             who = one(con, PERSON + " WHERE u.id = ?", r["who"])
             sign = short_name(who) if who else "?"
@@ -427,19 +481,24 @@ def replies_to_send(con) -> list:
     return out
 
 
-def answered(con, pid: int, msg: int, by: int) -> int | None:
+def answered(con, pid: int, msg: int, by: int, masked: bool = False) -> int | None:
     """Someone answered this comment (msg: its message in the group) with a Reply from the app, or in Telegram to a
     comment the bot sent: its author hears it from the bot, a template and the post's button, never the words nor who
     (a mask stays one both ways). A comment written in Telegram: Telegram tells its author itself. The anonymous post
-    author's own reply: through the post (fch_reply_answer). Never to the one who answered. (who was told, or None)"""
-    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed FROM fchan_replies r
+    author's own reply: through the post (fch_reply_answer). Never to the one who answered. masked: a mask answers while smart notices
+    are on, so a name hears even of its own mask (a note missing would tell). (who was told, or None)"""
+    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon AS masked, p.user_id AS author FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         WHERE r.post_id = ? AND r.tg_msg = ? AND r.tg_msg > 0 AND r.status = 'live'""", pid, msg)
-    if not r or r["uid"] == by:
+    if not r or r["uid"] == by and not (masked and r["masked"] == 0):
         return None
     if not r["signed"]:
         _comment_note(con, pid, by, True)
         return r["uid"]
+    if r["masked"] and fchannel_notices.enabled(con):
+        if r["uid"] != r["author"]:  # a mask under its own post: the post's note tells it, a second light would say whose it is
+            _reply_note(con, pid, r["uid"], "fm")
+        return None  # beside whatever the name hears, never instead of it
     _reply_note(con, pid, r["uid"])
     return r["uid"]
 
@@ -452,17 +511,21 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
     """Its message id kept; it or its post deleted or taken down meanwhile, it leaves the group right away (a post's
     take-down keeps its undo minute: _post_off stamped drop_at). An erased row still queues its delivered message."""
     with tx(con):
-        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = CASE WHEN ? THEN ? ELSE published_at END
-            WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), published_at or core.now(), rid)).rowcount:
+        # when it went out, as the group shows it: the thread never tells when it was written (a held one's moment)
+        at = published_at or core.now()
+        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = CASE WHEN ? THEN ? ELSE COALESCE(published_at, ?) END
+            WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), at, at, rid)).rowcount:
             for n, mid in enumerate(photos or []):
                 con.execute("UPDATE fchan_comment_photos SET msg = ? WHERE reply_id = ? AND n = ?", (mid, rid, n))
-            r = one(con, """SELECT r.post_id, r.comment_msg, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author
+            r = one(con, """SELECT r.post_id, r.comment_msg, r.status, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, s.anon AS masked, p.user_id AS author
                 FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
-            told = answered(con, r["post_id"], r["comment_msg"], r["by"]) if r["comment_msg"] else None
+            masked = bool(r["masked"] or not r["signed"]) and fchannel_notices.enabled(con)
+            up = r["status"] == "live"  # hidden while it went out: it's leaving, nobody is called to it
+            told = answered(con, r["post_id"], r["comment_msg"], r["by"], masked) if up and r["comment_msg"] else None
             if r["signed"]:  # a signed comment counts on its post, and tells its author as a comment from Telegram does
                 con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (r["post_id"],))
-                if told != r["author"]:  # the post's author whose comment it answers: told that once
-                    _comment_note(con, r["post_id"], r["signed"], False)
+                if up and told != r["author"]:  # the post's author whose comment it answers: told that once
+                    _comment_note(con, r["post_id"], r["by"], False, masked)
         elif not one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND tg_msg = ?", rid, msg_id):  # not a repeat of this send
             con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
                             [(f"fchdrop:{mid}", f"{core.now()}:photo" if photos else str(core.now())) for mid in photos or [msg_id]])
@@ -487,18 +550,24 @@ def reply_missing(con, rid: int) -> None:
         reply_unsend(con, rid)
         return
     if con.execute("""UPDATE fchan_replies SET comment_msg = NULL, tg_msg = NULL WHERE id = ? AND tg_msg = 0
-            AND id IN (SELECT reply_id FROM fchan_signed)""", (rid,)).rowcount:
+            AND comment_msg IS NOT NULL AND id IN (SELECT reply_id FROM fchan_signed)""", (rid,)).rowcount:
+        return
+    if one(con, "SELECT 1 FROM fchan_signed WHERE reply_id = ?", rid):
+        reply_unsend(con, rid, refused=True)  # the discussion root itself is gone: retain it for review, never loop
         return
     r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS user_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
                     LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.tg_msg = 0""", rid)
     if r:
         con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ?", (rid,))
         con.execute("UPDATE fchan_replies SET status = 'gone', why = 'missing', body = '', ai_reason = NULL, tg_msg = NULL WHERE id = ?", (rid,))
-        notify(con, r["user_id"], "fch_reply_gone", f"fg:{rid}")
+        if not fchannel_notices.enabled(con):  # on: in the app alone, its words say "anonymously" and no name ever gets it
+            notify(con, r["user_id"], "fch_reply_gone", f"fg:{rid}")
 
 
 def replies_lost(con) -> None:
-    """A send with no answer: to a moderator, never sent twice by itself (as lost())."""
+    """A send with no answer: to a moderator, never sent twice by itself (as lost()). One taken down meanwhile may be in the
+    group for good, its id unknown: its card says so."""
+    con.execute("UPDATE fchan_replies SET note = 'lost' WHERE status = 'hidden' AND tg_msg = 0 AND note IS NOT 'lost'")
     con.execute("UPDATE fchan_replies SET status = 'held', why = 'lost', tg_msg = NULL WHERE status = 'live' AND tg_msg = 0")
 
 
@@ -511,23 +580,45 @@ def reply_drops(con) -> list:
 
 
 def reply_dropped(con, rid: int, msg_id: int) -> None:
-    """Out of the group: a live one whose post left is removed with it."""
-    con.execute("""UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL, status = CASE WHEN status = 'live' THEN 'hidden' ELSE status END,
-        why = CASE WHEN status = 'live' THEN 'post' ELSE why END WHERE id = ?""", (rid,))
-    if rid:
+    """Out of the group: a live one whose post left is removed with it. Only while it is still that message: brought back
+    during the delete, it goes out anew (reply_mod_restore)."""
+    if con.execute("UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL WHERE id = ? AND tg_msg = ?", (rid, msg_id)).rowcount:
+        _uncount(con, rid, msg_id)
+        con.execute("""UPDATE fchan_replies SET status = 'hidden', why = 'post' WHERE id = ? AND status = 'live'
+            AND post_id IN (SELECT id FROM fchan_posts WHERE status != 'live')""", (rid,))
         con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
         con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ? AND EXISTS (SELECT 1 FROM fchan_replies WHERE id = ? AND status = 'gone')",
                     (rid, rid))
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchdrop:{msg_id}",))
 
 
+def _uncount(con, rid: int, msg_id: int) -> None:
+    """A signed comment out of the group is out of its post's count (reply_sent counted it, and counts it again if it comes
+    back). Only one of the post's present discussion: a post published anew counts from 0, its copy after every older message."""
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1)
+        WHERE id = (SELECT r.post_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?)
+        AND EXISTS (SELECT 1 FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg AND CAST(value AS INTEGER) < ?)""", (rid, msg_id))
+
+
+def _forget_message(con, rid: int, msg_id: int) -> None:
+    """The reply lets go of its message (and album), which leaves the group on its own (fchdrop)."""
+    album = [r[0] for r in rows(con, "SELECT msg FROM fchan_comment_photos WHERE reply_id = ? AND msg IS NOT NULL", rid)]
+    con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
+                    [(f"fchdrop:{m}", f"{core.now()}:moderator" + (":photo" if album else "")) for m in {msg_id, *album}])
+    con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
+    con.execute("UPDATE fchan_replies SET tg_msg = NULL WHERE id = ?", (rid,))
+    _uncount(con, rid, msg_id)
+
+
 def reply_drop_later(con, rid: int, msg_id: int) -> None:
-    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ?", (core.now() + 600, rid))
+    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ? AND tg_msg = ?", (core.now() + 600, rid, msg_id))
     con.execute("UPDATE meta SET value = ? || CASE WHEN instr(value, ':') > 0 THEN substr(value, instr(value, ':')) ELSE '' END WHERE key = ?", (core.now() + 600, f"fchdrop:{msg_id}"))
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import apple, core, fchannel_comment_photos as comment_photos, fchannel_notices, fchannel_streak  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
-from .fchannel_post import NOTE, _next_id, tell_hidden  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
+from .fchannel_post import _next_id, tell_hidden  # noqa: E402

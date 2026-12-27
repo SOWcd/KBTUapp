@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from .. import logic
-from ..app import Con, Me, _attachment, _visitor_ip, read_upload
+from ..app import Con, Me, _attachment, _img, _visitor_ip, read_upload
 from .shared import Setup
 
 
@@ -26,7 +26,7 @@ def add(api: APIRouter, s: Setup) -> None:
         await run_in_threadpool(logic.certs.team, con, v, oid)  # before the body is read
         await run_in_threadpool(logic.core.upload_attempt, con, v, "cert_template")
         data = await read_upload(request, logic.certs.TEMPLATE_BYTES)
-        return await run_in_threadpool(logic.certs.add_template, con, v, oid, name, data)
+        return await _img(logic.certs.add_template, con, v, oid, name, data)  # in the picture threads
 
     @api.patch("/api/orgs/{oid}/certs/templates/{tid}")
     def cert_template_edit(oid: int, tid: int, con: Con, v: Me, body: dict = Body(...)):
@@ -67,13 +67,13 @@ def add(api: APIRouter, s: Setup) -> None:
         return JSONResponse(logic.certs.link(con, v, oid, "f", cid, cfg.token_key, code), headers=_private)
 
     @api.get("/api/certs/f/{cid}")
-    def cert_pdf(cid: int, con: Con, e: str = "", s: str = ""):
-        data, name = logic.certs.pdf_of(con, cid, cfg.domain, cfg.token_key, e, s)
+    def cert_pdf(cid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        data, name = logic.certs.pdf_of(con, cid, cfg.domain, cfg.token_key, e, s, u)
         return Response(data, media_type="application/pdf", headers={**_private, "Content-Disposition": _attachment(name)})
 
     @api.get("/api/certs/z/{rid}")
-    def cert_zip(rid: int, con: Con, e: str = "", s: str = ""):
-        path, name = logic.certs.zip_of(con, rid, cfg.domain, cfg.token_key, e, s)
+    def cert_zip(rid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        path, name = logic.certs.zip_of(con, rid, cfg.domain, cfg.token_key, e, s, u)
         return FileResponse(path, media_type="application/zip", background=BackgroundTask(path.unlink, missing_ok=True),
                             headers={**_private, "Content-Disposition": _attachment(name)})
 

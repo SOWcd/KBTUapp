@@ -7,7 +7,20 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
-from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape
+from .fchannel import BODY_MAX, HARM, _again, _clean, _linky, _meaningful, _repeat, _shape, _stored_body, doubt
+
+
+OPAQUE_POST = 1 << 51  # anonymous posts' ids: a separate range within JavaScript's safe integers
+
+
+def _post_id(con, anon: bool) -> int:
+    """A named post's id is the next one; an anonymous one's is random, so its id never tells when it was written
+    (moderators see that only to the hour, _mod_at). Nothing orders posts by id: the channel's message or the time."""
+    if not anon:
+        return _next_id(con, "fchan_posts", below=OPAQUE_POST)
+    while one(con, "SELECT 1 FROM fchan_posts WHERE id = ?", pid := OPAQUE_POST + secrets.randbelow(OPAQUE_POST)):
+        pass
+    return pid
 
 
 def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
@@ -18,13 +31,30 @@ def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
 
 
 TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head); "advice": what older app copies still send, an ordinary post now
+# 'mc': a build on the students' Minecraft server. Its place is the head line, the server's own (never the author's
+# words: no rule of _clean reads it), as a review's subject: the channel, the moderators and the AI read it with the
+# post, and the app reads it back for its own chip (web lib/build.ts: the two agree on this line). Out of the whole
+# feed (fchannel_feed._feed_order): the server's players read it in their own place, nobody else scrolls past it
+MC = "mc"
+MC_WORLDS = {"overworld": "", "nether": " \u00b7 \u041d\u0435\u0437\u0435\u0440", "end": " \u00b7 \u042d\u043d\u0434"}  # the channel speaks Russian
+MC_REACH = 30_000_000  # the game's own world border
+
+
+def mc_head(on: bool, body: dict) -> str | None:
+    """A build's head line, "\u26cf KBTU SMP \u00b7 X 120 Y 64 Z -340 \u00b7 <world>". None: not a build."""
+    if body.get("topic") != MC:
+        return None
+    at = body.get("mc")
+    if not on or not isinstance(at, dict) or at.get("world") not in MC_WORLDS or not all(type(at.get(k)) is int and abs(at[k]) <= MC_REACH for k in "xyz"):
+        raise ApiError("bad_input", "topic")
+    return "\u26cf KBTU SMP \u00b7 X {x} Y {y} Z {z}".format(**at) + MC_WORLDS[at["world"]]
 
 
 def with_head(head: str | None, text: str, pics: list) -> str:
     """The words under a review's subject line (the server's, never the author's), the limits counted on the whole:
-    a caption is Telegram's 1024 with the signature under it."""
+    a caption is Telegram's 1024 (it counts UTF-16 units: most emoji are two) with the signature under it."""
     full = f"{head}\n\n{text}" if head else text
-    if len(full) > (CAPTION_MAX if pics else BODY_MAX):
+    if (len(full.encode("utf-16-le", "surrogatepass")) // 2 if pics else len(full)) > (CAPTION_MAX if pics else BODY_MAX):
         raise ApiError("bad_input", "long")
     return full
 
@@ -32,36 +62,39 @@ def with_head(head: str | None, text: str, pics: list) -> str:
 def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
     """A new post, live at once (the bot's next round sends it): its id and the words for the AI's look after (settle)."""
     need_student(v)
-    anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
-    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
+    apple.need_terms(con, v)
+    anon, topic = body.get("anon", False), body.get("topic")
+    # "help" (an ask for help with its hours): no new one is made (owner, Dec 24); an app copy from before says so
+    # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
+    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or body.get("help") is not None:
         raise ApiError("bad_input")
-    if hours and anon:  # an ask for help is signed: who's coming shows to its author, never to a mask
-        raise ApiError("bad_input", "help_anon")
-    pics = _pics(body)
-    text = _clean(body.get("body"))
-    if head and (hours or body.get("poll") is not None):  # a review is words (and photos) alone
+    if (org := club.asked(body)) is not None and head:  # a review and a build are one person's
+        raise ApiError("bad_input", "org")
+    pics, free = _pics(body), on(con, "free")
+    text = _clean(body.get("body"), free=free)
+    if head and body.get("poll") is not None:  # a review is words (and photos) alone
         raise ApiError("bad_input", "topic")
-    poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
-    if poll and (pics or hours or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
+    poll = _poll_in(body["poll"], free) if body.get("poll") is not None else None
+    if poll and (pics or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
-    if not _meaningful(text):
+    if not free and not _meaningful(text):
         raise ApiError("bad_input", "short")
-    text = with_head(head, text, pics)
+    text = _stored_body(with_head(head, text, pics))
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if _repeat(con, v.id, text):
+        if body.get("again") is True and _again(con, v.id, text, pics) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
-        sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
+        sign = club.signature(con, v, org) if org is not None else None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
-        pid = _next_id(con, "fchan_posts")
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, help_until, topic, answer_guarantee)
-            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?)""",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic, int(plus)))
+        pid = _post_id(con, anon)
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note, org_id)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check', ?)""",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus), org))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
-            if _linky(words(con, pid, text)):  # the lines together (each passed alone)
+            if not free and _linky(words(con, pid, text)):  # the lines together (each passed alone)
                 raise ApiError("bad_input", "links")
             return pid, words(con, pid, text)  # the AI reads the options too
         return pid, text
@@ -89,7 +122,7 @@ NICK_FRESH = 800  # a new nick is none of the last this many anonymous posts' (n
 def pick_nick(con) -> tuple[int, int]:
     """A fresh random nick for an anonymous post (texts.NICK_*): secrets over the ones no recent anonymous post holds, the
     same for every author; nothing of the person goes in. ponytail: past NICK_FRESH posts an old one's nick can return"""
-    taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY id DESC LIMIT ?", NICK_FRESH)}
+    taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY created_at DESC LIMIT ?", NICK_FRESH)}
     free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
     return secrets.choice(free)
 
@@ -105,26 +138,38 @@ def own_post(con, pid: int) -> dict:
     return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
 
 
-NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise are their own)
+def to_look(con, table: str, rid: int, text: str) -> bool | None:
+    """Whether these words are anonymous (all the AI hears of their author; a club's are: no person's name stands under them), or None: no longer the row's, edited again, taken
+    down or deleted meanwhile (an edit has a look of its own). Not by its
+    note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
+    if table == "fchan_replies":
+        r = one(con, """SELECT COALESCE(s.anon OR s.org_id IS NOT NULL, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
+            WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+        return bool(r[0]) if r else None
+    p = one(con, "SELECT body, anon OR org_id IS NOT NULL AS anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
+    return bool(p["anon"]) if p and words(con, rid, p["body"]) == text else None
 
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue, 'ok' or no answer changes nothing. Only while the post still says `text`: an edit has a look of its
+    moderators' queue and a message to the founder (fchannel_free.flag), none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
+    if verdict is None:
+        return None
     with tx(con):
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", pid)
         if not p or words(con, pid, p["body"]) != text:
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        if verdict in (None, "ok"):
-            return None
-        if verdict in HARM and p["status"] == "live":
-            ai_hide(con, p, verdict)
-            return verdict
+        note = doubt(verdict, not p["anon"] and not p["org_id"])
+        if note in HARM and p["status"] == "live" and guarded(con, note):
+            ai_hide(con, p, note)
+            return note
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
-        con.execute("UPDATE fchan_posts SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), pid))
+        con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
+        if note and note != p["note"] and p["status"] == "live":
+            flag(con, "p", pid)
         return None
 
 
@@ -150,7 +195,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref)
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
@@ -158,15 +203,17 @@ def _unpost(con, p, why: str, delay: int = 0) -> None:
     edited to a template (a photo to a blank picture)."""
     pics = [r[0] for r in rows(con, "SELECT msg FROM fchan_photos WHERE post_id = ? AND msg > 0", p["id"])]
     for m in dict.fromkeys(([p["tg_msg"]] if p["tg_msg"] else []) + pics):
-        con.execute("INSERT OR IGNORE INTO tg_unpost (msg_id, why, at, photo) VALUES (?, ?, ?, ?)", (m, why, core.now() + delay, int(bool(pics))))
+        # already leaving: the sooner of the two (its author's delete never waits out a moderator's undo minute)
+        con.execute("""INSERT INTO tg_unpost (msg_id, why, at, photo) VALUES (?, ?, ?, ?)
+            ON CONFLICT (msg_id) DO UPDATE SET at = MIN(at, excluded.at)""", (m, why, core.now() + delay, int(bool(pics))))
 
 
 def delete(con, v: Viewer, pid: int) -> None:
-    """The author takes it down: the words wiped at once, the channel message after it; a wordless row stays for the
+    """The author takes it down (a club's: whoever may write as it, fchannel_club.may_delete): the words wiped at once, the channel message after it; a wordless row stays for the
     day's count (deleting can't buy another post)."""
     with tx(con):
-        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status != 'gone'", pid, v.id)
-        if not p:
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status != 'gone'", pid)
+        if not p or not club.may_delete(con, v, p["user_id"], p["org_id"]):
             raise ApiError("not_found")
         _wipe(con, p)
 
@@ -196,8 +243,8 @@ def _wipe(con, p) -> None:
 def _notes_off(con, pid: int) -> None:
     """The bot's notes to the author about this post: out of the outbox with it, so no row ties
     them to a removed post (a sent one's time would match the channel's)."""
-    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?)",
-                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fx:{pid}"))
+    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?, ?)",
+                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fm:{pid}", f"fx:{pid}"))
 
 
 def resigns(con) -> list:
@@ -218,9 +265,11 @@ def resigned(con, msg: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import apple, core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
-from .fchannel_polls import HELP_HOURS, QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
+from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

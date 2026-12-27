@@ -5,11 +5,13 @@
   // and can lift it. Who has a tag is set here too, in the tag (not on the fly in a person's card, where
   // a stray tap tagged someone).
   import { api, ApiErr, staffOrg, type ClubLevel, type ClubRole, type ClubTag, type Id, type Right, type TeamMember, type TeamSetup } from '../../lib/api';
-  import { data, loadTeam } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadTeam } from '../../lib/state/lists';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
   import { hit } from '../../lib/search';
   import { haptic } from '../../lib/tg';
   import { inLang, isAbove, may, mayViceTeam, RANK, RIGHTS, ROLE_NAME, TEAM_COLORS, withNick } from '../../lib/perms';
@@ -75,7 +77,7 @@
   const done = (x: TeamSetup) => { setup = x; kind = null; haptic.ok(); onchange?.(); };
   const oops = (e: unknown) => {
     haptic.error();
-    say(e instanceof ApiErr && e.message === 'taken' ? t('ts.taken') : e instanceof ApiErr && e.message === 'many' ? t('ts.many') : t('common.error'), 'warning_3d');
+    say(e instanceof ApiErr && e.message === 'meeting' ? sw('ts.meeting') : e instanceof ApiErr && e.message === 'taken' ? t('ts.taken') : e instanceof ApiErr && e.message === 'many' ? t('ts.many') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
   };
   // every correction kept: one corrected before or changed now, not emptied (empty: the AI's again)
   const corrected = () => Object.fromEntries(others.filter((l) => ftr[l].trim() && (fhand.includes(l) || ftr[l] !== fwas[l])).map((l) => [l, ftr[l]]));
@@ -106,6 +108,9 @@
   let tagging = $state<Id | null>(null);
   // a department: a person may be in several, ticking adds or takes this one; only a Vice+ makes or unmarks one
   const mayDept = $derived(head && RANK[mine ?? 'member'] >= RANK.vice);
+  // the server's rules (teams.delete_tag, delete_role): a department goes by a Vice+; a held role only if its level's official one is within my rights
+  const mayDrop = $derived(kind === 'tag' ? mayDept || !setup?.tags.find((g) => g.id === fid)?.department
+    : !savedRole?.count || (setup?.roles.find((r) => r.fixed && r.level === savedRole.level)?.rights ?? []).every(mayKeep));
   // who is in it: a Vice+ anyone, a Head those below them in the departments they run (the server's may_dept)
   const mayDeptOf = (x: TeamMember, tag: Id) => mayDept || (x.person.id !== session.me?.id && isAbove(m, x.role) && !!setup?.myDepts?.includes(tag));
   async function tagPerson(x: TeamMember, tag: Id, on: boolean) {
@@ -221,7 +226,7 @@
     <div class="fa">
       <Button kind="primary" size="s" loading={busy} disabled={!fname.trim() || (kind === 'role' && !frights.every(mayKeep))} onclick={save}>{t('common.save')}</Button>
       <Button kind="secondary" size="s" onclick={() => (kind = null)}>{t('common.cancel')}</Button>
-      {#if fid != null && !ffixed}<span class="del"><Button kind="destructive" size="s" onclick={drop}>{t('ts.delete')}</Button></span>{/if}
+      {#if fid != null && !ffixed && mayDrop}<span class="del"><Button kind="destructive" size="s" onclick={drop}>{t('ts.delete')}</Button></span>{/if}
     </div>
   </div>
 {/snippet}

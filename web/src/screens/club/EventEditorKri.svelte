@@ -1,7 +1,7 @@
 <script lang="ts">
   // The event editor's step one (KRI, editorKri): paste the announcement or say it in a few words; KRI fills the card
   // and asks only what is missing, in this same line; what it didn't say and what now differs, each a tap from its field.
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import Composer from '../../ui/Composer.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { t } from '../../lib/i18n/index.svelte';
@@ -23,7 +23,7 @@
 </script>
 
 <section class="kri" class:busy={kri.filling}>
-  <p class="kq"><Sparkles size={16} strokeWidth={2.2} /><span>{kri.filling ? t('as.thinking') : sw(`ed.chat.${kri.next}`)}</span></p>
+  <p class="kq"><KriIcon size={16} /><span>{kri.filling ? t('as.thinking') : sw(`ed.chat.${kri.next}`)}</span></p>
   <Composer bind:value={ed.said} placeholder={sw(kri.next === 'payTo' ? 'ed.payTo' : kri.next === 'payPhone' ? 'ed.payPhone' : kri.turns ? 'ed.chatPh' : 'ed.kriPh')}
     maxlength={4000} sending={kri.filling} onsend={kri.tell} pill />
   {#if kri.lacks.length}

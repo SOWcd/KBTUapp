@@ -10,7 +10,8 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
   import Bookmark from '@lucide/svelte/icons/bookmark';
   import UsersRound from '@lucide/svelte/icons/users-round';
-  import { skipped, skipClass, prefetchEvent } from '../../lib/state/data.svelte';
+  import { skipped, skipClass } from '../../lib/state/skips';
+  import { prefetchEvent } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { areaOn } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -48,8 +49,8 @@
                   {@const isLive = it.key === live?.key}
                   <div class="row cl" class:done={it.end < now} class:skip={skipped.has(it.key)} class:live={isLive}>
                     <button class="hit" aria-label={it.c.begins + '–' + it.c.ends + ' · ' + subjectOf(it.c) + ' · ' + t(skipped.has(it.key) ? 'skip.cancel' : 'skip.ok')} aria-pressed={skipped.has(it.key)} onclick={() => void skipClass(it.key, it.c)}></button>
-                    <!-- one thin line between the events (the heroes): start over a small dim end in the covers' column (a double
-                         class reads 10:00 / 11:50), subject, kind, room -->
+                    <!-- a slim row between the events (the heroes): start over a small dim end in the covers' column (a double
+                         class reads 10:00 / 11:50), subject over its kind, room -->
                     <span class="cl-t num"><b>{it.c.begins}</b>{it.c.ends}</span>
                     <!-- the timetable's own name, the same as the capsule's (the short "PE" here, in full there) -->
                     <span class="cl-s"><b class="ellipsis">{subjectOf(it.c)}</b>
@@ -134,23 +135,22 @@
   .cast:active { opacity: 0.6; }
   .sub { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .sub:empty { display: none; }
-  /* a class: one thin line between the events; its start in the covers' column, the text on the titles' edge, the room
+  /* a class: a slim row between the events; its start in the covers' column, the text on the titles' edge, the room
      at the row's end */
   .cl { min-height: 48px; padding: 6px 0; gap: 14px; cursor: pointer; }
   .cl.done, .cl.skip { opacity: 0.5; } /* "done", not "past": .past is the Past list's column (a finished class stood in a column) */
   .cl.skip .cl-s b { text-decoration: line-through; }
-  /* the class on now: its start in the accent (that says "now"), what's left, a thin line of how far it's gone under the text */
+  /* the class on now: its start in ink, what's left, a thin line of how far it's gone under the text */
   .cl.live .cl-t b { color: var(--accent-text); }
   .soon { font-weight: 600; color: var(--accent-text); }
-  .prog { position: absolute; left: 78px; bottom: 0; height: 2px; border-radius: var(--r-full); background: var(--grad-accent); }
+  .prog { position: absolute; left: 78px; bottom: 0; height: 2px; border-radius: var(--r-full); background: var(--text); }
   .cl-t { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 500 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
   .cl-t b { font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text-2); }
-  /* one line: the subject yields (its ellipsis), the kind stays whole and leaves the subject at least 3em */
-  .cl-s { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; container-type: inline-size; }
-  .cl-s b { flex: 0 1 auto; min-width: 0; font: 500 var(--fs-body)/1.3 var(--font-text); }
-  .cl-s small { flex: none; max-width: calc(100% - 3em - 6px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-cap)/1.2 var(--font-text); color: var(--text-3); }
-  /* a narrow phone (320 px): the subject alone; the live time and its line, the capsule above, say the rest */
-  @container (max-width: 120px) { .cl-s small { display: none; } }
+  /* two short lines beside the start and the end, in the same slim row: the subject has the whole width to itself (beside
+     the kind it was cut to "Algorith…"), the kind or the time left under it */
+  .cl-s { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cl-s b { font: 500 var(--fs-body)/1.3 var(--font-text); }
+  .cl-s small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-cap)/1.2 var(--font-text); color: var(--text-3); }
   .cl-k { font-style: normal; }
   .cl-k.lecture { color: var(--accent-text); }
   .cl-k.practice { color: var(--success-text); }

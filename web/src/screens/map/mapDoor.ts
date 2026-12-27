@@ -31,7 +31,7 @@ function returnPoint(origin: MapOrigin): Point {
   const box = origin.el.getBoundingClientRect();
   if (!box.width || !box.height) return origin;
   // The bottom corner sits in a sliding dock. Aim at its resting position.
-  const dock = origin.el.classList.contains('mapb') ? origin.el.parentElement : null;
+  const dock = origin.el.matches('.mapb, .menub') ? origin.el.parentElement : null;
   const shift = dock ? getComputedStyle(dock).transform : 'none';
   const offset = shift === 'none' ? null : new DOMMatrixReadOnly(shift);
   return { x: box.left + box.width / 2 - (offset?.e ?? 0), y: box.top + box.height / 2 - (offset?.f ?? 0), r: Math.min(box.width, box.height) / 2 };
@@ -120,17 +120,21 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       if (shownAt || gone()) return;
       const panel = o.panel(), shell = panel.parentElement!;
       const quiet = calm();
-      shownAt = performance.now(); undoChrome = hideChrome();
+      shownAt = performance.now();
       if (origin?.r && !quiet && CSS.supports('clip-path', 'circle(1px)')) {
-        iris = sweep(panel, origin, false); // the circle passes over our capsule too (CampusMap's .map-iris-moving)
+        // the circle passes over our capsule too (CampusMap's .map-iris-moving), and over the tab bar where it stands:
+        // the bar goes once the circle has covered it (it slid away ahead of the circle, the button the ring grows from with it)
+        iris = sweep(panel, origin, false);
         usedIris = true;
       }
       else {
+        undoChrome = hideChrome(false, true);
         fade = panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {
         if (gone()) return;
+        if (usedIris) undoChrome = hideChrome(false, true);
         overlay.bare = true; // our capsule steps aside; it lets go with closing
         clearIris(); capFade?.cancel(); cover(shell); done();
       }, () => {});

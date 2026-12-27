@@ -14,7 +14,7 @@ import { useDraft } from '../../lib/draft';
 import { placeOf, t } from '../../lib/i18n/index.svelte';
 import { sw, swn } from '../../lib/i18n/staff';
 import { placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
-import { hit } from '../../lib/clubs';
+import { clubHit as hit } from '../../lib/search';
 import { nowTs, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { fmtPhone } from '../../lib/phone';
@@ -125,7 +125,8 @@ export class Editor {
   tint = $derived(shade(this.f.color)); // the cover's own ground under its picture, nowhere else
   tried = $state(false); // errors show after the first submit
   busy = $state('');
-  dirty = $derived.by(() => this.media.uploads || !!this.said.trim() || this.touched && JSON.stringify(this.f) !== this.base);
+  // the school switch and a new event's co-host live beside the form
+  dirty = $derived.by(() => this.media.uploads || !!this.said.trim() || !this.saved && !!this.coWant || (this.schoolOnly ?? !!this.saved?.school) !== !!this.saved?.school || this.touched && JSON.stringify(this.f) !== this.base);
   // the fill found the announcement in all three languages: sent with the save while its title and description stand
   ownTr: { tr: OwnTr; title: string; description: string } | undefined;
   // the rules (a PDF) uploading: its title meanwhile (the row's own words would wrap); the AI's description to take or leave
@@ -185,7 +186,7 @@ export class Editor {
     this.f.regDate = dateInput(d - 86400 > nowTs() ? d - 86400 : d);
   }
   err = $derived(formErrors(this.f, { startTs: this.startTs, endTs: this.endTs, regTs: this.regTs, live: this.live, placeChoice: this.placeChoice, isMeeting: this.isMeeting,
-    capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
+    canPrice: this.canPrice, capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
   ready = $derived(!Object.values(this.err).some(Boolean));
 
   // an edit: the server's copy into the form
@@ -300,7 +301,9 @@ export class Editor {
     for (const k of textFields) {
       const field = draft.fields?.[k];
       // A newer server edit of this field takes precedence. Other unsaved fields still recover.
-      if (field?.before === f[k] && typeof field.value === 'string') { f[k] = field.value; this.touched = true; }
+      if (field?.before === f[k] && typeof field.value === 'string') { f[k] = field.value; this.touched = true;
+        if (k.startsWith('place') && field.value.trim()) f.tba = f.online = false; // typed once these were off: else the save drops it
+      }
     }
     if (typeof draft.announcement === 'string') this.said = draft.announcement;
   }
@@ -308,6 +311,7 @@ export class Editor {
   closeClean(at?: number) {
     if (this.textBase) this.textDraft.discard(at);
     this.textBase = null; this.said = '';
+    this.schoolOnly = undefined; this.coWant = null;
     this.base = JSON.stringify(this.f);
     close(this.overlay.id);
   }

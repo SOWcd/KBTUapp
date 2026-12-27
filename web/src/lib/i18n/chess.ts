@@ -168,7 +168,7 @@ const lines = [
   ["fifty", "Правило 50 ходов", "50 жүріс ережесі", "Fifty-move rule"],
   ["agreement", "По согласию", "Келісім бойынша", "Draw by agreement"],
   ["flag_draw", "Время вышло, но у соперника не хватает материала для мата", "Уақыт бітті, қарсылас мат қоя алмайды", "Flag fell with no mating material"],
-  ["no_start", "Оба игрока не успели сделать по ходу", "Екі ойыншы да жүріс жасап үлгермеді", "Neither player made a move in time"],
+  ["no_start", "Оба игрока не успели сделать по ходу", "Екі ойыншы да алғашқы жүрісін жасап үлгермей, ойын аяқталды.", "Game ended before both players made their first move."],
   ["unavailable", "Партия больше недоступна", "Партия енді қолжетімсіз", "Game is no longer available"],
   ["reject", "Ход не принят. Доска обновлена.", "Жүріс қабылданбады. Тақта жаңартылды.", "Move rejected. Board updated."],
   ["stale", "Партия изменилась. Доска обновлена.", "Партия өзгерді. Тақта жаңартылды.", "The game changed. Board updated."],

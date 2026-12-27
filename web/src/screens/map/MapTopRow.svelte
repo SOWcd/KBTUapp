@@ -26,6 +26,8 @@
   /* the header's row: the capsule's place (ui/Capsule .cap) at the side pills' height (34 in its 38), 99 px a side left to Telegram's buttons */
   .side { --row: calc(max(8px, var(--safe-top) + (var(--tg-head) - 38px) / 2) + 2px); position: absolute; z-index: 2; top: var(--row); left: 50%;
     translate: -50% 0; max-width: calc(100vw - 198px); display: flex; transition: opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
+  /* a phone too narrow for six floors between Telegram's buttons (under 24 px each): the row below, in line with "more" there */
+  @media (max-width: 347px) { .side { top: calc(var(--row) + 38px + var(--s-2)); max-width: none; } }
   .side.away { opacity: 0; pointer-events: none; transform: translateY(-30px); }
   /* in the row (36 in its 38); Telegram fullscreen (--tg-head above 0): a step down, under Telegram's own menu */
   .more { position: absolute; z-index: 2; right: 12px; display: inline-flex;

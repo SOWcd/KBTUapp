@@ -68,10 +68,17 @@ export function createHeroMotion(person: () => PersonCard, own: () => boolean, a
   // they have a mark too but open under the card, which stays in sight (the tilted card snapped flat
   // and its loops froze on the tap, a twitch)
   const covered = $derived(mine && overlays.some((o) => !o.closing && o.icon && o.component !== SettingsMode));
+  // the page pulled down past its top (iOS's rubber band, the only place a scroll goes below 0): the strap is longer
+  // than it shows at rest (Hero .more), so the badge hangs from under the capsule, never from a cut end. One flip of a
+  // class as the pull begins and ends: what moves is the page itself
+  let pulled = $state(false);
   $effect(() => {
     const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
     io.observe(swing);
-    return () => io.disconnect();
+    const page = swing.closest('.scroll');
+    const pull = () => { const on = page!.scrollTop < 0; if (on !== pulled) pulled = on; };
+    page?.addEventListener('scroll', pull, { passive: true });
+    return () => { io.disconnect(); page?.removeEventListener('scroll', pull); };
   });
   // a new lanyard put on: the badge turns edge-on on its strap, the new face is put on there (a line, so the redraw
   // is never seen moving) and it comes round. The light is the shade's opacity alone (lanyard.css): a gradient animated
@@ -204,6 +211,7 @@ export function createHeroMotion(person: () => PersonCard, own: () => boolean, a
     get h() { return h; },
     get seen() { return seen; },
     get covered() { return covered; },
+    get pulled() { return pulled; },
     get flipped() { return flipped; },
     get side() { return side; },
     get backed() { return backed; },

@@ -18,6 +18,7 @@ export const FLOORS = [0, 1, 2, 3, 4, 5];
 /** the map's versions (its menu): ours, the default; Uni-Q's plans (main); our redraw of the 2023 plans (old, no basement).
  *  Uni-Q's sheet is wider than tall: its frame is the part of the square it fills */
 export type Ver = 'kbtu' | 'main' | 'old';
+export const VERS: Ver[] = ['kbtu', 'main', 'old'];
 export const FRAMES: Record<Ver, Frame> = { kbtu: FRAME, main: { fx: uniq.w / SHEET, ar: uniq.h / uniq.w }, old: FRAME };
 export const HAS: Record<Ver, number[]> = { kbtu: FLOORS, main: FLOORS, old: [1, 2, 3, 4, 5] };
 
@@ -39,7 +40,7 @@ export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zo
 /** the tiles: public/map, next to index.html; a cut's folder: ours light or dark, the others black on white (the dark
  *  look inverts them: mapLayers.ts) */
 const MAPS = `${import.meta.env.BASE_URL}map/`;
-const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k6d' : 'k6');
+const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o3' : dark ? 'k7d' : 'k7');
 export const tilesOf = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string => `${MAPS}${cutOf(ver, dark)}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
 export const overview = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string =>

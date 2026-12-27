@@ -9,7 +9,8 @@
   import Images from '@lucide/svelte/icons/images';
   import Button from '../../../ui/Button.svelte';
   import type { EventCard, EventFull, Id } from '../../../lib/api';
-  import { goingBusy, toggleGoing, declineInvite } from '../../../lib/state/data.svelte';
+  import { goingBusy } from '../../../lib/state/data.svelte';
+  import { toggleGoing, declineInvite } from '../../../lib/state/going';
   import { session } from '../../../lib/state/session.svelte';
   import { inner } from '../../../lib/perms';
   import { t, money } from '../../../lib/i18n/index.svelte';
@@ -81,13 +82,14 @@
     </div>
   {:else if going}
     <Button kind="primary" size="l" full onclick={() => sheets.ticket(id)}>{#snippet icon()}<Ticket size={18} />{/snippet}{t('event.ticket')}</Button>
-  {:else if e.guestList}
+  {:else if e.guestList && st !== 'hold'}
     <!-- tickets come from the organizers' imported list (server guests.py): no sign-up here, the ticket shows once matched -->
     <p class="tnote gl">{t('event.guestList')}</p>
+  {:else if st === 'hold'}
+    <!-- before "started": a seat held just before the start is still paid for until its time runs out -->
+    <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
   {:else if shut}
     <Button kind="neutral" size="l" full disabled>{t('event.started')}</Button>
-  {:else if st === 'hold'}
-    <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
   {:else if st === 'waitlist'}
     <div class="waitlist">
       <span class="tnote" role="status">{t('event.notifyOn')}</span>
@@ -108,7 +110,6 @@
      on the dark, ink with white words on the light (the accent's blue shouted over every poster) */
   .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
   :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
-  .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
   .waitlist { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .actions { display: flex; gap: 8px; align-items: center; }
   .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }

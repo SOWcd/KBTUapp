@@ -1,31 +1,39 @@
 """A deploy restarts the bot (SIGTERM to the old process, then a new one): Telegram updates are neither lost nor handled
-twice, a stop drains what is under way, a crash leaves at most the one update it was in (bot.stop, bot._save, bot._resume)."""
+twice, a stop drains what is under way, a crash leaves at most the one update it was in (bot.stop, bot_ears._save, bot_ears._resume)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import fcntl
 import json
+import os
+import signal
+import socket
+import subprocess
+import sys
 import threading
 import time
+from base64 import b64encode
+from pathlib import Path
 
 import httpx
 import pytest
 
 from kbtu import app as server
-from kbtu import bot, bot_groups, db, outbox, receipt, texts, tgc
+from kbtu import bot, db, logic, outbox, receipt, texts, tgc, bot_ears, bot_jobs, bot_swear, bot_video
 from fastapi.testclient import TestClient
-from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
 
 
 @pytest.fixture(autouse=True)
 def _memory(monkeypatch):
     """Whatever a process keeps in memory, restored after each test (each 'process' below starts it empty)."""
-    for name, value in (("_stop", None), ("_stop_by", float("inf")), ("_replay", None)):
-        monkeypatch.setattr(bot, name, value)
-    seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
+    for mod, name, value in ((bot, "_stop", None), (bot, "_stop_by", float("inf")), (bot_ears, "_replay", None)):
+        monkeypatch.setattr(mod, name, value)
+    seen = set()  # one set: the update loop (bot) and the group videos (bot_video) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_video_seen", seen)
+    monkeypatch.setattr(bot_video, "_video_seen", seen)
 
 
 def _hi(uid: int, chat: int) -> dict:
@@ -71,10 +79,10 @@ class Telegram:
 
 async def _ears(cfg, tg: Telegram) -> None:
     """One process's ears: from what it finds stored to its stop or its death. Its memory starts empty."""
-    bot._stop, bot._stop_by, bot._replay = asyncio.Event(), float("inf"), None
-    bot._video_seen = bot_groups._video_seen = set()  # one set, shared by both modules
+    bot._stop, bot._stop_by, bot_ears._replay = asyncio.Event(), float("inf"), None
+    bot._video_seen = bot_video._video_seen = set()  # one set, shared by both modules
     async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
-        tg.task = asyncio.create_task(bot._ears(cfg, http))
+        tg.task = asyncio.create_task(bot_ears._ears(cfg, http))
         try:
             await asyncio.wait_for(tg.task, 10)
         except asyncio.CancelledError:
@@ -172,7 +180,7 @@ def test_sigterm_during_a_receipt(env, monkeypatch):
     assert tg.said() == [10, 11] and con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 
 
-@pytest.mark.parametrize("where", ["ocr", "answer", "tap", "edit"])
+@pytest.mark.parametrize("where", ["ocr", "answer", "tap", "edit", "cancelled_event"])
 def test_crash_during_a_receipt(env, monkeypatch, where):
     """Dead in the middle of a receipt: during its OCR (nothing written: taken by the next process), while its answer
     was on its way (taken already: the next process sends the answer, never "no seat on hold"), or during the OCR of a
@@ -197,7 +205,7 @@ def test_crash_during_a_receipt(env, monkeypatch, where):
     monkeypatch.setattr(receipt, "read", read)
 
     async def die(tg, method, body):
-        if where == "answer" and method == "sendMessage" or where == "edit" and method == "editMessageText":
+        if where in ("answer", "cancelled_event") and method == "sendMessage" or where == "edit" and method == "editMessageText":
             tg.kill()
             await asyncio.sleep(0)
 
@@ -209,10 +217,40 @@ def test_crash_during_a_receipt(env, monkeypatch, where):
     assert tg.said() == [] and _status(c, eid, 10) == ("hold" if where in ("ocr", "tap") else "going")
     loop.clear()
     tg.hook = None
+    if where == "cancelled_event":
+        assert c.post(f"/api/events/{eid}/cancel", headers=tma(20)).status_code == 200
+        asyncio.run(_ears(cfg, tg))
+        assert tg.said() == []
+        assert con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+        return
     asyncio.run(_ears(cfg, tg))
     assert _status(c, eid, 10) == "going" and con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
     said = [b["text"] for m, b in tg.calls if m == ("editMessageText" if tap else "sendMessage")]
     assert len(said) == 1 and "<b>Gala</b>" in said[0] and said[0] != texts.bot_message("ru", "receipt_none")[0]  # the ticket's answer
+
+
+def test_replayed_receipt_is_not_confused_with_previous_events_receipt(env, monkeypatch):
+    c, cfg = env
+    con, first = _paid(c, cfg)
+    second = ev_row(con, first + 1, title="Second event", price=2000, pay_to_name="Test Club", pay_phone="+77000000000")
+    date = logic.now()
+
+    def doc(mid):
+        return {"update_id": mid, "message": {"message_id": mid, "chat": {"id": 10, "type": "private"},
+            "from": {"id": 10}, "date": date, "photo": [{"file_id": f"f{mid}", "file_size": 900}]}}
+
+    c.post(f"/api/events/{first}/registration", headers=tma(10), json={})
+    asyncio.run(_ears(cfg, Telegram([doc(100)])))
+    assert _status(c, first, 10) == "going"
+    c.post(f"/api/events/{second}/registration", headers=tma(10), json={})
+    bot_ears._save(cfg, con, 101, True)  # the second update started, but its receipt transaction never committed
+    tg = Telegram([doc(101)])
+    asyncio.run(_ears(cfg, tg))
+    assert _status(c, second, 10) == "going"
+    assert [tuple(r) for r in con.execute("""SELECT r.event_id, c.via FROM receipts c
+        JOIN registrations r ON r.id = c.registration_id ORDER BY c.id""")] == [(first, "bot"), (second, "bot")]
+    assert "Second event" in next(b["text"] for m, b in tg.calls if m == "sendMessage")
+    con.close()
 
 
 def test_group_video_not_sent_twice(env, monkeypatch):
@@ -223,18 +261,18 @@ def test_group_video_not_sent_twice(env, monkeypatch):
 
     async def video(cfg_, http, msg, url, started):
         videos.append(msg["message_id"])
-    monkeypatch.setattr(bot_groups, "_group_video", video)
+    monkeypatch.setattr(bot_video, "_group_video", video)
 
     def link(msg):
         bot.stop()  # SIGTERM right as the batch came in
         return "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None
-    monkeypatch.setattr(bot_groups.tiktok, "link", link)
+    monkeypatch.setattr(bot_video.tiktok, "link", link)
     grp = {"update_id": 100, "message": {"message_id": 7, "chat": {"id": -100, "type": "supergroup"}, "from": {"id": 10},
                                          "date": int(time.time()), "text": "vid"}}
     tg = Telegram([grp, _hi(101, 11)])
     asyncio.run(_ears(cfg, tg))
     assert videos == [7] and tg.said() == [] and _state(cfg)["next"] == 100
-    monkeypatch.setattr(bot_groups.tiktok, "link", lambda msg: "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None)
+    monkeypatch.setattr(bot_video.tiktok, "link", lambda msg: "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None)
     asyncio.run(_ears(cfg, tg))
     assert videos == [7] and tg.said() == [11]
 
@@ -263,13 +301,13 @@ def test_no_new_group_video_while_stopping(env, monkeypatch):
     started there, where the drain would cut it and the next process would skip it as started; the next process sends it."""
     _, cfg = env
     cfg = dataclasses.replace(cfg, tiktok=True)
-    monkeypatch.setattr(bot, "PEEK", 0.05)
+    monkeypatch.setattr(bot_ears, "PEEK", 0.05)
     sent = []
 
     async def video(cfg_, http, msg, url, started):
         sent.append(msg["message_id"])
-    monkeypatch.setattr(bot_groups, "_group_video", video)
-    monkeypatch.setattr(bot_groups.tiktok, "link", lambda m: "https://www.tiktok.com/@a/video/1" if "vid" in str(m.get("text")) else None)
+    monkeypatch.setattr(bot_video, "_group_video", video)
+    monkeypatch.setattr(bot_video.tiktok, "link", lambda m: "https://www.tiktok.com/@a/video/1" if "vid" in str(m.get("text")) else None)
     grp = {"update_id": 101, "message": {"message_id": 7, "chat": {"id": -100, "type": "supergroup"}, "from": {"id": 10},
                                          "date": int(time.time()), "text": "vid"}}
 
@@ -297,7 +335,7 @@ def test_stop_ends_the_long_poll_at_once(env):
         bot._stop = asyncio.Event()
         asyncio.get_running_loop().call_later(0.1, bot.stop)
         async with httpx.AsyncClient(transport=httpx.MockTransport(hold)) as http:
-            return await bot.hear(cfg, http, 7)
+            return await bot_ears.hear(cfg, http, 7)
     t = time.monotonic()
     assert asyncio.run(go()) == 7 and time.monotonic() - t < 2
 
@@ -310,19 +348,19 @@ def test_resume_trusts_only_a_fresh_offset_of_this_bot(env, con, monkeypatch):
 
     def put(**s):
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bot_offset', ?)", (json.dumps(s),))
-        return bot._resume(cfg, con)
+        return bot_ears._resume(cfg, con)
     t = int(time.time())
-    assert put(bot=me, next=50, at=t - 60) == (50, None) and bot._replay is None
-    assert put(bot=me, next=50, at=t - 60, busy=1) == (50, None) and bot._replay == 50
+    assert put(bot=me, next=50, at=t - 60) == (50, None) and bot_ears._replay is None
+    assert put(bot=me, next=50, at=t - 60, busy=1) == (50, None) and bot_ears._replay == 50
     assert put(bot=me, next=50, at=t - 2 * 86400)[0] == 0
     assert put(bot=me, next=50, at=t + 3600)[0] == 0
     assert put(bot="999", next=50, at=t - 60)[0] == 0
     assert put(bot=me, next="50", at=t - 60)[0] == 0
     con.execute("UPDATE meta SET value = '{' WHERE key = 'bot_offset'")
-    assert bot._resume(cfg, con) == (0, None)
+    assert bot_ears._resume(cfg, con) == (0, None)
     reply = {"chat_id": 10, "text": "x"}
     assert put(bot=me, next=50, at=t - 10, reply=reply) == (50, reply)
-    assert bot._resume(cfg, con) == (50, None)                         # handed out once
+    assert bot_ears._resume(cfg, con) == (50, None)                         # handed out once
     assert put(bot=me, next=50, at=t - bot.FRESH - 10, reply=reply) == (50, None)  # stale: not sent at all
 
 
@@ -358,7 +396,7 @@ def test_run_drains_then_lets_go(env, monkeypatch):
     async def ears(cfg_, http):
         tgc.spawn(quick(), None)
         tgc.spawn(slow(), None)
-        tgc.spawn(bot_groups._unsay(cfg_, http, -100, 5), None)
+        tgc.spawn(bot_swear._unsay(cfg_, http, -100, 5), None)
         seen["ears"] = "up"
         while not bot._stopping():
             await bot._nap(30)
@@ -373,12 +411,12 @@ def test_run_drains_then_lets_go(env, monkeypatch):
                 raise
         return child
     monkeypatch.setattr(bot, "load_pack", nothing)
-    monkeypatch.setattr(bot, "_commands", nothing)
+    monkeypatch.setattr(bot_jobs, "_commands", nothing)
     monkeypatch.setattr(bot.receipt, "ready", lambda: True)
     monkeypatch.setattr(outbox, "send_due", nothing)
-    monkeypatch.setattr(bot, "_ears", ears)
+    monkeypatch.setattr(bot_ears, "_ears", ears)
     for name in ("_videos", "_translator", "_userbot"):
-        monkeypatch.setattr(bot, name, forever(name))
+        monkeypatch.setattr(bot_jobs, name, forever(name))
 
     async def main():
         task = asyncio.create_task(bot.run(cfg))
@@ -415,6 +453,72 @@ def test_shutdown_stops_the_bot_instead_of_cancelling_it(env, monkeypatch):
     assert seen == ["stopped"]
 
 
+SLOW_BOT = """
+import asyncio, fcntl, os, time
+from kbtu import bot
+from kbtu.app import create
+async def run(cfg):
+    bot._stop = asyncio.Event()
+    with open(cfg.db_path + ".bot.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:  # the other worker has the bot
+            return await bot._stop.wait()
+        print("leads", time.time(), flush=True)
+        await bot._stop.wait()
+        print("told", time.time(), flush=True)
+        await asyncio.sleep(4)  # longer than app.LINGER: its worker answers until the bot is done, not only for the clock
+        print("done", time.time(), flush=True)
+bot.run = run
+"""
+
+
+def test_the_port_closes_last(env, tmp_path):
+    """A deploy's SIGTERM, with two workers as on the server: the proxy sends requests here until the process is gone. The
+    bot hands over at once, new connections are answered all that time (/healthz says 503, so a proxy that looks leaves),
+    and only with the bot done nobody answers any more, right before the process ends."""
+    _, cfg = env
+    (tmp_path / "slowbot.py").write_text(SLOW_BOT)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "slowbot:create", "--factory", "--port", str(port), "--workers", "2",
+                             "--app-dir", str(tmp_path), "--log-level", "warning"],
+                            cwd=Path(__file__).parents[1], stdout=subprocess.PIPE, text=True, start_new_session=True,
+                            env={**os.environ, "DB_PATH": cfg.db_path, "BOT_TOKEN": cfg.bot_token, "BACKGROUND": "1", "ADMIN_TG_IDS": "",
+                                 "TOKEN_KEY": b64encode(cfg.token_key).decode(), "WEB_DIST": cfg.web_dist})
+
+    def get(path: str) -> int | None:
+        try:
+            return httpx.get(f"http://127.0.0.1:{port}{path}", timeout=10).status_code  # a new connection each time
+        except httpx.TransportError:
+            return None
+    try:
+        end = time.monotonic() + 60
+        while get("/healthz") != 200:
+            assert proc.poll() is None and time.monotonic() < end
+            time.sleep(0.2)
+        assert proc.stdout.readline().startswith("leads")
+        time.sleep(3)  # the second worker is up too
+        term, answers, health = time.time(), [], []
+        proc.send_signal(signal.SIGTERM)
+        while proc.poll() is None:
+            answers.append((time.time(), get("/assets/a.js")))
+            health.append(get("/healthz"))
+            assert time.time() < term + 20
+            time.sleep(0.05)
+        gone = time.time()
+        said = {k: float(t) for k, t in (line.split() for line in proc.stdout.read().splitlines())}
+    finally:
+        with contextlib.suppress(ProcessLookupError):  # the workers too
+            os.killpg(proc.pid, signal.SIGKILL)
+    assert said["told"] - term < 2          # the bot heard it at once, not after the port (uvicorn's parent looks twice a second)
+    # nobody turned away while it finished (one may meet the other worker in the moment it closes)
+    assert len([code for t, code in answers if t < said["done"] - 0.2 and code != 200]) <= 1
+    assert 503 in health and 200 not in health[health.index(503) + 5:]
+    assert gone - said["done"] < 3 and gone - term < 10  # then gone at once, inside Docker's grace
+
+
 def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody(env):
     from test_web_auth import bot_reply
     from kbtu.logic import web_auth
@@ -424,12 +528,12 @@ def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody
         nonce, cookie = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, int(time.time()))
     reply = bot_reply(cfg, nonce)
     with db.connect(cfg.db_path) as con:
-        bot._save(cfg, con, 100, False, reply)
+        bot_ears._save(cfg, con, 100, False, reply)
         stored = con.execute("SELECT value FROM meta WHERE key = 'bot_offset'").fetchone()[0]
         assert nonce not in stored and cookie not in stored and "sealed_login" not in stored
-        assert bot._resume(cfg, con) == (100, reply)
-        assert bot._resume(cfg, con) == (100, None)
-        bot._save(cfg, con, 100, False, reply)
+        assert bot_ears._resume(cfg, con) == (100, reply)
+        assert bot_ears._resume(cfg, con) == (100, None)
+        bot_ears._save(cfg, con, 100, False, reply)
     tg = Telegram([])
     asyncio.run(_ears(cfg, tg))
     assert tg.said() == [715]
@@ -443,6 +547,6 @@ def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody
 def test_legacy_encrypted_login_reply_is_discarded(env):
     _, cfg = env
     with db.connect(cfg.db_path) as con:
-        bot._save(cfg, con, 100, False, {"sealed_login": "obsolete"})
-        assert bot._resume(cfg, con) == (100, None)
-        assert bot._resume(cfg, con) == (100, None)
+        bot_ears._save(cfg, con, 100, False, {"sealed_login": "obsolete"})
+        assert bot_ears._resume(cfg, con) == (100, None)
+        assert bot_ears._resume(cfg, con) == (100, None)

@@ -5,7 +5,8 @@
   import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { dateInput, nowTs } from '../../lib/time';
   import { session } from '../../lib/state/session.svelte';
-  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { api, ApiErr, type Fixable } from '../../lib/api';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
@@ -19,11 +20,11 @@
 
   type Part = 'last' | 'first' | 'middle';
   type Typed = Exclude<Fixable, 'course' | 'school'>;
-  let { overlay, kind, link, act, title, cityHidden }: {
+  let { overlay, kind, link, act, title, cityHidden, citySaving }: {
     overlay: Overlay; kind: string;
     link: Snippet<[string, () => void, string?, boolean?]>;
     act: Snippet<[string, () => void, boolean?]>;
-    title: (part: Part) => Key; cityHidden: (on: boolean) => Promise<void>;
+    title: (part: Part) => Key; citySaving: boolean; cityHidden: (on: boolean) => Promise<void>;
   } = $props();
   const me = $derived(session.me);
   const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
@@ -204,7 +205,7 @@
   {:else if kind === 'city' && me?.city && !picking}
     <Group footnote={t('pd.cityNote')}>
       <Row title={cityName(me.city.name, i18n.lang)} />
-      <Row title={t('pd.cityHide')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />
+      <Row title={t('pd.cityHide')} accessory="switch" checked={me.city.hidden} disabled={citySaving} onchange={(on) => cityHidden(on)} />
     </Group>
     <div class="gap"><Group>{@render act(t('pd.cityChange'), () => (picking = true))}{@render act(t('pd.cityDel'), dropCity, true)}</Group></div>
   {:else if kind === 'city' && me}

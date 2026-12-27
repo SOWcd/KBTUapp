@@ -7,13 +7,13 @@ import time
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
 from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
-from ..logic import ApiError, chess_tournament, donations, mc_smp
+from ..logic import ApiError, Viewer, chess_tournament, donations, mc_smp
 from .shared import Setup
 
 
@@ -24,14 +24,12 @@ def add(api: APIRouter, s: Setup) -> None:
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
                                  ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
-                                 ("mutualNames", cfg.enable_mutual_names)) if not on]
+                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
         web = bool(getattr(request.state, "web_token", ""))
         lg = logic.apple.logins(con, v.id)
-        if not web:
-            logic.guests.claim_username(con, v.id)  # a guest list's ticket by Telegram username, at once
         reports = {}
         if cfg.reports:
             with db.tx(con, write=False):
@@ -46,13 +44,17 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
                                    **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
+                                   **({"forumMc": True} if cfg.forum_mc and cfg.forum_channel else {}),
+                                   **({"forumClubs": x} if not demo and cfg.forum_channel and (x := logic.fchannel.club.mine(con, v)) else {}),  # whom I may write as in the Forum
                                    **({"off": off} if off else {}),
+                                   **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
+                                   **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
@@ -62,7 +64,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # my choice for the assistant's 👎: null, not asked yet (assistant.DISLIKE_YES)
                                    **({"kriDislike": logic.assistant.dislike_choice(con, v.id)} if cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
-                                   **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo else {}),
+                                   **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo and not logic.core.in_ios() else {}),
+                                   **({"terms": True} if logic.apple.terms_due(con, v.id) else {}),  # the iPhone app asks once, before a first post
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
                                    **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
@@ -89,25 +92,38 @@ def add(api: APIRouter, s: Setup) -> None:
             response.headers["Cache-Control"] = "private, no-store"
         if not hasattr(request.state, "web_token"):  # Telegram's signed data, never a browser session's stored username
             logic.account.dmp_bind(con, request.state.tg)
+            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         return me_payload(request, con, v, report_log=report_log)
 
     @api.patch("/api/me")
-    def patch_me(con: Con, v: Me, body: dict = Body(...)):
-        return logic.update_me(con, v, body)
+    def patch_me(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        logic.update_me(con, v, body)
+        return me_payload(request, con, v)
 
     @api.get("/api/me/delete")
     def delete_info(con: Con, v: Me):
         return logic.delete_info(con, v)
 
     @api.post("/api/me/delete")
-    def ask_delete(con: Con, v: Me, body: dict | None = Body(None)):
-        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due)."""
-        return logic.ask_delete(con, v, (body or {}).get("photos") is True)
+    def ask_delete(con: Con, v: Me, later: BackgroundTasks, body: dict | None = Body(None)):
+        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due).
+        appleCode (the iPhone app): Apple's fresh code, to end Sign in with Apple at Apple at once; signing in again meanwhile still works."""
+        body = body or {}
+        out = logic.ask_delete(con, v, body.get("photos") is True)
+        if isinstance(code := body.get("appleCode"), str) and 0 < len(code) < 2000:
+            later.add_task(logic.apple.revoke, cfg, code)
+        return out
 
     @api.post("/api/me/consent")
     def consent(request: Request, con: Con, v: Me, body: dict = Body(...)):
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
+
+    @api.post("/api/me/terms", status_code=204)
+    def terms(con: Con, v: Me, body: dict = Body(...)):
+        """The iPhone app's "I accept the Terms", before an Apple-made account's first post or comment (logic/apple.py)"""
+        with db.tx(con):
+            logic.apple.accept_terms(con, v.id, body.get("version"), policy, logic.now())
 
     @api.post("/api/me/claims")
     def claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
@@ -131,7 +147,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/sponsors")
     def sponsors(con: Con, v: Me, _: NoStore):
-        return donations.listing(con)
+        return [] if logic.core.in_ios() else donations.listing(con)  # nothing about money given in the iPhone app (App Store 3.1.1)
 
     @api.put("/api/donate/consent")
     def sponsor_consent(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
@@ -163,6 +179,11 @@ def add(api: APIRouter, s: Setup) -> None:
     def donation_image(did: int, con: Con, v: Me):
         return FileResponse(receipts / f"{donations.image_path(con, v, did)}.webp", media_type="image/webp",
                             headers={"Cache-Control": "private, no-store"})
+
+    @api.post("/api/me/join", status_code=204)  # an ask to come into the app's channel, group or the Forum's channel: drawn, answered
+    def join_said(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        if not is_demo(request):
+            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")))
 
     @api.post("/api/me/dmp-hi", status_code=204)  # DMP's one-time hello left for Microsoft (me.dmpHi)
     def dmp_hi(con: Con, v: Me):
@@ -260,10 +281,42 @@ def add(api: APIRouter, s: Setup) -> None:
             forum = False
         return logic.search.more(con, v, q[:80], forum=forum, channel=request.app.state.cfg.forum_channel)
 
+    # ------------------------------------------------------------ the semester recap (logic/recap.py)
+
+    recaps = s.photos.parent / "recap"
+
+    def recap_open(con: Con, v: Me) -> Viewer:
+        if not logic.recap.on(con, v):
+            raise ApiError("not_found")
+        return v
+
+    @api.get("/api/recap")
+    def semester_recap(con: Con, _: NoStore, v: Viewer = Depends(recap_open)):
+        return {"mine": logic.recap.mine(con, v, cfg.enable_forum), "campus": logic.recap.campus(con, cfg.enable_forum)}
+
+    @api.post("/api/recap/picture")
+    async def recap_picture(request: Request, con: Con, v: Viewer = Depends(recap_open)):
+        """The picture drawn on the phone, for Telegram's story editor or its download: a public address for ten minutes."""
+        logic.need_student(v)
+        if not logic.account.accepted(con, v.id, request.app.state.policy):
+            raise ApiError("forbidden", "consent")
+        _mini_app_only(request)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "recap_picture", 5)
+        name = await _picture(logic.recap.keep_picture, await read_upload(request, logic.recap.PICTURE_BYTES), recaps)
+        return {"url": f"https://{cfg.domain}/recap/{name}.jpg"}
+
+    @api.get("/recap/{name}.jpg")
+    def shared_recap(name: str, con: Con):
+        f = logic.one(con, "SELECT 1 FROM meta WHERE key = ?", logic.recap.SWITCH) and logic.recap.picture(recaps, name)
+        if not f:
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        # Telegram asks for the last two to let its downloadFile save it
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+                            "Content-Disposition": 'attachment; filename="kbtu-recap.jpg"', "Access-Control-Allow-Origin": "https://web.telegram.org"})
+
     # ------------------------------------------------------------ share card
 
-    @api.post("/api/share")
-    async def share(request: Request, con: Con, v: Me, body: dict = Body(...)):
+    def share_card(request: Request, con, v: Viewer, body: dict):
         """A card for shareMessage (Bot API 8.0), built by the server from its own templates, so nothing the client
         sends ends up in a message from our bot: an event (a photo card), my friend invite, a club's invite, a live forum post or
         one of my achievements (a line of text and our bot's button; no bare links in chats)."""
@@ -272,8 +325,10 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         try:
             ref = int(body.get("id") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ApiError("bad_input") from None
+        if not 0 <= ref < 2**63:  # SQLite's integer range
+            raise ApiError("bad_input")
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0]
         stamp = time.time_ns() // 1_000_000
         # a student's event, post and award cards carry their share code (seats.ev_ref, never the friend link's code nor
@@ -321,7 +376,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
             elif kind == "join":  # Roster: a fresh one-time member link, or the team's 7-day link
-                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref)
+                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref, body.get("dept"))
                 start = f"join_{ref}_{link['token']}"
                 fields = {"club": logic.one(con, "SELECT name FROM orgs WHERE id = ?", ref)["name"]}
                 if "expiresAt" in link:
@@ -342,15 +397,22 @@ def add(api: APIRouter, s: Setup) -> None:
             result = {"type": "article", "id": f"aw-{code}-{stamp}", "title": title,
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=aw_{code}{by}"}]]}}
+        elif kind == "recap":  # "see your own semester": no number of mine, and no picture (the bot sends templates only)
+            if not logic.recap.on(con, v):
+                raise ApiError("not_found")
+            title, text, button = texts.pick(texts.SHARE_RECAP, lang)
+            result = {"type": "article", "id": f"recap-{stamp}", "title": title,
+                      "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=recap"}]]}}
         elif kind == "fp":  # a forum post live in the public channel: anyone may pass it on; the link carries its id and the share code
-            # (not on my own anonymous post: the one code on all my cards would tie it to me)
+            # (on nobody's card of an anonymous post: left off its author's alone, the missing code named them)
             p = cfg.forum_channel and logic.one(con, "SELECT body, anon, user_id FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", ref)
             if not p:  # one answer for every refusal (held, hidden, gone, unknown, not out yet, the channel off): nothing to tell apart
                 raise ApiError("closed")
             title, text, button, words = texts.share_post(lang, p["body"])
             result = {"type": "article", "id": f"fp-{ref}-{stamp}", "title": title, **({"description": words} if words else {}),
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
-                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}{'' if p['anon'] and p['user_id'] == v.id else by}"}]]}}
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}{'' if p['anon'] else by}"}]]}}
         else:
             raise ApiError("bad_input")
         url = result["reply_markup"]["inline_keyboard"][0][0]["url"]
@@ -361,7 +423,14 @@ def add(api: APIRouter, s: Setup) -> None:
             return {"open": f"https://t.me/{cfg.bot_username}?start=sh_{logic.share_hold(con, v.id, tg, result)}"} if tg else {"link": url, "text": words}
         if body.get("link") is True:  # no card here (an old Telegram, an older web build): its words, the button's link under them
             return {"link": url, "text": words}
-        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "prepared_share", 60)
+        logic.core.rate_attempt(con, v.id, "prepared_share", 60)
+        return result
+
+    @api.post("/api/share")
+    async def share(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        result = await run_in_threadpool(share_card, request, con, v, body)
+        if body.get("handoff") is True or body.get("link") is True:
+            return result
         try:
             async with httpx.AsyncClient(timeout=10) as http:
                 r = (await bot._tg(cfg, http, "savePreparedInlineMessage", {

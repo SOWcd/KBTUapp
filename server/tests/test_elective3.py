@@ -4,7 +4,9 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import admin, bot_dm, config, logic, texts
+import httpx
+
+from kbtu import admin, bot, bot_dm, config, logic, texts
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -48,7 +50,9 @@ def test_announce_taps(env, con, monkeypatch):
 
     async def edit(cfg, http, method, body, files=None):
         edits.append(body)
+        return httpx.Response(200, json={"ok": True})
     monkeypatch.setattr(bot_dm, "_tg", edit)
+    monkeypatch.setattr(bot, "_tg", edit)
 
     class Http:
         async def post(self, *a, **k):

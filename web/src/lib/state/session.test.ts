@@ -8,7 +8,7 @@ vi.mock('./cache', () => ({ clearCache: vi.fn() }));
 
 it('loads the personal log for the verified account and clears it on revocation', async () => {
   const profile = { id: 7, tg: { id: 17 }, settings: { nDoor: true } };
-  const account = { ...profile, reports: { consent: true } };
+  const account = { ...profile, reports: { consent: true }, recap: true };
   const entry = { event: 1, org: 2, club: 'Club', title: 'Event', date: 0, status: 'present', comment: 'Set up' };
   me.mockResolvedValueOnce({ ...account, reportLog: [entry] }).mockResolvedValueOnce(account);
 
@@ -28,6 +28,7 @@ it('loads the personal log for the verified account and clears it on revocation'
   updateMe.mockResolvedValueOnce({ ...profile, settings: { nDoor: false } });
   await saveSwitch('nDoor', false);
   expect(session.me?.reports?.consent).toBe(true);
+  expect(session.recap).toBe(true); // a PATCH's me doesn't carry it
 
   me.mockResolvedValueOnce({ ...account, reports: { consent: false } });
   await loadMe(true);
@@ -39,7 +40,11 @@ it('loads the personal log for the verified account and clears it on revocation'
   expect(session.reportLog?.entries).toEqual([]);
 
   me.mockResolvedValueOnce({ ...account, tg: { id: 18 }, reportLog: [entry] });
+  const told = vi.fn();
+  vi.stubGlobal('dispatchEvent', (e: Event) => told(e.type));
   expect(await loadMe(true, true)).toBe(false);
+  vi.unstubAllGlobals();
+  expect(told).toHaveBeenCalledExactlyOnceWith('kb:revoked'); // the assistant's conversations go with it
   expect(session.revoked).toBe(true);
   expect(session.reportLog).toBeNull();
   expect(await loadMe(true)).toBe(false);
@@ -58,4 +63,32 @@ it('uses the browser session response to verify the account and keep the log out
   expect(session.reportLog).toEqual({ owner: 7, entries: [] });
   expect(session.me).not.toHaveProperty('reportLog');
   tg.user = { id: 17 };
+});
+
+it('never puts another account on this one\'s screens, with no storage to tell and even once its deletion waits', async () => {
+  for (const deleteAt of [undefined, 1]) {
+    vi.resetModules();
+    vi.stubGlobal('localStorage', undefined);
+    tg.user = null;
+    const { loadMe, session } = await import('./session.svelte'), told = vi.fn();
+    const profile = { id: 7, tg: { id: 17 }, settings: {} };
+    me.mockReset().mockResolvedValueOnce({ ...profile, deleteAt }).mockResolvedValueOnce({ ...profile, deleteAt }).mockResolvedValueOnce({ ...profile, id: 8, tg: { id: 18 } });
+    expect([await loadMe(), await loadMe(true)]).toEqual([true, true]);
+    vi.stubGlobal('dispatchEvent', (e: Event) => told(e.type));
+    expect(await loadMe(true)).toBe(false);
+    vi.unstubAllGlobals();
+    expect(told).toHaveBeenCalledExactlyOnceWith('kb:revoked');
+    expect([session.me, session.revoked]).toEqual([null, true]);
+  }
+  tg.user = { id: 17 };
+});
+
+it("takes the last launch's copy off the screen when this Telegram has another account now", async () => {
+  vi.resetModules();
+  tg.user = { id: 17 };
+  const { loadMe, session } = await import('./session.svelte');
+  session.me = { id: 7, tg: { id: 17 }, student: {} } as unknown as typeof session.me; // App shows the saved copy first
+  me.mockReset().mockResolvedValueOnce({ id: 9, tg: { id: 17 }, student: null, settings: {} });
+  expect(await loadMe()).toBe(false);
+  expect([session.me, session.revoked]).toEqual([null, true]);
 });

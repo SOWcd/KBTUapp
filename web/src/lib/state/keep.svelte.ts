@@ -4,7 +4,10 @@ import { onMount } from 'svelte';
 import { may } from '../perms';
 import { on } from '../tg';
 import { savedGallery, writeCache } from './cache';
-import { data, loadMc, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
+import { data, loadAfisha, loadNews, loadResearch, loadResearchRequests, retryRegistrationReads } from './data.svelte';
+import { loadMc } from './mc.svelte';
+import { loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadRegistry, loadSg, loadStudio, loadTeam, loadVol } from './lists';
+import { loadInbox } from './staffData';
 import { loadMe, session } from './session.svelte';
 import { ui } from './ui.svelte';
 
@@ -13,7 +16,7 @@ export function loadMine() {
   if (!session.boardKnown || !session.me?.student || session.banned || session.revoked) return;
   if (session.me?.bigScreen || session.me?.memberships.some((m) => ['president', 'vice', 'head'].includes(m.role))) void loadMeetups();
   for (const m of session.me?.memberships ?? []) if (may(m, 'events') || m.role === 'head') void loadMeetupSetup(m.org.id);
-  void loadFriends(); void loadMyCard(true); void loadNews(true); // StoryRow's refresh at the same launch joins it
+  void loadFriends(); void loadMyCard(true); void loadNews(true); // the launch's one read (StoryRow asks again only on a return to the Afisha)
   void import('./medalRanking.svelte').then((m) => m.loadMedalRanking(true)).catch(() => {});
   const club = session.me?.memberships.find((m) => m.org.id === ui.club) ?? session.me?.memberships[0];
   if (club) { void loadStudio(club.org.id); void loadTeam(club.org.id); }
@@ -52,9 +55,9 @@ export function keepLaunchCopy(booted: () => boolean) {
       out.push(`${JSON.stringify(k)}:${json}`);
     }
     writeCache(`{${out.join(',')}}`);
-    // the door's copy: outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
+    // the door's copy, from a list the server gave this launch (a held one is no "no tickets"): outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
     void import('../offlineTickets').then((m) => {
-      if (keepable()) return m.keepTickets([...data.events, ...data.opened], !data.offline);
+      if (keepable() && data.eventsLive) return m.keepTickets([...data.events, ...data.opened], !data.offline);
     }).catch(() => {});
   };
   $effect(() => {

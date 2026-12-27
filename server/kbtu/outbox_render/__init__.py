@@ -12,10 +12,15 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind in logic.core.STAFF_KINDS and not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator')", m["user_id"]):
+        return None  # staff work, and they aren't staff any more
     if kind == "penpal_invite":
         return (*texts.bot_message(lang, kind), "pp") if logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]) else None
     if kind == "app_broadcast" and m["ref"] == "penpal_invite":
         return None  # this template must never take the unrestricted broadcast path
+    if kind == "outside_new":  # xe:<day>: the outside events published that day (logic/outside.py), those still up
+        found = logic.outside.news(con, int(ref[1])) if logic.outside.TELL else []  # switched off with some still queued
+        return (*texts.bot_message(lang, kind, n=len(found), list="\n".join(f"• {e['title']}" for e in found[:3])), "afisha") if found else None
     if kind == "birthday":
         return birthdays.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
@@ -29,13 +34,13 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind.startswith("ako_"):  # an applicant's reminder with sample data, to the owner first (admin ako-preview)
         return logic.ako.preview(kind, lang)
     if kind == bookings.KIND:  # sl:<hour>: an hour before my appointment, never saying with whom (sp: a booking in flight, never sent)
-        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if ref[0] == "sl" and int(ref[1]) > logic.now() else None
+        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "slot") if ref[0] == "sl" and int(ref[1]) > logic.now() else None
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind in ("appeal_answer", "ask_answer"):  # apl:<id>, to its author: SG answered the appeal, or a person the question
-        # KRI couldn't (a template, never the words); opens its own view; gone, or ASK off for me (its button would open nothing): nothing
+        # KRI couldn't (a template, never the words); opens its own view; gone, or its desk off for me (the button would open nothing): nothing
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        ok = mine and (kind == "appeal_answer" or logic.appeals.ask_open(con, m["user_id"]))
+        ok = mine and logic.appeals.answer_open(con, m["user_id"], "sg" if kind == "appeal_answer" else "help")
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
     if kind == "apple_linked":  # al:<at>: an Apple ID linked from a browser session (routes/signin.py link_apple)
         return (*texts.bot_message(lang, kind), "me")
@@ -76,11 +81,11 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return (*texts.bot_message(lang, kind), f"chess_game_{game_id}")
         return None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
-        p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
+        p = one(con, logic.PERSON + " WHERE u.id = ? AND u.banned_at IS NULL AND u.delete_at IS NULL", int(ref[1]))
         ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), "friends") if ok else None
     if kind == "penpal_reported":  # ppr:<pair>, to moderators: a pen pal chat was reported; quiet once handled
-        return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1])) else None
+        return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1]), m["user_id"]) else None
     if kind in ("penpal_paired", "penpal_msg", "penpal_reveal"):  # pp:/pm:<pair>:<at>/prv:<pair>, to one side: while the pair is still live for them, no words
         return (*texts.bot_message(lang, kind), "pp") if logic.penpal.pushable(con, m["user_id"], kind, int(ref[1])) else None
     if kind == "chat_suggested":  # cs:<day>, to admins and moderators: once a day at most, while some still wait
@@ -98,8 +103,6 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
-    if kind == "sid_page_clash":  # sp:<user>:<day>, to the founder: a schedule page's student ID is another account's; the audit log has who
-        return (*texts.bot_message(lang, kind), "") if one(con, "SELECT 1 FROM students WHERE user_id = ?", int(ref[1])) else None
     if kind == "achievement":  # ach:<code>:<level>: a new level, once (→ aw_<code>: the card, Share there)
         code, level = ref[1], int(ref[2])
         a = next((x for x in logic.ACHIEVEMENTS if x[0] == code), None)
@@ -108,7 +111,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return None
         tier = f" · {texts.tier_name(lang, level, len(a[2]))}" if len(a[2]) > 1 else ""
         return (*texts.bot_message(lang, kind, name=texts.pick(texts.ACH_NAMES, lang)[code], tier=tier), f"aw_{logic.BADGE_OF.get(code, code)}")  # a variant opens its badge
-    if kind == "usage_week":  # retired (owner, Nov 23): a row still queued from before goes nowhere
+    if kind in ("usage_week", "sid_page_clash"):  # retired: a row still queued from before goes nowhere
         return None
     if kind == "friend_new":  # fn:<the other one>:<day>; gone if they're no longer friends by then
         other = int(ref[1])

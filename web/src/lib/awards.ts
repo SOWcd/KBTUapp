@@ -13,7 +13,7 @@ import { EMBLEMS } from '../ui/emblems';
 const MARKS = import.meta.glob([
   '../assets/lanyards/{mk-crown,crystal,spe-roundel,aiche-flask,arthouse,qairym-people-color,shade-brush-red,choice-logo,jcc-flower,ote-mark,anime-lily,kbtumag-mark,enactus-bird,case-mark,knl-crown,literature-turtle,tumar-dombra,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-panther,dd-dragon,bh-drop,qoloner-mark,panther-mark,faces-mark}.webp',
   '../assets/lanyards/school-*.webp',
-  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,moments-aperture}.svg',
+  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,autograph-medal,moments-aperture}.svg',
 ], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const mark = (file: string) => MARKS[`../assets/lanyards/${file}`];
 
@@ -37,12 +37,11 @@ export const MANUAL: Manual[] = [
   // 'dmp' (Attendance required) hidden, as the server's DMP_ON (owner, Nov 10)
   ...BADGES.map((b) => ({ code: b.code, emoji: b.variants[0].emoji, scan: true, variants: b.variants as Manual['variants'] })),
   { code: 'club_founder', emoji: 'rocket_3d', scan: false, one: true }, // given with its club picked
-  { code: 'honor', emoji: 'puzzle_piece_3d', scan: false, creator: true, one: true },
   { code: 'supporter', emoji: 'fire_3d', scan: false, creator: true, one: true }, // Fuel: a Stars gift gives it; by hand the creator alone
 ];
 /** art being redone (owner, Nov 11); empty the list to bring them back. Out of Admin's awards catalog and its search
  *  only (the server's CATALOG_HIDDEN): a person's page in Admin still gives both, a holder keeps the medal */
-const CATALOG_HIDDEN = ['supporter', 'club_founder', 'honor'];
+const CATALOG_HIDDEN = ['supporter', 'club_founder'];
 export const CATALOG: Manual[] = MANUAL.filter((a) => !CATALOG_HIDDEN.includes(a.code));
 /** a manual award (or one of its variants) drawn as a held medal (ui/Medal): Admin's rows, its award page, the chips */
 export const manualMedal = (code: string, emoji: string, held = true): Achievement =>
@@ -62,7 +61,7 @@ export function splitVariants(list: Achievement[]): Achievement[] {
   });
 }
 export const achKey = (a: Achievement): string => a.code + (a.variant ? ':' + a.variant : '');
-export const achHow = (a: Achievement): string => a.reason || (a.variant ? variantHow(a.code, a.variant) : t(`ach.${a.code}.how` as 'ach.regular.how'));
+export const achHow = (a: Achievement): string => a.variant ? variantHow(a.code, a.variant) : t(`ach.${a.code}.how` as 'ach.regular.how');
 export const achName = (a: Achievement): string => (a.secret && !a.level ? t('ach.secret') : t(`ach.${a.code}.name` as 'ach.regular.name'));
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
@@ -340,6 +339,9 @@ export const ARCHIVE_LOOKS = {
   // black webbing with a red thread, the strip polished chrome
   sigil: { strap: 'LUCI4', strip: 'JEWELXXET', bg: ['#141418', '#0A0A0C', '#040405'], straps: ['#050506', '#1A1B1F', '#E9ECF1'],
     holo: ['#F4F6F8', '#8D939C', '#0A0A0C'], ring: 'linear-gradient(135deg, #FFFFFF, #8D939C 30%, #F4F6F8 50%, #2A2D33 72%, #D9DDE3)', role: '#C9CED6', qr: ['#1A1B1F', '#050506'], plate: ['#141418', '#040405'], mark: mark('sg-medal.svg') },
+  // AUTOGRAPH: black lacquer in a gold rim (ui/lanyard.css), a signature in brushed gold where the emblem sits, a dash of red lacquer under it
+  autograph: { strap: 'ORIGINAL', strip: 'Signed original', bg: ['#17171A', '#0A0A0C', '#030304'], straps: ['#050506', '#1A1A1D', '#E9C46A'],
+    holo: ['#1C1C20', '#08080A', '#E9C46A'], ring: 'linear-gradient(135deg, #FFF3C4, #C99A3A 30%, #F6DC8C 50%, #7A5418 72%, #E9C46A)', role: '#E9C46A', qr: ['#1A1A1D', '#5A0710'], plate: ['#17171A', '#030304'], mark: mark('autograph-medal.svg') },
 } satisfies Record<Archived, ClubLook>;
 export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived;
 const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };

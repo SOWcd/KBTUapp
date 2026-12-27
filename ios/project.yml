@@ -45,7 +45,9 @@ targets:
           UIColorName: Ground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIViewControllerBasedStatusBarAppearance: true
-        NSCameraUsageDescription: The door scanner reads tickets' and badges' QR codes.
+        NSCameraUsageDescription: Scans QR codes at events and in games, and takes photos you choose to add.
+        NSMicrophoneUsageDescription: Your voice questions to the assistant, and the sound of videos you record. Only when you tap the microphone or record.
+        NSPhotoLibraryAddUsageDescription: Saves a picture you choose to your photos.
         NSLocationWhenInUseUsageDescription: Checks once, when you ask, that you are at KBTU for the Sunday award. The location is not stored.
         KBHome: https://kbtu.sow.kz/
         # the web view goes only here (WebController limitsNavigationsToAppBoundDomains): our site, and t.me for the news'

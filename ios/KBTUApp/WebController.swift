@@ -11,8 +11,8 @@ import WebKit
 // capabilities, never the version, so an old app keeps working with a newer web.
 final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, WKHTTPCookieStoreObserver,
                            UITabBarDelegate {
-    static let version = 2
-    static let caps = ["apple", "push", "scan", "tabs", "tickets", "tglink"]
+    static let version = 4
+    static let caps = ["apple", "push", "scan", "tabs", "tickets", "tglink", "mslink"]
     /// the web's accent ink (tokens.css --accent-text), for the tab bar's selected item and the offline screen
     static let accent = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 143 / 255.0, green: 168 / 255.0, blue: 1, alpha: 1)
@@ -203,9 +203,16 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     private func outside(_ url: URL) {
         if url.scheme == "https" && url.host != "t.me" {
-            present(SFSafariViewController(url: url), animated: true)
+            // the app that owns the link (a bank's) first; the sheet never offers it, and a bank's page with no app under it is blank
+            UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { [weak self] opened in
+                guard let self, !opened else { return }
+                (self.presentedViewController ?? self).present(SFSafariViewController(url: url), animated: true)
+            }
         } else {
-            UIApplication.shared.open(url)  // t.me, tg:, mailto:, tel: — their own apps
+            // t.me, tg:, mailto:, tel: their own apps; no Telegram on the phone: the entrance signs in another way (WebEntrance)
+            UIApplication.shared.open(url, options: [:]) { [weak self] opened in
+                if !opened && url.scheme == "tg" { self?.web.evaluateJavaScript("dispatchEvent(new Event('kb:no-telegram')); void 0") }
+            }
         }
     }
 
@@ -316,7 +323,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         switch cmd {
         case "apple":
             guard let nonce = body["nonce"] as? String, nonce.count >= 32 else { return reply(nil, "nonce") }
-            apple.start(nonce: nonce, window: view.window) { token in reply(token.map { ["token": $0] }, nil) }
+            apple.start(nonce: nonce, window: view.window) { got in reply(got, nil) }
         case "push":
             Push.shared.token { token, denied in
                 if denied { reply(["denied": true], nil) } else { reply(token.map { ["token": $0] }, nil) }
@@ -347,6 +354,12 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         case "tglink":
             // only Telegram's sign-in page: the sheet is no general browser for the page to open
             guard let s = body["url"] as? String, let url = URL(string: s), url.scheme == "https", url.host == "oauth.telegram.org" else {
+                return reply(nil, "url")
+            }
+            telegram.start(url: url, window: view.window) { back in reply(back.map { ["url": $0.absoluteString] }, nil) }
+        case "mslink":
+            // only our own door to KBTU's Microsoft sign-in (server /ms/go), which comes back as kbtuapp://mslink?claim=…
+            guard let s = body["url"] as? String, let url = URL(string: s), ours(url), url.path == "/ms/go" else {
                 return reply(nil, "url")
             }
             telegram.start(url: url, window: view.window) { back in reply(back.map { ["url": $0.absoluteString] }, nil) }

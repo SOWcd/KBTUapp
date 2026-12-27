@@ -10,6 +10,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Button from '../../ui/Button.svelte';
   import Notice from '../../ui/Notice.svelte';
+  import EmptyState from '../../ui/EmptyState.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import { api } from '../../lib/api';
@@ -18,6 +19,7 @@
   import { forgetRecovery, session } from '../../lib/state/session.svelte';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
+  import { appleCode, native } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { PSYCHOLOGIST } from '../../lib/academic';
 
@@ -26,17 +28,23 @@
   let busy = $state(false);
   let info = $state<{ photos: number; paid: boolean } | null>(null);
   let photos = $state(false);
-  api.deleteInfo().then((i) => (info = i)).catch(() => {});
+  let failed = $state(false);
+  async function preview() {
+    failed = false;
+    try { info = await api.deleteInfo(); }
+    catch { failed = true; }
+  }
+  void preview();
   const president = session.me?.memberships.some((m) => m.role === 'president') ?? false;
   const items = $derived([
     [lost.awards, tn('person.awardsWord', lost.awards)], [lost.tickets, tn('del.ticketsWord', lost.tickets)], [lost.clubs, tn('person.clubsWord', lost.clubs)],
   ].filter(([n]) => n) as [number, string][]);
 
   async function submit() {
-    if (busy) return;
+    if (busy || !info) return;
     busy = true;
     try {
-      const m = await api.deleteMe(photos);
+      const m = await api.deleteMe(photos, session.me?.logins?.apple && native.has('apple') ? await appleCode() : undefined);
       forgetRecovery();
       session.me = m;
       haptic.warn();
@@ -56,6 +64,7 @@
     {#if items.length}<Notice tone="danger" title={t('del.lost')} text={items.map(([n, word]) => `${n} ${word}`).join(' · ')} />{/if}
     <p class="t-callout dim">{t('del.text')}</p>
     <p class="t-callout dim">{t('del.stays')}</p>
+    {#if failed}<EmptyState onretry={preview} />{/if}
     {#if info?.photos}
       <Group><Row title={t('del.photos')} subtitle={tn('del.photosN', info.photos)} accessory="switch" checked={photos} onchange={(on) => { photos = on; haptic.select(); }} /></Group>
     {/if}
@@ -65,7 +74,7 @@
     <span class="care"><Button kind="plain" size="s" onclick={() => (session.me?.psych ? sheets.psych() : openLink(PSYCHOLOGIST))}>{#snippet icon()}<HeartHandshake size={15} />{/snippet}{t('del.care')}</Button></span>
   </div>
   {#snippet footer()}
-    <Button kind="danger" size="l" full loading={busy} onclick={submit}>{t('del.forever')}</Button>
+    <Button kind="danger" size="l" full loading={busy} disabled={!info} onclick={submit}>{t('del.forever')}</Button>
   {/snippet}
 </Sheet>
 

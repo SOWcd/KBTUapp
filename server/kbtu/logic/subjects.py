@@ -101,7 +101,7 @@ def _review_cards(con, v: Viewer, where: str, *args) -> list[dict]:
     from .fchannel_feed import _feed_cards, _feed_rows
     ids = [r[0] for r in rows(con, f"""SELECT p.id FROM fchan_posts p WHERE {where} AND (p.status = 'live' AND p.tg_msg > 0
         OR p.user_id = ? AND p.status != 'gone') ORDER BY p.user_id = ? AND COALESCE(p.tg_msg, 0) <= 0 DESC,
-        (SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id) DESC, p.id DESC LIMIT ?""", *args, v.id, v.id, REVIEWS_SHOWN)]
+        (SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id) DESC, p.tg_msg DESC, p.created_at DESC LIMIT ?""", *args, v.id, v.id, REVIEWS_SHOWN)]
     return _feed_cards(con, v, _feed_rows(con, v, ids))
 
 
@@ -116,7 +116,7 @@ def review_search(con, v: Viewer, path: str, q: str) -> list[dict]:
     # past some thousands of reviews, an FTS index
     needle = q.casefold()
     from .fchannel_feed import _feed_cards, _feed_rows
-    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY id DESC") if needle in r[1].casefold()]
+    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY tg_msg DESC") if needle in r[1].casefold()]
     return _feed_cards(con, v, _feed_rows(con, v, ids[:REVIEWS_SHOWN]))
 
 
@@ -188,6 +188,8 @@ def join(con, v: Viewer, path: str, s: dict, note: str, verdict: bool | None) ->
     held for a moderator (as create_ask). Until the term's end. The cap and a take-down are checked again here, inside
     the write: two lists at once at the cap end with one."""
     sid = s["id"]
+    if note:
+        apple.need_terms(con, v)
     with tx(con):
         if not may_read(con, v.id):  # the AI took its time: the account may be gone, or no longer on the policy
             raise ApiError("forbidden", "consent")
@@ -285,7 +287,7 @@ def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:
         AND EXISTS (SELECT 1 FROM asks WHERE id = contacts.ask_id AND subject IS NOT NULL)""", (payload, cid, uid))
 
 
-from . import core  # noqa: E402
+from . import apple, core  # noqa: E402
 from .forum import _link, contact  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .account.consents import accepted  # noqa: E402

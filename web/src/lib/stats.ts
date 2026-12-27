@@ -17,20 +17,23 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
   | 'do.coming' | 'do.heart' | 'do.comment' | 'do.research' | 'do.pymk' | 'do.pymkon' | 'do.share' | 'do.filter' | 'do.past'
   | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri'
   | 'do.spy' | 'do.library' | 'do.subjects' | 'do.reviews' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend'
-  | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem';
+  | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem'
+  | 'do.recap' | 'do.recapend' | 'do.recapshare';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Google Play sheet (PlaySheet, asked for: the floating button, the bot's link): shown, tapped, closed without the
 // tap; the Google Play row (Settings > About): drawn, tapped; the Afisha's banner (PlayBanner): shown, tapped, closed
 // (server stats.ANDROID_APP)
 type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo' | 'andr.ban' | 'andr.bango' | 'andr.banx';
-type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
+type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other' | 'from.pick';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'paid.file' | 'paid.sent' | 'paid.fail' | 'paid.bot'
   | 'post.open' | 'post.typed' | 'post.sent' | 'post.fail' | 'post.drop'
   | 'edit.open' | 'edit.saved' | 'edit.fail'
   | 'join.tap' | 'join.sent' | 'join.fail'
+  | 'guest.useful' | 'verify.show' | 'verify.id_show' | 'verify.id_invalid' | 'intent.want' | 'intent.complete'
+  | 'mc.signin.show' | 'mc.signin.tap'
   | 'streak.t0' | 'streak.t1' | 'streak.t2' | 'streak.t3' | 'streak.t4' | 'streak.tap';
 // a frozen scroll found and let go (lib/unstick.ts; server stats.LOCKS): a dead swipe, one within a minute of coming back
 // to the app, a window left panned, a closed layer still over the page
@@ -56,7 +59,9 @@ type Long = Bucket | 6;
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`
   | `lay.web_ios_standalone.x.shift.${0 | 1}`;
-type Key = Screen | Action | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
+// answers sent from a post opened by its row's "Reply" button or its empty field (server stats.FORUM_ROADS)
+export type ForumRoad = 'button' | 'field';
+type Key = Screen | Action | `forum.${ForumRoad}` | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
@@ -80,9 +85,16 @@ const bag = new Map<Key, number>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** told once, when this launch first does something useful (lib/play.ts USEFUL): the Google Play banner's moment */
-export const acted: { fn: (() => void) | null } = { fn: null };
+export const acted: { fn: (() => void) | null; /** a guest's first look at an event, a club, the map or a person */ guest?: (() => void) | null } = { fn: null };
+const LOOKED: ReadonlySet<string> = new Set(['sheet.event', 'sheet.club', 'sheet.map', 'sheet.person']);
+/** The signed-out entrance's two steps (server stats.ENTRY): no session yet, so by the open route, as android.html. */
+export const entry = (step: 'entry.show' | 'entry.collected'): void => { try { navigator.sendBeacon('/api/stats/andr?k=' + step); } catch { /* blocked: one count less */ } };
+/** nothing is counted while on, errors included: the psychologist's sheet (Psych.svelte; the privacy policy, section 18) */
+export const quiet = { on: false };
 export function count(key: Key): void {
+  if (quiet.on) return;
   if (acted.fn && USEFUL.has(key)) { acted.fn(); acted.fn = null; }
+  if (acted.guest && LOOKED.has(key)) { const first = acted.guest; acted.guest = null; first(); }
   bag.set(key, (bag.get(key) ?? 0) + 1);
   timer ??= setTimeout(flush, EVERY);
 }
@@ -132,9 +144,10 @@ export function launchedFrom(p: string): Source {
   if (!p) return 'from.none';
   if (/^(ev|fp|aw)_.*_[A-Z2-7]{10}$/.test(p)) return 'from.share'; // a student's shared card (its sharer's code), not the bot's links
   if (/^(ev|ph|cm|tk|mg|tc)_/.test(p)) return 'from.event';
-  if (/^(cl|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
+  if (/^(cl|cj|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
   if (/^(fr|r|u)_/.test(p)) return 'from.friend';
   if (/^(ci|hq|bq|sh)_/.test(p)) return 'from.qr';
+  if (/^fh_\d+_a$/.test(p)) return 'from.pick'; // a smart Forum notice
   return 'from.other';
 }
 
@@ -194,7 +207,7 @@ export function timed(screen: Screen, since: number): void {
 export function crashed(screen: Screen, e: unknown): void {
   if (e && typeof e === 'object' && 'code' in e && 'data' in e) return; // an ApiErr: already counted as a failed call
   const text = e instanceof Error ? e.message : String(e);
-  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (ui/fly.ts had one per open)
+  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (a flight between screens had one per open)
   if (/^ResizeObserver loop/.test(text)) return;
   const kind = /dynamically imported module|module script failed|Unable to preload/i.test(text) ? 'chunk'
     : /^(Failed to fetch|Load failed|NetworkError|The network connection was lost|The Internet connection appears)/.test(text) ? 'fetch'

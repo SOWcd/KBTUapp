@@ -24,3 +24,53 @@ it("club chats' reload after Telegram's picker is one timer, cleared on close", 
 it("the profile list's retry button has a name for screen readers", () => {
   expect(src('profile/Me.svelte')).toMatch(/aria-label=\{t\('common\.retry'\)\} onclick=\{retry\}>↻/);
 });
+
+it('a staff list of reported chats that failed to load says so, never "no reports"', () => {
+  const s = src('admin/ReportedChats.svelte');
+  expect(s).toMatch(/\.catch\(\(\) => \(failed = true\)\)/);
+  expect(s).toMatch(/\{#if failed\}<EmptyState onretry=\{read\} \/>/);
+});
+
+it("the door scanner's card goes as the next guest is asked, and «Admit» is the card's own guest", () => {
+  const s = src('club/Scanner.svelte');
+  expect(s.match(/busy = true; res = null;/g)).toHaveLength(2); // by code and by name
+  expect(s).toMatch(/admit = \(\) => void check\(raw, true\)/);
+  expect(s).toMatch(/admit = \(\) => void mark\(d, true\)/);
+});
+
+it('a name another helper let in already is a warning, never a second green mark', () => {
+  expect(src('club/People.svelte')).toMatch(/if \(r\.result === 'already'\) twice\(r\.at\)/);
+  expect(src('club/People.svelte')).toMatch(/p\.theirs = true; twice\(already\)/);
+  expect(src('club/People.svelte')).toMatch(/class:on=\{!!x\.at && !marking\.has\(x\.key\)\}/); // green is the server's yes, never the tap's
+  expect(src('club/Roll.svelte')).toMatch(/class:ok=\{!!row\?\.how && !asked\.includes\(row\.key\)\}/);
+  expect(src('club/Attendees.svelte')).toMatch(/if \(r\.result === 'already'\) \{ haptic\.error\(\);[^\n]*return; \}/);
+});
+
+it('a dead check-in code leaves the screen once its lease is over', () => {
+  expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\); \}, sent \+ /); // from the asking, not the answer
+  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(sure\?\.param\) \{ sure = \{ \.\.\.sure, param: null \}; offline = true; \} \}, sent \+ 60_000 - Date\.now\(\)\)/);
+});
+
+it('two refused taps on the board leave no green mark: a refusal takes its own tap off, never a board from before it', () => {
+  const s = src('club/Roll.svelte');
+  expect(s).toMatch(/const b = \$derived\(ops\.reduce/);
+  expect(s).toMatch(/finally \{ ops = ops\.filter\(\(o\) => o !== op\); \}/);
+  expect(s).toMatch(/if \(at === epoch\+\+\) got\(r, sent\);\n\s*else if \(sure && !gone\)/); // an answer that crossed another tap or Finish is never the whole board
+});
+
+it("an Undo names the check-in it is of, and an age never lets anyone in", () => {
+  expect(src('club/Roll.svelte')).toMatch(/\{ row: r\.key, on, at: r\.at \}/);
+  const s = src('club/People.svelte');
+  expect(s).toMatch(/undoCheckin\(id, x\.uid!, was\.at\)/);
+  expect(s).toMatch(/await marking\.get\(x\.key\);[^\n]*\n[^\n]*\n[^\n]*!x\.at && !now\.manual\) return put\(was\);[^\n]*\n[^\n]*tickPending\(id, x\.pend, null, adult\)/);
+  expect(s).toMatch(/menu=\{x\.at && ages \?/); // asked of a guest who scanned in by themselves too
+});
+
+it('a bad ticket held in front of the camera is asked about once', () => {
+  expect(src('club/Scanner.svelte')).toMatch(/if \(!\/\\bu_\\d\+_\[A-Z2-7\]\{10\}\\b\/\.test\(raw\) && raw === shown && res\?\.result === 'not_found'\) return;/);
+});
+
+it('the kept tickets show whatever stopped the browser entry, but a sign-out', () => {
+  expect(src('WebEntrance.svelte')).toMatch(/kept = next === 'signin' \? \[\] : keptTickets\(\)/);
+  expect(src('WebEntrance.svelte')).toMatch(/if \(entered\) location\.reload\(\); else if \(kept\.length\) \{ dropTickets\(\); kept = \[\]; view = 'signin'; \}/);
+});

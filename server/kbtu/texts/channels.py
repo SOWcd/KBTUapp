@@ -45,6 +45,7 @@ FORUM_PLUS_FALLBACK = {
     "en": "I can’t verify a specific answer. For a study question, check the course or assignment instructions and ask the instructor about the step you’re stuck on. If you’re looking for an item or people, add the place, time and what you’ve already tried. Keep personal details private.",
 }
 FCH_REPLY_SIGN = "🎭 Автор поста"  # the anonymous author's replies in the group (tgc._replies); a Telegram name with it is deleted (tgc.posing)
+FCH_TEAM_SIGN = "KBTU App"  # the team's daily question (fchannel_question): no person's name, no Telegram name or nick may be it
 FCH_REPLY_NICK = "🎭 {nick}"  # Reuse the post's nickname so readers can identify its anonymous author in the thread.
 FCH_COMMENT_NICK = "🎭 {nick} · комментарий"  # an anonymous commenter from the app: never the post author's bare mark (tgc.posing)
 # An anonymous post's nick (fchannel.pick_nick) uses an adjective (masculine,

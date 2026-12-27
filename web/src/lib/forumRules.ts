@@ -1,5 +1,6 @@
-// A forum post's text rules as you type (Field, ChannelReply): the server's own (server logic/fchannel.py
-// _clean, LINKY, _long_number), mirrored. The server still decides; this only says it at the spot before Publish.
+// The forum's text rules as the server had them always and has them while its switch `free` is off (logic/fchannel.py
+// _clean, LINKY, _long_number), mirrored for an appeal's published text (lib/solved.ts). The forum's own fields leave it
+// all to the server.
 // Python's \w, \d and \b are Unicode, JavaScript's ASCII: here \p{L}\p{N} stand in, and "(?:^|[^...])" for a leading \b
 // (no lookbehind: old iOS). The cases both sides must agree on: server/tests/fchannel_rules.json.
 export type Rule = 'link' | 'mention' | 'phone' | 'signature';
@@ -28,7 +29,7 @@ const longNumber = (s: string) => [...s.matchAll(DIGITS)].some((m) => {
 // the line breaks Python's splitlines() knows (the server's _clean joins the lines on them)
 const LINES = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
 
-/** Every rule the words break, in order (the composer says them all at once). */
+/** Every rule the words break, in order (the form says them all at once). */
 export function brokenAll(raw: string): Rule[] {
   const s = raw.replace(/‍/g, '').replace(HIDDEN, '').trim();
   const seen = s.normalize('NFKC').replace(/[。｡．]/g, '.').replace(BRACKET_DOT, '.');
@@ -40,14 +41,4 @@ export function brokenAll(raw: string): Rule[] {
   const last = lines.length > 1 ? lines[lines.length - 1].normalize('NFKC').trimStart() : '';
   if (last && SIGNED.test(last)) out.push('signature');
   return out;
-}
-
-/** The first rule the words break, or null. */
-export const broken = (raw: string): Rule | null => brokenAll(raw)[0] ?? null;
-
-// The server's _meaningful: after squeezing repeated letters, three letters (including slang like FML) or two with a vowel.
-const VOWELS = new Set('aeiouy\u0430\u0435\u0451\u0438\u043e\u0443\u044b\u044d\u044e\u044f\u04d9\u04e9\u04af\u04b1\u0456');
-export function meaningful(s: string): boolean {
-  const words = (s.toLowerCase().match(/[\p{L}\p{Nl}\p{No}]+/gu) ?? []).map((w) => [...w.replace(/(.)\1+/gu, '$1')]);
-  return words.some((w) => w.length >= 3 || (w.length === 2 && w.some((c) => VOWELS.has(c))));
 }

@@ -3,24 +3,27 @@
   // order of wish (tap order = priority; one or none: nothing to pick) and the club's own questions (a department's
   // only once it's picked); what the club knows already (KBTU sign-in, Telegram) is one line over Send. The draft
   // stays on the phone as it's typed (Telegram may close the app mid-answer). Sent, the form gives way to where it
-  // stands: a track of steps (application, screening, the audition when the club holds one, results), the club's own
+  // stands, its parts folding in place (ui/fold): a track of steps (application, screening, the audition when the club holds one, results), the club's own
   // "what's next", the interview's time. Opened from the club's sheet, the Join page, a shared card or the bot (rc_<club>).
   import { onMount } from 'svelte';
+  import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
   import { api, ApiErr, type Id, type RoundSlot } from '../../lib/api';
   import { clubDm } from '../../lib/clubdm';
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { askDm } from '../../lib/state/going';
   import { data, loadAfisha } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
-  import { dayMonth, time, slotTime } from '../../lib/time';
+  import { dayMonth, time, slotTime, nowTs } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { burst } from '../../ui/burst';
+  import { calm, fold } from '../../ui/fold';
   import Sheet from '../../ui/Sheet.svelte';
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import Button from '../../ui/Button.svelte';
@@ -52,7 +55,11 @@
     if (round.status !== 'ready') return;
     const x = r;
     if (!x) return;
-    if (x.mine) { picks = [...x.mine.departments]; answers = { ...x.mine.answers }; sent = true; saved = snap; return; }
+    if (x.mine) {
+      picks = x.mine.departments.filter((id) => x.departments.some((dept) => dept.tagId === id)).slice(0, x.picks);
+      if (x.departments.length === 1) picks = [x.departments[0].tagId];
+      answers = { ...x.mine.answers }; sent = true; saved = snap; return;
+    }
     const d = draft.read();
     if (Array.isArray(d?.picks) && d.answers && typeof d.answers === 'object') {
       picks = d.picks.filter((id) => x.departments.some((dept) => dept.tagId === id));
@@ -94,7 +101,7 @@
       const first = !sent;
       sent = true; editing = false; saved = sending;
       haptic.ok();
-      if (first) { burst(); setTimeout(() => void askMarks(), 1300); }
+      if (first) { burst(); setTimeout(() => void askMarks().then(() => askDm(undefined, false, 'join')), 1300); }
       say(first ? cw('cast.sent') : cw('cast.saved'), 'party_popper_3d');
       void loadAfisha(); // the club's "applied" mark
     } catch (x) {
@@ -105,6 +112,7 @@
   // the interview (invited after screening): the times with room, mine on top; another time any time before it starts
   let slots = $state<RoundSlot[]>([]);
   let picking = $state(false);
+  const slotLocked = $derived(r?.mine?.canBook === false || !!r?.mine?.slot && r.mine.slot.startsAt <= nowTs());
   $effect(() => { if (r?.mine?.invited) api.roundSlots(r.id).then((x) => (slots = x)).catch(() => {}); });
   // the times by day, and a day's by place, in time order: which place goes with which time
   const group = (list: RoundSlot[], key: (s: RoundSlot) => string) => {
@@ -115,7 +123,7 @@
   const byPlace = (list: RoundSlot[]) => group(list, (s) => placeOf(s.place));
   const days = $derived(group(slots, (s) => dayMonth(s.startsAt)));
   async function take(s: RoundSlot | null) {
-    if (!r) return;
+    if (!r || slotLocked) return;
     try {
       slots = await api.bookSlot(r.id, s?.id ?? null);
       const m = slots.find((x) => x.mine);
@@ -167,20 +175,20 @@
     <!-- sent: the steps as one track, done as they pass, and the word on where it stands; the club's own "what's next"
          in the same card (before sending it stands alone) -->
     {#if sent || r.nextText}
-      <div class="card">
-        {#if sent}<ol class="steps">{#each steps as [label, done] (label)}<li class={{ done }}><i>{#if done}<Check size={13} strokeWidth={3} />{/if}</i>{label}</li>{/each}</ol>{/if}
+      <div class="card" transition:fold>
+        {#if sent}<ol class="steps" transition:fold>{#each steps as [label, done] (label)}<li class={{ done }}><i>{#if done}<Check size={13} strokeWidth={3} />{/if}</i>{label}</li>{/each}</ol>{/if}
         {#if r.nextText}<p class="t-body selectable">{r.nextText}</p>{/if}
         {#if r.mine?.stage === 'yes'}<p class="t-callout">{cw('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout">{r.declineText}</p>{:else if sent && !final}<p class="t-foot">{cw('cast.botTells')}</p>{/if}
       </div>
     {/if}
     {#if r.mine?.invited}
       <!-- the interview: the time to pick, or mine -->
-      {#if r.mine.slot && !picking}
+      {#if r.mine.slot && (!picking || slotLocked)}
         <Group caption={cw('cast.ivTitle')}>
           <Row title="{dayMonth(r.mine.slot.startsAt)}, {slotTime(r.mine.slot)}" subtitle={placeOf(r.mine.slot.place)} />
-          <Row tone="action" title={cw('cast.ivChange')} onclick={() => (picking = true)} />
+          {#if !slotLocked}<Row tone="action" title={cw('cast.ivChange')} onclick={() => (picking = true)} />{/if}
         </Group>
-      {:else}
+      {:else if !slotLocked}
         <Group caption={cw('cast.ivTitle')} footnote={days.length ? cw('cast.ivPick') : cw('cast.ivNone')}>
           {#each days as [day, list] (day)}
             <!-- each time under its own place: the bot's "the place changed" lands here for one who hasn't picked a time -->
@@ -196,7 +204,8 @@
       {/if}
     {/if}
     {#if !sent || editing}
-    <fieldset disabled={!r.open}>
+    <!-- (never folded: a whole form's height, laid out anew each frame, is late frames on a slow phone) -->
+    <fieldset disabled={!r.open} in:fade={{ duration: calm() ? 0 : 200 }}>
     {#if r.departments.length > 1}
     <div>
       <Group caption={r.picks > 1 ? cw('cast.picksMany', { n: r.picks }) : cw('cast.picksOne')}>
@@ -214,7 +223,7 @@
     <Answers questions={shown} bind:answers {tried} />
     </fieldset>
     {/if}
-    {#if sent && r.open && !editing && !final}<Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group>{/if}
+    {#if sent && r.open && !editing && !final}<div transition:fold><Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group></div>{/if}
     </div>
   {/if}
   {#snippet footer()}
@@ -238,9 +247,12 @@
 <style>
   .who { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
   .shares { margin: 0 var(--s-4) var(--s-2); text-align: center; }
-  .body { display: flex; flex-direction: column; gap: var(--gap-group); margin-top: var(--s-4); }
+  /* the space between its parts is each part's own margin, not a gap: a part that folds in or away takes its space with it */
+  .body { display: flex; flex-direction: column; margin-top: var(--s-4); }
+  .body > :global(:not(:last-child)) { margin-bottom: var(--gap-group); }
   fieldset { display: flex; flex-direction: column; gap: var(--gap-group); min-width: 0; margin: 0; padding: 0; border: 0; }
-  .card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); }
+  .card { display: flex; flex-direction: column; padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); }
+  .card > :not(:last-child) { margin-bottom: var(--s-3); }
   .card p { white-space: pre-line; overflow-wrap: anywhere; }
   /* the track: a dot per step joined by a hairline, filled in the text's ink once passed (no colour: it is no alarm) */
   .steps { display: flex; margin: 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }

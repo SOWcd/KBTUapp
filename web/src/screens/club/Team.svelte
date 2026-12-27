@@ -13,7 +13,8 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { say, ui, toClubs } from '../../lib/state/ui.svelte';
-  import { data, loadTeam, studioChanged } from '../../lib/state/data.svelte';
+  import { data, studioChanged } from '../../lib/state/data.svelte';
+  import { loadTeam } from '../../lib/state/lists';
   import { untrack } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
@@ -146,7 +147,7 @@
       studioChanged();
       return true;
     } catch (e) {
-      haptic.error(); say(e instanceof ApiErr && e.message === 'president' ? t('team.presLeave') : e instanceof ApiErr && e.message === 'president_elsewhere' ? t('team.presElsewhere') : t('common.error'), 'warning_3d');
+      haptic.error(); say(e instanceof ApiErr && e.message === 'president' ? t('team.presLeave') : e instanceof ApiErr && e.message === 'president_elsewhere' ? t('team.presElsewhere') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
       return false;
     } finally { busy = false; }
   }

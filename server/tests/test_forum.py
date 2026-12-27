@@ -5,10 +5,11 @@ import asyncio
 import json
 import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import bot_dm, db, logic, outbox, app as server, texts
+from kbtu import bot, bot_dm, db, logic, outbox, app as server, texts
 from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -156,7 +157,9 @@ def test_forum_bot_cards(env, con, monkeypatch):
     sent = []
     async def tg(cfg, http, method, body, files=None):
         sent.append(body)
+        return httpx.Response(200, json={"ok": True})
     monkeypatch.setattr(bot_dm, "_tg", tg)
+    monkeypatch.setattr(bot, "_tg", tg)
     class Http:
         async def post(self, *a, **k):
             return None

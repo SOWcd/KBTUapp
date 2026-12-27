@@ -7,13 +7,34 @@ import asyncio
 import httpx
 
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
-from kbtu import tgc
+from kbtu import logic, tgc
 from test_fchan_replies import clock, gate, group_sends, note, tick, world  # noqa: F401
 
 
 def app_only(r) -> list[dict]:
     """The thread without the Telegram comments (world's Bob wrote 60 there)."""
     return [c for c in r.json() if not c["tg"]]
+
+
+def test_thread_pages_can_reach_and_delete_a_quoted_comment_in_the_same_second(env, monkeypatch):
+    w = world(env, monkeypatch)
+    now = clock(monkeypatch)[0]
+    w.con.execute("DELETE FROM fchan_comments WHERE post_id = ?", (w.pid,))
+    w.con.executemany("""INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at, published_at)
+        VALUES (?, ?, 'App comment', 'live', ?, ?, ?)""", [(i, w.pid, 1000 + i, now, now) for i in range(1, 104)])
+    w.con.executemany("INSERT INTO fchan_signed (reply_id, user_id) VALUES (?, ?)", [(i, w.bob["id"]) for i in range(1, 104)])
+    w.con.executemany("""INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, reply_to)
+        VALUES (?, ?, ?, ?, 'Telegram comment', 1001)""", [(msg, w.pid, w.ann["id"], now) for msg in (2001, 2002)])
+    path = f"/api/forum-posts/{w.pid}/thread"
+    newest = w.c.get(path, params={"cursor": ""}, headers=tma(2)).json()
+    assert len(newest["items"]) == 100 and newest["items"][-1]["to"]["id"] == 1
+    assert newest["items"][0]["id"] == 6
+    assert w.c.delete("/api/forum-replies/6", headers=tma(2)).status_code == 204  # deleting the boundary leaves the cursor valid
+    older = w.c.get(path, params={"cursor": newest["cursor"]}, headers=tma(2)).json()
+    assert [c["id"] for c in older["items"]] == [1, 2, 3, 4, 5] and older["cursor"] is None
+    assert w.c.delete("/api/forum-replies/1", headers=tma(2)).status_code == 204
+    assert w.c.get(path, params={"cursor": newest["cursor"]}, headers=tma(2)).json()["items"][0]["id"] == 2
+    w.con.close()
 
 
 def test_signed_comment_flow(env, monkeypatch):
@@ -42,18 +63,19 @@ def test_signed_comment_rules(env, monkeypatch):
     assert post("The soup was fine today").status_code == 200
     assert post("Right after, at once").status_code == 200                          # no gap (owner, Dec 23)
     t[0] += 61
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ("see kbtu.kz", "ask @someone", "x"):
         assert post(bad).status_code == 400
     assert post("My own anonymous post", tma(1)).status_code == 409                 # its author answers as the mask
 
 
 def test_signed_comment_hidden_and_deleted(env, monkeypatch):
-    w = world(env, monkeypatch, word="sexual")
+    w = world(env, monkeypatch, word="private")
     clock(monkeypatch)
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about it"}).json()
     assert r.get("state") == "soon", r                                               # out at once, then hidden by the look
     assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) == []  # hidden: only its author sees it
-    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["why"] == "sexual"
+    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["why"] == "private"
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(1)).status_code == 404  # not the post's author's to delete
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(2)).status_code == 204
     assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2))) == []
@@ -145,6 +167,10 @@ def test_anonymous_comment_in_the_mod_queue(env, monkeypatch):
     held = [x for x in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] if x["id"] == r["id"]]
     assert len(held) == 1 and held[0]["anon"] is True and held[0]["nick"] and held[0]["at"] % 3600 == 0
     assert "bob" not in json.dumps(held).lower()
+    # a moderator agrees before its author is back: they still read why, nobody else sees it
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    seen = lambda tg: {x["id"]: x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(tg)).json() if not x["tg"]}  # noqa: E731
+    assert seen(2).get(r["id"]) == "threat" and r["id"] not in seen(1)
 
 
 def test_telegram_comments_only_to_students_deleted_by_their_author_and_forgotten(env, monkeypatch):
@@ -217,6 +243,11 @@ def test_reply_to_a_comment(env, monkeypatch):
     assert len(s) == 1 and s[0]["reply_parameters"] == {"message_id": m1}                    # a real reply in the discussion
     reply, = [c for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == r.json()["id"]]
     assert reply["to"] == {"id": first["id"], "tg": False, "body": "The soup was fine today", "mine": False, "anon": False, "nick": None, "name": "Bob T"}
+    # with a nickname the quote says it, as the comment itself does
+    w.con.execute("UPDATE users SET nick = 'Night Owl' WHERE id = ?", (w.bob["id"],))
+    reply, = [c for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == r.json()["id"]]
+    assert reply["to"]["name"] == "Night Owl"
+    w.con.execute("UPDATE users SET nick = NULL WHERE id = ?", (w.bob["id"],))
     assert _fa(w, w.bob["id"]) == [(f"fa:{w.pid}",)] and not _fa(w, cat["id"])
     m, = [m for m in outbox._due(w.con) if m["user_id"] == w.bob["id"] and m["ref"].startswith("fa:")]
     assert outbox._take(w.con, m, True) == (*texts.bot_message("ru", "fch_comment_reply"), f"fp_{w.pid}")
@@ -232,6 +263,9 @@ def test_reply_to_a_comment(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     q, = [c["to"] for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == tgr["id"]]
     assert (q["id"], q["tg"], q["name"]) == (60, True, "Bob T")
+    w.con.execute("UPDATE users SET nick = 'Night Owl' WHERE id = ?", (w.bob["id"],))      # a nickname, on a Telegram comment too
+    q, = [c["to"] for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == tgr["id"]]
+    assert q["name"] == "Night Owl"
 
 
 def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
@@ -242,6 +276,7 @@ def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
     t = clock(monkeypatch)
     cat = login(w.c, 3, "cat")
     w.con.execute("UPDATE users SET can_dm = 1")
+    w.con.execute("UPDATE users SET nick = 'Night Owl' WHERE id = ?", (w.bob["id"],))
     anon = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was cold again", "anon": True}).json()
     tick(w.cfg, w.tg, w.con)
     t[0] += 61
@@ -252,7 +287,7 @@ def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
     seen = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(3)))
     q = [c["to"] for c in seen if c["id"] == r.json()["id"]][0]
     assert (q["anon"], q["name"], q["mine"]) == (True, None, False) and q["nick"] and "person" not in q
-    assert "bob" not in json.dumps(seen).lower()
+    assert "bob" not in json.dumps(seen).lower() and "Night Owl" not in json.dumps(seen)
     assert _fa(w, w.bob["id"]) and not _fa(w, cat["id"])
     note_row = w.con.execute("SELECT payload FROM bot_outbox WHERE user_id = ? AND ref LIKE 'fa:%'", (w.bob["id"],)).fetchone()[0]
     assert note_row == "{}"                                                                  # nothing of who answered
@@ -304,3 +339,59 @@ def test_reply_whose_comment_left(env, monkeypatch):
     w.con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, tg_msg, created_at) VALUES (424242, ?, 60, 'An old reply', 'live', 9090, ?)", (w.pid, t[0]))
     old, = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)).json() if c["id"] == 424242 and not c["tg"]]
     assert old["to"] == {"gone": True}
+
+
+def test_what_a_blocked_person_signed_is_left_out(env, monkeypatch):
+    """Everywhere (Telegram, the browser, both apps): their signed comments and posts go; an anonymous one never does (one that
+    vanished with the block would tell whose it is)."""
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    login(w.c, 3, "cat")
+    bob = w.con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
+    w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was fine today"})
+    t[0] += 61
+    w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The tea was too cold", "anon": True})
+    tick(w.cfg, w.tg, w.con)
+    w.con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at)
+        VALUES (901, ?, 'Signed by Bob', 0, 'live', 9001, ?, ?), (902, ?, 'Nobody knows', 1, 'live', 9002, ?, ?)""", (bob, t[0], t[0], bob, t[0], t[0]))
+
+    def seen(h):
+        thread = w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=h).json()
+        feed = w.c.get("/api/forum-posts/feed/page", headers=h).json()["posts"]
+        faces = sum(len(p["faces"]) for p in feed)
+        return {c["body"] for c in thread if not c["tg"]}, any(c["tg"] for c in thread), {p["id"] for p in feed} & {901, 902}, faces
+    everything = ({"The soup was fine today", "The tea was too cold"}, True, {901, 902})
+    # a signed post Bob commented on in Telegram: his face is on its row, once he agreed to the policy
+    w.con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.CONSENT, bob))
+    w.con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, comments)
+        SELECT 903, id, 'Signed by Cat', 0, 'live', 9003, ?, ?, 1 FROM users WHERE tg_id = 3""", (t[0], t[0]))
+    w.con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (9900, 903, ?, ?, 'Hi', 'B')", (bob, t[0]))
+    before = seen(tma(3))
+    assert before[:3] == everything
+    assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob}).status_code == 204
+    after = seen(tma(3))
+    assert after[:3] == ({"The tea was too cold"}, False, {902}) and after[3] < before[3]  # nor their face on a post
+    assert seen(tma(2)) == before  # the blocked one is told nothing
+    assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob, "on": False}).status_code == 204
+    assert seen(tma(3)) == before
+    w.con.execute("UPDATE fchan_comments SET at = at - 31 * 86400 WHERE msg_id = 9900")  # past the 30 days its words had
+    assert seen(tma(3))[3] < before[3]
+
+
+def test_missing_discussion_root_holds_comments_without_starving_other_posts(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    ids = [w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": f"Answer number {i}"}).json()["id"] for i in range(5)]
+    other = w.c.post("/api/forum-posts", headers=tma(2), json={"body": "A different discussion"}).json()["id"]
+    w.con.execute("UPDATE fchan_posts SET tg_msg = 9000 WHERE id = ?", (other,))
+    w.con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:9000', '9100')")
+    later = w.c.post(f"/api/forum-posts/{other}/thread", headers=tma(2), json={"body": "An unrelated answer"}).json()["id"]
+    w.con.execute("UPDATE fchan_replies SET send_at = send_at - 1 WHERE id != ?", (later,))
+    w.tg.say["sendMessage"] = (400, "Bad Request: message to be replied not found")
+    tick(w.cfg, w.tg, w.con)
+    assert [tuple(r) for r in w.con.execute("SELECT status, why FROM fchan_replies WHERE id IN (?, ?, ?, ?, ?)", ids)] == [("held", "tgno")] * 5
+    before = len(group_sends(w.tg))
+    del w.tg.say["sendMessage"]
+    tick(w.cfg, w.tg, w.con)
+    assert [m["reply_parameters"] for m in group_sends(w.tg)[before:]] == [{"message_id": 9100}]
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (later,)).fetchone()[0] > 0

@@ -15,7 +15,7 @@
 </label>
 
 <style>
-  .search { display: flex; align-items: center; gap: var(--s-2); height: var(--ctl-m); padding: 0 var(--s-3) 0 14px; border-radius: var(--r-full);
+  .search { display: flex; align-items: center; gap: var(--s-2); height: fit-content; min-height: var(--ctl-m); padding: 4px var(--s-3) 4px 14px; border-radius: var(--r-full);
     background: var(--fill); color: var(--text-3); }
   input { flex: 1; min-width: 0; font: 450 var(--fs-row)/1 var(--font-text); letter-spacing: -0.012em; color: var(--text); }
   input::placeholder { color: var(--text-3); }

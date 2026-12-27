@@ -18,12 +18,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import sqlite3
 
+from .. import db
 from ..db import tx
 
-from .core import ApiError, HOLD, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
+from .core_people import first_year_free, free_taken
+from .core import ApiError, HOLD, RANK, Viewer, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
 
 
 def for_me(con, v: Viewer, e: sqlite3.Row, role: str | None) -> bool:
@@ -67,8 +70,8 @@ def school_ok(con, v: Viewer, e: sqlite3.Row) -> bool:
     control: a student can change their school once (Settings); one signed up before keeps the event and the ticket."""
     if not e["school"] or v.staff_org == e["org_id"]:  # staff_org: the admin from Admin alone (app.viewer)
         return True
-    if not v.student:
-        return False
+    if not v.student:  # someone with no KBTU account: only by a ticket the organizers' guest list gave them
+        return bool(e["guest_list"] and one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status != 'cancelled'", e["id"], v.id))
     if role_in(con, v, e["org_id"]) \
             or one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status != 'cancelled'
                 UNION ALL SELECT 1 FROM event_crew WHERE event_id = ? AND user_id = ?""", e["id"], v.id, e["id"], v.id):  # signed up, or its door helper
@@ -90,10 +93,17 @@ def _school_unset(con, v: Viewer) -> bool:
 def sees_school(con, uid: int, e: sqlite3.Row) -> bool:
     """school_ok for someone who isn't the one asking: a friend invited, the bot's message to them (app.viewer's rule
     for a student: a verified row, not a hand-made one)."""
-    if not e["school"]:
-        return True
+    return not e["school"] or school_ok(con, as_viewer(con, uid), e)
+
+
+def as_viewer(con, uid: int) -> Viewer:
     u = one(con, "SELECT role, EXISTS (SELECT 1 FROM students WHERE user_id = users.id AND manual = 0) AS st FROM users WHERE id = ?", uid)
-    return bool(u) and school_ok(con, Viewer(uid, u["role"], bool(u["st"])), e)
+    return Viewer(uid, u["role"], bool(u["st"]))
+
+
+def sees(con, uid: int, e: sqlite3.Row) -> bool:
+    """_visible for someone who isn't the one asking: a queued message about the event goes only to whoever may open it now."""
+    return _visible(con, as_viewer(con, uid), e)
 
 
 def _visible(con, v: Viewer, e: sqlite3.Row, roles: dict[int, str] | None = None, hidden: set[int] | None = None,
@@ -136,6 +146,9 @@ def visible_events(con, v: Viewer, found: list[sqlite3.Row]) -> list[sqlite3.Row
                 UNION ALL SELECT x.event_id FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
                     JOIN org_members m ON m.org_id = x.org_id
                     WHERE m.user_id = ? AND x.status = 'accepted' AND o.status = 'active'""", v.id, v.id, v.id))
+    elif any(e["guest_list"] for e in remaining):  # school_ok's rule for a guest
+        mine = {r[0] for r in rows(con, "SELECT event_id FROM registrations WHERE user_id = ? AND status != 'cancelled'", v.id)}
+        school_events.update(e["id"] for e in remaining if e["guest_list"] and e["id"] in mine)
     return [e for e in found if _visible(con, v, e, roles, hidden, school_events=school_events)]
 
 
@@ -143,17 +156,23 @@ def _hidden_orgs(con) -> set[int]:
     return {r[0] for r in rows(con, "SELECT id FROM orgs WHERE status = 'hidden'")}
 
 
-def sweep_holds(con) -> None:
+def sweep_holds(con, eid: int | None = None, *, wait: bool = True) -> None:
     """Expired holds give their seats back, and the waitlist moves (a worker does this too). The lock-free look first;
-    under the lock again, so the GETs that saw the same expiry at once don't each promote() it."""
-    if not one(con, "SELECT 1 FROM registrations WHERE status = 'hold' AND hold_until < ?", core.now()):
+    under the lock again, so the GETs that saw the same expiry at once don't each promote() it.
+    wait=False (a GET): a busy write lock is not waited for; the worker's round or the next look sweeps."""
+    expired_holds = "status = 'hold' AND hold_until < ?" + (" AND event_id = ?" if eid is not None else "")
+    args = (eid,) if eid is not None else ()
+    if not one(con, f"SELECT 1 FROM registrations WHERE {expired_holds}", core.now(), *args):
+        return
+    if not wait:
+        db.maybe(con, sweep_holds, con, eid)
         return
     with tx(con):
         t = core.now()
-        expired = rows(con, "SELECT DISTINCT event_id FROM registrations WHERE status = 'hold' AND hold_until < ?", t)
+        expired = rows(con, f"SELECT DISTINCT event_id FROM registrations WHERE {expired_holds}", t, *args)
         if not expired:
             return  # another request swept them meanwhile
-        con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'hold_expired', updated_at = ? WHERE status = 'hold' AND hold_until < ?", (t, t))
+        con.execute(f"UPDATE registrations SET status = 'cancelled', cancel_reason = 'hold_expired', updated_at = ? WHERE {expired_holds}", (t, t, *args))
         for r in expired:
             promote(con, one(con, "SELECT * FROM events WHERE id = ?", r[0]))
 
@@ -179,7 +198,8 @@ def on_afisha() -> str:
 
 
 def on_afisha_args(v: Viewer) -> list[int]:
-    return [v.id if v.student else 0] * 4  # a guest's old rows don't count (_roles)
+    m = v.id if v.student else 0  # a guest's old rows don't count (_roles), but a ticket of theirs does: the phone keeps it for the door from this list
+    return [m, m, v.id, m]
 
 
 def _event(con, v: Viewer, eid: int) -> sqlite3.Row:
@@ -217,11 +237,11 @@ def _ticket_code(con, eid: int) -> str:
 
 
 def renew_cancelled_ticket(con, eid: int, r: sqlite3.Row) -> None:
-    """A reissued seat starts with a fresh credential and no attendance or phone from the old seat."""
+    """A reissued seat starts with a fresh credential and no phone from the old seat. Whoever is in the hall stays in (a
+    receipt rejected after they came in is the one way a seat ends then): they pay again from there."""
     if r["status"] == "cancelled":
         con.execute("INSERT INTO retired_tickets (ticket_code, event_id) SELECT ticket_code, event_id FROM registrations WHERE id = ?", (r["id"],))
-        con.execute("""UPDATE registrations SET ticket_code = ?, phone_shared = 0, checked_in_at = NULL,
-            checked_in_by = NULL, checkin_manual = 0, walk_in = 0 WHERE id = ?""", (_ticket_code(con, eid), r["id"]))
+        con.execute("UPDATE registrations SET ticket_code = ?, phone_shared = 0, walk_in = 0 WHERE id = ?", (_ticket_code(con, eid), r["id"]))
         con.execute("DELETE FROM reg_age WHERE registration_id = ?", (r["id"],))
 
 
@@ -231,10 +251,19 @@ def notify(con, uid: int, kind: str, ref: str, payload: str = "{}", after: int |
                 (uid, kind, ref, payload, after or core.now()))
 
 
-def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}") -> None:
+def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}", after: int | None = None) -> None:
     """notify() for every user_id the SELECT returns, in one statement: a fan-out holds the write lock once, not per person."""
     con.execute(f"INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT user_id, ?, ?, ?, ? FROM ({select})",
-                (kind, ref, payload, core.now(), *args))
+                (kind, ref, payload, after or core.now(), *args))
+
+
+def as_was(con, eid: int, **more) -> str:
+    """The payload of a notice that a seat, a receipt or a co-hosted event is lost: the event as it is now, so no later
+    edit, take-down or delete rewords the notice or silences it."""
+    e = dict(one(con, """SELECT e.title, e.i18n, e.starts_at, e.place, iif(e.online IS NULL, NULL, 1) AS online, o.name AS org_name
+        FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?""", eid))
+    e["i18n"] = json.dumps({k: {"title": (t or {}).get("title")} for k, t in json.loads(e["i18n"] or "{}").items()}, ensure_ascii=False)
+    return json.dumps({"event": e, **more}, ensure_ascii=False)
 
 
 def notify_staff(con, uids, kind: str, ref: str) -> None:
@@ -266,14 +295,17 @@ def promote(con, e: sqlite3.Row) -> None:
     # capped, a skipped paid hold leaves its seat to the next in line (a free first-year one), so no LIMIT then
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
         ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
+    free_left = max(0, e["free_first"] - free_taken(con, e["id"])) if waiting and e["price"] and e["free_first"] else 0
     t = core.now()  # one moment: the hold's created_at is its seat_hold message's ref (outbox)
     for nxt in waiting:
         if not places:
             break
-        pay = bool(e["price"]) and not _free_seat(con, e, nxt["user_id"])
+        free = free_left > 0 and first_year_free(con, nxt["user_id"])
+        pay = bool(e["price"]) and not free
         if pay and capped:
             continue
         places -= 1
+        free_left -= int(free)
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
                         (min(t + HOLD, end_of(e)), t, t, nxt["id"]))

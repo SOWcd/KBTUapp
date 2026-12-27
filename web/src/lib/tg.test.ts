@@ -13,3 +13,31 @@ it("the phone's own back swipe ends only what our Back started", () => {
   expect(startedIn(a(100, { effect: { getComputedTiming: () => ({ endTime: Infinity }) } }), 100)).toBe(false);
   vi.unstubAllGlobals();
 });
+
+it("outside Telegram every page has its own history entry, and the phone's Back closes one", async () => {
+  vi.resetModules();
+  // a history of our own: go() lands a task later, as the browser's does
+  const stack: unknown[] = [null];
+  let at = 0, pop = (_: { state: unknown }) => {};
+  const go = vi.fn((by: number) => { setTimeout(() => { at += by; pop({ state: stack[at] }); }); });
+  const pushState = vi.fn((state: unknown) => { stack.splice(++at, Infinity, state); });
+  vi.stubGlobal('history', { get state() { return stack[at]; }, go, pushState });
+  vi.stubGlobal('addEventListener', (kind: string, cb: typeof pop) => { if (kind === 'popstate') pop = cb; });
+  const { backButton } = await import('./tg');
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  let pages = 0, stays = false;
+  const show = (n: number) => { pages = n; if (n) backButton.show(n); else backButton.hide(); };
+  backButton.onClick(() => { if (!stays) show(pages - 1); });
+
+  show(1); show(2); show(3);
+  expect([at, pushState.mock.calls.length]).toEqual([3, 3]);
+  go(-1); await settle(); // the phone's Back: one page, and no step of ours after it
+  expect([pages, at, go.mock.calls.length]).toEqual([2, 2, 1]);
+  stays = true; go(-1); await settle(); // a sheet with typed text stays: forward to its entry, nothing pushed
+  expect([pages, at, pushState.mock.calls.length]).toEqual([2, 2, 3]);
+  stays = false; go(1); await settle(); // the phone's Forward opens nothing
+  expect([pages, at]).toEqual([2, 2]);
+  show(0); await settle(); // closed by our own pill: their entries go too
+  expect(at).toBe(0);
+  vi.unstubAllGlobals();
+});

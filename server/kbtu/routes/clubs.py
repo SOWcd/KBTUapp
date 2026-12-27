@@ -3,11 +3,11 @@ path to the official ✓ (logic/clubs.py)."""
 from __future__ import annotations
 
 import httpx
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body
 from fastapi.concurrency import run_in_threadpool
 
-from .. import bot, logic, texts
-from ..app import Con, Me, is_demo, log
+from .. import bot, bot_groups, logic, texts
+from ..app import Con, Me, log
 from ..logic import ApiError
 from .shared import Setup
 
@@ -22,8 +22,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.orgs(con, v)
 
     @api.get("/api/orgs/{oid}")
-    def get_org(request: Request, oid: int, con: Con, v: Me):
-        return logic.org(con, v, oid, demo=is_demo(request))
+    def get_org(oid: int, con: Con, v: Me):
+        return {**logic.org(con, v, oid), "clubChat": logic.chattree.offers_chat(con, v, oid)}
 
     @api.get("/api/orgs/{oid}/lent")  # the creator's Studio of a club he isn't in (X-Staff-Org): its President's membership
     def lent_studio(oid: int, con: Con, v: Me):
@@ -84,7 +84,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/guard")
     async def guard(con: Con, v: Me, body: dict = Body(...)):
-        """A stranger's join request held by our guard bot (bot._join): signed up now, they're let in. Only the person
+        """A stranger's join request held by our guard bot (bot_ears._join): signed up now, they're let in. Only the person
         the request is theirs, and only as a student."""
         chat, who, qid = logic.guard_read(bot.guard_key(cfg), str(body.get("t") or ""))
         u = logic.one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)
@@ -99,6 +99,21 @@ def add(api: APIRouter, s: Setup) -> None:
             log.warning("guard: %s", str(r.get("description"))[:200])
             raise ApiError("conflict", "expired")
         return {"ok": True}
+
+    @api.post("/api/orgs/{oid}/chat-link")
+    async def club_chat_link(oid: int, con: Con, v: Me):
+        """"Join the chat" (the bot's "you're in", the club's page): made at the tap, so one removed or banned since gets none."""
+        chat = await run_in_threadpool(logic.chattree.main_chat, con, v, oid)
+        if not chat:
+            raise ApiError("forbidden")
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "club_chat", 6)
+        async with httpx.AsyncClient(timeout=15) as http:
+            url = await bot_groups.one_time_link(cfg, http, chat)
+            if not url:  # no right to invite: remembered, and the button goes
+                await bot_groups.may_invite(cfg, http, con, chat)
+        if not url:
+            raise ApiError("unavailable", "telegram")
+        return {"url": url}
 
     @api.get("/api/orgs/{oid}/people")
     def people(oid: int, con: Con, v: Me):
@@ -163,10 +178,9 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/orgs/{oid}/transfer")
     def transfer(oid: int, con: Con, v: Me, body: dict = Body(...)):
-        try:
-            uid = int(body.get("userId"))
-        except (TypeError, ValueError):
-            raise ApiError("bad_input") from None
+        uid = body.get("userId")
+        if type(uid) is not int or not 0 < uid < 2**63:  # SQLite's integer range; a bool is not an id
+            raise ApiError("bad_input")
         return logic.transfer(con, v, oid, uid)
 
     # ------------------------------------------------------------ a club's word on a member (logic/marks.py)

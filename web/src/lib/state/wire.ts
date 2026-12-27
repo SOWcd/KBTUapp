@@ -2,7 +2,7 @@
 // changes, brings it, and the next one goes out. Not a socket: it passes Telegram's webview, proxies and a deploy like
 // any other request, and an idle phone asks once in 25 s. Coming back to the app or to the network asks at once with the
 // last number seen, so what was missed comes in one answer. App starts it after the first screen; the screens hear().
-import type { LiveNews } from '../api';
+import type { ChannelFeedPost, LiveNews } from '../api';
 import { authHeaders } from '../api/client';
 import { on } from '../tg';
 import { channel, feedKeys, loadChannel, pages } from './channel.svelte';
@@ -25,6 +25,8 @@ export function hear(f: (news: LiveNews) => void): () => void {
 const LISTS = {
   ev: () => { void loadEvents().catch(() => {}); },
   po: () => { void loadPublicPosts(); void loadNews(true); void loadCastings(); },
+  // the feeds' older pages after a gap: dropped, their first page read again (no list says what changed on them)
+  fe: () => { for (const key of feedKeys()) if (pages[key]) pages[key].paging = false; reload(); },
 };
 const due = new Map<string, ReturnType<typeof setTimeout>>();
 function later(topic: keyof typeof LISTS): void {
@@ -47,14 +49,18 @@ function reload(): void {
 }
 let live = false; // between wire() and its end
 let looked = 0;
-function tell(news: LiveNews): void {
+function tell(news: LiveNews, recovery: boolean): void {
   if (news.reset) reload();
   else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
-  // a moderator's word on my own post moves nothing public, so the server can't tell of it: asked while I have one waiting
-  if (!news.reset && Date.now() - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'))) { looked = Date.now(); void loadChannel(channel.order); }
-  if (news.topics?.ev) later('ev');
-  if (news.topics?.po) later('po');
+  // what happens to my own post out of everyone's sight moves nothing public, so the server can't tell of it: asked while
+  // one waits for a moderator, and in a post's first minutes while it isn't in the channel yet or its reason hasn't come
+  const now = Date.now(), young = (p: ChannelFeedPost) => now - p.at * 1000 < 600_000;
+  if (!news.reset && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'
+    || (young(p) && (p.status === 'live' ? !p.msg : !p.review?.explain))))) { looked = Date.now(); void loadChannel(channel.order); }
+  if (news.reset && recovery && feedKeys().some((key) => pages[key]?.paging)) later('fe');
+  if (news.topics?.ev || news.reset && recovery) later('ev');
+  if (news.topics?.po || news.reset && recovery) later('po');
   for (const f of [...ears]) f(news);
 }
 
@@ -84,8 +90,9 @@ export function wire(): () => void {
       try {
         const news = await ask();
         if (over || accountClosed()) return;
+        const recovery = since !== undefined;
         since = news.seq; fails = 0;
-        tell(news);
+        tell(news, recovery);
         await nap(Math.max(0, GAP - (Date.now() - at)));
       } catch {
         // cut by us (hidden, back again): asked anew at once; else further apart each time, no two phones in step

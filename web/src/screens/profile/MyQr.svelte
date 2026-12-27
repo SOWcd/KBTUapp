@@ -59,6 +59,9 @@
     // Every track shares the same clock so Back can reverse before the controls have appeared.
     const timing: KeyframeAnimationOptions = { duration: closing ? 290 : 540, direction: closing ? 'reverse' : 'normal', fill: closing ? 'forwards' : 'backwards' };
     return [
+      // the plate leaves the badge: the one on the badge's back is gone as this one covers it and stays gone while the
+      // pass is up (two codes stood on the screen for the whole lift), and is back as this one lands on it
+      ...(anchored ? [from!.animate([{ opacity: 1 }, { opacity: 0, offset: 0.1 }, { opacity: 0 }], { ...timing, fill: 'both' })] : []),
       stage.animate(path, timing),
       glint.animate([
         { transform: 'translateX(-62%)', opacity: 0 },
@@ -74,7 +77,7 @@
 </script>
 
 <div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap}>
+<div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('me.qr')} tabindex="-1">
   <div class="page">
   <div class="stage {look}" bind:this={stage} class:club={!!clubLook(look)} style={lookVars(look)}>
     <!-- the card and its clip tilt as one (the clip hung still above the slot) -->
@@ -113,6 +116,7 @@
     background: rgba(8, 8, 8, 0.96);
   }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
+  .wrap:focus { outline: none; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; no fade at its end (it ate the hint's last line on a short phone, Nov 2). Taps on its empty space still reach the scrim (closes) */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; pointer-events: none; display: flex; flex-direction: column; align-items: center;

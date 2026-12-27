@@ -4,11 +4,11 @@
  },
  "../public/android.html": {
   "backdrop": 4,
-  "rawColor": 19
+  "rawColor": 16
  },
  "../public/install.html": {
   "backdrop": 2,
-  "rawColor": 29
+  "rawColor": 21
  },
  "../public/join.html": {
   "backdrop": 4,
@@ -34,9 +34,6 @@
  },
  "lib/awards.ts": {
   "rawColor": 11
- },
- "screens/ConsentGate.svelte": {
-  "rawColor": 8
  },
  "screens/admin/AdminAi.svelte": {
   "font": 3,
@@ -187,7 +184,7 @@
  "screens/profile/Awards.svelte": {
   "font": 6,
   "radius": 3,
-  "hex": 6,
+  "hex": 5,
   "mix": 1,
   "weight": 9,
   "legacy": 0,
@@ -237,10 +234,6 @@
  "screens/profile/RefSheet.svelte": {
   "rawColor": 1
  },
- "screens/sheets/AnthemSheet.svelte": {
-  "backdrop": 2,
-  "rawColor": 2
- },
  "screens/sheets/AwardSheet.svelte": {
   "font": 5,
   "radius": 2,
@@ -265,7 +258,7 @@
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "rawColor": 3
+  "rawColor": 2
  },
  "screens/sheets/PhotoViewer.svelte": {
   "font": 2,

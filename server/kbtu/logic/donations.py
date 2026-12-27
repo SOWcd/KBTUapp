@@ -319,12 +319,14 @@ def sweep(con) -> None:
             if d["status"] == "pending":
                 _notify(con, d["user_id"], d["id"], d["revision"], "rejected")
     # A worker can exit between writing an image and committing its row. Give in-flight uploads a day to finish.
+    from ..restore import receipts_kept  # it imports logic: here, not at the top
+    since, back = receipts_kept(con)
     paths = {r[0] for r in rows(con, "SELECT f.path FROM donations d JOIN files f ON f.id = d.file_id")}
     for f in (root / receipt.DONATION_DIR).glob("*/*.*"):
         path = str(f.relative_to(root)).split(".", 1)[0]
         if path not in paths:
             try:
-                if f.stat().st_mtime < at - 86400:
+                if (m := f.stat().st_mtime) < at - 86400 and not since <= m <= back:
                     f.unlink(missing_ok=True)
             except FileNotFoundError:
                 pass

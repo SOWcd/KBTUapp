@@ -21,7 +21,8 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite, paidMeanwhile, put, refreshHold, rejoinGoing } from './data.svelte';
+import { cancelGoing, toggleGoing, declineInvite, paidMeanwhile, refreshHold, rejoinGoing } from './going';
+import { data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, put } from './data.svelte';
 import { ApiErr } from '../api/errors';
 import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
 import { cancelAccountRequests, recovery } from './recovery';
@@ -216,7 +217,7 @@ it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat 
   expect(goingBusy.has(1)).toBe(true);
   cancelGoing(1);
   await Promise.resolve();
-  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, status ?? undefined);
   expect(register).not.toHaveBeenCalled();
   answer(cancelled);
   await Promise.all(actions);
@@ -226,7 +227,7 @@ it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat 
 });
 
 it('a receipt whose reply was lost, or its resend refused as closed, finds the ticket it made', async () => {
-  event.mockResolvedValue(card(ticket));
+  event.mockResolvedValue(card({ ...ticket, receipt: 'accepted' }));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toMatchObject({ my: { status: 'going' } });
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toMatchObject({ my: { status: 'going' } });
   expect(event).toHaveBeenCalledTimes(2);
@@ -234,6 +235,8 @@ it('a receipt whose reply was lost, or its resend refused as closed, finds the t
   expect(await paidMeanwhile(1, new ApiErr('bad_input', 'not_receipt'))).toBeNull();
   expect(event).toHaveBeenCalledTimes(2);
   event.mockResolvedValueOnce(card({ ...ticket, status: 'hold' }));
+  expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
+  event.mockResolvedValueOnce({ ...card({ ...ticket, receipt: 'none' }), guestList: true });
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
   event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toBeNull();
@@ -288,7 +291,7 @@ it.each(['going', 'hold'] as const)('takes the ticket the bot accepted though th
   event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
   const pending = refreshHold(1);
   data.events = [card({ ...ticket, status })]; // a list refresh: every card new
-  answer(card(ticket));
+  answer(card({ ...ticket, receipt: 'accepted' }));
   expect((await pending)?.my?.status).toBe('going');
   expect(eventById(1)?.my?.status).toBe('going');
 });
@@ -340,7 +343,7 @@ it('keeps the waitlist status inert and leaves only after the separate action is
   expect(unregister).not.toHaveBeenCalled();
   unregister.mockResolvedValueOnce(card({ ...ticket, status: 'cancelled' }));
   answer(true); await confirmed; await Promise.all(actions);
-  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, 'waitlist');
   expect(register).not.toHaveBeenCalled();
   expect(eventById(1)?.my?.status).toBe('cancelled');
 });
@@ -357,4 +360,42 @@ it('does not cancel a ticket promoted from the waitlist while confirmation is op
   expect(unregister).not.toHaveBeenCalled();
   expect(register).not.toHaveBeenCalled();
   expect(eventById(1)?.my).toEqual(ticket);
+});
+
+it('details just read bring the held card up to date, private fields left out, and never undo a write made since', async () => {
+  const fresh = { ...card(ticket), startsAt: 5, place: '305', status: 'cancelled', payPhone: '+7', chat: 'https://t.me/x' };
+  event.mockResolvedValueOnce(fresh);
+  await eventDetails(1);
+  expect(eventById(1)).toMatchObject({ startsAt: 5, place: '305', status: 'cancelled', my: ticket });
+  expect(eventById(1)).not.toHaveProperty('payPhone');
+  expect(eventById(1)).not.toHaveProperty('chat');
+  let answer!: (e: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const late = eventDetails(1);
+  put(card(ticket));
+  answer(card(null));
+  await late;
+  expect(eventById(1)?.my?.ticketCode).toBe('K7M2');
+});
+
+it('a sign-up refused over changed questions reads the new ones onto the card', async () => {
+  register.mockRejectedValueOnce(new ApiErr('conflict', 'answers', {}, 409));
+  const form = [{ label: 'Team?', kind: 'text', required: true }];
+  event.mockResolvedValueOnce({ ...card(), form });
+  toggleGoing(1);
+  await Promise.all(actions);
+  await vi.waitFor(() => expect(eventById(1)?.form).toEqual(form));
+  expect(eventById(1)?.my).toBeNull();
+});
+
+
+it('refreshes a promotion the phone has not seen when leaving the waitlist conflicts', async () => {
+  data.events = [card({ ...ticket, status: 'waitlist', ticketCode: null })];
+  unregister.mockRejectedValueOnce(new ApiErr('conflict', 'changed', {}, 409));
+  event.mockResolvedValueOnce(card(ticket));
+  toggleGoing(1);
+  await Promise.all(actions);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, 'waitlist');
+  expect(eventById(1)?.my).toEqual(ticket);
+  expect(register).not.toHaveBeenCalled();
 });

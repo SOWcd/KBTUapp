@@ -67,8 +67,7 @@
   // named for the scanner only: the camera, said so plainly (no lists)
   const scanOnly = $derived(qr && detail?.myCrew === 'scan');
   // 18+ at the door (age_check): the entrance QR opens the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
-  const aged18 = $derived(!!e?.ageCheck);
-  const agePending = $derived(aged18 && (res?.result === 'ok' || res?.result === 'already'));
+  const agePending = $derived((res?.result === 'ok' || res?.result === 'already') && 'adult' in res);
   // list buyers not in the app yet (guest list): ticked by name in the guest list (People, guestsOnly)
   let pend = $state<{ pending: number; pendingCame: number } | null>(null);
   function recount() {
@@ -86,26 +85,34 @@
 
   // one of our own QRs (a roll call's, a club's link...) read by this scanner: opened as if tapped (people scanned them
   // with this scanner)
-  let last = ''; // the code just read: a flagged receipt is let in by it after a look (admit)
-  async function check(raw: string, admit = false) {
+  let admit = $state.raw<(() => void) | null>(null); // the flagged receipt on the card, let in after a look: that guest's own code or row, never the next one's
+  let shown = ''; // the code the card answers
+  async function check(raw: string, looked = false) {
     if (busy || agePending || !raw.trim()) return;
     const p = telegramAppParam(raw);
+    // an unknown code held in front of the camera is asked about once: five misses shut the scanner for the guests behind
+    // (a whole badge is no guess, server PROFILE_QR: its owner may have signed up since)
+    if (!/\bu_\d+_[A-Z2-7]{10}\b/.test(raw) && raw === shown && res?.result === 'not_found') return;
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
-    busy = true; last = raw;
+    busy = true; res = null; // the last guest's answer goes as the next one is asked: no network leaves no green card up
     try {
-      const r = await api.checkin(id, raw, admit);
-      res = r; seq++;
-      if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
+      const r = await api.checkin(id, raw, looked);
+      res = r; seq++; shown = raw; admit = () => void check(raw, true);
+      if (r.result === 'ok' || r.result === 'already') {
+        count = { came: r.came, going: r.going };
+        const row = people?.find((p) => p.person.id === r.person.id);
+        if (row) { row.checkedInAt = r.at; row.manual = false; }
+      }
       if (r.result === 'ok') {
         haptic.ok();
         code = '';
-        if (!aged18 && camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
+        if (!('adult' in r) && camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
       } else haptic.error(); // "already" too: a ticket used twice is a problem at the door
     } catch (e) {
       haptic.error();
       const code = e instanceof ApiErr ? e.code : undefined;
-      say(t(code === 'rate_limited' ? 'scan.rateLimited' : code === 'bad_input' ? 'scan.badInput' : 'common.error'), 'warning_3d');
+      say(t(code === 'rate_limited' ? 'scan.rateLimited' : code === 'bad_input' ? 'scan.badInput' : code === 'guest_list' ? 'scan.notFound' : 'common.error'), 'warning_3d');
     } finally { busy = false; }
   }
   const scan = () => { if (!busy && !agePending) scanQr(t('scan.prompt'), (text) => { void check(text); return true; }); };
@@ -117,7 +124,7 @@
   const minors = $derived((people ?? []).filter((d) => d.adult === false && d.checkedInAt).length);
   const lists = $derived(!!people);
   let who = $state('');
-  let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
+  let undoAt = 0, undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(undoTimer));
   const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)]))
@@ -127,13 +134,12 @@
     byName = true;
     void loadPeople();
   }
-  let pendingAdmit = $state<DoorPerson | null>(null); // a flagged receipt by name: let in by it after a look
-  async function mark(d: DoorPerson, admit = false) {
+  async function mark(d: DoorPerson, looked = false) {
     if (busy || agePending) return;
-    busy = true;
+    busy = true; res = null;
     try {
-      const r = await api.checkinPerson(id, d.person.id, admit);
-      res = r; seq++; pendingAdmit = r.result === 'flagged' ? d : null;
+      const r = await api.checkinPerson(id, d.person.id, looked);
+      res = r; seq++; admit = () => void mark(d, true);
       if (r.result === 'ok' || r.result === 'already') {
         count = { came: r.came, going: r.going };
         const row = people?.find((p) => p.person.id === r.person.id);
@@ -141,7 +147,7 @@
       }
       if (r.result === 'ok') {
         haptic.ok(); who = '';
-        undoFor = d.person.id; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
+        undoFor = d.person.id; undoAt = r.at; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
       } else haptic.error();
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); } finally { busy = false; }
   }
@@ -150,7 +156,7 @@
     if (busy || uid == null) return;
     busy = true;
     try {
-      await api.undoCheckin(id, uid);
+      await api.undoCheckin(id, uid, undoAt);
       undoFor = null; res = null;
       if (count) count = { ...count, came: count.came - 1 };
       const row = people?.find((p) => p.person.id === uid);
@@ -224,7 +230,7 @@
             <b class="nm">{withNick(res.person.realName, res.person)}</b>
             {#if res.result === 'ask_org'}<span class="flag"><TriangleAlert size={16} />{t('mk.askOrg')}</span>
             {:else}<span class="flag"><TriangleAlert size={16} />{t('mk.flagged')}</span>
-              <Button kind="secondary" size="s" disabled={busy} onclick={() => (byName && pendingAdmit != null ? mark(pendingAdmit, true) : check(last, true))}>{t('mk.admit')}</Button>{/if}
+              <Button kind="secondary" size="s" disabled={busy} onclick={() => admit?.()}>{t('mk.admit')}</Button>{/if}
           </div>
         {:else if res.result === 'ok' || res.result === 'already'}
           <div class="res" class:good={res.result === 'ok'} class:warn={res.result === 'already'}>
@@ -234,7 +240,7 @@
             {#if res.walkIn || res.late >= 5 || undoFor === res.person.id}<span class="more">{[undoFor === res.person.id && t('door.byHand'), res.walkIn && t('scan.walkIn'), res.late >= 5 && t('scan.late', { n: res.late })].filter(Boolean).join(' · ')}</span>{/if}
             {#if res.flagged}<span class="flag"><TriangleAlert size={16} />{t('scan.flagged')}</span>{/if}
             {#if undoFor === res.person.id}<Button kind="secondary" size="s" disabled={busy} onclick={undo}>{t('door.undo')}</Button>{/if}
-            {#if e?.ageCheck}
+            {#if agePending}
               <span class="more">{t('age.look')}</span>
               <div class="age">
                 <Button kind="secondary" size="l" full disabled={busy} onclick={() => setAge(true)}>{t('age.adult')}</Button>
@@ -282,7 +288,7 @@
 
     {#if !names}
       <!-- engine: Field should pass autocapitalize and spellcheck (a ticket code: capitals, no spelling); set here on its input until then -->
-      <form class="manual" onsubmit={(ev) => { ev.preventDefault(); void check(code); }}
+      <form class="manual" onsubmit={(ev) => { ev.preventDefault(); shown = ''; void check(code); }}
         {@attach (f) => { const i = f.querySelector('input'); i?.setAttribute('autocapitalize', 'characters'); i?.setAttribute('spellcheck', 'false'); }}>
         <Field label={t('scan.code')} bind:value={code} autocomplete="off" enterkeyhint="done" placeholder="K7 M2" />
         <Button kind="secondary" size="l" type="submit" loading={busy} disabled={!code.trim()}>{t('scan.mark')}</Button>

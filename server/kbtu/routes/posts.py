@@ -15,7 +15,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/posts")
     def list_posts(con: Con, v: Me, scope: str = "all"):
-        if scope.startswith("org:") and not (scope[4:].isascii() and scope[4:].isdigit()):  # a superscript two is a digit to isdigit, not to int()
+        if scope.startswith("org:") and not (scope[4:].isascii() and scope[4:].isdigit() and len(scope[4:]) <= 18):  # ASCII digits (a superscript two is a digit to isdigit), small enough for SQLite
             raise ApiError("bad_input")
         return logic.posts(con, v, scope)
 
@@ -26,6 +26,10 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/posts/{pid}/casting/cancel")
     def cancel_casting(pid: int, con: Con, v: Me):
         return logic.cancel_casting(con, v, pid)
+
+    @api.get("/api/posts/{pid}")
+    def get_post(pid: int, con: Con, v: Me):
+        return logic.get_post(con, v, pid)
 
     @api.get("/api/posts/{pid}/video")
     async def post_video(pid: int, con: Con, v: Me):

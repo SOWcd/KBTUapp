@@ -46,7 +46,7 @@ def is_sg(con, uid: int, desk: str = "sg") -> bool:
     return one(con, f"SELECT 1 FROM {DESKS[desk][2]} WHERE user_id = ?", uid) is not None
 
 
-ASK = ""  # the ASK switch for the bot's answer message (app.py sets it from the config, as vol.ORG)
+ASK = APPEALS = ""  # the two switches for the bot's answer messages (app.py sets them from the config, as vol.ORG)
 
 
 def ask_on(con, mode: str, v: Viewer) -> bool:
@@ -54,10 +54,10 @@ def ask_on(con, mode: str, v: Viewer) -> bool:
     return mode == "all" or mode == "staff" and (v.role in ("admin", "moderator") or is_sg(con, v.id, "help"))
 
 
-def ask_open(con, uid: int) -> bool:
-    """ask_on by user id, for the bot: an answer's message only where its button opens the help desk."""
-    r = one(con, "SELECT role FROM users WHERE id = ?", uid)
-    return ASK == "all" or ASK == "staff" and r is not None and (r[0] in ("admin", "moderator") or is_sg(con, uid, "help"))
+def answer_open(con, uid: int, desk: str) -> bool:
+    """on / ask_on by user id, for the bot: an answer's message only where its button opens the desk."""
+    mode, r = ASK if desk == "help" else APPEALS, one(con, "SELECT role FROM users WHERE id = ?", uid)
+    return mode == "all" or mode == "staff" and r is not None and (r[0] in ("admin", "moderator") or is_sg(con, uid, desk))
 
 
 def on(con, mode: str, v: Viewer) -> bool:

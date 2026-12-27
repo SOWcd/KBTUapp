@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Event sheet, tinted by the poster colour, in the Afisha hero's language: what, when and where are words on the
-  // picture itself; under it one slab of facts (the price and the seats, the way there, which friends go), then the one
-  // action in the bottom bar, alone (Going / price / ticket / waitlist); save and share sit on the picture. Cancelling a sign-up lives on the ticket. Everything secondary follows as plain rows.
+  // Event sheet: the poster whole, under it whose it is, what, when and where (EventHero), save and share
+  // beside the organisation; then one slab of facts (the price and the seats, the way there, which friends go), then the
+  // one action in the bottom bar, alone (Going / price / ticket / waitlist). Cancelling a sign-up lives on the ticket.
+  // Everything secondary follows as plain rows.
   // The organizing team's tools are one group under its own heading: the door (Member+), attendees, edit, cancel (Head+).
   // `preview`: the editor's unsaved form, shown exactly as students will see it (no team tools, buttons inert).
   // `tall`: its header shows in the tap's frame and the rest comes after (the page a frame later, the details from the
@@ -23,8 +24,11 @@
   import Link from '@lucide/svelte/icons/link';
   import Send from '@lucide/svelte/icons/send';
   import FileText from '@lucide/svelte/icons/file-text';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { appStartParam } from '../../lib/links';
+  import { fw } from '../../lib/i18n/forumb';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
   import { onMount } from 'svelte';
   import AiBadge from '../../ui/AiBadge.svelte';
@@ -57,23 +61,24 @@
   import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type EventCard, type EventFull, type EventUpdate, type Id, type Media } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase, toggleJoin } from '../../lib/state/data.svelte';
+  import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase } from '../../lib/state/data.svelte';
+  import { toggleJoin } from '../../lib/state/going';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, inner, onTeam } from '../../lib/perms';
   import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { openLink, haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { irisFrom, sheets } from '../../lib/state/sheets';
   import { nameOf, schoolName } from '../../lib/short';
   import { eventLook } from '../../lib/ux';
 
-  // from: the poster that was tapped, which grows into the header as the sheet opens
   // album: the bot's ph_ link, the guests' album opens over the sheet once its details are in
-  let { overlay, id, preview, from, album }: { overlay: Overlay; id: Id; preview?: EventFull; from?: Element | null; album?: boolean } = $props();
+  let { overlay, id, preview, album }: { overlay: Overlay; id: Id; preview?: EventFull; album?: boolean } = $props();
 
-  // the picture takes the sheet's top edge to edge, and the blocks under it come in one after another (EventHero's poster and ticket looks)
-  const bleed = $derived(!preview && eventLook !== 'card');
+  // EventHero's ticket look: the picture takes the sheet's top edge to edge
+  const bleed = $derived(!preview && eventLook === 'ticket');
   let detail = $state<EventFull | null>(null);
   // a school's own event opened by another school's student (its link): whose it is, nothing else (server seats._event)
   // unset: a verified student with no school known, sent to Settings; the school picked there asks again (the read below)
@@ -85,7 +90,7 @@
   const joinClub = (id: Id) => {
     const o = [...data.orgs, ...data.small].find((x) => x.id === id);
     if (o?.round && !o.round.applied) sheets.roundApply(id, 'link');
-    else if (o?.recruiting && !o.myRequest) toggleJoin(id);
+    else if (o?.recruiting && !o.round && !o.myRequest) toggleJoin(id);
     else sheets.club(id);
   };
   const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };
@@ -129,6 +134,8 @@
   // The description's original addresses keep their destinations even when the prose is translated.
   const links = $derived(eventLinks(preview ? preview.description : detail?.orig?.description ?? detail?.description,
     [meetUrl, e?.externalUrl, detail?.chat, detail?.discuss]));
+  // the Minecraft server's event: its builds' place in the Forum, one tap from here (when that place is on)
+  const smp = $derived(!!session.me?.forumMc && !preview && !!e?.externalUrl && appStartParam(e.externalUrl) === 'mc');
   const about = $derived(eventDescription((preview?.description ?? (aiAbout && raw ? detail?.orig?.description : detail?.description)) ?? '',
     links.map((link) => link.url)));
   const st = $derived(e?.my?.status);
@@ -206,20 +213,20 @@
       .then((sent) => { if (sent) say(mine ? t('event.myLinkSent') : phrase('say.shared'), 'party_popper_3d'); })
       .catch(oops);
   }
-  // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
+  // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays in the header; on a phone
   // inside Telegram both stay there
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall bleed={bleed && !!e}>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall glassfoot bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
-    <EventHero {overlay} {id} {e} {from} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
+    <EventHero {id} {e} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
 
-    <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
-         (its rise starts there), only the header shows, flying in from the poster -->
+    <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still the tapped poster
+         (its rise starts there, ui/rise.ts), only the header shows -->
     {#if soon}
-    <div class="page" class:stagger={bleed}>
+    <div class="page" class:stagger={!preview && eventLook !== 'card'}>
 
     {#if going && detail?.mySanta && !cancelled}<Santa {id} {e} mine={detail.mySanta} />{/if}
     <!-- Secret Santa's terms (server santa.py), the same for the whole team: the gift's budget; the wishlists' deadline
@@ -305,12 +312,13 @@
 
     {#if !cancelled && !over}<EventDay {e} />{/if}
 
-    {#if about || links.length}
+    {#if about || links.length || smp}
       <Section title={t('event.about')}>
         {#if about}<p class="fs-body desc selectable"><Linked text={about} compact /></p>{/if}
         {#if aiAbout}<span class="lnk trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}>{#snippet icon()}<AiBadge />{/snippet}{raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}
-        {#if links.length}
+        {#if links.length || smp}
           <div class="resources">
+            {#if smp}<Button kind="neutral" onclick={() => sheets.smp()}>{#snippet icon()}<MapPin size={20} />{/snippet}{fw('forumb.mc.row')}</Button>{/if}
             {#each links as l (l.url)}
               {@const discord = l.host === 'discord.gg' || l.host === 'discord.com'}
               {@const telegram = l.host === 't.me' || l.host === 'telegram.me'}
@@ -347,7 +355,7 @@
     {@const talkOld = !!detail && !preview && !cancelled && ((detail.commentsOn && !detail.discuss) || !!detail.comments)}
     {#if askKri || chat || talkTg || talkOld}
       <Group>
-        {#if askKri}<Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
+        {#if askKri}<Row icon={KriIcon} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
         {#if chat}<Row icon={MessagesSquare} title={t('chat.open')} accessory="external" onclick={() => openLink(chat)} />{/if}
         {#if talkTg}<Row icon={MessageCircle} title={t('cm.titleEvent')} accessory="external" onclick={() => openLink(detail!.discuss!)} />{/if}
         {#if talkOld}
@@ -358,7 +366,7 @@
     {/if}
     {#if crew && head && !started}<Group><Row tone="destructive" title={t('studio.cancelEvent')} onclick={cancelEvent} /></Group>{/if}
     <!-- the one report sheet: anyone but the event's own crew -->
-    {#if !may(mem, 'door') && !coMem && !preview && session.me?.student}<div class="rep"><Button kind="plain" size="s" onclick={() => sheets.report('event', id, e.title)}>{t('cm.report')}</Button></div>{/if}
+    {#if !may(mem, 'door') && !coMem && !preview && (session.me?.student || inApp)}<div class="rep"><Button kind="plain" size="s" onclick={() => sheets.report('event', id, e.title)}>{t('cm.report')}</Button></div>{/if}
     {/if}
     </div>
     {/if}

@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import chores, db, logic, outbox, app as server, texts
@@ -157,6 +158,61 @@ def test_memo_reminder_excludes_memo_only_and_deleted_events(env, con, monkeypat
     assert outbox._render(con, queued) is None
     con.execute("DELETE FROM meta WHERE key = 'evdel:2'")
     assert outbox._render(con, queued) == (*texts.bot_message("en", "memo_ready", org="Chess", n=1), f"memo_{oid}")
+    set_clock(monkeypatch, lambda: monday - 5 * 86400 + 18 * 3600)
+    assert outbox._render(con, queued) is None  # "today until 18:00" is over
+
+
+def test_a_daily_round_stopped_in_the_middle_reaches_everyone(env, con, monkeypatch):
+    """The process dies after the first person's notice: the round's mark stayed, and the rest never heard that day."""
+    c, _ = env
+    uids = [login(c, tg, name)["id"] for tg, name in ((20, "pres"), (21, "vera"))]
+    monday, morning = logic._next_week(), logic.core.day_start(logic.core.now()) + 12 * 3600
+    for n, uid in enumerate(uids):
+        oid = new_club(con, ("Chess", "Debate")[n], True, uid)
+        con.executemany("""INSERT INTO events (id, org_id, title, status, starts_at, memo, memo_only, created_by, created_at, updated_at)
+            VALUES (?, ?, 'Quiz', ?, ?, ?, 0, ?, 0, 0)""", [(n * 2 + 1, oid, "draft", monday, '{"room":{}}', uid),
+                                                          (n * 2 + 2, oid, "published", morning + 86400, None, uid)])
+        con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (uid, n * 2 + 2))
+    real = logic.daily.notify
+    for job, kind, at in ((logic.memo_week, "memo_ready", monday - 5 * 86400 + 10 * 3600), (logic.tba_day, "place_tba", morning),
+                          (logic.saved_day, "saved_tomorrow", morning)):
+        told = []
+
+        def die(*a):
+            if told:
+                raise SystemExit
+            told.append(a)
+            real(*a)
+        set_clock(monkeypatch, lambda at=at: at)
+        monkeypatch.setattr(logic.daily, "notify", die)
+        with pytest.raises(SystemExit):
+            job(con)
+        monkeypatch.setattr(logic.daily, "notify", real)
+        job(con)
+        assert {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = ?", (kind,))} == set(uids), kind
+
+
+def test_failing_chores_leave_purge_and_backup_running(env, con, monkeypatch, caplog):
+    _, cfg = env
+
+    def broken_notice(c):
+        raise ValueError
+
+    def broken_birthday(c):
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("INSERT INTO meta (key, value) VALUES ('half_done', '1')")
+        raise ValueError
+
+    ran = []
+    monkeypatch.setattr(logic, "memo_week", broken_notice)
+    monkeypatch.setattr(logic, "tba_day", lambda c: ran.append(("tba", c.in_transaction)))
+    monkeypatch.setattr(chores.birthdays, "round_due", broken_birthday)
+    monkeypatch.setattr(chores, "purge", lambda cfg, c: ran.append(("purge", c.in_transaction)))
+    monkeypatch.setattr(chores, "backup_day", lambda cfg, c: ran.append(("backup", c.in_transaction)))
+    chores._chores(cfg, con)
+    assert ran == [("tba", False), ("purge", False), ("backup", False)]
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'half_done'").fetchone()
+    assert "broken_birthday" in caplog.text
 
 
 def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
@@ -180,6 +236,30 @@ def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
     row = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'place_tba'").fetchone()
     text, _, link = outbox._render(con, row)
     assert link == "ev_4" and "Quiz" in text and all(title not in text for title in ("Webinar", "Stream", "Secret Santa"))
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (oid,))  # its club hidden, or it is taken down: its link would open nothing
+    assert outbox._render(con, row) is None
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = ?", (oid,))
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = 4")
+    assert outbox._render(con, row) is None
+
+
+def test_usage_counters_go_after_180_days(env, con, monkeypatch):
+    """The privacy policy, section 7: aggregate usage counters are cleared after 180 days; how many students there were
+    each night (the growth line) is no usage and stays."""
+    night = logic.core.day_start(logic.core.now()) + 600
+    set_clock(monkeypatch, lambda: night)
+    today, date = logic.core.day_of(night), lambda n: time.strftime("%Y-%m-%d", time.gmtime(night + logic.core.TZ - n * 86400))  # Almaty's days, as llm._count writes them
+    con.executemany("INSERT INTO stats_days (day, active, new, students) VALUES (?, 7, 3, 50)", [(today - 181,), (today - 180,)])
+    uid = login(env[0], 10, "ann")["id"]
+    con.executemany("INSERT INTO visits (day, user_id) VALUES (?, ?)", [(today - 31, uid), (today - 30, uid)])
+    con.executemany("INSERT INTO assist_care (week, n) VALUES (?, 1)", [((night - n * 86400) // (7 * 86400),) for n in (200, 170)])
+    con.executemany("INSERT INTO meta (key, value) VALUES (?, '{}')", [(f"{k}:{date(n)}",) for k in ("ai_use", "ai_why") for n in (181, 180)])
+    logic.stats_day(con)
+    assert [tuple(r) for r in con.execute("SELECT active, new, students FROM stats_days WHERE day < ? ORDER BY day", (today - 100,))] == [(0, 0, 50), (7, 3, 50)]
+    assert [r[0] for r in con.execute("SELECT day FROM visits WHERE day < ?", (today - 1,))] == [today - 30]
+    assert con.execute("SELECT week FROM assist_care").fetchall()[0][0] == (night - 170 * 86400) // (7 * 86400)
+    assert con.execute("SELECT COUNT(*) FROM assist_care").fetchone()[0] == 1
+    assert {r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'ai_use:%' OR key LIKE 'ai_why:%'")} == {f"ai_use:{date(180)}", f"ai_why:{date(180)}"}
 
 
 def test_memo_v2(env, con, monkeypatch):
@@ -423,6 +503,34 @@ def test_memo_is_a_recognised_clubs_alone(env, con):
     assert c.get(f"/api/orgs/2/memo?week={monday}", headers=tma(20)).status_code == 200
 
 
+def test_offsite_cleanup_preserves_a_live_upload(tmp_path, monkeypatch):
+    """Cleanup takes the same volume lock through another handle, as a sibling container would."""
+    from kbtu import offsite
+    age = tmp_path / "bin" / "age"
+    age.parent.mkdir()
+    age.write_text('#!/bin/sh\ncat > "$4"\n')  # age -r <recipient> -o <file>
+    age.chmod(0o755)
+    monkeypatch.setenv("PATH", str(age.parent), prepend=":")
+    for k in offsite.KEYS:
+        monkeypatch.setenv(k, "https://r2.example" if k == "BACKUP_S3_ENDPOINT" else "x")
+    home = tmp_path / "home"
+    home.mkdir()
+    for name in ("tmpab12_xyz.age", "restored.tar.age", "kbtu.db", "offsite-ab12_xyz.age"):
+        (home / name).write_bytes(b"x")
+
+    def put(url, *, content, **_):
+        live = list(home.glob("offsite-*.age"))
+        assert len(live) == 2
+        offsite.clean(home)
+        assert all(path.exists() for path in live)
+        assert content.read()
+        return httpx.Response(200)
+    monkeypatch.setattr(offsite.httpx, "put", put)
+    assert offsite.upload([home / "kbtu.db"], "db/x.tar.age", home) > 0
+    offsite.clean(home)
+    assert sorted(f.name for f in home.iterdir()) == [".offsite.lock", "kbtu.db", "restored.tar.age", "tmpab12_xyz.age"]
+
+
 def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
     """1: stats_day marks its day first, so a sweep that raised used to skip every later one (the policy's retention
     among them) till tomorrow. Now each runs on its own, an open transaction is rolled back, the failure is logged."""
@@ -441,6 +549,49 @@ def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
     assert ran == [False] and not con.in_transaction
     assert "stats_day" in caplog.text and "boom" in caplog.text
     assert con.execute("SELECT 1 FROM stats_days").fetchone()  # the night's row is there all the same
+
+
+def test_a_night_stopped_among_the_sweeps_goes_on(env, con, monkeypatch):
+    """A deploy at midnight killed the sweeps, and the policy's deletions after it waited a day: the next process runs
+    them, once, even when it is past three by then."""
+    midnight, ran = logic.core.day_start(int(time.time())), []
+
+    def killed(c):
+        raise SystemExit
+    monkeypatch.setattr(donations, "sweep", killed)
+    monkeypatch.setattr(helpus, "sweep", lambda c: ran.append(1))  # one after it
+    set_clock(monkeypatch, lambda: midnight + 600)
+    with pytest.raises(SystemExit):
+        logic.stats_day(con)
+    assert ran == []
+    monkeypatch.setattr(donations, "sweep", lambda c: None)
+    resumed = midnight + 12 * 3600
+    active = {"games:1": f"{resumed // 86400}:30", "gmiss:1": f"{resumed // 3600}:20"}
+    expired = {"games:2": f"{resumed // 86400 - 1}:30", "gmiss:2": f"{resumed // 3600 - 1}:20"}
+    con.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", (active | expired).items())
+    set_clock(monkeypatch, lambda: resumed)
+    logic.stats_day(con)
+    logic.stats_day(con)
+    assert ran == [1] and con.execute("SELECT COUNT(*) FROM stats_days").fetchone()[0] == 1
+    assert dict(con.execute("SELECT key, value FROM meta WHERE key GLOB 'games:*' OR key GLOB 'gmiss:*'")) == active
+
+
+def test_a_failed_retention_statement_leaves_the_later_deletions_running(env, con, monkeypatch, caplog):
+    c, _ = env
+    uid = login(c, 20, "ali")["id"]
+    midnight = logic.core.day_start(int(time.time()))
+    set_clock(monkeypatch, lambda: midnight + 600)
+    today = logic.core.day_of(midnight)
+    con.execute("INSERT INTO visits (day, user_id) VALUES (?, ?)", (today - 31, uid))
+    con.execute("INSERT INTO profile_views (day, viewer_id, user_id) VALUES (?, 1, ?), (?, 1, ?)",
+                (today - 2, uid, today - 1, uid))
+    con.execute("""CREATE TEMP TRIGGER failed_visit_delete BEFORE DELETE ON visits
+        BEGIN SELECT RAISE(ABORT, 'could not delete visit'); END""")
+
+    logic.stats_day(con)
+
+    assert "DELETE FROM visits failed" in caplog.text
+    assert [r[0] for r in con.execute("SELECT day FROM profile_views WHERE user_id = ?", (uid,))] == [today - 1]
 
 
 def test_sweeps_run_with_the_forum_off(env, con, monkeypatch):

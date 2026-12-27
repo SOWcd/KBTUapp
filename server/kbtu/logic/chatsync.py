@@ -42,7 +42,8 @@ def _consents() -> tuple[str, str, str, str]:
 
 
 # who the sync may act on: a verified student (not typed in by hand, not staff), not banned or leaving, on the policy in force
-OK = f"""u.tg_id > 0 AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
+# (2**52 and up: no Telegram behind it, logic/apple.py SYNTH; Telegram refuses such an ID, and any refusal pauses the link)
+OK = f"""u.tg_id > 0 AND u.tg_id < {2**52} AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
     AND (s.consent_version IN (?, ?, ?, ?) OR u.policy_version = ?)"""
 
 
@@ -162,7 +163,7 @@ def member_update(con, upd: dict, update_id: int) -> None:
             _do(con, link, uid, op)
 
 
-# ---------------------------------------------------------------- the sweep (bot._chat_sync runs it, admin chatsync run starts it)
+# ---------------------------------------------------------------- the sweep (bot_jobs._chat_sync runs it, admin chatsync run starts it)
 
 def _candidates(con, link, after: int, n: int) -> list:
     """Whom a sweep checks next, by id: for a main chat every verified student (the nightly look: only the club's members
@@ -355,7 +356,7 @@ def link(con, slug: str, chat: int, kind: str, tag: str | None = None, actor: in
             con.execute("INSERT INTO chat_sync (chat_id, org_id, kind, tag_id, created_at) VALUES (?, ?, ?, ?, ?)", (chat, o[0], kind, t and t[0], core.now()))
         except Exception as exc:  # noqa: BLE001 - sqlite3.IntegrityError: the chat or the club's main chat linked already
             raise ApiError("conflict") from exc
-        chatlist._unheld.pop(chat, None)  # seen there from now on as this club's
+        chatseen._unheld.pop(chat, None)  # seen there from now on as this club's
         log_action(con, actor, "chat_sync_link", f"chat:{chat}", json.dumps({"org": o[0], "kind": kind, "tag": t and t[0]}))
 
 
@@ -383,6 +384,6 @@ def links(con) -> list:
         LEFT JOIN org_tags g ON g.id = c.tag_id ORDER BY o.slug, c.kind DESC, g.name""")
 
 
-from . import chatlist, stats  # noqa: E402
+from . import chatlist, chatseen, stats  # noqa: E402
 from .teams import _remove, banned, set_dept  # noqa: E402
 from .seats import joined  # noqa: E402

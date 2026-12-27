@@ -4,10 +4,13 @@ alone (not the organizer, the app's admin from Admin, another participant); who 
 passed over, so nobody still in is left without a Santa."""
 from __future__ import annotations
 
+import sqlite3
 import time
 
-from kbtu import logic, outbox
-from helpers import delete_now, env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
+import pytest
+
+from kbtu import db, logic, outbox
+from helpers import delete_now, env, login, push_only, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
 
@@ -104,8 +107,9 @@ def test_leavers_are_passed_over(env):
     con.execute("UPDATE registrations SET status = 'going', cancel_reason = NULL WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, b)))
     assert _page(c, eid, b)["my"]["status"] == "going" and "mySanta" not in _page(c, eid, b)
     assert _gives(c, con, eid, (a, x, y)) == {a: x, x: y, y: a}
+    gone = uid_of(con, x)
     delete_now(c, cfg, tma(x))  # x deletes the account: a gives to x's person
-    assert con.execute("SELECT 1 FROM santa_people WHERE user_id = ? OR gives_to = ?", (uid_of(con, x) or 0,) * 2).fetchone() is None
+    assert con.execute("SELECT 1 FROM santa_people WHERE user_id = ? OR gives_to = ?", (gone, gone)).fetchone() is None
     assert _gives(c, con, eid, (a, y)) == {a: y, y: a}
     c.delete(f"/api/events/{eid}/registration", headers=tma(y))
     assert _page(c, eid, a)["mySanta"]["to"] is None  # alone: "ask the organizer"
@@ -298,6 +302,16 @@ def test_draw_happens_once_under_concurrency(env):
     assert len(_out(con, "santa_drawn")) == 3
     gives = _gives(c, con, eid, (10, 11, 12))
     assert gives[gives[gives[10]]] == 10 and len(set(gives.values())) == 3
+
+
+def test_a_push_only_member_is_reminded(env):
+    """No bot but a live app token: reachable, as the postman sends it there; no bot and no token: not."""
+    c, cfg = env
+    con, eid = _team_game(c, cfg, members=(10, 11, 12, 13))
+    push_only(con, uid_of(con, 12))
+    con.execute("UPDATE users SET can_dm = 0 WHERE tg_id = 13")
+    assert c.post(f"/api/events/{eid}/santa/remind", headers=tma(20)).json()["n"] == 3
+    assert _to(con, "santa_nudge") == [10, 11, 12]
 
 
 def test_reminders_once_each(env):
@@ -744,6 +758,8 @@ def test_chat_is_the_pair_alone(env):
     # a lost seat doesn't take a reported thread from the staff
     c.delete(f"/api/events/{eid}/registration", headers=tma(a))
     assert len(c.get("/api/admin/santa-reports", headers=tma(30)).json()[0]["msgs"]) == 5
+    log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'santa_report_read'").fetchall()
+    assert [tuple(x) for x in log] == [(uid_of(con, 30), f"santa_report:{reps[0]['id']}", "{}")]  # read twice, one line
     # kept until handled and 30 days past the gifts day, whichever is later
     con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - 31 * DAY, eid))
     logic.santa.forget(con)
@@ -758,6 +774,26 @@ def test_chat_is_the_pair_alone(env):
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (int(time.time()) - 31 * DAY, eid))
     logic.santa.forget(con)
     assert not con.execute("SELECT 1 FROM santa_msgs").fetchone()
+
+
+def test_reports_never_open_unlogged(env):
+    """The write lock held elsewhere: a report to show is an error (its look can't be logged), none to show needs no lock."""
+    c, cfg = env
+    con, eid = _game(c, cfg, 4)
+    assert _draw(c, eid).status_code == 200
+    mod = logic.Viewer(login(c, 30, "mod")["id"], "moderator", True)
+    holder = db.connect(cfg.db_path)
+    con.execute("PRAGMA busy_timeout = 0")
+    holder.execute("BEGIN IMMEDIATE")
+    assert logic.santa.reports(con, mod) == []
+    holder.execute("ROLLBACK")
+    assert _say(c, eid, 10, "to").status_code == 200
+    assert c.post(f"/api/events/{eid}/santa/chat/report", headers=tma(10), json={"side": "to"}).status_code == 204
+    holder.execute("BEGIN IMMEDIATE")
+    with pytest.raises(sqlite3.OperationalError):
+        logic.santa.reports(con, mod)
+    holder.execute("ROLLBACK")
+    assert len(logic.santa.reports(con, mod)) == 1
 
 
 def test_report_ids_survive_transcript_sweep(env):

@@ -1,6 +1,6 @@
 <script lang="ts">
   // A club, from anywhere its name or logo shows (one sheet for "Subscribe" and "Join"). It opens with the club's own
-  // badge (ui/ClubCover: who they are, my place there or its recruiting, its people and rating on the strip); under it
+  // badge (ui/ClubCover: who they are, my place there or its recruiting, its people and rating at the foot); under it
   // the ways to reach it as tiles, then cards on one 16 px rhythm, each with its own head: about, awards, chats, the
   // team as a shelf of faces, events, news. Subscribe and Apply float as an island and answer at once (optimistic,
   // data.svelte.ts); a club can be written to: a DM to its President (lib/clubdm; in the footer once applications
@@ -33,7 +33,9 @@
   import { castingStatus, castingWhen } from '../../lib/posts';
   import { translated, type Id, type Org, type Post } from '../../lib/api';
   import { focusPos } from '../../lib/photo';
-  import { clubPage, data, toggleJoin, toggleSub, type ClubPage } from '../../lib/state/data.svelte';
+  import { clubPage, type ClubPage } from '../../lib/state/cards';
+  import { data } from '../../lib/state/data.svelte';
+  import { toggleJoin, toggleSub } from '../../lib/state/going';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
@@ -43,6 +45,7 @@
   import { ago, dayMonth, relDay } from '../../lib/time';
   import { openLink, haptic } from '../../lib/tg';
   import { compact, APP_FOLDER } from '../../lib/chats';
+  import { joinClubChat } from '../../lib/clubchat';
   import { clubDm } from '../../lib/clubdm';
   import { session } from '../../lib/state/session.svelte';
 
@@ -113,7 +116,7 @@
   {#if o}
     <!-- the caps line: my place there, else its recruiting, else that it takes no one -->
     <ClubCover org={o} sub={service(o) ? t('clubs.office') : o.official ? t('clubs.official') : t('club.initiative')} edit={t('ce.title')} onedit={o.myRights?.includes('profile') ? () => sheets.clubEdit(o.id) : undefined}
-      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
+      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round && !o.round.closed ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
       <span class="ellipsis">{tn('club.members', o.members)}{o.subscribers ? ' · ' + tn('clubs.subscribers', o.subscribers) : ''}</span>
       {#if eventRating != null && (o.kind === 'club' || o.kind === 'school')}<span class="rate" role="img" aria-label="{t('rate.orgTitle')}: {t('rate.orgValue', { n: fmtNum(eventRating) })}"><Star size={12} fill="currentColor" />{fmtNum(eventRating)}</span>{/if}
     </ClubCover>
@@ -236,6 +239,8 @@
       <!-- a member the club took through a round: its group, one tap (the bot's "you're in" leads here) -->
       {@const link = fetched.groupLink}
       <Button kind="primary" size="l" full icon={send} onclick={() => tap(link)}>{cw('cast.joinGroup')}</Button>
+    {:else if o && fetched?.clubChat}
+      <Button kind="primary" size="l" full icon={send} onclick={() => { haptic.tap(); void joinClubChat(id); }}>{cw('cast.joinChat')}</Button>
     {/if}
   {/snippet}
 </Sheet>

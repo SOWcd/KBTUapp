@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import hmac
 import html
 import io
 import logging
 import re
+import secrets
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -48,35 +51,75 @@ def _fit(im: Image.Image, side: int) -> Image.Image:
 
 # /media/ is served cacheable for a year (app.py), so Cloudflare's edge would keep a removed photo (moderation, a deleted
 # account, an avatar or a Gallery photo taken down) for anyone holding its link: drop() purges what it removes there.
-# Set by app.py from CF_ZONE_ID + CF_PURGE_TOKEN (a token with Zone > Cache Purge only); either unset: no purge.
+# Set by app.py (cdn) from CF_ZONE_ID + CF_PURGE_TOKEN (a token with Zone > Cache Purge only); either unset: no purge.
 PURGE: tuple[Path, str, str, str] | None = None   # (the served folder, its public URL prefix, zone id, token)
 PURGE_BATCH = 30                                   # URLs per purge request (Cloudflare's per-call cap)
+EXTS = (".webp", ".t.webp", ".jpg", ".mp4")        # what one path names on disk: a picture's three files, a video's own
+KEY = b""                                          # set by app.py from TOKEN_KEY: private_name, logic/held.py's signatures
+
+
+def cdn(cfg) -> tuple[Path, str, str, str] | None:
+    """PURGE for this server's settings."""
+    return (Path(cfg.db_path).resolve().parent / "media", f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) \
+        if cfg.cf_zone_id and cfg.cf_purge_token else None
+
+
+def private_name(data: bytes) -> bytes:
+    """save's key for a person's upload: the same bytes still get the same name, but whoever has the original can't
+    compute its address (a plain hash would say it is here, and open it)."""
+    return hmac.digest(KEY, data, "sha256")
 
 
 def drop(root: Path, paths) -> None:
-    """A saved picture's files (store: the picture, its thumbnail, a JPEG) gone from disk; one already gone, or None, is fine."""
+    """A saved picture's or video's files (EXTS) gone from disk; one already gone, or None, is fine."""
     gone = []
     for rel in filter(None, paths):
-        for ext in (".webp", ".t.webp", ".jpg"):
+        for ext in EXTS:
             try:
                 (root / f"{rel}{ext}").unlink()
                 gone.append(f"{rel}{ext}")
             except FileNotFoundError:
                 pass
     if gone and PURGE and root.resolve() == PURGE[0]:
-        threading.Thread(target=_purge, args=(gone,), daemon=True).start()  # never holds the caller (often in a tx)
+        left = PURGE[0].parent / "purge" / secrets.token_hex(8)  # the list stays until Cloudflare takes it (chores.purge_cdn)
+        job = purge_left, (left,)
+        try:
+            left.parent.mkdir(exist_ok=True)
+            left.write_text("\n".join(gone))
+        except OSError:  # a full disk: asked once, from memory
+            job = _purge, (gone,)
+        threading.Thread(target=job[0], args=job[1], daemon=True).start()  # never holds the caller (often in a tx)
 
 
-def _purge(rels: list[str]) -> None:
+def purge_left(left: Path) -> bool:
+    try:
+        ok = _purge(left.read_text().split("\n"))
+    except FileNotFoundError:  # taken by the other one trying
+        return True
+    if ok:
+        left.unlink(missing_ok=True)
+    return ok
+
+
+def _purge(rels: list[str]) -> bool:
+    """False: Cloudflare refused a request (logged); the rest isn't tried, it would only wait on the same refusal."""
     _, base, zone, token = PURGE
     for i in range(0, len(rels), PURGE_BATCH):
         try:
             r = httpx.post(f"https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache", timeout=15,
                            headers={"Authorization": f"Bearer {token}"}, json={"files": [base + p for p in rels[i:i + PURGE_BATCH]]})
-            if r.status_code != 200:
-                log.warning("cdn purge: HTTP %s", r.status_code)
         except httpx.HTTPError as exc:
             log.warning("cdn purge: %s", type(exc).__name__)
+            return False
+        if r.status_code != 200:
+            log.warning("cdn purge: HTTP %s", r.status_code)
+            return False
+    return True
+
+
+def purge(paths: list[str]) -> bool:
+    """Pictures still on disk but not to be seen (logic/held.py) out of Cloudflare's cache; False: ask again later."""
+    return _purge([f"{rel}{ext}" for rel in paths for ext in EXTS]) if PURGE else True
 
 
 def save(data: bytes, root: Path, key: bytes | None = None, trim: bool = False, logo: bool = False, *, capture_time: bool = True) -> dict:
@@ -187,7 +230,39 @@ def save_gallery(data: bytes, root: Path) -> dict:
     if not _gallery_jpeg(data):
         raise BadImage("gallery metadata or format")
     with _busy:
-        return store(trim_bars(_decode(data)), data, root)
+        return store(trim_bars(_decode(data)), private_name(data), root)
+
+
+STICKER = 360  # a sticker's longest side: three device pixels for each of the thread's 120
+
+
+def save_sticker(data: bytes, root: Path, key: bytes) -> dict:
+    """A Telegram sticker, made anew with its see-through ground kept: .webp (a video one moves in it) and .t.webp, still."""
+    with _busy:
+        moving = _moving(data) if data.startswith(b"\x1aE\xdf\xa3") else None  # WebM's first bytes
+        im = _fit(_decode(moving or data, alpha=True), STICKER)
+        im.info.clear()
+        still = io.BytesIO()
+        im.save(still, "WEBP", quality=90, method=6)
+    sha = hashlib.sha256(key).hexdigest()
+    rel = f"{sha[:2]}/{sha}"
+    (root / sha[:2]).mkdir(parents=True, exist_ok=True)
+    (root / f"{rel}.webp").write_bytes(moving or still.getvalue())
+    (root / f"{rel}.t.webp").write_bytes(still.getvalue())
+    return {"path": rel, "width": im.width, "height": im.height, "color": None}
+
+
+def _moving(webm: bytes) -> bytes:
+    """A video sticker (VP9 with alpha, 3 s at most) as an animated WebP: a plain <img> plays it, see-through, on iOS too.
+    libvpx-vp9 by name: ffmpeg's own decoder drops the alpha. Untrusted bytes: this container alone, from the pipe alone."""
+    try:
+        return subprocess.run(["nice", "-n", "10", "ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-format_whitelist", "matroska,webm",
+                               "-c:v", "libvpx-vp9", "-max_pixels", "1000000", "-i", "pipe:0", "-map", "0:v:0", "-map_metadata", "-1", "-t", "3",
+                               "-vf", f"fps=20,scale={STICKER}:{STICKER}:force_original_aspect_ratio=decrease", "-c:v", "libwebp_anim",
+                               "-pix_fmt", "yuva420p", "-quality", "70", "-loop", "0", "-f", "webp", "pipe:1"],
+                              input=webm, capture_output=True, timeout=30, check=True).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BadImage(type(exc).__name__) from None
 
 
 ALMATY = timezone(timedelta(hours=5))  # a camera's clock without an offset tag: the campus's
@@ -227,7 +302,7 @@ def decode(data: bytes) -> Image.Image:
         return _decode(data)
 
 
-def _decode(data: bytes) -> Image.Image:
+def _decode(data: bytes, alpha: bool = False) -> Image.Image:
     try:
         # formats=: no other parser (TIFF, EPS, PSD...) ever reads the bytes, not even to say no
         with Image.open(io.BytesIO(data), formats=FORMATS) as probe:
@@ -241,6 +316,8 @@ def _decode(data: bytes) -> Image.Image:
         if im.width * im.height > DECODED:
             raise BadImage(f"{im.format} {im.width}x{im.height}")
         im = ImageOps.exif_transpose(im)
+        if alpha:
+            return im.convert("RGBA")
         if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
             # transparent parts (a club's PNG logo) go white, not black
             return Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")).convert("RGB")

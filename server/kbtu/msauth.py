@@ -2,7 +2,8 @@
 Entra directory (not KBTU's), as a single-page app with PKCE and no secret. The Mini App asks start() for a link and
 opens it outside Telegram (/ms/go puts a random PKCE verifier into that browser's cookie); Microsoft sends the student
 back to /ms.html, which takes the verifier from its cookie, trades the code for tokens in the browser (Microsoft redeems a single-page app's code only from a browser)
-and hands the access token to finish(). We check it by calling Graph with it (Graph checks the signature, so no crypto
+and hands the access token to finish(). The iPhone app asks for the same link with a signed mark (APP) and opens it in the
+system's sign-in sheet; the page then goes back to the app, not to Telegram (ios/README.md, "One KBTU person"). We check it by calling Graph with it (Graph checks the signature, so no crypto
 package here), then that it was issued to our app in KBTU's directory. We keep the fields below (ms_profile)."""
 from __future__ import annotations
 
@@ -39,8 +40,11 @@ def _mac(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode(), hashlib.sha256).digest()
 
 
-def state_for(key: bytes, uid: int, tg_id: int) -> str:
-    body = f"{uid}.{int(time.time()) + TTL}.{secrets.token_urlsafe(6)}"  # the nonce: two links in one second differ
+APP = "app-"  # a nonce that starts so: a link the iPhone app asked for, then the mark of the session that did (signed with the rest; from_app)
+
+
+def state_for(key: bytes, uid: int, tg_id: int, app: str = "") -> str:
+    body = f"{uid}.{int(time.time()) + TTL}.{f'{APP}{app}-' if app else ''}{secrets.token_hex(6)}"  # the nonce: two links in one second differ
     return f"{body}.{_b64(_mac(key, f'ms-state {body}.{tg_id}'))}"  # bind the Telegram without putting its ID in the URL
 
 
@@ -59,9 +63,15 @@ def state_user(con, key: bytes, state: str):
     return None
 
 
-def start(key: bytes, uid: int, tg_id: int, domain: str) -> str:
+def from_app(state: str) -> str:
+    """A valid state's way back: the mark of the iPhone app's session that asked, "" for Telegram (hex never holds an "app-")."""
+    nonce = state.split(".")[2]
+    return nonce.removeprefix(APP).partition("-")[0] if nonce.startswith(APP) else ""
+
+
+def start(key: bytes, uid: int, tg_id: int, domain: str, app: str = "") -> str:
     """The app's link: our /ms/go first, which keeps a random verifier in that browser (COOKIE) and goes on to link()"""
-    return f"https://{domain}/ms/go?" + urlencode({"state": state_for(key, uid, tg_id)})
+    return f"https://{domain}/ms/go?" + urlencode({"state": state_for(key, uid, tg_id, app)})
 
 
 def link(state: str, verifier: str, domain: str) -> str:

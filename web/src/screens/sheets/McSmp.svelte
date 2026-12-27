@@ -6,18 +6,23 @@
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Copy from '@lucide/svelte/icons/copy';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { fw } from '../../lib/i18n/forumb';
   import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import Download from '@lucide/svelte/icons/download';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { data, invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/data.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/mc.svelte';
+  import { session, signIn } from '../../lib/state/session.svelte';
+  import { count } from '../../lib/stats';
   import { sheets } from '../../lib/state/sheets';
-  import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
   import { ago } from '../../lib/time';
-  import type { McSync } from '../../lib/api/types';
+  import type { McGraduate, McSync } from '../../lib/api/types';
   const RULES = 'https://docs.google.com/document/d/1sWBrtthgq6j8XrL3pEDFQkC7wtqCXjVr/edit';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -29,6 +34,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { copyText } from '../../ui/copy';
 
+  const NICK = /^[A-Za-z0-9_]{3,16}$/;
   let { overlay, team = false }: { overlay: Overlay; team?: boolean } = $props();
   let nickname = $state(untrack(() => data.mc?.mine?.nickname ?? ''));
   let discord = $state(untrack(() => data.mc?.mine?.discord ?? ''));
@@ -37,8 +43,9 @@
   let dirty = $state(false);
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
+  const needsSignIn = $derived(!team && !student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
-  const valid = $derived(/^[A-Za-z0-9_]{3,16}$/.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
+  const valid = $derived(NICK.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
   // "the season · the deadline" in every language: one fact a line
   const facts = $derived(t('mc.dates').split(' · '));
   const holder = $derived(student ? `${student.firstName} ${student.lastName}` : '');
@@ -48,6 +55,14 @@
   const id = $props.id();
   $effect(() => { if (!dirty && data.mc) { nickname = data.mc.mine?.nickname ?? ''; discord = data.mc.mine?.discord ?? ''; } });
   $effect(() => { untrack(() => { void loadMc(team); }); });
+  let signInShown = false;
+  $effect(() => {
+    if (needsSignIn && !signInShown && !overlay.closing) { signInShown = true; count('mc.signin.show'); }
+  });
+  function enter() {
+    count('mc.signin.tap'); haptic.tap(); close(overlay.id);
+    signIn(() => { void sheets.mc(); }, 'mc');
+  }
 
   function failed(e: unknown) {
     taken = e instanceof ApiErr && e.code === 'conflict';
@@ -87,6 +102,31 @@
     catch { say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
+  let grads = $state<McGraduate[] | null>(null), wrong = ''; // wrong: a refused nick, there to correct at the next try
+  $effect(() => { if (team && mcTeamAllowed()) untrack(() => { api.mcGrads().then((x) => { grads ??= x; }, () => say(t('common.error'), 'warning_3d')); }); });
+  async function addGrad() {
+    if (busy) return;
+    const nick = await sheets.askText({ title: sw('mc.gradAdd'), text: sw('mc.gradAsk'), ok: t('crew.add'), cancel: t('common.cancel'), placeholder: t('mc.nick'), max: 16, line: true, exact: true, value: wrong });
+    if (nick === null) return;
+    wrong = nick;
+    if (!NICK.test(nick)) { haptic.error(); say(t('mc.nickHelp'), 'warning_3d'); return; }
+    busy = true;
+    try { grads = await api.mcGradAdd(nick); wrong = ''; haptic.ok(); }
+    catch (e) {
+      const had = e instanceof ApiErr && e.code === 'conflict';
+      haptic.error(); say(t(had ? 'mc.taken' : 'common.error'), 'warning_3d');
+      if (had) api.mcGrads().then((x) => { grads = x; }, () => {}); // perhaps my own first try, its answer lost on the way
+    }
+    finally { busy = false; }
+  }
+  async function removeGrad(g: McGraduate) {
+    if (busy || !(await sheets.ask({ title: sw('mc.gradRemoveAsk', { nick: g.nickname }), ok: sw('mc.gradRemove'), cancel: t('common.cancel'), danger: true }))) return;
+    const before = grads;
+    busy = true; grads = grads?.filter((x) => x.id !== g.id) ?? null;
+    try { grads = await api.mcGradRemove(g.id); }
+    catch { grads = before; say(t('common.error'), 'warning_3d'); }
+    finally { busy = false; }
+  }
   async function exportCsv() {
     busy = true;
     try { const f = await api.mcCsv(); downloadFile(new URL(f.url, location.origin).href, f.name); }
@@ -106,6 +146,8 @@
       </ul>
       {#if !team}<p class="fs-body dim">{t('mc.about')}</p>{/if}
     </header>
+    <!-- the server's place in the Forum: builds with their coordinates -->
+    {#if !team && session.me?.forumMc}<Group><Row icon={MapPin} title={fw('forumb.mc.row')} accessory="chevron" onclick={() => sheets.smp()} /></Group>{/if}
     {#if team && mcTeamAllowed()}
       {#if sync}
         <!-- the organizer's game server pulls the whitelist with this token (tools/mc-sync in the repo) -->
@@ -123,6 +165,20 @@
           {#if sync.since}<div class="cut"><Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} /></div>{/if}
         </Group>
       {/if}
+      {#if grads}
+        <!-- graduates have no account to apply with: the team adds a nick and hands the code over itself -->
+        <Group caption={sw('mc.grads')} note={grads.length ? String(grads.length) : undefined} footnote={grads.length ? sw('mc.gradNote') : undefined}>
+          {#each grads as g (g.id)}
+            <Row dense title={g.nickname} subtitle={[g.code, g.by ? sw('mc.gradBy', { name: g.by }).replaceAll(' ', '\u00a0') : ''].filter(Boolean).join(' · ')}>
+              {#snippet trailing()}
+                <IconButton icon={Copy} size="s" label={`${t('tgc.copy')}: ${g.nickname}`} onclick={() => copyText(g.code, t('tgc.copied'))} />
+                <IconButton icon={X} size="s" label={`${sw('mc.gradRemove')}: ${g.nickname}`} disabled={busy} onclick={() => removeGrad(g)} />
+              {/snippet}
+            </Row>
+          {/each}
+          <Row tone="add" title={sw('mc.gradAdd')} disabled={busy} onclick={addGrad} />
+        </Group>
+      {/if}
       {#if data.mcApps}
         <Group caption={sw('mc.apps')} note={data.mcApps.length ? String(data.mcApps.length) : undefined}>
           {#snippet aside()}
@@ -135,6 +191,9 @@
           {/each}
         </Group>
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
+    {:else if needsSignIn}
+      {#if data.mc && !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{:else}<p class="fs-body dim">{t('mc.signInHelp')}</p>{/if}
+      <Button kind="primary" size="l" full onclick={enter}>{t('mc.signIn')}</Button>
     {:else if !team && data.mc}
       {#if mine && !editing}
         <!-- the application as a pass: who plays under which names, and under the tear the code for the first login -->
@@ -183,7 +242,7 @@
         </form>
       {:else if mine}
         <div class="acts">
-          {#if data.mc.open}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
+          {#if data.mc.open && data.mc.eligible}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
           <Button kind="plain" destructive disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>
         </div>
       {/if}

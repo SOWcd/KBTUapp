@@ -2,7 +2,7 @@
 // (tgWebAppPlatform=tdesktop) in its Mini App window's size, with a mouse. Telegram's Close, Back and menu are in that
 // window's own header there, above the page, so the corners beside the capsule are the app's: the web app's side pills
 // stand in them (ui/StandaloneBar), the same bar as the web app, its Back included (owner, Nov 29).
-import { test, expect, settled, type Phone } from './fixtures';
+import { test, expect, fullscreen, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
 const tr = (k: Key) => ru[k] as string;
@@ -61,6 +61,35 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
+// the capsule and the pills beside it are one material: the same body and the same blur, clear over a page, solid over a
+// sheet's dimmed one (base.css .top-glass)
+test('the top row is one material over a tab, a story, comments and a sheet', async ({ open, page, qa }) => {
+  qa.sql("INSERT INTO posts (id, org_id, author_id, title, body, tag, created_at) VALUES (901, 1, 1, 'Open rehearsal', 'Bring friends.', 'news', 1795575600);");
+  const row = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.cap, header .side.left, header .side.more')].map((el) => {
+    const s = getComputedStyle(el), b = getComputedStyle(el.querySelector('.tone-base')!);
+    return [s.backdropFilter === 'none' ? 'solid' : 'clear', s.backdropFilter, s.color, b.backgroundColor, b.backgroundImage, b.opacity].join(' ');
+  }))]);
+  const one = async (is: 'clear' | 'solid') => {
+    await expect.poll(async () => (await row()).length).toBe(1);
+    expect((await row())[0]).toMatch(new RegExp(`^${is} `));
+  };
+  const p = await open('Ali', { path: '/?startapp=np_1_901' });
+  await expect(page.getByRole('dialog', { name: 'Open Mic Club', exact: true })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('clear'); }
+  await pill(p, 'web.back').click();
+  await settled(p);
+  await one('clear');
+  await page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('solid'); }
+  await pill(p, 'web.back').click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toHaveCount(0);
+  await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.forum')}`) }).click();
+  await page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } });
+  await expect(page.getByRole('dialog', { name: tr('fct.title'), exact: true })).toBeVisible();
+  await one('clear');
+});
+
 // the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
 test('the campus map: the pills take the map\'s look', async ({ open }) => {
   const p = await settled(await open('Ali'));
@@ -75,6 +104,52 @@ test('the campus map: the pills take the map\'s look', async ({ open }) => {
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
   await shot(p, 'desktop-map-light-menu');
+});
+
+// one tap to the whole screen and one back; there the bar keeps clear of Telegram's own buttons (its Back in the left
+// corner's 52 px, its menu and Close in the right one's 104)
+test('full screen and back', async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  const asked = () => page.evaluate(() => (window as unknown as { __tg: { events: [string, unknown][] } }).__tg.events.map(([e]) => e).filter((e) => e.endsWith('_fullscreen')));
+  expect(await asked(), 'never by itself').toEqual([]);
+  await pill(p, 'reg.full').click();
+  expect(await asked()).toEqual(['web_app_request_fullscreen']);
+  for (const width of [900, 1280, 1920]) {
+    await fullscreen(page, true, { width, height: 800 });
+    await expect(pill(p, 'reg.full')).toHaveCount(0);
+    for (const k of ['web.search', 'full.exit', 'web.menu'] as Key[]) await expect.poll(async () => {
+      const b = (await pill(p, k).boundingBox())!;
+      return b.x >= 52 && b.x + b.width <= width - 104;
+    }, { message: `${k} clear of Telegram's buttons at ${width}` }).toBe(true);
+  }
+  await pill(p, 'full.exit').click();
+  expect(await asked()).toEqual(['web_app_request_fullscreen', 'web_app_exit_fullscreen']);
+  await fullscreen(page, false, { width: 384, height: 640 });
+  await expect(pill(p, 'reg.full')).toBeVisible();
+});
+
+test('search results stand clear of the side rail', async ({ open, page }) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  const p = await settled(await open('Ali'));
+  await page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await pill(p, 'web.search').click();
+  await page.locator('header').getByRole('searchbox').fill('Board games');
+  const found = page.locator('.found');
+  await expect(found.getByText('Board games night').first()).toBeVisible();
+  if (process.env.PW_WS) await page.screenshot({ path: 'e2e/results/ux/cut-search-rail.png', animations: 'disabled' });
+  const rail = (await page.locator('nav.nav').boundingBox())!;
+  expect((await found.boundingBox())!.x).toBeGreaterThan(rail.x + rail.width);
+});
+
+test('no full screen where Telegram is older than 8.0', async ({ open, page }) => {
+  let p = await settled(await open('Ali'));
+  await page.evaluate(() => { for (const k of Object.keys(sessionStorage)) sessionStorage.setItem(k, sessionStorage.getItem(k)!.replace('"tgWebAppVersion":"9.1"', '"tgWebAppVersion":"7.10"'));
+    history.replaceState(null, '', location.href.replace('tgWebAppVersion=9.1', 'tgWebAppVersion=7.10')); });
+  await page.reload();
+  p = await settled(p);
+  await expect(pill(p, 'web.menu')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { Telegram: { WebApp: { version: string } } }).Telegram.WebApp.version)).toBe('7.10');
+  await expect(pill(p, 'reg.full')).toHaveCount(0);
 });
 
 test('an event open', async ({ open }) => {

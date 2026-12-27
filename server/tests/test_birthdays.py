@@ -1,6 +1,7 @@
 """A full birth date belongs only to its owner; friends hear only with a separate, current opt-in."""
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
@@ -107,8 +108,8 @@ def test_full_date_never_in_other_person_payloads(env, con, clock):
     public(chess._person(row))
     con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (account.CONSENT, uid))
     post = con.execute("INSERT INTO fchan_posts (user_id, body, status, created_at) VALUES (?, 'Hello', 'live', 0)", (other,)).lastrowid
-    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (post, uid))
-    face = fchannel_feed._faces(con, [post])[post][0]
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, ?)", (post, uid, core.now()))
+    face = fchannel_feed._faces(con, 0, [post])[post][0]
     assert face["birthdayToday"] is True
     public(face)
 
@@ -143,7 +144,7 @@ def test_notes_need_opt_in_and_accepted_friendship_once_per_day(env, con, clock)
     assert message["chat_id"] == 11 and message["disable_notification"] is True
     assert message["text"] == texts.bot_message("en", "birthday", name="Ann T")[0]
     assert message["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=u_{uid}")
-    assert "2004" not in json.dumps(message)
+    assert "2004" not in re.sub(r"[0-9a-f]{12,}", "", json.dumps(message))  # a button's random hash may hold it by chance
     con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")  # a restart or another opt-in cannot resend
     birthdays.round_due(con)
     asyncio.run(deliver())

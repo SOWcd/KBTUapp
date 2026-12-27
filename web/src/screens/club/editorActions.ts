@@ -14,6 +14,7 @@ import { shade } from '../../lib/color';
 import { burst } from '../../ui/burst';
 import { menu } from '../../ui/menu';
 import { picked } from './eventMedia.svelte';
+import { withoutGps } from '../../lib/photoFile';
 import { SAVE_ERR } from './editorForm';
 import { fillSay } from './editorKri.svelte';
 import { tick } from 'svelte';
@@ -146,8 +147,9 @@ export async function pickDoc(ed: Editor, ev: Event) {
   if (file.size > 5 * 1024 * 1024) { haptic.error(); say(sw('ed.docBig'), 'pleading_face_3d'); return; }
   const name = await sheets.askText({ title: sw('ed.docName'), placeholder: t('event.doc'), value: ed.saved.doc?.title ?? t('event.doc'), max: 40, line: true, ok: t('common.save'), cancel: t('common.cancel') });
   if (name == null || !ed.saved) return;
+  const id = ed.saved.id;
   ed.docUp = true; ed.docName = name;
-  try { const e = await api.putEventDoc(ed.saved.id, file, name === t('event.doc') ? '' : name); ed.saved = { ...ed.saved, doc: e.doc }; haptic.ok(); }
+  try { const e = await api.putEventDoc(id, await withoutGps(file), name === t('event.doc') ? '' : name); ed.saved = { ...ed.saved, doc: e.doc }; haptic.ok(); }
   catch (err) { haptic.error(); say(sw(err instanceof ApiErr && (err.message === 'too_many_pages' || err.message === 'too_big') ? 'ed.docBig' : 'ed.docBad'), 'pleading_face_3d'); }
   finally { ed.docUp = false; }
 }

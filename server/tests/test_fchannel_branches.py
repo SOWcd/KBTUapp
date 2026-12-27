@@ -27,7 +27,7 @@ def _during_look(monkeypatch, act) -> None:
     """The AI's next look at a post or an edit takes a while: act() (another request, a purge) runs meanwhile."""
     todo = [act]
 
-    async def look(_cfg, _http, text, con=None, only=None):
+    async def look(_cfg, _http, text, con=None, only=None, **kw):
         if todo:
             await asyncio.to_thread(todo.pop())
         return "ok"
@@ -55,6 +55,7 @@ def test_edit_gates_say_what_is_wrong(env, monkeypatch):
     t[0] += 700
     _live(c, cfg, con, tg, 1, "The second floor printer works again")
     t[0] += 700
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     n = len(seen)
     for body, photos, why in [("Found a blue scarf near the gym " + "really " * 130, [ph], "long"),   # a caption: 900 at most
                               ("!!! ???", [ph], "short"),
@@ -119,7 +120,7 @@ def test_a_newer_edit_while_the_ai_reads_the_first_wins(env, monkeypatch):
     pid = _live(c, cfg, con, tg, 1, "The atrium cafe closes at four today")
     t[0] += 700
 
-    async def look(_cfg, _http, text, con=None, only=None):
+    async def look(_cfg, _http, text, con=None, only=None, **kw):
         if text.endswith("five today"):  # the first look hangs: the author writes again meanwhile
             assert (await asyncio.to_thread(_edit, c, 1, pid, "The atrium cafe closes at six today")).json()["state"] == "done"
             return "threat"
@@ -260,7 +261,8 @@ def test_a_taken_down_help_ask_past_its_time(env, monkeypatch):
     _mod(c, con, 4, "max")
     t = clock(monkeypatch)
     tg = Telegram()
-    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B", help=1)
+    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B")
+    con.execute("UPDATE fchan_posts SET help_until = created_at + 3600 WHERE id = ?", (pid,))  # an ask from before the mode went: no new one is made
     assert c.put(f"/api/forum-posts/{pid}/coming", headers=tma(2), json={"coming": True}).json()["coming"] == 1
     assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": False}).status_code == 204
     t[0] += 3601
@@ -299,7 +301,7 @@ def test_poll_shape_edit_and_bad_votes(env, monkeypatch):
     tg = Telegram()
     poll = {"body": "Which day suits the club?", "poll": {"options": ["Monday", "Friday"], "days": 1}}
     ph = upload(c, 1)["id"]
-    for extra in ({"photos": [ph]}, {"help": 3}, {"body": "Which day suits the club? " + "really " * 50}):
+    for extra in ({"photos": [ph]}, {"body": "Which day suits the club? " + "really " * 50}):
         r = c.post("/api/forum-posts", headers=tma(1), json=poll | extra)
         assert r.status_code == 400 and r.json()["message"] == "poll", extra                 # the question and its options alone
     pid = c.post("/api/forum-posts", headers=tma(1), json=poll).json()["id"]
@@ -323,6 +325,7 @@ def test_comment_gates(env, monkeypatch):
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     post = lambda body, p=w.pid: w.c.post(f"/api/forum-posts/{p}/thread", headers=tma(2), json={"body": body})  # noqa: E731
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     r = post("!!! ???")
     assert r.status_code == 400 and r.json()["message"] == "short"
     r = post("The soup was fine today", 987654321)
@@ -375,6 +378,7 @@ def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
     from kbtu.logic import fchannel_replies as R
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     post = lambda body: w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": body})  # noqa: E731
     assert post("Ask the canteen about it").status_code == 200
     t[0] += 11

@@ -1,6 +1,7 @@
 """The forum channel's posts from the app (logic/fchannel.py and its parts)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 from contextlib import closing
@@ -15,6 +16,7 @@ from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchanne
 from .shared import Setup
 
 log = logging.getLogger("kbtu.forum")
+LOOKS_AT_ONCE = 4  # the AI's looks a worker runs together: a flood waits its turn instead of using up every provider's minute
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -23,10 +25,14 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
     comment_dir = comment_photos.directory(cfg.db_path)
+    looks, queued = asyncio.Semaphore(LOOKS_AT_ONCE), set()  # queued: the looks not begun, so the same words edited back and forth wait once
+
     def look_after(later: BackgroundTasks, table: str, rid: int, text: str | None) -> None:
-        """The AI's look at words already out, once the answer has left: it never delays or blocks their author. Each on
-        its own, as soon as it comes (nothing keyed by person: a look's timing would hint at who wrote an anonymous text)."""
-        if text:
+        """The AI's look at words already out, once the answer has left: it never delays or blocks their author. In the
+        order they came (nothing keyed by person: a look's timing would hint at who wrote an anonymous text). The row
+        was written with the note 'check': a look that a restart cut off or no AI answered leaves it, for the moderators."""
+        if text and (table, rid, text) not in queued:
+            queued.add((table, rid, text))
             later.add_task(look, table, rid, text, _ai_eu())
 
     async def look(table: str, rid: int, text: str, only: dict) -> None:
@@ -34,20 +40,24 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.core.CALLER.set(None)
         post = table == "fchan_posts"
         try:
-            if post:
-                verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **only))
-            else:
-                verdict, tag = await ai.screen_reply(cfg, ai_http(), text, **only), None
-            if verdict is None or verdict == "ok" and not tag:  # no answer: the words stay as they are
+            async with looks:
+                queued.discard((table, rid, text))
+                with closing(db.connect(cfg.db_path)) as con:
+                    if (anon := await run_in_threadpool(F.to_look, con, table, rid, text)) is None:  # edited again while it waited: no answer spent
+                        return
+                    # (con: the links known to be down are skipped, the others' health counted)
+                    if post:
+                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con, anon=anon, **only))
+                    else:
+                        verdict, tag = await ai.screen_reply(cfg, ai_http(), text, con, anon=anon, **only), None
+            if verdict is None:
                 return
             with closing(db.connect(cfg.db_path)) as con:
                 hidden = await run_in_threadpool(F.settle, con, rid, text, verdict, tag) if post else await run_in_threadpool(F.reply_settle, con, rid, verdict)
                 if hidden:  # its author reads the AI's own reason once it comes; the harm's name till then
                     await run_in_threadpool(F.said, con, table, rid, await ai.explain(cfg, ai_http(), text, hidden, **only))
-        except Exception as exc:  # noqa: BLE001 - it stays up, as with no answer
+        except Exception as exc:  # noqa: BLE001 - it stays up and noted, as with no answer
             log.warning("forum look: %s", type(exc).__name__)  # the type alone: never the words nor whose
-        # ponytail: a look under way when the server restarts is lost (the words stay up, no note); a row marking
-        # "looked" and a sweep at start if the owner wants every text read
 
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
@@ -89,7 +99,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts")
     def fchan_new(con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
-        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
+        # a review: a real subject's card; a build: its place on the Minecraft server
+        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic")) or F.mc_head(cfg.forum_mc, body)
         pid, text = F.reserve(con, v, body, head, plus=cfg.forum_plus)  # live: the bot's round publishes it within seconds
         look_after(later, "fchan_posts", pid, text)
         return F.own_post(con, pid)
@@ -159,7 +170,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/mod", status_code=204)
     def fchan_mod_decide(pid: int, con: Con, v: FChan, body: dict = Body(...)):
-        F.mod_decide(con, v, pid, body.get("ok"), body.get("again", False))
+        F.mod_decide(con, v, pid, body.get("ok"), body.get("again", False), body.get("seen"))
 
     @api.post("/api/forum-posts/{pid}/restore", status_code=204)
     def fchan_mod_restore(pid: int, con: Con, v: FChan):
@@ -184,8 +195,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # a signed comment written in the app (fchannel.comment_*): the same AI look after and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
-    def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None):
-        return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat)
+    def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
+        return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     def fchan_comment(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
@@ -214,7 +225,7 @@ def add(api: APIRouter, s: Setup) -> None:
     # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
     # and its AI look (tgc._judge), as a /report in the group
     @api.post("/api/forum-replies/{rid}/report", status_code=204)
-    def fchan_reply_report(rid: int, con: Con, v: FChanWrite):
+    def fchan_reply_report(rid: int, con: Con, v: FChan):  # a guest of the iPhone app too (apple.may_report)
         F.reply_report(con, v, rid)
 
     @api.post("/api/forum-posts/{pid}/tg/{mid}/report", status_code=204)

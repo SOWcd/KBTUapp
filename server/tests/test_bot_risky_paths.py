@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
-from kbtu import bot, bot_dm, logic, receipt, texts
+from kbtu import bot, bot_ears, bot_dm, logic, receipt, texts
 from kbtu.logic import notifications
 from helpers import env, ev_row, login, _paid, tma, uid_of  # noqa: F401 (env is a fixture)
 
@@ -16,7 +16,7 @@ from helpers import env, ev_row, login, _paid, tma, uid_of  # noqa: F401 (env is
 def _memory(monkeypatch):
     monkeypatch.setattr(bot, "_stop", None)
     monkeypatch.setattr(bot, "_stop_by", float("inf"))
-    monkeypatch.setattr(bot, "_replay", None)
+    monkeypatch.setattr(bot_ears, "_replay", None)
     monkeypatch.setattr(bot_dm, "_feedback_edits", OrderedDict())
 
 
@@ -65,7 +65,7 @@ def _tap(cfg, con, telegram, *queries):
 def _hear(cfg, telegram):
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
     return asyncio.run(go())
 
 
@@ -165,6 +165,21 @@ def test_expired_receipt_button_releases_the_seat_without_reading_the_file(paid,
     body = telegram.calls[-1][1]
     assert body["text"] == texts.bot_message("ru", "receipt_late", title="Gala")[0]
     assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=ev_{eid}")
+
+
+@pytest.mark.parametrize("closed", ["cancelled", "ended"])
+def test_receipt_skips_holds_on_closed_events(paid, con, closed):
+    cfg, eid, other, prompt, take = paid
+    if closed == "cancelled":
+        con.execute("UPDATE events SET status = 'cancelled' WHERE id = ?", (eid,))
+    else:
+        con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (logic.now() - 3600, logic.now() - 1, eid))
+    telegram = Telegram()
+    telegram.updates = [{"update_id": 1, "message": prompt["reply_to_message"]}]
+    assert _hear(cfg, telegram) == 2
+    take.assert_called_once()
+    assert [tuple(r) for r in con.execute("""SELECT r.event_id, c.via FROM receipts c
+        JOIN registrations r ON r.id = c.registration_id""")] == [(other, "bot")]
 
 
 @pytest.fixture

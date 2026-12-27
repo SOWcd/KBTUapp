@@ -3,7 +3,9 @@
 import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
+import { joinClubChat } from '../clubchat';
 import { t } from '../i18n/index.svelte';
+import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
 import type { StoryGroup } from '../posts';
@@ -12,14 +14,17 @@ import { setTeamConsent } from '../teamConsent';
 import { haptic, inTelegram, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
-import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
-import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
-import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
+import { askDm, keepRef } from './going';
+import { data, eventDetails, loadAfisha, loadResearch, loadResearchRequests } from './data.svelte';
+import { loadMyCard } from './lists';
+import { asStudent, guestHere, loadMe, session } from './session.svelte';
+import { giveRise, riseFrom, sheets, takeRise, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
 // A sheet in its own chunk needs the network the first time: offline, taps used to queue and all open on top of each
-// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network.
+// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network (6 s on a lean phone:
+// its chunk is on the way, not lost; with no network at all the import fails at once and says so).
 let want = 0;
 // a chunk already loaded opens in the tap's own task: import() resolves a task later even then
 const loaded = new Map<() => Promise<unknown>, { default: Component<any> }>();
@@ -28,9 +33,10 @@ export function lazy<P extends Record<string, unknown>>(load: () => Promise<{ de
   if (session.revoked || session.banned) return Promise.resolve();
   const mine = ++want, got = loaded.get(load), at = performance.now();
   if (got) { open(got.default, props, stat, key, at); return Promise.resolve(); }
-  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, 2000);
+  const rise = takeRise(); // this opening's alone: a later tap's sheet, there first, grew out of this one's row
+  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, lean() ? 6000 : 2000);
   coming.n++;
-  return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) open(m.default, props, stat, key, at); }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
+  return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) { giveRise(rise, at); open(m.default, props, stat, key, at); } }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
 }
 // One full-screen place at a time (owner): the map, the gallery, the feed, all posts. Opening one over another closes
 // that one and whatever was opened over it, so closing the new one lands where the first was opened from.
@@ -71,6 +77,7 @@ export const chunks = {
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
+  anthem: () => import('../../screens/sheets/AnthemSheet.svelte'),
   people: () => import('../../screens/profile/People.svelte'),
   screen: () => import('../../screens/club/ScreenSheet.svelte'),
   research: () => import('../../screens/forum/Research.svelte'),
@@ -104,7 +111,7 @@ async function quickApply(org: Id, source = 'club') {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
     burst(); void loadAfisha();
-    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()), 6000); // once the toast's Undo is over
+    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()).then(() => askDm(undefined, false, 'join')), 6000); // once the toast's Undo is over
     say(t('cast.sentShares'), 'party_popper_3d', () => {
       clearTimeout(ask); mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });
@@ -136,7 +143,7 @@ export const openers = {
   cropPhoto: (file: Blob): Promise<Blob | null> => new Promise((done) => lazy(() => import('../../screens/profile/PhotoCrop.svelte'), { file, done })),
   club: (id: Id) => lazy(chunks.club, { id }, 'sheet.club', id),
   /** `from`: the tapped poster, which grows into the sheet's header; `album`: its guests' album opened over it (the bot's ph_) */
-  event: (id: Id, from?: Element | null, album?: boolean) => lazy(chunks.event, { id, from, album }, 'sheet.event', album ? `album:${id}` : id),
+  event: (id: Id, from?: Element | null, album?: boolean) => (riseFrom(album ? null : from), lazy(chunks.event, { id, album }, 'sheet.event', album ? `album:${id}` : id)),
   /** the event sheet for an unsaved editor form: what students will see */
   preview: (e: EventFull) => lazy(chunks.event, { id: e.id, preview: e }, undefined, `preview:${e.id}`),
   /** a saved draft as students will see it once it's published: the editor's preview of the draft as the server has it */
@@ -148,9 +155,9 @@ export const openers = {
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
   photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
     lazy(chunks.photos, { photos, start, onremove, ongone, from }),
-  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change) */
-  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string) =>
-    lazy(chunks.album, { list, onremove, ongone, add, adding, title }),
+  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change); `about` opens its event */
+  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string, about?: () => void) =>
+    lazy(chunks.album, { list, onremove, ongone, add, adding, title, about }),
   /** the Gallery: the albums' strip and every photo by place, one "+" to add mine */
   gallery: () => onePlace(lazy(chunks.gallery, {})),
   // Studio (lazy chunks): the event editor (new when no id), the door scanner, the attendee list
@@ -189,6 +196,8 @@ export const openers = {
   santaChat: (event: Id, side: 'to' | 'from', name?: string) => lazy(() => import('../../screens/sheets/SantaChat.svelte'), { event, side, name }, undefined, `santa-${event}-${side}`),
   santaReports: () => lazy(() => import('../../screens/admin/SantaReports.svelte'), {}), // the staff: reported Secret Santa chats
   mc: (team = false) => lazy(() => import('../../screens/sheets/McSmp.svelte'), { team }, undefined, team ? 'mc-team' : 'mc'),
+  /** the Minecraft server's place in the Forum: its builds with their coordinates, and the talk under them */
+  smp: () => lazy(() => import('../../screens/forum/Smp.svelte'), {}, undefined, 'smp'),
   penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
   penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
@@ -297,8 +306,10 @@ export const openers = {
   alias: () => lazy(() => import('../../screens/games/Alias.svelte'), {}),
   /** Mafia: the roles dealt from one phone, the host's table (the Games picker) */
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
-  /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
-  anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
+  /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
+  anthem: () => lazy(chunks.anthem, {}),
+  /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
+  recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
   awards: () => lazy(chunks.awards, {}, 'sheet.awards'),
   /** Admin → Clubs and schools: every organization by name */
@@ -346,7 +357,10 @@ export const openers = {
     { kind, id, title, onchange }, 'sheet.comments', `${kind}:${id}`),
   /** the one report sheet: `about` names the thing, `onsent` hears it went (a photo hides for me) */
   report: (target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'fpost', id: Id, about?: string, onsent?: () => void) =>
-    asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+    (guestHere() ? (go: () => void) => go() : asStudent)(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+  /** the same window for a thing with nothing to pick (a chat, a comment in the group): what will happen, one Send that runs `run` */
+  reportChat: (chat: { heading: string; fact: string; go: string; run: () => Promise<void> }, about?: string) =>
+    lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { chat, about }),
   /** "Bring a friend" to an event */
   invite: (id: Id, title: string) => lazy(() => import('../../screens/sheets/InviteSheet.svelte'), { id, title }),
   /** "Bring a friend" from their card: my upcoming events */
@@ -458,7 +472,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ph: [(id) => sheets.event(Number(id), null, true)],
     cp: [(id) => sheets.comments('post', Number(id), t('cm.title')), true], // the bot's "someone replied" under a post: its thread
     // the bot's question / answer card: the event and its thread
-    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }); }],
+    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }, p); }],
     aw: [(code, by) => { // someone's award card: my own way to the same one
       shared(by, `aw_${code}`);
       ui.tab = 'profile';
@@ -467,7 +481,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         // an older card may name a badge's variant (aw_init26f): its badge
         const a = (await api.person(session.me!.id)).awards.achievements.find((x) => x.code === code || x.variants?.some((v) => v.code === code));
         if (a) sheets.award((await import('../awards')).achItem(a), a.level > 0); // (awards: out of the start)
-      });
+      }, `aw_${code}`);
     }, false, /^([a-z0-9_]{1,40}?)(?:_([A-Z2-7]{10}))?$/], // award codes are lowercase: the share code can't be one
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)
     et: [(token) => sheets.teamInvite(token), false, /^([0-9a-f]{24})$/], // a captain's invite to their team at an event (server evteams.invite)
@@ -475,6 +489,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     vh: [(token) => asStudent(() => void app.takeDoor(token), p), false, /^([0-9a-f]{32})$/],
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
     fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
+    // the bot's smart notice: fh_<post>_a, that post in view; the _a only sets it apart from a plain link in the counts (stats.ts)
+    fh: [(id) => { channel.focus = Number(id); if (session.channel) ui.tab = 'forum'; }, false, /^(\d+)_a$/],
     // a shared survey (its Share button, the /f/ page): the Research list, that survey over it; gone: said
     rs: [(slug) => asResearchStudent(() => {
       if (session.channel) ui.tab = 'forum';
@@ -495,6 +511,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       })
         .catch(() => say(t('fr.linkDead'), 'pleading_face_3d'));
     }, false, /^([A-Z2-7]{10})$/],
+    l: [(code) => shared(code, 'l'), false, /^([A-Z2-7]{10})$/], // a link the owner named (server signin.named_link): noted, the app opens as usual
     ce: [(id) => sheets.clubEdit(Number(id), 'chats'), true], // the bot's "chat linked to your club": Studio's chats, for "show posts in the feed"
     rc: [(id) => sheets.roundApply(Number(id), 'link'), true], // a club's recruitment round: a shared card, the bot's "X is recruiting"
     iv: [(id) => sheets.roundApply(Number(id), 'bot'), true], // the bot's "pick an interview time" and its reminders
@@ -505,6 +522,11 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
+    // np_<club>_<post>: the bot's important news: that post open, which marks it read; gone since: the club's page
+    np: [(org, id) => void api.post(Number(id)).then((post) => {
+      sheets.stories([{ org: post.org, items: [{ post }], unread: false, cast: false }], 0);
+    }, () => sheets.club(Number(org))), false, /^(\d+)_(\d+)$/],
+    cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
@@ -530,6 +552,6 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
   const g = link && rest.match(link[2] ?? ID);
   if (!link || !g) return false;
   const open = () => link[0](...g.slice(1));
-  if (link[1]) asStudent(open); else open();
+  if (link[1]) asStudent(open, p); else open(); // p: opened again after a Microsoft sign-in (takeAgain)
   return true;
 }

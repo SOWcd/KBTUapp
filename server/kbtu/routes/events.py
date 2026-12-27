@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .. import logic, media
-from ..app import Con, Me, _picture, board_on, is_demo, read_upload
+from ..app import Con, Me, _picture, board_on, read_upload
 from ..logic import ApiError
 from .shared import Setup
 
@@ -22,11 +22,26 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/events")
     def list_events(request: Request, con: Con, v: Me, frm: int | None = Query(None, alias="from"), to: int | None = None,
             org: int | None = None):
-        return logic.events(con, v, frm, to, org, sweep=not is_demo(request))
+        if not getattr(request.state, "web_token", ""):
+            logic.guests.claim_username(con, v.id, request.state.tg)  # as /api/me: a first launch asks both at once, and the phone keeps its tickets from this one
+        return logic.events(con, v, frm, to, org)
 
     @api.get("/api/events/past")
     def list_past(con: Con, v: Me, org: int | None = None, mine: bool = False, attended: bool = False):
         return logic.past_events(con, v, org, mine, attended)
+
+    # events held outside KBTU (logic/outside.py): a list of their own, never in the two above
+    @api.get("/api/events/outside")
+    def list_outside(con: Con, v: Me):
+        return logic.outside.listed(con, v)
+
+    @api.post("/api/events/outside/{eid}/open", status_code=204)
+    def open_outside(eid: int, con: Con, v: Me):
+        logic.outside.opened(con, v, eid)
+
+    @api.post("/api/events/outside/{eid}/going")
+    def going_outside(eid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.outside.going(con, v, eid, body.get("on"))
 
     @api.get("/api/gallery")
     def gallery(con: Con, v: Me, before: int | None = Query(None, ge=0, lt=1 << 62), limit: int = Query(logic.gallery.PAGE, ge=1, le=logic.gallery.PAGE),
@@ -46,7 +61,7 @@ def add(api: APIRouter, s: Setup) -> None:
             saved = await _picture(media.save_gallery, data, photos)
             try:
                 return await run_in_threadpool(logic.gallery.post, con, v, saved, event, topic, place, consent)
-            except ApiError:  # refused on the second look (the flag, the album filled): no file left behind without a row
+            except BaseException:  # refused on the second look (the flag, the album filled), or anything else: no file left behind without a row
                 if logic.photo_free(con, saved["path"]):
                     media.drop(photos, [saved["path"]])
                 raise
@@ -64,8 +79,8 @@ def add(api: APIRouter, s: Setup) -> None:
                         headers={"Content-Disposition": f'inline; filename="kbtu-event-{eid}.ics"', "Cache-Control": "no-store"})
 
     @api.get("/api/events/{eid}")
-    def get_event(request: Request, eid: int, con: Con, v: Me):
-        return logic.event(con, v, eid, sweep=not is_demo(request))
+    def get_event(eid: int, con: Con, v: Me):
+        return logic.event(con, v, eid)
 
     @api.post("/api/events/{eid}/registration")
     def register(eid: int, con: Con, v: Me, body: dict = Body(default={})):
@@ -104,8 +119,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.evteams.invite(con, v, token)
 
     @api.delete("/api/events/{eid}/registration")
-    def unregister(eid: int, con: Con, v: Me):
-        return logic.unregister(con, v, eid)
+    def unregister(eid: int, con: Con, v: Me, expected: str | None = None):
+        return logic.unregister(con, v, eid, expected)
 
     @api.put("/api/events/{eid}/saved", status_code=204)
     def save(eid: int, con: Con, v: Me):
@@ -189,7 +204,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 raise ApiError("forbidden")
             await run_in_threadpool(logic.core.upload_attempt, con, v, "album")
             data = await read_upload(request)
-            saved = await _picture(lambda d: media.save(d, photos, trim=True), data)
+            saved = await _picture(lambda d: media.save(d, photos, media.private_name(d), trim=True), data)
             try:
                 return await run_in_threadpool(logic.add_album_photo, con, v, eid, saved)
             except BaseException:  # the album filled meanwhile, or anything else: no public file left without a row

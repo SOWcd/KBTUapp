@@ -8,7 +8,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from kbtu import bot, chores
+from kbtu import bot, bot_ears, bot_jobs, chores
 from test_core import env  # noqa: F401  (env: the fixture)
 
 
@@ -43,11 +43,11 @@ def test_failing_child_cancels_siblings_under_lock(env, monkeypatch):
         return child
 
     monkeypatch.setattr(bot, "load_pack", nothing)
-    monkeypatch.setattr(bot, "_commands", nothing)
+    monkeypatch.setattr(bot_jobs, "_commands", nothing)
     monkeypatch.setattr(bot.receipt, "ready", lambda: True)
     monkeypatch.setattr(bot, "_postman", boom)
-    for name in ("_ears", "_videos", "_translator", "_userbot"):
-        monkeypatch.setattr(bot, name, forever(name))
+    for mod, name in ((bot_ears, "_ears"), (bot_jobs, "_videos"), (bot_jobs, "_translator"), (bot_jobs, "_userbot")):
+        monkeypatch.setattr(mod, name, forever(name))
     cfg = dataclasses.replace(cfg, chat_sync=False)
 
     async def main():
@@ -94,6 +94,27 @@ def test_failed_backup_leaves_no_daily_marker(env, con, monkeypatch):
     chores._backup_retry = 0.0  # the hour is over
     chores.backup_day(cfg, con)
     assert marker() and list((Path(cfg.db_path).resolve().parent / "backups").glob("kbtu-*.db"))
+
+
+def test_backup_reclaims_an_interrupted_upload_before_vacuum(env, con, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400)  # 05:00 Almaty
+    monkeypatch.setattr(chores, "_backup_retry", 0.0)
+    monkeypatch.setattr(chores.offsite, "ready", lambda: False)
+    home = Path(cfg.db_path).resolve().parent
+    (home / ".offsite.lock").touch()
+    leftover = home / "offsite-ab12_xyz.age"
+    leftover.write_bytes(b"interrupted archive")
+
+    class Full:
+        def execute(self, sql, *args):
+            if sql.startswith("VACUUM") and leftover.exists():
+                raise sqlite3.OperationalError("database or disk is full")
+            return con.execute(sql, *args)
+
+    chores.backup_day(cfg, Full())
+    assert not leftover.exists()
+    assert list((home / "backups").glob("kbtu-*.db"))
 
 
 def test_offsite_unset_tells_the_creator_once(env, con, monkeypatch):

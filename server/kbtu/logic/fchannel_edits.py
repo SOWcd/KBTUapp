@@ -5,7 +5,7 @@ import json
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows
-from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat
+from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat, _stored_body
 
 
 # ---- my own live post edited: the words (and photos) through the same gates as a new post, changed at once; the bot's
@@ -20,20 +20,23 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
     many as it has. An edit still waiting for a moderator is replaced by this one. (the answer, the words for the AI's
     look; None: only the photos changed)"""
     need_student(v)
-    pics = _pics(body)
+    apple.need_terms(con, v)
+    pics, free = _pics(body), on(con, "free")
     # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
     was = one(con, "SELECT topic, body FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
-    head = was["body"].split("\n\n", 1)[0] if was and (was["topic"] or "").startswith("sj:") else None
+    head = was["body"].split("\n\n", 1)[0] if was and ((was["topic"] or "").startswith("sj:") or was["topic"] == MC) else None  # a build keeps its place
     raw = str(body.get("body") or "").strip()
-    text = _clean(raw[len(head):] if head and raw.startswith(head) else raw)  # an older app sends the line back too
-    if not _meaningful(text):
+    text = _clean(raw[len(head):] if head and raw.startswith(head) else raw, free=free)  # an older app sends the line back too
+    if not free and not _meaningful(text):
         raise ApiError("bad_input", "short")
-    text = with_head(head, text, pics)
+    text = _stored_body(with_head(head, text, pics))
     with tx(con):
         core.need_current_student(con, v)
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status = 'live' AND tg_msg > 0", pid, v.id)
         if not p or _expired(p):
             raise ApiError("not_found")
+        if p["org_id"]:
+            club.may(con, v, p["org_id"])  # a club's words change only by who may still speak for it
         if _is_poll(con, pid):  # the votes were given to these words
             raise ApiError("bad_input", "poll")
         old = [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", pid)]
@@ -45,13 +48,15 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
             raise ApiError("bad_input", "photos")
         if text == p["body"] and pics == old:
             raise ApiError("bad_input", "same")
-        if _repeat(con, v.id, text, pid):
+        if not free and _repeat(con, v.id, text, pid):
             raise ApiError("bad_input", "duplicate")
         _edits_off(con, pid)
         eid = _next_id(con, "fchan_edits")
         con.execute("INSERT INTO fchan_edits (id, post_id, body, photos, status, created_at) VALUES (?, ?, ?, ?, 'check', ?)",
                     (eid, pid, text, json.dumps(pics) if pics != old else None, core.now()))
         _apply_edit(con, one(con, "SELECT * FROM fchan_edits WHERE id = ?", eid))
+        if text != p["body"]:
+            con.execute("UPDATE fchan_posts SET note = 'check' WHERE id = ?", (pid,))  # till the AI's look (settle)
         return {"id": eid, "post": pid, "state": "done"}, text if text != p["body"] else None
 
 
@@ -71,7 +76,7 @@ def _apply_edit(con, e) -> None:
                            sync = CASE WHEN ? THEN 1 ELSE sync END WHERE id = ?""", (pid, n, msgs.get(n), int(moved), x))
     # the note was on the old words
     con.execute("""UPDATE fchan_posts SET note = CASE WHEN body = ? THEN note END, body = ?, edited_at = ?, edit_sync = ?, ai_reason = NULL,
-        ai_fix = NULL, ai_quote = NULL WHERE id = ?""", (e["body"], e["body"], core.now(), e["id"], pid))
+        ai_fix = NULL, ai_quote = NULL, appealed_at = NULL WHERE id = ?""", (e["body"], e["body"], core.now(), e["id"], pid))
     con.execute("UPDATE fchan_edits SET status = 'done', why = NULL, body = '', photos = NULL WHERE id = ?", (e["id"],))
 
 
@@ -106,15 +111,16 @@ def _edit_pics(con, e) -> list[dict]:
 def edit_mod_queue(con, v: Viewer) -> list[dict]:
     """Edits waiting for a moderator (oldest first), each as its post would be with the new words and photos, the live
     words beside them (was); whose only on a named post, as the post's own card."""
-    es = rows(con, """SELECT e.*, p.user_id, p.anon, p.nick_a, p.nick_n, p.body AS was FROM fchan_edits e
+    es = rows(con, """SELECT e.*, p.user_id, p.anon, p.org_id, p.nick_a, p.nick_n, p.body AS was FROM fchan_edits e
         JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
         WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ? ORDER BY e.id""", core.now() - CHECK_OVER)
-    ids = {e["user_id"] for e in es if not e["anon"]}
+    ids = {e["user_id"] for e in es if not e["anon"] and not e["org_id"]}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v) if es else False
+    clubs = club.voices(con, v, {(e["org_id"], e["user_id"]) for e in es})
     return [{"id": e["post_id"], "body": e["body"], "anon": bool(e["anon"]), "nick": _nick(e), "status": "held", "at": _mod_at(e["anon"], e["created_at"]),
              "photos": _edit_pics(con, e), "own": e["user_id"] == v.id and not me_owner, "why": e["why"] or "check", "aiWhy": None,
-             "author": None if e["anon"] else people.get(e["user_id"]), "edit": {"id": e["id"], "was": e["was"]}} for e in es]
+             **club.moderated(clubs, e, people.get(e["user_id"])), "edit": {"id": e["id"], "was": e["was"]}} for e in es]
 
 
 def edit_mod_decide(con, v: Viewer, eid: int, ok: object) -> None:
@@ -140,9 +146,10 @@ def edit_mod_decide(con, v: Viewer, eid: int, ok: object) -> None:
 
 def edits_due(con) -> list:
     """Channel messages to edit to their post's words now (the bot's round): (post, its message, the words, the
-    signature, its photos as (photo id, n, message, file path, sync)); a post on its way out too (an Undo keeps it)."""
+    signature, its photos as (photo id, n, message, file path, sync)). A post taken down waits: nothing new is shown on its way out, and an
+    Undo sends the edit then."""
     out = []
-    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status IN ('live', 'hidden') ORDER BY id LIMIT 5"):
+    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status = 'live' ORDER BY tg_msg LIMIT 5"):
         pics = [tuple(r) for r in rows(con, "SELECT id, n, msg, path, sync FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]
         # ponytail: five a round, oldest first; a message Telegram keeps answering with a server error holds the rest
         # (a 400 gives up), back off per post if it ever does
@@ -150,8 +157,13 @@ def edits_due(con) -> list:
     return out
 
 
+def edit_due(con, pid: int, mark: int) -> bool:
+    """Still to be sent: not taken down, deleted or edited again since the round read it."""
+    return one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND edit_sync = ? AND tg_msg > 0 AND status = 'live'", pid, mark) is not None
+
+
 def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
-    """The channel message has the post's words (or Telegram refused for good): these photos' files are in, and the post
+    """The channel message has the post's words (or the message is gone from it): these photos' files are in, and the post
     is done, unless a newer edit came meanwhile (another mark): then all of it goes again next round."""
     with tx(con):
         if con.execute("UPDATE fchan_posts SET edit_sync = NULL WHERE id = ? AND edit_sync = ?", (pid, mark)).rowcount:
@@ -160,9 +172,11 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import apple, core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
-from .fchannel_post import _next_id, _pics, with_head  # noqa: E402
+from .fchannel_free import on  # noqa: E402
+from .fchannel_post import MC, _next_id, _pics, with_head  # noqa: E402

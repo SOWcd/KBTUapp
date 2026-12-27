@@ -15,7 +15,7 @@
 // the guess holds while the field has the focus, a field too high beats a field nobody can see.
 // ponytail: an iPhone with a hardware keyboard gets a sheet lifted for nothing; tell them apart if someone meets it.
 // Android's webview resizes in step with its keyboard: no guess there.
-import { onIos } from '../tg';
+import { on, onIos, tgTry } from '../tg';
 
 export const keyboard = $state({ h: 0 });
 
@@ -25,12 +25,17 @@ export const editing = () => !!(document.activeElement as Element | null)?.match
 /** the keyboard's own motion: iOS announces 0.25 s (UIKeyboardAnimationDurationUserInfoKey) on its private spring-like
  *  curve 7, here an ease-out a touch ahead of it (the field never under its edge); Android's inset animation */
 export const KB_MS = onIos ? 250 : 220;
+/** the same motion for CSS: what stands on the keyboard (the Forum's writing card, an answer's field) moves on it, so
+ *  card and keyboard are one piece the whole way, up and down */
+export const KB_EASE = 'cubic-bezier(.17, .59, .4, .97)';
 export const kbEase = (x: number) => (x >= 1 ? 1 : x <= 0 ? 0 : 1 - Math.pow(1 - x, 3.2));
 
 let full = 0, wide = 0, settle = 0, still = 0, focusAt = 0;
 // the guess: its height while no real report came yet; firm: the real reports stopped changing; tapAt: a keyboard comes
 // only for a field focused by a tap (iOS)
 let guess = 0, firm = 0, tapAt = -1e9;
+// the home bar's strip before a keyboard came (strip(), below); when a field last lost the focus
+let home: number | undefined, blurAt = -1e9;
 const KEY = 'kb-h';
 let learnt: Record<string, number> = {};
 try { learnt = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* blocked */ }
@@ -55,14 +60,23 @@ const root = typeof document !== 'undefined' ? document.documentElement : null;
  *  layout. Its computed max-height keeps the percentage ("calc(100% - 58px)"): parsed, that was NaN, a short sheet never
  *  rose and its footer went up alone, clipped out of the panel (Ask's team name under the keyboard) */
 export function roomAbove(el: HTMLElement) {
-  const h = el.offsetHeight, was = el.style.height;
-  el.style.height = '100000px';
+  const h = el.offsetHeight, s = el.style, was = s.height, eased = s.transition;
+  s.transition = 'none'; // Reduce Motion's 1 ms on every property (base.css) eased the height: read at once, it was still the old one
+  s.height = '100000px';
   const max = el.offsetHeight;
-  el.style.height = was;
+  s.height = was;
+  void el.offsetHeight; // back before the transition is
+  s.transition = eased;
   return Math.max(0, max - h);
 }
 
+// a mouse (an iPad's trackpad) takes the focus off the field as its button goes down: what stands on the keyboard waits
+// for the release, or it slides from under the pointer and the click is lost. A finger's tap is told whole, once it is up
+let pressed = false;
+const release = () => { if (pressed) { pressed = false; setTimeout(apply); } }; // (after the click)
+
 function apply() {
+  if (pressed && keyboard.h && !editing()) return;
   const vv = window.visualViewport;
   // iOS pans the visual viewport to show a field the keyboard covers (the whole app slid up, then down): we place the
   // field ourselves, so the pan goes back
@@ -77,6 +91,10 @@ function apply() {
   h = Math.max(h, guess);
   if (h !== keyboard.h) {
     keyboard.h = h;
+    // for what the bar's own field searches (ui/StandaloneBar): no scroller of its own to pad. Only then: set for every
+    // field it restyled the app as the keyboard went, and on an iPhone the tap on a sheet's Save was lost
+    if (h && root?.hasAttribute('data-search')) root.style.setProperty('--keyboard-h', `${h}px`);
+    else if (!h) root?.style.removeProperty('--keyboard-h');
     pad(h);
     clearTimeout(still);
     if (h) still = window.setTimeout(() => { reveal(); if (!guess) learn(keyboard.h); }, KB_MS + 60); // once it stands
@@ -100,13 +118,29 @@ if (root && typeof window !== 'undefined') {
   window.visualViewport?.addEventListener('resize', measure);
   window.visualViewport?.addEventListener('scroll', apply);
   // focus moving from field to field is one focusout then one focusin in the same task: look after both
-  addEventListener('pointerdown', () => (tapAt = performance.now()), true);
+  addEventListener('pointerdown', (e) => { tapAt = performance.now(); pressed = e.pointerType === 'mouse'; }, true);
+  addEventListener('pointerup', release, true);
+  addEventListener('pointercancel', release, true);
   addEventListener('focusin', () => {
     if (!keyboard.h) { focusAt = performance.now(); predict(); }
     queueMicrotask(apply);
     if (keyboard.h) setTimeout(reveal, 60); // up already: the next field
   });
-  addEventListener('focusout', () => queueMicrotask(apply));
+  addEventListener('focusout', () => { blurAt = performance.now(); queueMicrotask(apply); });
+  if (onIos) on('safeAreaChanged', strip);
+}
+
+// The home bar's strip under the keyboard. Telegram iOS says there is none while its webview stands on the keyboard and
+// gives it back ~0.4 s after the keyboard left: what stands on the strip (the tab bar, the Forum's plus, a field at the
+// screen's end) was uncovered 11 px low, then jumped up. So a strip that shrinks while a field has the focus, or just
+// had it, is held as it was (tokens.css reads --safe-hold first) until Telegram's word is true again. Written in
+// Telegram's own event, where it rewrites its variable anyway: the app is restyled once, as before.
+function strip() {
+  let now: number | undefined;
+  tgTry((w) => { now = w.safeAreaInset?.bottom; });
+  if (now == null) return;
+  if (home != null && now < home && (editing() || performance.now() - blurAt < 600)) root!.style.setProperty('--safe-hold', `${home}px`);
+  else { home = now; root!.style.removeProperty('--safe-hold'); }
 }
 
 // the room: a spacer at the end of the field's scroller (Sheet keeps its own: data-kb-own); one at a time

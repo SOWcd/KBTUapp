@@ -130,6 +130,7 @@ def add(api: APIRouter, s: Setup) -> None:
     def subject_withdraw_offer(cid: int, con: Con, v: Me):
         logic.subjects.withdraw(con, v, cid)
 
-    @api.post("/api/forum/blocks", status_code=204)
+    @api.post("/api/blocks", status_code=204)  # from any profile, so it works with the forum off too
+    @api.post("/api/forum/blocks", status_code=204)  # an app opened before Dec 24
     def forum_block(con: Con, v: Me, body: dict = Body(...)):  # every student: the student forum hides blocked people too
         logic.block(con, v, body.get("user"), body.get("on", True))

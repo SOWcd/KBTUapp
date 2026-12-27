@@ -6,7 +6,7 @@ import asyncio
 import dataclasses
 import types
 
-from kbtu import ai, app as server, db, llm, logic
+from kbtu import ai, db, llm, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_fchan_replies import clock
 from test_fchannel import setup, tick
@@ -38,7 +38,7 @@ def test_screen_post_names_the_topic_in_the_same_call(monkeypatch):
         assert asyncio.run(ai.screen_post(on, None, "a post")) == want, said
     assert len(asked) == 13  # one request a post: the topic rides on the verdict, never a call of its own
     assert asked[0][0]["content"] == ai.POST_PROMPT + ai.TAG_PROMPT
-    assert asked[0][1]["content"] == '{"post": "a post"}'  # nothing more about the author than before
+    assert asked[0][1]["content"] == '{"post": "a post", "author": "anonymous"}'  # nothing more about the author
     asked.clear()
     answer[0] = "OK STUDY"
     assert asyncio.run(ai.screen_post(off, None, "a post")) is None  # off: a topic was never asked for

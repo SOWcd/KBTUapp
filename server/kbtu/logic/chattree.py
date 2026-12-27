@@ -98,6 +98,35 @@ def trees(con, oid: int | None = None) -> list[dict]:
     return out
 
 
+NEW_FOR = 30 * 86400  # the club's page offers its chat to a newcomer this long
+
+
+def main_chat(con, v: Viewer, oid: int) -> int | None:
+    """The club's main group (the synced one, else the one Studio labels main) for someone in the club now and not banned
+    there, unless our bot is known not to let people in (invites). Never a loose or a department's group: it may not be for everyone."""
+    r = v.student and one(con, """SELECT COALESCE((SELECT chat_id FROM chat_sync WHERE org_id = o.id AND kind = 'main'),
+            (SELECT c.tg_chat_id FROM chat_place p JOIN chats c ON c.id = p.chat_id AND c.org_id = p.org_id
+             WHERE p.org_id = o.id AND p.place = 'main')) AS chat
+        FROM orgs o JOIN org_members m ON m.org_id = o.id JOIN users u ON u.id = m.user_id
+        WHERE o.id = ? AND o.status = 'active' AND u.id = ? AND u.banned_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = o.id AND b.user_id = u.id)""", oid, v.id)
+    return r["chat"] if r and r["chat"] and not one(con, "SELECT 1 FROM meta WHERE key = ?", f"noinvite:{r['chat']}") else None
+
+
+def offers_chat(con, v: Viewer, oid: int) -> bool:
+    """The club's page shows "Join the chat": to a newcomer the bot hasn't seen in it yet."""
+    chat = main_chat(con, v, oid)
+    return bool(chat and one(con, """SELECT 1 FROM org_members m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? AND u.id = ? AND m.joined_at > ?
+        AND NOT EXISTS (SELECT 1 FROM chat_seen s WHERE s.chat_id = ? AND s.tg_id = u.tg_id)""", oid, v.id, core.now() - NEW_FOR, chat))
+
+
+def invites(con, tg_chat: int, member: dict) -> bool:
+    """Whether our bot may let people into a chat, by its getChatMember / my_chat_member object; a "no" is remembered till Telegram says otherwise."""
+    ok = member.get("status") == "administrator" and bool(member.get("can_invite_users"))
+    con.execute("DELETE FROM meta WHERE key = ?" if ok else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (f"noinvite:{tg_chat}",))
+    return ok
+
+
 def club(con, v: Viewer, oid: int) -> dict:
     """Studio -> Chats: the club's own tree, for whoever edits its chats (its Vice+, the admin)."""
     may_chats(con, v, oid)

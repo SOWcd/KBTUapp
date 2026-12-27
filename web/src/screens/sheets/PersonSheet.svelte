@@ -29,14 +29,18 @@
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
   import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { phrase, personCard, keepPerson, askDm } from '../../lib/state/data.svelte';
-  import { data, friendsChanged } from '../../lib/state/data.svelte';
+  import { phrase } from '../../lib/state/data.svelte';
+  import { personCard, keepPerson } from '../../lib/state/cards';
+  import { askDm } from '../../lib/state/going';
+  import { data } from '../../lib/state/data.svelte';
+  import { friendsChanged } from '../../lib/state/lists';
   import { burst } from '../../ui/burst';
   import { sheets, type InviteLanding } from '../../lib/state/sheets';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { dayMonth, monthYear } from '../../lib/time';
   import { ROLE_NAME } from '../../lib/perms';
+  import { updateChannelPosts } from '../../lib/state/channel.svelte';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import TelegramMark from '../../ui/TelegramMark.svelte';
@@ -197,7 +201,9 @@
       ok: t('person.block'), cancel: t('common.cancel'), danger: true }))) return;
     const before = p;
     if (p) p = { ...p, blocked: on, closed: on || undefined };  // the card moves at once; rolled back on an error
-    if (!await act(() => api.block(id, on), () => { haptic.soft(); say(t(on ? 'person.blocked' : 'person.unblocked'), 'waving_hand_3d_default'); },
+    if (!await act(() => api.block(id, on), () => { haptic.soft(); say(t(on ? 'person.blocked' : 'person.unblocked'), 'waving_hand_3d_default');
+      // the server leaves their signed posts out (core.NOT_BLOCKED): the feeds and open comments here at once
+      if (on) { updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); dispatchEvent(new CustomEvent('kb:blocked', { detail: id })); } },
       on ? 'none' : shown.friendship, true)) p = before;
   }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first

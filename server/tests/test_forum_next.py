@@ -1,11 +1,10 @@
 """The Forum's next step (server side): reactions (one emoji per student per post), polls (out at once, a final
-vote stored apart from the voter, bars once POLL_SHOWN voted or it closed) and the Friday digest (counts only, off
-until the owner's yes). Telegram and the AI are mocked."""
+vote stored apart from the voter, bars once POLL_SHOWN voted or it closed). Telegram and the AI are mocked."""
 from __future__ import annotations
 
 import json
 
-from kbtu import db, logic, outbox, texts
+from kbtu import db, logic, texts
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
 from test_tgcomments import Telegram
@@ -23,7 +22,7 @@ def test_reactions_one_per_student_counts_only(env, monkeypatch):
     pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "Studying in the library", "anon": True}).json()["id"]
     con.execute("UPDATE fchan_posts SET tg_msg = 50 WHERE id = ?", (pid,))
     react = lambda who, e: c.put(f"/api/forum-posts/{pid}/react", headers=tma(who), json={"emoji": e})  # noqa: E731
-    assert react(2, "\U0001f44d").status_code == 400                                     # not in the set
+    assert react(2, "\U0001f44e").status_code == 400                                     # not in the set
     assert react(2, LAUGH).json() == {"picks": [{"emoji": LAUGH, "n": 1}], "pick": LAUGH, "hearts": 1, "hearted": True}
     assert react(2, FIRE).json()["picks"] == [{"emoji": FIRE, "n": 1}]                   # another replaces mine
     assert react(1, "❤").json()["pick"] == HEART                                     # the author too (anonymous: no tell); the bare heart is the heart
@@ -46,6 +45,7 @@ def test_poll_goes_at_once_then_votes_stay_apart_from_voters(env, monkeypatch):
     ids = {i: login(c, i, f"s{i}")["id"] for i in range(1, 9)}
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[8],))
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ({"options": ["Only one"], "days": 3}, {"options": ["A", "a"], "days": 3}, {"options": ["A", "B"], "days": 2},
                 {"options": ["A", "see kbtu.kz"], "days": 1}, {"options": ["A", "B" * 81], "days": 1}):
         assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Which one is it?", "poll": bad}).status_code == 400, bad
@@ -108,32 +108,4 @@ def test_a_noted_poll_stays_up_and_restore_keeps_its_close(env, monkeypatch):
     con.execute("INSERT INTO fchan_polls (post_id, options, days, closes_at) VALUES (900, '[\"A\", \"B\"]', 1, 1000)")
     F.sent(con, 900, 77)
     assert con.execute("SELECT closes_at FROM fchan_polls WHERE post_id = 900").fetchone()[0] == 1000
-    con.close()
-
-
-def test_digest_counts_only_once_on_friday_after_the_owners_yes(env, monkeypatch):
-    c, cfg, _, _ = setup(env, monkeypatch)
-    a, b, mute = (login(c, i, n)["id"] for i, n in [(1, "ann"), (2, "bob"), (3, "cat")])
-    con = db.connect(cfg.db_path)
-    friday = logic.core.at("2033-05-13", "18:00")  # a Friday in Almaty
-    set_clock(monkeypatch, lambda: friday)
-    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A post', 'live', 40, ?, ?)", (a, friday, friday))
-    con.execute("UPDATE users SET forum_seen_msg = 40 WHERE id = ?", (b,))                # bob read everything: nothing for him
-    con.execute("UPDATE users SET n_forum_digest = 0 WHERE id = ?", (mute,))
-    con.execute("UPDATE users SET can_dm = 1")
-    F.digest_week(con)
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'forum_week'").fetchone()  # off until the owner's yes
-    con.execute("INSERT INTO meta (key, value) VALUES (?, 'on')", (F.DIGEST,))
-    F.digest_week(con)
-    F.digest_week(con)                                                                    # once a week
-    got = [tuple(r) for r in con.execute("SELECT user_id, ref, payload FROM bot_outbox WHERE kind = 'forum_week'")]
-    day = logic.core.day_of(friday)
-    assert got == [(a, f"fw:{day}", json.dumps({"posts": 1, "polls": 0}))]
-    row = {"kind": "forum_week", "ref": f"fw:{day}", "lang": "en", "payload": got[0][2], "user_id": a}
-    text, button, start = outbox._render(con, row)
-    assert text == texts.bot_message("en", "forum_week", posts=1, polls=0)[0] and start == "fp" and text.startswith("\U0001f5de")
-    polls_only = outbox._render(con, {**row, "payload": json.dumps({"posts": 0, "polls": 2})})[0]
-    assert polls_only == texts.bot_message("en", "forum_week_only_polls", polls=2)[0]                # no "new posts: 0"
-    set_clock(monkeypatch, lambda: friday + 2 * 86400)
-    assert outbox._render(con, row) is None                                               # missed its Saturday: never late
     con.close()

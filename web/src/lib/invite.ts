@@ -12,9 +12,8 @@ export async function shareInvite(org: { id: number; name: string }, dept?: { id
   if (ui.busy) return false; // a second tap while the first link is made
   haptic.tap(); ui.busy = t('invite.making'); // the tap is felt and the capsule says so (nothing showed)
   try {
-    const r: { token: string; expiresAt?: number } = await (many ? api.teamLink(org.id) : api.invite(org.id, dept?.id));
-    if (r.expiresAt) made?.(r.expiresAt);
-    await shareCard({ kind: 'join', id: String(org.id), ...(many ? { many: true } : {}) }, () => (ui.busy = ''));
+    if (many) { const { expiresAt } = await api.teamLink(org.id); made?.(expiresAt); }
+    await shareCard({ kind: 'join', id: String(org.id), ...(many ? { many: true } : dept ? { dept: dept.id } : {}) }, () => (ui.busy = '')); // a one-time link is made with its card
     return true;
   } catch { say(t('common.error'), 'warning_3d'); return false; }
   finally { ui.busy = ''; }

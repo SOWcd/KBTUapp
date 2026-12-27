@@ -38,7 +38,6 @@
           <b>{me.name}</b>
           {#if mine.idea}<span class="role">{t('cr.idea')}</span>{/if}
           {#if mine.team}<span class="role">{t('cr.team')}</span>{/if}
-          {#if mine.honor}<span class="role">{t('ach.honor.name')}</span>{/if}
           <CreditLines items={mine.items} />
           <!-- the login a yes shows beside my name (server credits.listing): seen before it is given -->
           {#if mine.gh}<span class="gh"><GitHubMark size={16} />{mine.gh}</span>{/if}

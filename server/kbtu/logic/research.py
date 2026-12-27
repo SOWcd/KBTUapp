@@ -190,11 +190,13 @@ def requests(con, v: Viewer) -> list[dict]:
         if not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator') AND banned_at IS NULL", v.id):
             raise ApiError("forbidden")
         items = rows(con, f"""SELECT p.*, u.tg_username, r.id rid, r.title, r.goal, r.questions, r.organizer,
-            r.created_at requested_at, r.approved_at FROM research_requests r
+            r.created_at requested_at, r.approved_at, f.closed_at FROM research_requests r
+            LEFT JOIN forms f ON f.slug = 'r' || r.id
             JOIN users u ON u.id = r.user_id JOIN ({PERSON}) p ON p.id = r.user_id
             WHERE r.created_at >= ? ORDER BY r.approved_at IS NOT NULL, r.id DESC""", core.now() - KEEP)
     return [{"id": r["rid"], "person": person_ref(r), "username": r["tg_username"], "questions": r["questions"],
-             **{k: r[k] for k in LIMITS}, "at": r["requested_at"], "approved": r["approved_at"] is not None} for r in items]
+             **{k: r[k] for k in LIMITS}, "at": r["requested_at"], "approved": r["approved_at"] is not None,
+             "closed": r["approved_at"] is not None and r["closed_at"] is not None} for r in items]  # by its author: no Undo
 
 
 def approve(con, v: Viewer, rid: int, body: object) -> None:
@@ -210,8 +212,10 @@ def approve(con, v: Viewer, rid: int, body: object) -> None:
         slug = f"r{rid}"
         f = one(con, "SELECT id, closed_at FROM forms WHERE slug = ?", slug) if r["spec"] else None
         if not body["approved"] and f and f["closed_at"] is not None and r["approved_at"] is not None:
-            return  # the author closed it: Undo has nothing to close, and a later yes must not reopen it
+            raise ApiError("conflict", "closed")  # the author closed it: Undo has nothing to close, and a later yes must not reopen it
         con.execute("UPDATE research_requests SET approved_at = ? WHERE id = ?", (core.now() if body["approved"] else None, rid))
+        if body["approved"] != (r["approved_at"] is not None):
+            core.log_action(con, v.id, "research_yes" if body["approved"] else "research_no", f"research:{rid}")
         if not r["spec"]:  # an old free-text proposal: the form is made by hand
             return
         if body["approved"] and not f:

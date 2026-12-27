@@ -5,7 +5,8 @@ import UIKit
 // system's sign-in sheet, not a page or popup in the web view (a popup there loses window.opener on iOS 17.5+). The
 // server sends Telegram's return through /tg-back to kbtuapp://tglink?state=…#tgAuthResult=…, which closes the sheet;
 // that URL goes back to the web, which checks the state it made and signs in or links with the proof
-// (web/src/lib/native.ts telegramProof). Not a registered URL scheme: only this sheet ever receives it.
+// (web/src/lib/native.ts telegramProof). KBTU's Microsoft sign-in ("mslink") goes the same way: our /ms/go, Microsoft, then
+// kbtuapp://mslink?claim=… from /ms.html (native.ts microsoftClaim). Not a registered URL scheme: only this sheet ever receives it.
 final class TelegramLink: NSObject, ASWebAuthenticationPresentationContextProviding {
     static let scheme = "kbtuapp"  // server logic/apple.py APP_SCHEME
     private var session: ASWebAuthenticationSession?

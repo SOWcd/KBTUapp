@@ -32,7 +32,7 @@ async function record(page: Page) {
         const [x, y, w, h] = box(el);
         return `${el.tagName}.${(el.textContent ?? '').trim().slice(0, 16)} ${x},${y - at},${w},${h} ${alpha(el, gate).toFixed(2)} ${parseFloat(getComputedStyle(el).strokeDashoffset) || 0}`;
       }).join('\n');
-      const chrome = !app ? '' : [...app.querySelectorAll('nav, .cap, header.bar, .puck, .toast, [role=dialog]:not(.gate)')]
+      const chrome = !app ? '' : [...app.querySelectorAll('nav, .cap, header.bar, .toast, [role=dialog]:not(.gate)')]
         .filter((el) => getComputedStyle(el).visibility !== 'hidden')
         .map((el) => `${el.tagName}.${el.classList[0]} ${box(el)} ${alpha(el, null).toFixed(2)}`).join('\n');
       frames.push({ at: performance.now(), top: gate ? at : null, opacity: gate ? alpha(gate, null) : 0, parts, chrome,
@@ -101,7 +101,8 @@ test('a browser session: splash, whole gate, main screen', async ({ page, qa }, 
   await record(page);
   await page.addInitScript((theme) => { localStorage.setItem('kb-theme', theme); localStorage.setItem('kb-open', '1'); }, info.project.metadata.theme as string);
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
-  // the demo account stands in for a student signed in here who accepted the policy before this one
+  // the cookie's session is Ali's (the demo account gets no lists): a student who accepted the policy before this one
+  qa.sql(`UPDATE web_sessions SET user_id = ${ALI}`);
   const me = await (await page.request.get(`${qa.url}/api/me`, { headers: { 'X-KBTU': '1' } })).json();
   let accepted = false;
   const mine = () => ({ ...me, demo: false, consentNow: NOW, consentAccepted: accepted, unlocked: [], student: { studentId: '23B030000', firstName: 'Ali', lastName: 'N', course: 3, school: 'fit', consent: OLD, ...me.student, ms: true, manual: false } });

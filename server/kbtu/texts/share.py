@@ -91,18 +91,26 @@ SHARE_SEND = {  # under a card the app made outside Telegram (bot_dm._share_star
 ACH_NAMES = {
     "ru": {"activist": "Главный активист", "regular": "Абонемент", "streak": "Серия", "first_in": "Ранняя пташка", "soul": "Душа тусовки", "season": "Сезон", "first50": "Первые 500",
            "creator_laugh": "Стендапер", "creator_found": "Встреча века", "bugs": "Охотник за багами", "ideas": "Генератор идей", "coder": "Вайб-кодер", "dmp": "Явка обязательна", "team": "Гроза тимбилдинга", "referral": "Зазывала",
-           "init26": "Волонтёр посвящения", "init26f": "Посвящение 2026", "init26p": "Выступающий на посвящении", "anthem": "Абсолютный слух", "sunday": "Воскресенье в КБТУ", "critic": "Диванный критик", "supporter": "Топливо", "honor": "Почётная медаль", "club_founder": "Основатель клуба"},
+           "init26": "Волонтёр посвящения", "init26f": "Посвящение 2026", "init26p": "Выступающий на посвящении", "anthem": "Абсолютный слух", "sunday": "Воскресенье в КБТУ", "critic": "Диванный критик", "forum": "Голос форума", "supporter": "Топливо", "club_founder": "Основатель клуба"},
     "kk": {"activist": "Бас белсенді", "regular": "Абонемент", "streak": "Серия", "first_in": "Ерте тұрған", "soul": "Ортаның сәні", "season": "Маусым", "first50": "Алғашқы 500",
            "creator_laugh": "Стендапшы", "creator_found": "Ғасыр кездесуі", "bugs": "Баг аңшысы", "ideas": "Идея генераторы", "coder": "Вайб-кодер", "dmp": "Келу міндетті", "team": "Тимбилдинг шебері", "referral": "Шақырушы",
-           "init26": "Бағыштау волонтері", "init26f": "Бағыштау 2026", "init26p": "Бағыштауда өнер көрсетуші", "anthem": "Абсолюттік есту", "sunday": "ҚБТУ-дағы жексенбі", "critic": "Диван сыншысы", "supporter": "Отын", "honor": "Құрмет медалі", "club_founder": "Клуб негізін қалаушы"},
+           "init26": "Бағыштау волонтері", "init26f": "Бағыштау 2026", "init26p": "Бағыштауда өнер көрсетуші", "anthem": "Абсолюттік есту", "sunday": "ҚБТУ-дағы жексенбі", "critic": "Диван сыншысы", "forum": "Форум дауысы", "supporter": "Отын", "club_founder": "Клуб негізін қалаушы"},
     "en": {"activist": "Chief activist", "regular": "Season ticket", "streak": "Streak", "first_in": "Early bird", "soul": "Life of the party", "season": "Season", "first50": "First 500",
            "creator_laugh": "Stand-up comic", "creator_found": "Meeting of the century", "bugs": "Bug hunter", "ideas": "Idea generator", "coder": "Vibe coder", "dmp": "Attendance required", "team": "Team-building terror", "referral": "Recruiter",
-           "init26": "Initiation volunteer", "init26f": "Initiation 2026", "init26p": "Initiation performer", "anthem": "Perfect pitch", "sunday": "Sunday at KBTU", "critic": "Couch critic", "supporter": "Fuel", "honor": "Honor medal", "club_founder": "Club founder"},
+           "init26": "Initiation volunteer", "init26f": "Initiation 2026", "init26p": "Initiation performer", "anthem": "Perfect pitch", "sunday": "Sunday at KBTU", "critic": "Couch critic", "forum": "Voice of the Forum", "supporter": "Fuel", "club_founder": "Club founder"},
 }
 SCHED_LANG = {  # a schedule's languages in the bot's words ({language} and {languages} in sched_same, sched_added)
     "ru": {"ru": "русский", "kk": "казахский", "en": "английский"},
     "kk": {"ru": "орысша", "kk": "қазақша", "en": "ағылшынша"},
     "en": {"ru": "Russian", "kk": "Kazakh", "en": "English"},
+}
+SCHED_TERM = {  # a week whose page doesn't say its term: (the answer's last line, the button that takes the week for this term)
+    "ru": {"fall": ("🍂 Записано как осенний семестр.", "🍂 Это осенний"), "spring": ("🌱 Записано как весенний семестр.", "🌱 Это весенний"),
+           "summer": ("☀️ Записано как летний семестр.", "☀️ Это летний")},
+    "kk": {"fall": ("🍂 Күзгі семестр ретінде сақталды.", "🍂 Бұл күзгі"), "spring": ("🌱 Көктемгі семестр ретінде сақталды.", "🌱 Бұл көктемгі"),
+           "summer": ("☀️ Жазғы семестр ретінде сақталды.", "☀️ Бұл жазғы")},
+    "en": {"fall": ("🍂 Saved as the autumn semester.", "🍂 This is the autumn one"), "spring": ("🌱 Saved as the spring semester.", "🌱 This is the spring one"),
+           "summer": ("☀️ Saved as the summer semester.", "☀️ This is the summer one")},
 }
 LEGEND = {"ru": "Легенда", "kk": "Аңыз", "en": "Legend"}
 ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
@@ -163,6 +171,13 @@ def share_award(lang: str, code: str, level: int, tiers: int, rarity: float) -> 
     return title, text.format(name=html.escape(ACH_NAMES[lang][code]), tier=tier, p=html.escape(p)), button
 
 
+SHARE_RECAP = {  # the semester recap: an invitation to one's own, nothing of the sender's
+    "ru": ("Итоги семестра", "🎓 Мой семестр посчитан. Интересно, что вышло у тебя?", "✨ Мои итоги"),
+    "kk": ("Семестр қорытындысы", "🎓 Менің семестрім саналды. Сенікі қандай екен?", "✨ Менің қорытындым"),
+    "en": ("Semester recap", "🎓 My semester is all counted up. What does yours look like?", "✨ My recap"),
+}
+
+
 SHARE_CHESS_TOURNAMENT = {
     "ru": ("Шахматный турнир", "♟️ Chess Larpers приглашает на шахматный турнир.", "Открыть турнир"),
     "kk": ("Шахмат турнирі", "♟️ Chess Larpers шахмат турниріне шақырады.", "Турнирді ашу"),
@@ -178,7 +193,7 @@ def share_invite(kind: str, lang: str, **fields: str) -> tuple[str, str, str]:
 
 def share_post(lang: str, body: str) -> tuple[str, str, str, str]:
     """(title, HTML text, button, the opening words) for a forum post's card. Only for a post live in the public channel:
-    its words are what the bot already published there (plain text, no links or mentions), so quoting their start
+    its words are what the bot already published there (plain text), so quoting their start
     repeats public text; never a signature, so an anonymous post's card tells no one who wrote it."""
     title, text, button = SHARE_POST[lang if lang in SHARE_POST else "ru"]
     flat = " ".join(body.split())

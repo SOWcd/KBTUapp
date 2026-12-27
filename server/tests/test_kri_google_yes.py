@@ -47,7 +47,7 @@ def kri(env):
 
 
 def _ask(x):
-    return x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"})
+    return x.post("/api/assistant", headers=tma(1), json={"q": "when is the dean's office open?"})
 
 
 def _row(kri, version="kri-g1"):

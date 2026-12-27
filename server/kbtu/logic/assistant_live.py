@@ -40,9 +40,11 @@ class Live:
     def __init__(self, send: Callable[[dict], None], allowed: Callable[[], None]) -> None:
         self.send, self.allowed = send, allowed  # allowed: raises when the answer may no longer go to this request
         self.at, self.facts, self.shown, self.thought = time.monotonic(), "", "", False
+        self.own: Callable[[str], str] = lambda text: text  # the student's own facts put in (assistant_quick.filler)
 
-    def step(self, name: str) -> None:
-        self.send({"type": "step", "step": name})
+    def step(self, name: str, about: str = "") -> None:
+        """What is read right now, and what of it (a room, a document) when there is one."""
+        self.send({"type": "step", "step": name} | ({"about": about} if about else {}))
 
     def _thought(self) -> None:
         if not self.thought:
@@ -56,7 +58,7 @@ class Live:
             self.send({"type": "reset"})
             self.step("thinking")
             return False
-        text = begun(raw, self.facts)
+        text = self.own(begun(raw, self.facts))
         # a line that turned out to hold an unknown contact leaves the text: nothing more goes out, `done` puts it right
         if len(text) > len(self.shown) and text.startswith(self.shown):
             self.allowed()
@@ -67,5 +69,6 @@ class Live:
 
     def done(self, answer: dict) -> None:
         self.allowed()
-        self._thought()
+        if not answer.get("quick"):  # nothing was thought about
+            self._thought()
         self.send({"type": "done", "answer": answer})

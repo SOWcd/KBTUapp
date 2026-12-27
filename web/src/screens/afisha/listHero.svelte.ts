@@ -3,7 +3,8 @@ import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../l
 import { channel, pages as channelPages } from '../../lib/state/channel.svelte';
 import { count } from '../../lib/stats';
 import { lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
-import { data, classKey } from '../../lib/state/data.svelte';
+import { data } from '../../lib/state/data.svelte';
+import { classKey } from '../../lib/state/skips';
 import { areaOn, session } from '../../lib/state/session.svelte';
 import { sheets } from '../../lib/state/sheets';
 import { ui, goTab } from '../../lib/state/ui.svelte';

@@ -25,22 +25,22 @@ POLL_SHOWN = 5    # fewer votes than this: only the total (one known voter's cho
 OPTION_MARK = "▫️ "  # each option's line in the channel
 
 
-def _option(raw: object) -> str:
-    """One option: one line, invisible characters out, spaces squeezed, no link."""
+def _option(raw: object, free: bool = False) -> str:
+    """One option: one line, invisible characters out, spaces squeezed, no link unless free."""
     s = " ".join("".join(c for c in raw if _visible(c)).split()) if isinstance(raw, str) else ""
     if not 1 <= len(s) <= OPTION_MAX:
         raise ApiError("bad_input", "poll")
-    if _linky(s):
+    if not free and _linky(s):
         raise ApiError("bad_input", "links")
     return s
 
 
-def _poll_in(raw: object) -> tuple[list[str], int]:
+def _poll_in(raw: object, free: bool = False) -> tuple[list[str], int]:
     """A new poll's options and days, as the composer sends them: {"options": [...], "days": 1 | 3 | 7}."""
     opts, days = (raw.get("options"), raw.get("days")) if isinstance(raw, dict) else (None, None)
     if not isinstance(opts, list) or not POLL_OPTIONS[0] <= len(opts) <= POLL_OPTIONS[1] or type(days) is not int or days not in POLL_DAYS:
         raise ApiError("bad_input", "poll")
-    out = [_option(o) for o in opts]
+    out = [_option(o, free) for o in opts]
     if len({o.casefold() for o in out}) < len(out):
         raise ApiError("bad_input", "poll")
     return out, days
@@ -113,9 +113,6 @@ def _poll_off(con, pid: int) -> None:
     con.execute("UPDATE fchan_polls SET options = '[]' WHERE post_id = ?", (pid,))
     con.execute("DELETE FROM fchan_voted WHERE post_id = ?", (pid,))
     con.execute("DELETE FROM fchan_tally WHERE post_id = ?", (pid,))
-
-
-HELP_HOURS = (1, 3, 6, 12, 24)  # how long an ask for help stays up, the author's pick (the app offers 3 h first)
 
 
 def _coming(con, v: Viewer, ps) -> dict[int, dict]:

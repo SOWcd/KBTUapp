@@ -1,12 +1,13 @@
 """Comments, reports, take-downs and their undo."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 
 from ..db import tx
 
-from .core import (ApiError, PERSON, PERSON_COLS, Viewer, _org, can, deleting, log_action, need_student, one, org_ref,
+from .core import (ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, _org, can, deleting, log_action, need_student, one, org_ref,
     person_ref, rows, shown_name)
 
 
@@ -15,9 +16,9 @@ from .core import (ApiError, PERSON, PERSON_COLS, Viewer, _org, can, deleting, l
 COMMENTS_A_MINUTE, REPORTS_A_DAY = 10, 20
 
 
-def _sees_event(con, v: Viewer, eid: int) -> bool:
+def _sees(con, v: Viewer, kind: str, tid: int) -> bool:
     try:
-        _thread(con, v, "event", eid)
+        _thread(con, v, kind, tid)
     except ApiError:
         return False
     return True
@@ -53,23 +54,47 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
         con.execute("INSERT OR REPLACE INTO comment_reads (event_id, user_id, last_id) SELECT ?, ?, COALESCE(MAX(id), 0) FROM comments WHERE event_id = ?",
                     (tid, v.id, tid))
     col = "post_id" if kind == "post" else "event_id"
-    found = rows(con, f"""SELECT c.id AS cid, c.user_id, c.as_org, c.body, c.created_at, c.reply_to, {PERSON_COLS} FROM comments c
+    # mine the AI hid (note, below) stand in their place, to me alone; the club still reads every question
+    found = rows(con, f"""SELECT c.id AS cid, c.user_id, c.as_org, c.body, c.created_at, c.reply_to, c.note, c.deleted_at, {PERSON_COLS} FROM comments c
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
-                 WHERE c.{col} = ? AND c.deleted_at IS NULL ORDER BY c.created_at, c.id LIMIT 300""", tid)
+                 WHERE c.{col} = ? AND (c.deleted_at IS NULL OR c.note IS NOT NULL AND c.user_id = ?)
+                 AND (c.as_org = 1 OR ? OR {NOT_BLOCKED.format(u="c.user_id")})
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT 300""", tid, v.id, head, v.id)
+    found.reverse()
     by_id = {c["cid"]: c for c in found}  # a reply quotes the comment it answers while that is still up
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
-              "at": c["created_at"], "mine": c["user_id"] == v.id, "canDelete": head or c["user_id"] == v.id, "replyTo": quote(by_id.get(c["reply_to"]))}
-             for c in found]
+              "at": c["created_at"], "mine": c["user_id"] == v.id, "canDelete": head or c["user_id"] == v.id, "replyTo": quote(by_id.get(c["reply_to"])),
+              **({"held": c["note"]} if c["deleted_at"] else {})} for c in found]
     return {"items": items, "on": bool(t["comments_on"]), "canModerate": head, "asOrg": org if lead else None}
+
+
+# The check (as the Forum's, ai.screen_reply), in comments.note: a comment shows at once, 'check' while the AI hasn't
+# answered, then its doubt. HARM sets deleted_at too, so that nothing reads it. What keeps a note waits for a moderator
+# (report_queue). NULL: nothing to look at.
+NOTED = "(note IS NOT NULL AND (note != 'check' OR created_at < ?))"  # an unanswered look: a moderator's after CHECK_OVER
+
+
+def comment_settle(con, cid: int, verdict: str) -> None:
+    """The AI's look at a comment (always signed): HARM hides it, another doubt is a note, none clears it. Never over a
+    moderator's decision (the note is gone then)."""
+    note = doubt(verdict, True)
+    with tx(con):
+        if not con.execute("UPDATE comments SET note = ? WHERE id = ? AND note = 'check'", (note, cid)).rowcount or note not in HARM:
+            return
+        con.execute("UPDATE comments SET deleted_at = ? WHERE id = ?", (core.now(), cid))
+        log_action(con, None, "comment_ai_hide", f"comment:{cid}")
 
 
 RESENT = 600  # seconds: the same words again within this are the same comment sent twice
 
 
-def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: object, reply_to: object = None) -> dict:
+def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: object, reply_to: object = None,
+                look: bool = False) -> tuple[dict, int | None]:
+    """The thread with my comment in it, and its id when the AI should look at it (look: the AI is on; comment_settle)."""
     with tx(con):
         need_student(v)
+        apple.need_terms(con, v)
         t = _thread(con, v, kind, tid)
         text = str(body or "").strip()
         col = "post_id" if kind == "post" else "event_id"
@@ -90,35 +115,35 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
         # the same words again this soon: a resend after the first send's answer was lost on a bad network, not a second
         # comment; the thread as it is (with the first one) is its answer
         if one(con, f"""SELECT 1 FROM comments WHERE {col} = ? AND user_id = ? AND body = ? AND as_org = ? AND reply_to IS ?
-                AND deleted_at IS NULL AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
-            return comments(con, v, kind, tid)
-        askers: list[tuple[int]] = []
-        if kind == "event":  # the bot: a question pings the club's Head+ (hourly at most); an answer (the club's
-            # Head+ write, as the club or as themselves) pings the askers
-            if lead:
-                askers = [(u,) for u in sorted({r["user_id"] for r in _asking(con, tid)})]
-            else:
-                heads = rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", t["org_id"], v.id)
-        cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to) VALUES (?, ?, ?, ?, ?, ?)",
-                          (tid, v.id, int(bool(as_org)), text, core.now(), to["id"] if to else None)).lastrowid
-        if kind == "event":
-            for (uid,) in (askers if lead else heads):
-                notify(con, uid, "comment_answer", f"ca:{tid}:{cid}") if lead else notify(con, uid, "comment_question", f"cq:{tid}:{core.now() // 3600}")
-        if to and to["user_id"] != v.id and (to["user_id"],) not in askers:  # its author hears it, replies in a thread merged by the hour
-            notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{core.now() // 3600}")
-    return comments(con, v, kind, tid)
+                AND (deleted_at IS NULL OR note IS NOT NULL) AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
+            return comments(con, v, kind, tid), None
+        now = core.now()
+        # whom the club's answer is for, read before it is in the thread: _asking counts to the last answer
+        askers = {r["user_id"] for r in _asking(con, tid)} if lead and kind == "event" else set()
+        cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (tid, v.id, int(bool(as_org)), text, now, to["id"] if to else None, "check" if look else None)).lastrowid
+        # the bot: a question pings the club's Head+ (hourly at most); an answer (the club's Head+ write, as the club or as
+        # themselves) pings the askers
+        for uid in sorted(askers):
+            notify(con, uid, "comment_answer", f"ca:{tid}:{cid}")
+        if kind == "event" and not lead:
+            for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", t["org_id"], v.id):
+                notify(con, uid, "comment_question", f"cq:{tid}:{now // 3600}")
+        if to and to["user_id"] != v.id and to["user_id"] not in askers:  # its author hears it, replies in a thread merged by the hour
+            notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{now // 3600}")
+    return comments(con, v, kind, tid), cid if look else None
 
 
 def delete_comment(con, v: Viewer, cid: int) -> None:
     """Taken down, not erased (the reports keep pointing at something)."""
     with tx(con):
-        c = one(con, "SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL", cid)
+        c = one(con, "SELECT * FROM comments WHERE id = ? AND (deleted_at IS NULL OR note IS NOT NULL AND user_id = ?)", cid, v.id)
         if not c:
             raise ApiError("not_found")
         org = one(con, "SELECT org_id FROM posts WHERE id = ?", c["post_id"]) if c["post_id"] else one(con, "SELECT org_id FROM events WHERE id = ?", c["event_id"])
         if c["user_id"] != v.id and not _moderates(con, v, org["org_id"]):
             raise ApiError("forbidden")
-        con.execute("UPDATE comments SET deleted_at = ?, deleted_by = ? WHERE id = ?", (core.now(), v.id, cid))
+        con.execute("UPDATE comments SET deleted_at = ?, deleted_by = ?, note = NULL WHERE id = ?", (core.now(), v.id, cid))
 
 
 def set_comments_on(con, v: Viewer, kind: str, tid: int, on: object) -> dict:
@@ -138,7 +163,7 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
     report per person and thing: a repeat while it waits updates it, free; after a decision they may report again.
     20 new a day."""
     with tx(con):
-        need_student(v)
+        apple.may_report(v)
         # a photo's own three with the Gallery on (GALLERY): "breaks the rules", "not from this event" (a meme), "I'm in it and against it"
         if target not in ("post", "comment", "event", "user", "photo", "ask", "fpost") \
                 or reason not in (("rules", "offtopic", "me") if target == "photo" and gallery.on(v) else ()) + ("spam", "insult", "danger", "other") \
@@ -152,7 +177,7 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
             ps = rows(con, "SELECT event_id, added_by FROM event_photos WHERE file_id = ?", tid)
             g = one(con, "SELECT user_id, event_id FROM gallery_photos WHERE file_id = ?", tid)
             if (g and g["user_id"] == v.id) or any(p["added_by"] == v.id for p in ps) \
-                    or not (any(_sees_event(con, v, p["event_id"]) for p in ps) or (g and g["event_id"] is None and gallery.on(v))):
+                    or not (any(_sees(con, v, "event", p["event_id"]) for p in ps) or (g and g["event_id"] is None and gallery.on(v))):
                 raise ApiError("not_found")
         elif target == "user":  # a profile: its nick, own photo and "about me"
             if tid == v.id or not one(con, "SELECT 1 FROM students WHERE user_id = ?", tid):
@@ -161,6 +186,8 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
             if not one(con, "SELECT 1 FROM asks WHERE id = ? AND status = 'live' AND user_id != ?", tid, v.id) or not may_touch_ask(con, tid):
                 raise ApiError("not_found")
         elif target == "fpost":  # a post in the forum channel (fchannel.py): in the channel now, not my own; whose stays hidden
+            if tgcomments.report_closed(con, v.id):  # their reports count no more, here as in the group
+                return
             if not one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND user_id != ?", tid, v.id):
                 raise ApiError("not_found")
         elif target == "comment":
@@ -199,10 +226,10 @@ def _urgent_event(con, eid: int) -> None:
 
 
 def _about(con, target: str, tid: int) -> int | None:
-    """Whose the reported thing is: the person, a comment's author, a photo's uploader (a club's post or event: nobody's)."""
+    """Whose the reported thing is: the person, a comment's author, a photo's uploader, taken down or not (a club's post or event: nobody's)."""
     r = (one(con, "SELECT ?", tid) if target == "user" else one(con, "SELECT user_id FROM comments WHERE id = ?", tid) if target == "comment"
-         else one(con, "SELECT COALESCE((SELECT user_id FROM gallery_photos WHERE file_id = ?), (SELECT added_by FROM event_photos WHERE file_id = ?))",
-                  tid, tid) if target == "photo"
+         else one(con, """SELECT COALESCE((SELECT user_id FROM gallery_photos WHERE file_id = ?), (SELECT added_by FROM event_photos WHERE file_id = ?),
+                  (SELECT user_id FROM takedowns WHERE target = 'photo' AND target_id = ?))""", tid, tid, tid) if target == "photo"
          else one(con, "SELECT user_id FROM asks WHERE id = ?", tid) if target == "ask"
          else one(con, "SELECT user_id FROM fchan_posts WHERE id = ?", tid) if target == "fpost" else None)
     return r[0] if r else None
@@ -221,7 +248,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         if not forum and r["target"] in FORUM_TARGETS:
             continue
         if r["target"] == "comment":
-            c = one(con, "SELECT body, post_id, event_id FROM comments WHERE id = ? AND deleted_at IS NULL", r["target_id"])
+            c = one(con, "SELECT body, post_id, event_id, note, deleted_at FROM comments WHERE id = ? AND (deleted_at IS NULL OR note IS NOT NULL)", r["target_id"])
             text, where = (c["body"], ("post", c["post_id"]) if c["post_id"] else ("event", c["event_id"])) if c else (None, None)
         elif r["target"] == "user":  # what the person wrote about themselves: the nick and "about me" (the photo shows on the card)
             p = one(con, PERSON + " WHERE u.id = ?", r["target_id"])
@@ -231,16 +258,17 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
             p = one(con, """SELECT f.path, (SELECT MAX(event_id) FROM event_photos WHERE file_id = f.id) AS eid FROM files f WHERE f.id = ?
                 AND (EXISTS (SELECT 1 FROM event_photos WHERE file_id = f.id) OR EXISTS (SELECT 1 FROM gallery_photos WHERE file_id = f.id))""", r["target_id"])
             # a Gallery post of no event: the photo itself opens (where: gallery)
-            text, where = (f"media/{p['path']}.t.webp", ("event", p["eid"]) if p["eid"] else ("gallery", r["target_id"])) if p else (None, None)
+            text, where = ((lend if held(con, p["path"]) else str)(f"media/{p['path']}.t.webp"), ("event", p["eid"]) if p["eid"] else ("gallery", r["target_id"])) if p else (None, None)
         elif r["target"] == "ask":  # a forum request: its words (forum.py hides it only with three reports and the AI, or here)
             a = may_touch_ask(con, r["target_id"]) and one(con, "SELECT title, body FROM asks WHERE id = ? AND status IN ('live', 'held')", r["target_id"])
             text, where = (" · ".join(x for x in (a["title"], a["body"][:400]) if x), ("ask", r["target_id"])) if a else (None, None)
         elif r["target"] == "fpost":  # a forum channel post: its words, and the way to it in the channel (an anonymous one names nobody)
-            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
+            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id, org_id, why, topic FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
             # whose it is, with the card itself (a post out by its reports, or older than a week, is in no moderators' list):
             # a signed one its author, an anonymous one only its random nick
-            au = p and not p["anon"] and one(con, PERSON + " WHERE u.id = ?", p["user_id"])
-            who = {"anon": bool(p["anon"]), "nick": fchannel._nick(p), "author": person_ref(au) if au else None} if p else {}
+            au = p and not p["anon"] and not p["org_id"] and p["topic"] != "team" and one(con, PERSON + " WHERE u.id = ?", p["user_id"])
+            who = {"anon": bool(p["anon"]), "nick": fchannel._nick(p), **fchannel.club.moderated(
+                fchannel.club.voices(con, v, {(p["org_id"], p["user_id"])}), p, person_ref(au) if au else None)} if p else {}
             text, where = (fchannel.words(con, r["target_id"], p["body"]), ("fpost", r["target_id"], p["tg_msg"])) if p else (None, None)  # a poll's options too
             photos = fchannel._photos(con, [r["target_id"]]).get(r["target_id"], [])
             # edited since: the words as they were reported, oldest report's first
@@ -262,15 +290,20 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         # what the reporters wrote, newest first, never who wrote it
         notes = [{"reason": n["reason"], "note": n["note"], "at": n["created_at"]} for n in rows(con, """SELECT reason, note, created_at FROM reports
             WHERE status = 'open' AND target = ? AND target_id = ? AND note IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5""", r["target"], r["target_id"])]
-        out.append({**({"photos": photos, "was": was, **who} if r["target"] == "fpost" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
+        out.append({**({"photos": photos, "photoRevision": _photo_revision(photos), "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"], "removed": c["deleted_at"] is not None} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
+    # comments the check hid or doubts, reported by nobody (a reported one is above, with its note); the hidden first: their authors wait
+    for c in rows(con, f"""SELECT * FROM comments WHERE {NOTED} AND user_id != ? AND NOT EXISTS
+            (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open') ORDER BY deleted_at IS NULL, created_at LIMIT 100""", core.now() - CHECK_OVER, v.id):
+        out.append({"target": "comment", "id": c["id"], "text": c["body"], "where": {"kind": "post", "id": c["post_id"]} if c["post_id"] else {"kind": "event", "id": c["event_id"]},
+                    "count": 0, "reasons": {}, "notes": [], "at": c["created_at"], "note": c["note"], "removed": c["deleted_at"] is not None})
     # and the channel's comments in Telegram; those the reports removed first (a person waits for the verdict)
     return sorted(out + (tgcomments.queue_items(con, v) if forum else []), key=lambda x: (not x.get("removed"), x["at"]))
 
 
 def close_gone(con) -> None:
     """The bot's round: reports of what is gone by itself (its author deleted it, its event went) close quietly."""
-    gone = {"comment": "SELECT 1 FROM comments WHERE id = ? AND deleted_at IS NULL", "user": "SELECT 1 FROM users WHERE id = ?",
+    gone = {"comment": "SELECT 1 FROM comments WHERE id = ? AND (deleted_at IS NULL OR note IS NOT NULL)", "user": "SELECT 1 FROM users WHERE id = ?",
             "photo": """SELECT 1 FROM files f WHERE f.id = ? AND (EXISTS (SELECT 1 FROM event_photos WHERE file_id = f.id)
                         OR EXISTS (SELECT 1 FROM gallery_photos WHERE file_id = f.id))""", "ask": "SELECT 1 FROM asks WHERE id = ? AND status IN ('live', 'held')",
             "fpost": f"SELECT 1 FROM fchan_posts WHERE id = ? AND {FPOST_UP}", "post": "SELECT 1 FROM posts WHERE id = ? AND hidden_at IS NULL",
@@ -281,23 +314,35 @@ def close_gone(con) -> None:
                 con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = ? AND target_id = ? AND status = 'open'", (core.now(), t, i))
 
 
-def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[str]:
+def _photo_revision(photos: list[dict]) -> str | None:
+    paths = [p["url"].split("?", 1)[0] for p in photos]
+    return hashlib.sha256("\n".join(paths).encode()).hexdigest() if paths else None
+
+
+def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None, photo_seen: object = False) -> list[str]:
     """Take the thing down (a comment deleted, a post or an event hidden, an album photo out, a profile's own words and
     photo gone) or leave it; either way its reports close. A photo and a profile's words are kept 30 days for an undo
-    (takedowns: restore, purge_takedowns). Returns files to delete from disk (none now; kept for the route's shape)."""
+    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's; photo_seen: its photos' revision (False: an older app
+    sends none). Returns files to delete from disk (none now; kept for the route's shape)."""
     _mod(v)
     if _about(con, target, tid) == v.id:
         raise ApiError("forbidden")
     if target == "ask" and not may_touch_ask(con, tid):
         raise ApiError("not_found")
-    if not one(con, "SELECT 1 FROM reports WHERE target = ? AND target_id = ? AND status = 'open'", target, tid):
+    noted = target == "comment" and one(con, "SELECT 1 FROM comments WHERE id = ? AND note IS NOT NULL", tid) is not None  # the check's, not a report's
+    if not noted and not one(con, "SELECT 1 FROM reports WHERE target = ? AND target_id = ? AND status = 'open'", target, tid):
         raise core.decided(con, f"{target}:{tid}")  # another moderator came first (or it went by itself)
     if target == "fpost":  # the channel's own take-down (its audit line fchan_hide, the minute's Undo) and its reports close, as one
         with tx(con):
+            if not remove and photo_seen is not False and photo_seen != _photo_revision(fchannel._photos(con, [tid]).get(tid, [])):
+                raise ApiError("conflict", "edited")
+            p = one(con, "SELECT body FROM fchan_posts WHERE id = ?", tid)
+            if not remove and isinstance(seen, str) and p and seen != fchannel.words(con, tid, p["body"]):
+                raise ApiError("conflict", "edited")
             out = one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND status = 'hidden' AND why = 'reports'", tid)
             if out and remove:  # out by its reports already: the moderator's take-down now (its Undo as any)
                 con.execute("UPDATE fchan_posts SET why = 'moderator' WHERE id = ?", (tid,))
-                log_action(con, v.id, "fchan_hide", f"fchan:{tid}")
+                log_action(con, v.id, "fchan_hide", f"fchan:{tid}", '{"was": "reports"}')
             elif out:  # kept: back in the channel (a new message), its photos with it
                 fchannel.mod_restore(con, v, tid)
             elif remove:
@@ -306,13 +351,20 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
                                ("actioned" if remove else "dismissed", v.id, core.now(), tid)).rowcount:
                 raise core.decided(con, f"fpost:{tid}")
             if not remove:  # a take-down's line is fchan_hide's: one decision, one line
+                con.execute("UPDATE fchan_posts SET note = NULL WHERE id = ? AND note != 'check'", (tid,))  # read and kept: the AI's doubt is no second card
                 log_action(con, v.id, "report_keep", f"fpost:{tid}")
         return []
     photos: list[str] = []
     with tx(con):  # a take-down and its reports closing go together, or neither
+        noted = target == "comment" and one(con, "SELECT deleted_at FROM comments WHERE id = ? AND note IS NOT NULL", tid)
+        if noted and not remove:
+            con.execute("UPDATE comments SET deleted_at = NULL, note = NULL WHERE id = ?", (tid,))
+            if noted["deleted_at"]:  # Studio's "questions waiting" goes by ids: whoever read on past it meanwhile hasn't seen this one
+                con.execute("UPDATE comment_reads SET last_id = MIN(last_id, ?) WHERE event_id = (SELECT event_id FROM comments WHERE id = ?)", (tid - 1, tid))
         if remove:
             if target == "comment":
-                con.execute("UPDATE comments SET deleted_at = ?, deleted_by = ? WHERE id = ? AND deleted_at IS NULL", (core.now(), v.id, tid))
+                con.execute("""UPDATE comments SET deleted_at = ?, deleted_by = ?, note = NULL WHERE id = ?
+                    AND (deleted_at IS NULL OR note IS NOT NULL)""", (core.now(), v.id, tid))
             elif target in ("post", "event"):
                 con.execute(f"UPDATE {target}s SET hidden_at = ? WHERE id = ? AND hidden_at IS NULL", (core.now(), tid))
             elif target == "photo" and gallery.take_down(con, tid):  # a Gallery post: out, kept 30 days for an undo like an album photo
@@ -337,7 +389,7 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
             else:
                 raise ApiError("bad_input")
         if not con.execute("UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ? WHERE target = ? AND target_id = ? AND status = 'open'",
-                           ("actioned" if remove else "dismissed", v.id, core.now(), target, tid)).rowcount:
+                           ("actioned" if remove else "dismissed", v.id, core.now(), target, tid)).rowcount and not noted:
             raise core.decided(con, f"{target}:{tid}")  # a moment ago, by someone else: the take-down rolls back
         log_action(con, v.id, "report_remove" if remove else "report_keep", f"{target}:{tid}")
     return photos
@@ -415,11 +467,13 @@ def purge_takedowns(con) -> list[str]:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk  # noqa: E402
+from . import apple, core, pymk  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .forum import hide_ask, may_touch_ask  # noqa: E402
 from . import fchannel, gallery  # noqa: E402
+from .fchannel import CHECK_OVER, HARM, doubt  # noqa: E402
 from .organizing import _asking  # noqa: E402
+from .held import held, lend  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import _event, notify, notify_staff  # noqa: E402
 from .tgcomments import _mods  # noqa: E402

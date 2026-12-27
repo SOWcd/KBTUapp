@@ -16,6 +16,20 @@ from kbtu import auth, chores, config, db, logic, outbox, app as server
 from helpers import BOT, delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
+def test_the_iphone_app_leaves_out_a_blocked_persons_event_comments(env, con):
+    c, _ = env
+    pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
+    login(c, 22, "zhan")
+    it_club(con, pres["id"])
+    ev_row(con, 1, title="Talk", start=int(time.time()) + 86400, tint="#2C50BF", seats=5, by=pres["id"])
+    c.post("/api/events/1/comments", headers=tma(21), json={"body": "Where is it?"})
+    bodies = lambda h: [x["body"] for x in c.get("/api/events/1/comments", headers=h).json()["items"]]  # noqa: E731
+    for tg in (20, 22):
+        assert c.post("/api/blocks", headers=tma(tg), json={"user": ali["id"]}).status_code == 204
+    assert bodies(tma(22)) == []
+    assert bodies(tma(20)) == ["Where is it?"]  # the club still reads every question
+
+
 def test_delete_my_data(env, con):
     """Deleting an account (H2): a week, then the student's data goes; the Telegram account stays a guest. What is over moves to a
     nameless placeholder, so every count stays; free text, receipts, names go; a President's club passes on."""
@@ -120,7 +134,7 @@ def test_delete_my_data(env, con):
     delete_now(c, cfg, Z)
     assert con.execute("SELECT user_id FROM org_members WHERE org_id = 2 AND role = 'president'").fetchone()[0] == boss["id"]
     assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'club_handover' AND ref = 'ho:2'", (boss["id"],)).fetchone()
-    assert con.execute("SELECT COUNT(*) FROM users WHERE tg_id < 0").fetchone()[0] == 3
+    assert con.execute("SELECT COUNT(*) FROM users WHERE tg_id < 0").fetchone()[0] == 5  # three stand-ins, and the two who left with no ban
 
 
 def test_delete_lists_cover_schema(env, con):
@@ -153,7 +167,7 @@ def test_delete_with_a_ticket_out_of_sight(env, con):
     assert log_.read_text().split()[2] == "photos"
     log_.write_text(f"{int(time.time()) - 41 * 86400} {'0' * 32}\n" + log_.read_text() + "12")    # an old line, a torn one
     logic.account._prune_deletion_log(con)
-    assert len(log_.read_text().splitlines()) == 1
+    assert len(log_.read_text().splitlines()) == 3  # the request, the account and its student ID (signin.list_ids)
 
 
 def test_delete_waits_for_a_paid_ticket(env, con):
@@ -247,7 +261,7 @@ def test_nick_and_photo(env):
     assert (who["name"], who["realName"]) == ("Ali the Great", real)  # everyone: the nick first, the short name beside it
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0)", (ali["id"],))
     lead = lambda h: next(x["person"] for x in c.get("/api/orgs/1", headers=h).json()["leaders"] if x["person"]["id"] == ali["id"])  # noqa: E731
-    assert lead(tma(96, "Guest"))["name"] == "Ali the Great" and "realName" not in lead(tma(96, "Guest"))  # a visitor who isn't a student: the nick alone
+    assert c.get("/api/orgs/1", headers=tma(96, "Guest")).json()["leaders"] == []  # a visitor who isn't a student: nobody
     assert lead(P)["realName"] == real
     con.execute("DELETE FROM org_members WHERE user_id = ?", (ali["id"],))
     login(c, 95, "zed")
@@ -329,9 +343,9 @@ def test_deleted_stay_deleted_after_restore(env, con, monkeypatch, capsys):
     c, cfg = env
     now = int(time.time()) // 86400 * 86400 + 3600
     set_clock(monkeypatch, lambda: now)
-    zhan = login(c, 22, "zhan")
+    login(c, 22, "zhan")
     delete_now(c, cfg, tma(22))
-    login(c, 22, "zhan")  # a new incarnation verified in the very same second
+    zhan = login(c, 22, "zhan")  # a new incarnation, a row of its own, verified in the very same second
     ali = login(c, 21, "ali")
     home = Path(cfg.db_path).parent
     restored = home / "restored.db"
@@ -346,7 +360,7 @@ def test_deleted_stay_deleted_after_restore(env, con, monkeypatch, capsys):
         monkeypatch.setenv(k, v)
     from kbtu import admin
     admin.main(["redelete", "--yes"])
-    assert capsys.readouterr().out.strip() == "0 deleted again (2 in deletions.log)"
+    assert capsys.readouterr().out.strip() == "0 deleted again (6 in deletions.log), 0 pictures"
 
 
 def test_restore_erases_account_moved_to_another_telegram(env, con, monkeypatch):
@@ -407,7 +421,7 @@ def test_legacy_deletion_day_requires_evidence(env):
     delete_now(c, cfg, tma(21))
     # The same snapshot can predate both a legacy and a new-format erasure of this row.
     restored = db.connect(str(snapshot))
-    assert logic.replay_deletions(restored) == (1, 2)
+    assert logic.replay_deletions(restored) == (1, 4)
     assert not restored.execute("SELECT 1 FROM students WHERE user_id = ?", (uid,)).fetchone()
 
 

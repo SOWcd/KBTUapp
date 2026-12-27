@@ -1389,6 +1389,16 @@ PANFILOV STREET
 <circle cx="598.5" cy="817.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
 <circle cx="644.5" cy="817.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
 <circle cx="577.4" cy="809.9" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="597.6" cy="418.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="597.6" cy="450.7" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="597.6" cy="484.8" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="597.6" cy="512.3" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="597.6" cy="546.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="644.4" cy="418.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="644.4" cy="450.7" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="644.4" cy="484.8" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="644.4" cy="512.3" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
+<circle cx="644.4" cy="546.0" r="2.2" fill="$outer" stroke="$wall" stroke-width="1"/>
 <path d="M254.5 683V778M985.5 683V778" fill="none" stroke="$tread" stroke-width="1.1"/>
 <path d="M985.5 778V905" fill="none" stroke="$tread" stroke-width="1.1" stroke-dasharray="3 2"/>
 <path d="M962 487H981M262 909.5H281M963 903.5H982" fill="none" stroke="$tread" stroke-width="0.7"/>

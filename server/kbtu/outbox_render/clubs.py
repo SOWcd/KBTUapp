@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 
-from .. import casting, logic, mirror, texts
-from ..logic import one
+from .. import casting_slots, logic, mirror, texts
+from ..logic import newsfeed, one
 from ..logic.core import evdel
 
 KINDS = frozenset({
     "channel_ask", "auto_event", "group_event", "event_review", "fwd_suggest", "event_approved", "event_returned",
-    "join_request", "roster_claim", "join_decided", "broadcast", "important", "casting_open", "club_hidden",
+    "join_request", "roster_claim", "join_decided", "broadcast", "important", "important_news", "important_last",
+    "casting_open", "club_hidden",
     "club_application", "club_path", "club_top", "club_application_decided", "club_handover", "club_official",
     "club_unofficial", "round_open", "round_interview", "round_iv_nudge", "round_iv_remind", "round_place",
     "round_call", "round_yes", "round_no", "memo_ready", "probation_passed", "removal_ask", "santa_news",
@@ -59,10 +60,17 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return (*texts.bot_message(lang, kind, org=r["name"], name=logic.short_name(p)), "rq") if r and p else None
     if kind == "join_decided":  # jr:<request>:yes|no, to the applicant
         r = one(con, "SELECT j.org_id, o.name FROM join_requests j JOIN orgs o ON o.id = j.org_id WHERE j.id = ?", int(ref[1]))
-        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}") if r else None
+        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}" if ref[2] == "yes" else "clubs") if r else None
     if kind in ("broadcast", "important"):  # post:<id>, to every club member / to its club's members; gone if taken down
         post = one(con, "SELECT p.title, p.i18n, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active' WHERE p.id = ? AND p.hidden_at IS NULL", int(ref[1]))
         return (*texts.bot_message(lang, kind, org=post["name"], title=logic.title_in(post, lang)), "news") if post else None
+    if kind in newsfeed.NOTICES:  # post:<id>, to its club's followers; gone once read, over, taken down or unfollowed
+        p = newsfeed.notice(con, m["user_id"], int(ref[1]), kind)
+        if not p:
+            return None
+        text, button = texts.bot_message(lang, kind, org=p["name"], title=logic.title_in(p, lang), day=texts.when(p["important_until"], lang).split(",")[0])
+        return text, None, [[{"text": button, "start": f"np_{p['org_id']}_{p['id']}"},
+                             {"text": texts.bot_message(lang, "important_read")[0], "callback_data": f"ir:{p['id']}"}]]
     if kind == "casting_open":  # cst:<post>, to a club's followers who aren't in it; gone once it's over, cancelled or deleted
         p = one(con, """SELECT p.casting_from, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
             WHERE p.id = ? AND p.hidden_at IS NULL AND p.casting_cancelled_at IS NULL AND p.casting_to > ?""", int(ref[1]), logic.now())
@@ -100,6 +108,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         # gone, withdrawn, over or their result went out; a nudge once they picked a time
         if not a or a["stage"] == "withdrawn" or a["rstatus"] == "done" or a["sent_at"] or kind == "round_iv_nudge" and a["slot_id"]:
             return None
+        # "pick a time" only to the still shortlisted, the nudge only while a time is left ahead (a booked one's reminder stands)
+        if kind != "round_iv_remind" and a["stage"] != "next" or kind == "round_iv_nudge" and not one(
+                con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", a["round_id"], logic.now()):
+            return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
             if not s or s["starts_at"] <= logic.now():
@@ -107,18 +119,18 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when(s["starts_at"], lang), place=texts.place_or_tba(s["place"], lang)),
                     f"iv_{a['org_id']}")
         return (*texts.bot_message(lang, kind, org=a["name"]), f"iv_{a['org_id']}")
-    if kind == "round_place":  # ivp:<application>:<slot>:<n>, casting.set_place: that slot as it is now; quiet once decided, over, booked elsewhere, full or edited back
+    if kind == "round_place":  # ivp:<application>:<slot>:<n>, casting_slots.set_place: that slot as it is now; quiet once decided, over, booked elsewhere, full or edited back
         a = one(con, _ROUND_APP, int(ref[1]))
-        s = a and a["stage"] == "next" and a["rstatus"] != "done" and not a["sent_at"] and casting.place_slot(con, a, int(ref[2]))
+        s = a and a["stage"] == "next" and a["rstatus"] != "done" and not a["sent_at"] and casting_slots.place_slot(con, a, int(ref[2]))
         if not s or s["place"] == json.loads(m["payload"] or "{}").get("was"):
             return None
         return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when_span(s["starts_at"], s["ends"], lang),
                                    place=texts.place_or_tba(s["place"], lang)), f"iv_{a['org_id']}")
-    if kind == "round_call":  # ivc:<application>:<slot>:<start>, casting.call_slot: "come over" while the window is on; quiet once decided, came or over
+    if kind == "round_call":  # ivc:<application>:<slot>:<start>, casting_slots.call_slot: "come over" while the window is on; quiet once decided, came or over
         a = one(con, _ROUND_APP, int(ref[1]))
-        s = a and a["rstatus"] != "done" and one(con, f"""SELECT s.*, {casting._ENDS} AS ends, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
+        s = a and a["rstatus"] != "done" and one(con, f"""SELECT s.*, {casting_slots._ENDS} AS ends, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
             FROM round_slots s WHERE s.id = ? AND s.round_id = ? AND s.starts_at = ?""", int(ref[2]), a["round_id"], int(ref[3]))
-        if not casting.call_holds(a, s):
+        if not casting_slots.call_holds(a, s):
             return None
         return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when_span(s["starts_at"], s["ends"], lang),
                                    place=texts.place_or_tba(s["place"], lang)), f"iv_{a['org_id']}")
@@ -134,7 +146,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         if a["decline_text"]:  # the club's own words are in the app, never in the bot's message (AGENTS.md: templates only)
             return (*texts.bot_message(lang, "round_no_why", org=a["name"]), f"iv_{a['org_id']}")
         return (*texts.bot_message(lang, kind, org=a["name"]), "clubs")
-    if kind == "memo_ready":  # memo:<org>:<monday>, to whoever has "memo"; gone if nothing asks DMP any more or it's sent
+    if kind == "memo_ready":  # memo:<org>:<monday>, to whoever has "memo"; gone if nothing asks DMP any more, it's sent, or that
+        # Wednesday's 18:00 passed ("today until 18:00" held behind a broadcast or the night)
+        if logic.now() >= int(ref[2]) - 5 * 86400 + 18 * 3600:
+            return None
         o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
         n = one(con, f"""SELECT COUNT(*) FROM events WHERE org_id = ? AND status IN ('draft', 'published') AND memo IS NOT NULL
             AND memo_only = 0 AND NOT {evdel('events')} AND memo_sent_at IS NULL AND starts_at >= ? AND starts_at < ?""",

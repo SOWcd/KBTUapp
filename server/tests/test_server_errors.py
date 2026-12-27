@@ -52,3 +52,21 @@ def test_server_errors_survive_restart_with_bounded_records(env, monkeypatch, ca
         "4998\t/older\t(no app frame)",
         f"2\t/api/f/{{slug}}\t{first_frame}",
     ]
+
+
+def test_a_failed_booking_leaves_no_line(env, monkeypatch):
+    """The psychologist's booking (the privacy policy, section 18): not even its time in a log table the backups carry."""
+    import dataclasses
+    from kbtu import bookings
+    from helpers import login, tma
+    client, cfg = env
+    login(client, 2, "ann")
+    client.app.state.cfg = dataclasses.replace(cfg, psych="1")
+
+    async def fail(con, v):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(bookings, "state", fail)
+    quiet = TestClient(client.app, raise_server_exceptions=False)
+    assert quiet.get("/api/slots", headers=tma(2)).status_code == 500
+    with closing(db.connect(cfg.db_path)) as con:
+        assert not con.execute("SELECT 1 FROM server_errors").fetchone()

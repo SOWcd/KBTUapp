@@ -2,18 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import dataclasses
+import functools
 import json
 import re
 import sqlite3
 import time
 import types
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, portal, texts
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from kbtu import bot, bot_dm, db, logic, portal, texts, bot_ears
+from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_schools_seeded(env, con):
@@ -52,7 +55,7 @@ def test_my_school(env, con):
     me = lambda body: c.patch("/api/me", headers=tma(10), json=body)
     con.execute("UPDATE students SET school = NULL WHERE user_id = (SELECT id FROM users WHERE tg_id = 10)")
     st = me({"school": sce}).json()["student"]
-    assert st["school"] == sce and "school" in st["fixable"]                 # an empty one filled: the once kept
+    assert st["school"] == sce and st["schoolSlug"] == "sce" and "school" in st["fixable"]                 # an empty one filled: the once kept
     for bad in ("Made Up School", "IT Club", 5, ["x"]):
         assert me({"school": bad}).status_code == 400
     assert c.get("/api/me", headers=tma(10)).json()["student"]["school"] == sce
@@ -85,6 +88,19 @@ def portal_page(lang: str = "en") -> str:
     return html
 
 
+def page_on(monday: str | None, lang: str = "en") -> str:
+    """The made-up page with that week's dates over its days (YYYY-MM-DD, a Monday); None: none."""
+    html = portal_page(lang)
+    for was, n in (("02/11", 0), ("03/11", 1), ("04/11", 2), ("07/11", 5)):
+        html = html.replace(f">{was}<", f">{date.fromisoformat(monday) + timedelta(n):%d/%m}<" if monday else "><")
+    return html
+
+
+def in_autumn(monkeypatch) -> None:
+    """The page's own days (Nov 2 to 7) are this term's, whenever the test runs."""
+    monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: "2026-11-10")
+
+
 def test_portal_schedule(env, monkeypatch):
     """The week from the portal's schedule page saved on the phone: a Web Archive or an .mht sent to the bot.
     A made-up page (tests/fixtures/portal_week.html): the phone's one-day layout ignored, the days by name, times as
@@ -93,6 +109,7 @@ def test_portal_schedule(env, monkeypatch):
     import plistlib
     from email.message import EmailMessage
     from kbtu import portal
+    in_autumn(monkeypatch)
     page = (Path(__file__).parent / "fixtures" / "portal_week.html").read_bytes()
     archive = plistlib.dumps({"WebMainResource": {"WebResourceData": page, "WebResourceTextEncodingName": "UTF-8",
                                                    "WebResourceMIMEType": "text/html", "WebResourceURL": "https://uninet.kbtu.kz/student/schedule"}},
@@ -118,6 +135,10 @@ def test_portal_schedule(env, monkeypatch):
     assert same("Testov A.", "Ali", "Testov") and same("Ali Testov", "Ali", "Testov") and same("Ali T.", "Ali", "Testov")
     assert same("\u0422\u0435\u0441\u0442\u043e\u0432 \u0410.", "Ali", "Testov")         # a Cyrillic page, a Latin Microsoft name
     assert same("Akhmetov A.", "\u0410\u043b\u0430\u043d", "\u0410\u0445\u043c\u0435\u0442\u043e\u0432") and same("Yerlan Zh.", "\u0415\u0440\u043b\u0430\u043d", "\u0416\u0430\u043d\u043e\u0432")  # passport Latin
+    assert same("Testov Y.", "Yerlan", "Testov") and same("Testov K.", "Khalid", "Testov")  # the initial as the name is spelt
+    assert same("Testov Y.", "\u0415\u0440\u043b\u0430\u043d", "\u0422\u0435\u0441\u0442\u043e\u0432")  # Yerlan with no Latin name known
+    assert not same("Testov Kh.", "Kanat", "Testov") and not same("Testov Yu.", "Yerlan", "Testov")
+    assert not same("Testov Y.", "Ali", "Testov") and not same("Testov K.", "Yerlan", "Testov")
     assert not same("Testov B.", "Ali", "Testov") and not same("Other A.", "Ali", "Testov") and not same(None, "Ali", "Testov")
 
     c, cfg = env
@@ -187,20 +208,18 @@ def test_portal_schedule(env, monkeypatch):
     assert c.delete("/api/me/schedule", headers=tma(52)).status_code == 204 and c.get("/api/me/schedule", headers=tma(52)).json() == []
 
 
-def test_schedule_page_sid(env, con):
-    """The student ID on the page (the name matched): equal, nothing; another number of the same year and degree,
-    written over silently with the audit line (old value); another year, left; held by another account, left and the
-    founder gets a notice with no ID in it; five a day; an unconfirmed account's never."""
+def test_schedule_page_sid(env, con, monkeypatch):
+    """A page with another student ID than the account's changes neither the week nor the ID, and says which ID it has: the
+    same words whether another account holds it or not, so a page tells nobody who is in the app. Mine loads."""
+    in_autumn(monkeypatch)
     c, cfg = env
     login(c, 50, "ali")
-    login(c, 51, "bek")
-    login(c, 52, "fon")
-    con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE tg_id = 52")
-    con.execute("UPDATE students SET student_id = '24B000002' WHERE user_id = (SELECT id FROM users WHERE tg_id = 51)")
+    login(c, 53, "aru")                                                  # "Testov A." is hers too
+    con.execute("UPDATE students SET student_id = '24B000007' WHERE user_id = (SELECT id FROM users WHERE tg_id = 53)")
     uid = con.execute("SELECT id FROM users WHERE tg_id = 50").fetchone()[0]
     con.execute("UPDATE students SET student_id = '24B000009' WHERE user_id = ?", (uid,))
-    sid = lambda: con.execute("SELECT student_id FROM students WHERE user_id = ?", (uid,)).fetchone()[0]  # noqa: E731
-    audits = lambda: con.execute("SELECT data FROM audit_log WHERE action = 'identity_fix'").fetchall()  # noqa: E731
+    state = lambda: (con.execute("SELECT student_id, fixed FROM students WHERE user_id = ?", (uid,)).fetchone()[:],  # noqa: E731
+                     [r[0] for r in con.execute("SELECT subject FROM schedule_classes WHERE user_id = ?", (uid,))])
 
     class Resp:
         def __init__(self, body):
@@ -217,30 +236,13 @@ def test_schedule_page_sid(env, con):
         msg = {"message_id": 1, "from": {"id": 50}, "chat": {"id": 50, "type": "private"}, "date": logic.now(),
                "document": {"file_id": "F", "file_name": "page.html", "file_size": 9000}}
         return asyncio.run(bot_dm._schedule(cfg, Http(), con, msg))["text"]
-    send("24B000009")
-    plain = send("24B000009")                                            # the week already in: the plain answer
-    send("23B000001")                                                    # another year: left, a line says so
-    assert sid() == "24B000009" and not audits()
-    assert send("24B000001") == plain                                    # same year: written over, no extra word to the student
-    assert sid() == "24B000001" and len(audits()) == 1
-    assert '"old": "24B000009"' in audits()[0][0] and '"new": "24B000001"' in audits()[0][0]
-    send("24B000001")                                                    # equal: nothing more
-    assert len(audits()) == 1
-    again = lambda: con.execute("UPDATE students SET fixed = '' WHERE user_id = ?", (uid,))  # noqa: E731  (support's `fix reset`: a page spends the once)
-    again()
-    send("24B000002")                                                     # held by Bek: unchanged, the founder told
-    assert sid() == "24B000001" and len(audits()) == 1
-    told = con.execute("SELECT b.ref, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'sid_page_clash'").fetchall()
-    assert [t[1] for t in told] == [52] and "24B000002" not in told[0][0] and "24B000001" not in told[0][0]
-    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'sid_page_taken'").fetchone()[0] == 1
-    for x in ("24B000003", "24B000004", "24B000005"):                   # 1 year + 1 fix + 1 taken + these: the 5th is the last
-        again()
-        send(x)
-    assert sid() == "24B000004"
-    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid,))
-    con.execute("DELETE FROM audit_log")
-    send("24B000006")                                                    # unconfirmed: the name is self-typed
-    assert sid() == "24B000004"
+    was = state()
+    assert was == (("24B000009", ""), ["Calculus"])
+    for x in ("24B000007", "24B000008", "23B000001"):                    # Aru's, nobody's here, another year
+        assert send(x) == texts.bot_message("ru", "sched_sid", sid=x)[0] and x in send(x)
+    assert state() == was and not con.execute("SELECT 1 FROM audit_log WHERE action = 'identity_fix'").fetchone()
+    send("24b000009")                                                    # mine, in small letters
+    assert state()[0] == was[0] and len(state()[1]) == 5
 
 
 def test_schedule_languages(env):
@@ -251,7 +253,22 @@ def test_schedule_languages(env):
     from kbtu import portal
     week = {x: portal.parse(portal_page(x)) for x in ("en", "ru", "kk")}
     assert {x: w.lang for x, w in week.items()} == {"en": "en", "ru": "ru", "kk": "kk"}
-    assert portal.parse(re.sub(r">(Monday|Tuesday|Wednesday|Saturday)<", ">?<", portal_page())).lang is None  # day names it doesn't know
+    nameless = lambda page: re.sub(r">(Monday|Tuesday|Wednesday|Saturday)<", ">?<", page)  # noqa: E731  (day names it doesn't know)
+    with pytest.raises(portal.NotSchedule, match="day"):  # four columns: which days they are, nothing tells
+        portal.parse(nameless(portal_page()))
+    page = portal_page()
+    tue, wed, sat = (page.rindex('<div class="flex-1 min-w-[120px]', 0, page.index(f">{d}<")) for d in ("Tuesday", "Wednesday", "Saturday"))
+    whole = portal.parse(nameless(page[:sat] + page[tue:wed] * 2 + page[sat:]))  # Monday to Saturday: by their places
+    assert whole.lang is None and [x.weekday for x in whole.lessons] == [1, 1, 3, 3, 6]
+    short = portal.parse(page.replace(">Saturday<", ">Sat<"))
+    assert short.lang == "en" and short.lessons == week["en"].lessons                    # never Thursday, the fourth column
+    two = lambda *w: functools.reduce(lambda p, x: p.replace(f">{x[0]}<", f">{x[1]}<"), zip(("Monday", "Tuesday", "Wednesday", "Saturday"), w), page)  # noqa: E731
+    for lang, *w in (("ru", "\u041f\u043d", "\u0412\u0442", "\u0421\u0440", "\u0421\u0431"), ("kk", "\u0414\u0441", "\u0421\u0441", "\u0421\u0440", "\u0421\u0431")):
+        got = portal.parse(two(*w))
+        assert got.lang == lang and got.lessons == week["en"].lessons
+    with pytest.raises(portal.NotSchedule, match="day"):  # six columns, the known ones out of a Monday to Saturday week's places
+        portal.parse((page[:sat] + page[tue:wed] * 2 + page[sat:]).replace(">Saturday<", ">?<"))
+    assert portal.parse(page.replace("top: 0px", "top: 0")).lessons == week["en"].lessons  # the first hour's class, a zero with no unit
     phys, alg, hist, kaz = ("\u0424\u0438\u0437\u0438\u043a\u0430", "\u0410\u043b\u0433\u0435\u0431\u0440\u0430", "\u0422\u0430\u0440\u0438\u0445",
                             "\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456")  # Fizika, Algebra; Tarikh, Qazaq tili (Kazakh's own letters)
     g = portal.guess_lang
@@ -348,6 +365,14 @@ def test_schedule_merge_safety(env, con):
     # S1 add/drop: Calculus dropped, Linear Algebra in its slot and hall (another teacher): no Calculus on it
     got, names = week(([calc, phys], "en"), ([ru(L(1, "09:00", "10:50", "Linear Algebra", "lecture", "305", "Serikova S.")), ru(phys)], "ru"))
     assert did(got) == (1, 1, 0) and names == {(1, "09:00"): {"ru": "Linear Algebra (ru)"}, (2, "11:00"): {"en": "Physics", "ru": "Physics (ru)"}}
+    # ... with a namesake teaching it: another initial, another teacher
+    got, names = week(([calc], "en"), ([ru(L(1, "09:00", "10:50", "Physics", "lecture", "305", "\u0418\u0432\u0430\u043d\u043e\u0432 \u0411."))], "ru"))
+    assert did(got) == (1, 1, 0) and names == {(1, "09:00"): {"ru": "Physics (ru)"}}
+    # ... and Ivanov E. is not Ivanov I., nor is he another one where the page writes him Y.
+    for latin, cyrillic, same in (("Ivanov E.", "\u0418\u0432\u0430\u043d\u043e\u0432 \u0418.", False), ("Ivanov Y.", "\u0418\u0432\u0430\u043d\u043e\u0432 \u0415.", True)):
+        one = dataclasses.replace(calc, teacher=latin)
+        got, _ = week(([one], "en"), ([ru(dataclasses.replace(one, teacher=cyrillic))], "ru"))
+        assert did(got) == ((0, 0, 0) if same else (1, 1, 0))
     # S2 same day and room, later: Physics dropped, Chemistry added
     got, names = week(([phys], "en"), ([ru(L(2, "15:00", "15:50", "Chemistry", "practice", "410", "Bekova B."))], "ru"))
     assert did(got) == (1, 1, 0) and names == {(2, "15:00"): {"ru": "Chemistry (ru)"}}
@@ -468,20 +493,22 @@ def test_a_receipt_that_breaks_is_answered(env, monkeypatch):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     assert asyncio.run(hear(0)) == 8
     assert [m["text"] for m in sent] == [texts.bot_message("ru", "bot_failed")[0]]
 
 
-def test_schedule_bot_safety(env, monkeypatch):
+def test_schedule_bot_safety(env, monkeypatch, quick_retry):
     """One page that breaks the parser never stops the bot for everyone (the review, Oct 30: the batch was retried
     forever): the student hears "couldn't read the file", the others in the batch are answered once, the offset moves
     on. An account deleted while its page was read doesn't get its week back."""
+    in_autumn(monkeypatch)
     import httpx
     from kbtu import portal
     c, cfg = env
     login(c, 50, "ali")
     con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET student_id = '00X000000'")  # the page's own
     page, real = portal_page(), portal.parse
     sent, t = [], logic.now()
     batch = [{"update_id": 7, "message": {"message_id": 1, "chat": {"id": 60, "type": "private"}, "from": {"id": 60}, "date": t, "text": "hi"}},
@@ -500,7 +527,7 @@ def test_schedule_bot_safety(env, monkeypatch):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     def broken(html):
         raise RecursionError("maximum recursion depth exceeded")
     monkeypatch.setattr(portal, "parse", broken)
@@ -508,14 +535,17 @@ def test_schedule_bot_safety(env, monkeypatch):
     assert sent[1]["text"] == texts.bot_message("ru", "sched_bad")[0]
     sent.clear()
     assert asyncio.run(hear(9)) == 9 and sent == []                                   # nothing again: the batch is done
-    real_one = bot.one
-    def locked(con_, sql, *a):  # the database locked in the ban check: that update skipped, the offset moves on
+    real_one = bot_ears.one
+    def locked(con_, sql, *a):  # the database locked in the ban check: each update again once, then the offset moves on
         if "banned_at" in sql:
             raise sqlite3.OperationalError("database is locked")
         return real_one(con_, sql, *a)
-    monkeypatch.setattr(bot, "one", locked)
-    assert asyncio.run(hear(0)) == 9
-    monkeypatch.setattr(bot, "one", real_one)
+    monkeypatch.setattr(bot_ears, "one", locked)
+    seen = [0]
+    while seen[-1] != 9 and len(seen) < 20:
+        seen.append(asyncio.run(hear(seen[-1])))
+    assert seen == [0, 7, 8, 9]
+    monkeypatch.setattr(bot_ears, "one", real_one)
     sent.clear()
 
     def meanwhile(html):  # the student deletes the account while the bot reads the page
@@ -571,3 +601,166 @@ def test_schedule_full_name_with_another_first_name():
     assert not portal.same_person("Testov Ali", "Bek", "Testov")
     assert not portal.same_person("Ali Testov", "Bek", "Testov")
     assert portal.same_person("Testov Ali Serikovich", "Ali", "Testov")  # a patronymic still passes
+
+
+def almaty(monkeypatch):
+    """The rules' clock, set by a day of the school year in Almaty: day(1, 8) is Jan 8, 2027, noon."""
+    clock = [0]
+    set_clock(monkeypatch, lambda: clock[0])
+    def day(m, d, hm=(12, 0)):
+        clock[0] = calendar.timegm((2026 if m > 6 else 2027, m, d, *hm, 0)) - logic.core.TZ
+    return day
+
+
+FALL, SPRING = "2026-fall", "2027-spring"
+
+
+def test_a_new_term_starts_clean(env, con, monkeypatch):
+    """A saved week is its term's alone: gone from the app on the student's own switch day (ISE Jan 4, bachelor's Jan 8,
+    master's Jan 11), its names never on the new term's classes, its rows deleted 14 days later."""
+    c, cfg = env
+    day = almaty(monkeypatch)
+    day(12, 10)
+    ids = {tg: login(c, tg, name)["id"] for tg, name in ((90, "ise"), (91, "bek"), (92, "mas"))}
+    con.execute("UPDATE students SET school = 'ISE' WHERE user_id = ?", (ids[90],))
+    con.execute("UPDATE students SET student_id = '26MD0335' WHERE user_id = ?", (ids[92],))
+    L = portal.Lesson
+    autumn = [L(1, "09:00", "10:50", "Calculus I", "lecture", "305", "Ivanov I."), L(2, "09:00", "09:50", "PE", "practice", "Online", None)]
+    for uid in ids.values():
+        logic.save_schedule(con, uid, autumn, "en")
+    seen = lambda: tuple(len(c.get("/api/me/schedule", headers=tma(tg)).json()) for tg in ids)  # noqa: E731
+    for d, want in (((12, 29), (2, 2, 2)), ((1, 3, (23, 59)), (2, 2, 2)), ((1, 4, (0, 0)), (0, 2, 2)), ((1, 7, (23, 59)), (0, 2, 2)),
+                    ((1, 8, (0, 0)), (0, 0, 2)), ((1, 10, (23, 59)), (0, 0, 2)), ((1, 11, (0, 0)), (0, 0, 0)), ((1, 12), (0, 0, 0)), ((1, 18), (0, 0, 0))):
+        day(*d)
+        assert seen() == want, d
+
+    # spring's week: a new course in the old one's place with its teacher takes none of its names
+    day(1, 8)
+    spring = [L(1, "09:00", "10:50", "Calculus II", "lecture", "305", "Ivanov I.")]
+    assert logic.save_schedule(con, ids[91], autumn, "en", term=FALL) == {"old": True} and seen()[1] == 0
+    assert logic.save_schedule(con, ids[91], spring, "ru", term=SPRING)["was"] == 0
+    got = c.get("/api/me/schedule", headers=tma(91)).json()
+    assert [(x["subject"], x["names"], x["term"]) for x in got] == [("Calculus II", {"ru": "Calculus II"}, SPRING)]
+    assert logic.save_schedule(con, ids[91], autumn, "en", term=FALL) == {"old": True}   # and autumn's never replaces it
+    assert c.get("/api/me/schedule", headers=tma(91)).json() == got
+
+    # sent before the switch day it is seen at once and stays; one week a student, so the previous image can't mix two
+    day(1, 9)
+    logic.save_schedule(con, ids[92], spring, "ru", term=SPRING)
+    for d in (9, 10, 11, 18):
+        day(1, d)
+        assert [x["term"] for x in c.get("/api/me/schedule", headers=tma(92)).json()] == [SPRING], d
+    left = lambda: [sorted({r[0] for r in con.execute("SELECT term FROM schedule_classes WHERE user_id = ?", (u,))}, key=str) for u in ids.values()]  # noqa: E731
+    assert left() == [[FALL], [SPRING], [SPRING]]
+    logic.account.forget_past_weeks(con)
+    assert left() == [[], [SPRING], [SPRING]]
+
+    # a past term's rows go 14 days after each one's own switch
+    con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (?, 1, '09:00', '09:50', 'X')", (ids[90],))
+    con.execute("UPDATE schedule_classes SET term = ?", (FALL,))
+    for d, want in ((17, (1, 1, 1)), (18, (0, 1, 1)), (21, (0, 1, 1)), (22, (0, 0, 1)), (24, (0, 0, 1)), (25, (0, 0, 0))):
+        day(1, d, (0, 10))
+        logic.account.forget_past_weeks(con)
+        assert tuple(map(len, left())) == want, d
+    assert "forget_past_weeks" in logic.stats_day.__code__.co_names
+
+    # after a rollback the previous image's upload writes no term: shown, given that term once by the night, gone with it
+    con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (?, 1, '09:00', '09:50', 'X')", (ids[90],))
+    logic.account.forget_past_weeks(con)
+    assert [(x["subject"], x["term"]) for x in c.get("/api/me/schedule", headers=tma(90)).json()] == [("X", SPRING)]
+    assert left()[0] == [SPRING]
+    day(6, 8)
+    logic.account.forget_past_weeks(con)
+    assert left()[0] == [SPRING] and c.get("/api/me/schedule", headers=tma(90)).json() == []
+
+
+def test_a_portal_page_tells_its_term(env, con, monkeypatch):
+    """By the dates over its days; when they can't (a week between terms, no dates) by today's: from Jan 1 it is spring, and
+    the other term it may be is told. The past term's very week under a new term's dates is the past term's."""
+    c, cfg = env
+    day = almaty(monkeypatch)
+    day(11, 10)
+    uid = login(c, 91, "bek")["id"]
+    autumn, spring = (FALL, SPRING), (SPRING, FALL)  # taken for the first, may be the second
+    def terms(d, monday):
+        day(*d)
+        week = portal.parse(page_on(monday))
+        return logic.week_terms(con, uid, week.dates(logic.account.schedules._day(logic.now())), week.lessons)
+    for d, monday, want in (((11, 10), "2026-11-02", (FALL, None)), ((1, 8), "2026-11-02", (FALL, None)), ((1, 22), "2026-11-02", (FALL, None)),   # autumn's, kept
+                            ((12, 10), "2026-12-07", (FALL, None)), ((12, 31), "2026-12-28", autumn), ((1, 1), "2026-12-28", spring), ((1, 20), "2026-12-28", spring),
+                            ((1, 18), "2027-01-18", (SPRING, None)), ((2, 10), "2027-02-08", (SPRING, None)),
+                            ((11, 10), None, (FALL, None)), ((1, 9), None, spring), ((2, 10), None, spring),
+                            ((5, 20), None, (SPRING, "2027-summer")), ((6, 10), None, ("2027-summer", SPRING))):
+        assert terms(d, monday) == want, (d, monday)
+    # ISE's spring runs from Jan 4: known as ISE's at once; with no school yet the page can't tell
+    for school, want in (("ISE", (SPRING, None)), (None, spring)):
+        con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, uid))
+        assert terms((1, 4), "2027-01-04") == want
+    # the portal may show autumn's week under spring's dates
+    logic.save_schedule(con, uid, portal.parse(page_on("2026-11-02")).lessons, "en", term=FALL)
+    assert terms((1, 18), "2027-01-18") == autumn
+    # a date that fits no weekday is no date
+    assert portal.parse(portal_page().replace(">02/11<", ">05/11<").replace(">04/11<", ">31/02<")).dates("2026-11-10") == ["2026-11-03", "2026-11-07"]
+
+
+def test_the_bot_names_the_term_it_took(env, con, monkeypatch):
+    c, cfg = env
+    day = almaty(monkeypatch)
+    day(12, 29)
+    login(c, 95, "ali")
+    con.execute("UPDATE students SET student_id = '00X000000'")
+    page, sent = [page_on("2026-12-28")], []
+    class Http:
+        async def get(self, url, params=None):
+            return types.SimpleNamespace(content=page[0].encode(), json=lambda: {"result": {"file_path": "F"}})
+    async def quiet(*a, **k):
+        return None
+    async def answer(cfg, http, body, *a):
+        sent.append(body)
+    monkeypatch.setattr(bot_dm, "_tg", quiet)
+    monkeypatch.setattr(bot_dm, "_answer", answer)
+    monkeypatch.setitem(bot.BOT_PER_MINUTE, "schedule", 100)
+    file = {"message_id": 7, "from": {"id": 95}, "chat": {"id": 95, "type": "private"}, "document": {"file_id": "F", "file_name": "page.html"}}
+    send = lambda: asyncio.run(bot_dm._schedule(cfg, Http(), con, file))  # noqa: E731
+    def tap(term, who=95):
+        sent.clear()
+        asyncio.run(bot_dm._tapped(cfg, Http(), con, {"id": "q", "from": {"id": who}, "data": f"st:{term}",
+                                                    "message": {"message_id": 8, "chat": file["chat"], "reply_to_message": file}}))
+        return look(sent[0]) if sent else None
+    look = lambda body: (body["text"], [b["callback_data"] for r in body.get("reply_markup", {}).get("inline_keyboard", []) for b in r if "callback_data" in b])  # noqa: E731
+    week = lambda: [(x["subject"], x["term"]) for x in c.get("/api/me/schedule", headers=tma(95)).json()]  # noqa: E731
+    say = lambda kind, **f: texts.bot_message("ru", kind, **f)[0]  # noqa: E731
+    took = lambda term: say("sched_ok", n=5) + "\n" + texts.SCHED_TERM["ru"][term[5:]][0]  # noqa: E731
+
+    # before Jan 1: autumn's, saved at once; one tap makes it spring's, one more takes that back
+    c.delete("/api/me/schedule", headers=tma(95))
+    first = send()
+    assert look(first) == (took(FALL), [f"st:{SPRING}"]) and first["reply_parameters"] == {"message_id": 7}
+    assert first["reply_markup"]["inline_keyboard"][1][0]["text"] == texts.SCHED_TERM["ru"]["spring"][1]
+    assert len(week()) == 5 and {t for _, t in week()} == {FALL}
+    assert tap(SPRING, who=96) is None and {t for _, t in week()} == {FALL}
+    for term, other in ((SPRING, FALL), (FALL, SPRING), (SPRING, FALL)):
+        assert tap(term) == (took(term), [f"st:{other}"]) and sent[0]["message_id"] == 8
+        assert len(week()) == 5 and {t for _, t in week()} == {term}
+    # from Jan 1: spring's; "autumn", once that is over, takes the wrong week out
+    day(1, 12)
+    c.delete("/api/me/schedule", headers=tma(95))
+    assert look(send()) == (took(SPRING), [f"st:{FALL}"]) and len(week()) == 5
+    assert tap(FALL) == (say("sched_old"), [f"st:{SPRING}"]) and week() == []
+    # a good spring week stays: by a guess, by a late "autumn" on an older file; only the student's own "spring" replaces it
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 95").fetchone()[0]
+    logic.save_schedule(con, uid, [portal.Lesson(1, "08:00", "08:50", "Statistics", "lecture", "256", "Petrov P.")], "en", term=SPRING)
+    assert look(send()) == (say("sched_old"), [f"st:{SPRING}"]) and week() == [("Statistics", SPRING)]
+    assert tap(FALL) == (say("sched_old"), [f"st:{SPRING}"]) and week() == [("Statistics", SPRING)]
+    assert tap(SPRING) == (took(SPRING), [f"st:{FALL}"]) and len(week()) == 5
+    was = week()
+    # the page's own dates: no line, no button
+    day(1, 20)
+    page[0] = page_on("2026-11-02")                                    # November's page, found in the chat
+    assert look(send()) == (say("sched_old"), []) and week() == was
+    page[0] = page_on("2027-01-18")
+    assert look(send()) == (say("sched_same", language=texts.SCHED_LANG["ru"]["en"]) + " " + say("sched_nochange"), []) and week() == was
+    # autumn's saved week under spring's dates is autumn's, unless the student says otherwise
+    con.execute("UPDATE schedule_classes SET term = ?", (FALL,))
+    assert look(send()) == (say("sched_old"), [f"st:{SPRING}"]) and week() == []
+    assert tap(SPRING)[0] == say("sched_ok", n=5) + "\n" + texts.SCHED_TERM["ru"]["spring"][0] and week() == was

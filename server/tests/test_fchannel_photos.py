@@ -12,7 +12,7 @@ import httpx
 from PIL import Image
 
 from kbtu import db, logic, texts
-from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
+from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
 from test_tgcomments import Telegram
 
@@ -111,6 +111,21 @@ def test_named_photos_go_at_once_without_exif(env, monkeypatch):
     con.close()
 
 
+def test_retry_only_matches_the_same_ordered_post_photos(env, monkeypatch):
+    c, _, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    a, b, fresh = [upload(c, 1)["id"] for _ in range(3)]
+
+    def post(photos, again=False):
+        return c.post("/api/forum-posts", headers=tma(1), json={"body": "Pictures from campus", "photos": photos, "again": again})
+
+    assert post([a, b]).status_code == 200
+    assert post([a, b], True).json()["message"] == "duplicate"
+    assert post([b, a], True).json()["message"] == "photos"
+    assert post([fresh], True).status_code == 200
+    assert post([], True).status_code == 200
+
+
 def test_anonymous_photos_go_at_once(env, monkeypatch):
     """Nobody looks at the pictures (the AI reads the words alone): an anonymous post with photos goes out at once,
     as any; a moderator who takes it down later is the way out, its author told."""
@@ -131,6 +146,13 @@ def test_anonymous_photos_go_at_once(env, monkeypatch):
     con.close()
 
 
+def test_a_caption_is_counted_as_telegram_counts_it(env, monkeypatch):
+    c, _, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Campus photo " + "\U0001f642" * 460, "photos": [upload(c, 1)["id"]]})
+    assert r.status_code == 400 and r.json()["message"] == "long"
+
+
 def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     for i, n in enumerate(("ann", "bob", "cat"), 1):
@@ -144,6 +166,10 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     tick(cfg, tg, con)
     msgs = [r[0] for r in con.execute("SELECT msg FROM fchan_photos WHERE post_id = ? ORDER BY n", (p["id"],))]
     rep = lambda who, pid: c.post("/api/reports", headers=tma(who), json={"target": "fpost", "id": pid, "reason": "insult"})  # noqa: E731
+    # closed for abusing reports in the group: theirs count for nothing here too
+    con.execute("INSERT INTO tgc_closed (user_id, at) SELECT id, 1 FROM users WHERE tg_id = 3")
+    assert rep(3, p["id"]).status_code == 204
+    con.execute("DELETE FROM tgc_closed")
     assert rep(2, p["id"]).status_code == 204 and rep(2, p["id"]).status_code == 204              # the same person twice: one
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     assert rep(3, p["id"]).status_code == 204
@@ -152,11 +178,15 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     rep(2, words["id"]), rep(3, words["id"])
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (words["id"],)).fetchone()[0] == "live"  # words alone wait
     tick(cfg, tg, con)
+    assert not [d for d in tg.of("deleteMessage") if d["chat_id"] == CH]                          # the undo minute
+    con.execute("UPDATE tg_unpost SET at = at - 61")
+    con.execute("UPDATE fchan_replies SET drop_at = drop_at - 61")
+    tick(cfg, tg, con)
     assert {d["message_id"] for d in tg.of("deleteMessage") if d["chat_id"] == CH} == set(msgs)
     # in the moderator's queue with its photos; kept: back in the channel as a new album
     q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost" and x["id"] == p["id"]]
-    assert len(q) == 1 and len(q[0]["photos"]) == 2
-    assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False}).status_code == 204
+    assert len(q) == 1 and len(q[0]["photos"]) == 2 and q[0]["removed"] is True
+    assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False, "photoRevision": q[0]["photoRevision"]}).status_code == 204
     assert con.execute("SELECT status, tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("live", None)
     tick(cfg, tg, con)
     assert len(tg.of("sendMediaGroup")) == 2
@@ -172,6 +202,11 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     assert c.post(f"/api/admin/reports/fpost/{r['id']}", headers=tma(4), json={"remove": True}).status_code == 204
     assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()) == ("hidden", "moderator")
     assert r["id"] in [x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(4)).json()["removed"]]
+    # Undo in the Inbox: hidden as it was, its reports waiting again, published by nobody
+    done = next(x for x in c.get("/api/admin/inbox", headers=tma(4)).json()["done"] if x["target"] == f"fchan:{r['id']}")
+    assert c.post(f"/api/admin/done/{done['id']}/undo", headers=tma(4)).status_code == 204
+    assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()) == ("hidden", "reports")
+    assert any(x["key"] == f"report:fpost:{r['id']}" and x["hidden"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"])
     con.close()
 
 
@@ -229,4 +264,28 @@ def test_account_deletion_covers_photos(env, monkeypatch):
     con.execute("DELETE FROM meta WHERE key = 'fch_sweep'")
     logic.fchannel.sweep(con)
     assert not con.execute("SELECT 1 FROM fchan_photos").fetchone()
+    con.close()
+
+
+def test_swept_upload_id_never_names_a_new_photo(env, monkeypatch):
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    upload(c, 1)
+    con.execute("UPDATE fchan_photos SET created_at = 0")
+    con.execute("DELETE FROM meta WHERE key = 'seq:fchan_photos'")  # a draft from before the sequence existed
+    con.execute("UPDATE fchan_photos SET id = 1")
+    con.execute("DELETE FROM meta WHERE key = 'fch_sweep'")
+    logic.fchannel.sweep(con)
+    assert not con.execute("SELECT 1 FROM fchan_photos").fetchone()
+    now = logic.now()
+    set_clock(monkeypatch, lambda: now)
+    new = upload(c, 1)
+    assert new["id"] > 1
+    con.execute("DELETE FROM fchan_photos")
+    latest = upload(c, 1)
+    assert latest["id"] > new["id"]
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "The preview left in my composer", "photos": [1]})
+    assert r.status_code == 400
+    assert con.execute("SELECT post_id FROM fchan_photos WHERE id = ?", (latest["id"],)).fetchone()[0] is None
     con.close()

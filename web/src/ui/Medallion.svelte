@@ -27,12 +27,12 @@
   // the cartouche: a round plate for I and the star, a pill for a longer numeral; larger on a small medal, to stay
   // readable. The numeral is drawn, not set in a font: I a bar, V and X two strokes, a serif bar over and under it all
   const WIDE: Record<string, number> = { I: 3.8, V: 9.6, X: 9.6 };
-  const GAP = 5.4;
+  const gap = (pair: string) => (pair.includes('V') ? 3.4 : 5.4); // a V leans away from its neighbour: closer looks even
   const num = $derived.by(() => {
     const cs = mark === 'top' ? [] : [...mark].filter((c) => c in WIDE);
-    const span = cs.reduce((n, c) => n + WIDE[c], 0) + Math.max(0, cs.length - 1) * GAP;
-    let x = -span / 2;
-    return { span, glyphs: cs.map((c) => { const g = { c, x: x + WIDE[c] / 2 }; x += WIDE[c] + GAP; return g; }) };
+    let x = 0;
+    const at = cs.map((c, i) => { if (i) x += gap(cs[i - 1] + c); const g = { c, x: x + WIDE[c] / 2 }; x += WIDE[c]; return g; });
+    return { span: x, glyphs: at.map((g) => ({ ...g, x: g.x - x / 2 })) };
   });
   const plate = $derived(Math.max(30, Math.ceil(num.span + 26.2)));
 
@@ -149,7 +149,7 @@
       {:else}
         {#each num.glyphs as g, i (i)}
           {#if g.c === 'I'}<rect x={g.x - 1.9} y="-6.5" width="3.8" height="13" fill={m.hi} />
-          {:else}<path d={g.c === 'V' ? 'M-3.3-6.5L0 4.6L3.3-6.5' : 'M-3.3-6.5L3.3 6.5M3.3-6.5L-3.3 6.5'} transform="translate({g.x} 0)" fill="none" stroke={m.hi} stroke-width="3" />{/if}
+          {:else}<path d={g.c === 'V' ? 'M-3.3-6.5L0 2.8L3.3-6.5' /* its mitred foot ends on the bar's */ : 'M-3.3-6.5L3.3 6.5M3.3-6.5L-3.3 6.5'} transform="translate({g.x} 0)" fill="none" stroke={m.hi} stroke-width="3" />{/if}
         {/each}
         <rect x={-num.span / 2 - 2.1} y="-7.4" width={num.span + 4.2} height="2.4" fill={m.hi} />
         <rect x={-num.span / 2 - 2.1} y="5" width={num.span + 4.2} height="2.4" fill={m.hi} />

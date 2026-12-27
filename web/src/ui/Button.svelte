@@ -33,6 +33,7 @@
   //                repaints while the phone moves); the others keep the light where it stands
   //   round        the icon alone in a circle (IconButton); label is then required
   //   full         the row's whole width; side by side in a row with the base.css .btns class
+  //   expanded, controls  it opens and folds the element with that id (aria-expanded instead of aria-pressed)
   //   label        aria-label;  icon, children: snippets
   // Callers' :global(.btn…) overrides keep working: the classes btn, full, ic and the name the caller used stay on it.
   import type { Snippet } from 'svelte';
@@ -55,6 +56,8 @@
     lit?: boolean;
     label?: string;
     haspopup?: 'menu';
+    expanded?: boolean;
+    controls?: string;
     type?: 'button' | 'submit';
     onclick?: (e: MouseEvent) => void;
     icon?: Snippet;
@@ -62,7 +65,7 @@
     menu?: MenuItem[];
   };
   let { kind = 'primary', size = 'm', destructive = false, onmedia = false, on = false, full = false, round = false, disabled = false, loading = false,
-    done = false, lit = false, label, haspopup, type = 'button', onclick, icon, children, menu }: Props = $props();
+    done = false, lit = false, label, haspopup, expanded, controls, type = 'button', onclick, icon, children, menu }: Props = $props();
 
   const action = $derived(menu && menuAction(menu, { label }));
   const single = $derived(action && !action.haspopup ? action : null);
@@ -90,7 +93,7 @@
 <!-- the caller's own name stays a class (old overrides); a glass one wears base.css's recipe itself (.glass .glass-pill) -->
 {#if !menu || action}
 <button {type} class="btn k-{look} {size} {kind === 'glass' ? '' : kind} {look === 'glass' ? 'glass glass-pill' : ''}" class:red class:ink class:onmedia class:full class:round={circular} class:loading class:done
-  disabled={off} aria-busy={loading} aria-label={action?.label ?? label} aria-haspopup={menu ? action?.haspopup : haspopup} aria-pressed={on || undefined} onclick={tap} onpointerdown={down} {@attach light}>
+  disabled={off} aria-busy={loading} aria-label={action?.label ?? label} aria-haspopup={menu ? action?.haspopup : haspopup} aria-expanded={expanded} aria-controls={expanded ? controls : undefined} aria-pressed={(expanded === undefined && on) || undefined} onclick={tap} onpointerdown={down} {@attach light}>
   <span class="fx"></span>
   {#if done}<span class="ic"><Check size={size === 's' ? 16 : 20} strokeWidth={2.4} /></span>
   {:else if single?.icon}<span class="ic"><single.icon size={size === 's' ? 18 : size === 'l' ? 24 : 20} strokeWidth={2} /></span>
@@ -114,8 +117,10 @@
   .btn.l:active:not(:disabled), .btn.full:active:not(:disabled) { transform: scale(0.985); } /* the same few px of give on a wide one */
   .full { width: 100%; }
   .l { min-height: var(--ctl-m); padding: 4px var(--s-5); font-size: var(--fs-body); line-height: 1.2; white-space: normal; text-align: center; }
-  .m { height: var(--ctl-m); padding: 0 var(--s-5); font-size: var(--fs-body); }
-  .s { height: var(--ctl-s); padding: 0 var(--s-4); font-size: var(--fs-sub); gap: 6px; }
+  /* the text's height with a floor, never a fixed height: at a large text size the button grows with its words. Not `auto`:
+     a row that stretches its items would stretch it too (the same in every control of ui/) */
+  .m { height: fit-content; min-height: var(--ctl-m); padding: 4px var(--s-5); font-size: var(--fs-body); }
+  .s { height: fit-content; min-height: var(--ctl-s); padding: 4px var(--s-4); font-size: var(--fs-sub); gap: 6px; }
   /* 36 seen, 44 to the finger: on the first child after .fx (not positioned, so the box is the button's; the button's
      own ::before and ::after are the glass's) */
   .s > :nth-child(2)::after { content: ''; position: absolute; inset: -4px 0; }

@@ -14,7 +14,7 @@
   const coin = $derived(coinOf(a));
   const medal = $derived(isMedal(a));
   // the level on a new medal: its numeral, the last level's star when that level has a name of its own (Legend);
-  // none on a one-level medal (in gold: Honor medal, Admin's rows of the manual ones)
+  // none on a one-level medal (in gold: Admin's rows of the manual ones)
   const mark = $derived.by(() => { const l = a.levels.length < 2 || !a.level ? '' : awardTier(a, a.level); return !l || /^[IVX]+$/.test(l) ? l : 'top'; });
   // a one-level one is gold; Club founder silver, as it was
   const metal = $derived((a.levels.length > 1 ? metalLetter(a) : a.code === 'club_founder' ? 's' : 'g') as Metal);

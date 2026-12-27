@@ -9,11 +9,6 @@ from .fchannel import HARM_SQL
 APPEALS_A_DAY = 3      # an author's "Send to a moderator" a day: a human's time is the scarce thing
 
 
-def appeals_left(con, uid: int) -> int:
-    """My appeals left today: the posts I sent to a moderator in the last day (a deleted one still counts)."""
-    return APPEALS_A_DAY - one(con, "SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND appealed_at > ?", uid, core.now() - 86400)[0]
-
-
 def appeal(con, v: Viewer, pid: int) -> dict:
     """The AI hid my post and I think it's wrong: it is in the moderators' queue already (mod_queue); this marks it as
     disputed and rings them. I hear as for any post they decide."""
@@ -25,8 +20,8 @@ def appeal(con, v: Viewer, pid: int) -> dict:
             raise ApiError("not_found")
         if _expired(p):  # an ask for help past its time: the next round wipes it, an appeal spent for nothing
             raise ApiError("conflict", "expired")
-        if appeals_left(con, v.id) <= 0:
-            raise ApiError("rate_limited", "appeals")
+        # counted apart from the post: one brought back can be hidden and appealed again
+        core.rate_attempt(con, v.id, "forum_appeal", APPEALS_A_DAY, 86400)
         con.execute("UPDATE fchan_posts SET appealed_at = ? WHERE id = ?", (core.now(), pid))
         # the moderators hear: a template with the count and a button into Admin, at most once an hour each (the ref);
         # all of them, an appealing moderator too (as an anonymous author they'd get no notice otherwise)

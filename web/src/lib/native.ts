@@ -5,7 +5,7 @@
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
 
-type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink';
+type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink' | 'mslink';
 interface Shell { v: number; caps: string[]; scanned?: (text: string) => boolean; tab?: (id: string) => void }
 type Kb = { postMessage(m: unknown): Promise<unknown> };
 
@@ -36,6 +36,13 @@ export const nonce = (): string => Array.from(crypto.getRandomValues(new Uint8Ar
 export async function appleToken(n: string): Promise<string | null> {
   try { return (await native.call<{ token: string } | null>('apple', { nonce: n }))?.token ?? null; }
   catch { return null; }
+}
+
+/** Apple's one-time code from its sheet: the server ends Sign in with Apple with it as the account is deleted
+ *  (logic/apple.py revoke); undefined when the sheet was closed (the deletion goes on without it) */
+export async function appleCode(): Promise<string | undefined> {
+  try { return (await native.call<{ code?: string } | null>('apple', { nonce: nonce() }))?.code; }
+  catch { return undefined; }
 }
 
 /** The scanner on top: each code read goes to onText, which says whether to close (the door keeps scanning) */
@@ -69,6 +76,13 @@ export async function telegramProof(url: string, state: string): Promise<unknown
   if (!back) return null;
   const u = new URL(back), m = u.hash.match(/tgAuthResult=([\w+/=-]+)/);
   return m && u.searchParams.get('state') === state ? tgAuthResult(m[1]) : null;
+}
+
+/** KBTU's Microsoft sign-in in the system's sign-in sheet (LoginSheet): our own /ms/go link, back from /ms.html with the
+ *  one-time claim that only this phone's session can take (server ms_claim); null: the sheet was closed */
+export async function microsoftClaim(url: string): Promise<string | null> {
+  try { return new URL((await native.call<{ url: string } | null>('mslink', { url }))?.url ?? '').searchParams.get('claim'); }
+  catch { return null; }
 }
 
 // ---- the native tab bar ('tabs'): the shell's UITabBar in place of ui/Nav.svelte's tabs (main.ts sets data-ntabs) ----

@@ -41,7 +41,6 @@ _IN = _GOING + """ AND p.user_id IN (SELECT u.id FROM users u WHERE u.banned_at 
 # the club's people not in yet (the reminders' and the organizer's list); _not_in() keeps whom the game is for
 _NOT_IN = """SELECT m.user_id FROM org_members m JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
     WHERE m.org_id = ? AND m.user_id NOT IN (""" + _IN + ")"
-_REACH = " AND u.can_dm = 1 AND u.tg_id > 0"
 
 
 def default_until(starts: int) -> int:
@@ -57,8 +56,9 @@ def _for(con, e: sqlite3.Row, uid: int) -> bool:
 
 
 def _not_in(con, e: sqlite3.Row, reach: bool = False) -> list[int]:
-    """The club's people the game is for who are not in yet (`reach`: the bot can write to them)."""
-    ids = [r[0] for r in rows(con, _NOT_IN + (_REACH if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
+    """The club's people the game is for who are not in yet (`reach`: the bot or the app's push gets to them)."""
+    from .. import push  # here: push imports logic
+    ids = [r[0] for r in rows(con, _NOT_IN + (f" AND {push.reach(now())} AND u.tg_id > 0" if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
     return ids if not e["meeting_tag"] and not e["for_board"] else [u for u in ids if _for(con, e, u)]
 
 
@@ -423,6 +423,7 @@ def _side(body: dict) -> bool:
 def write(con, v: Viewer, eid: int, body: dict) -> dict:
     """A message into one of my two threads: plain words, one line, up to MSG_MAX; MSG_DAY a day per person. The other
     one hears it from the bot: a template with no words of mine, once an hour per thread at most."""
+    apple.need_terms(con, v)
     mine = _side(body)
     text = " ".join(body["text"].split()) if isinstance(body.get("text"), str) else ""
     if not 1 <= len(text) <= MSG_MAX:
@@ -461,20 +462,21 @@ def report(con, v: Viewer, eid: int, body: dict) -> None:
         rid = -next_id(con, "santa_msgs")
         con.execute("INSERT INTO santa_msgs (id, event_id, giver_id, to_id, from_giver, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                     (rid, eid, *p, int(mine), now()))
-        players = {r[0] for r in rows(con, "SELECT user_id FROM santa_people WHERE event_id = ?", eid)} | set(p)
+        players = {r[0] for r in rows(con, "SELECT user_id FROM registrations WHERE event_id = ?", eid)} | set(p)
         notify_staff(con, [m for m in _mods(con) if m not in players], "santa_reported", f"srp:{rid}")
 
 
 _OPEN = "FROM santa_msgs WHERE text IS NULL AND done_at IS NULL"
 # what a staff member may read (args: their id twice): never a report from a game they play or a thread they are in. A
 # report names both its people: one of the pair would learn their Santa, and anyone else in the ring one more of its
-# links (in a ring of four, all of them)
-_OPEN_FOR = _OPEN + " AND ? NOT IN (giver_id, to_id) AND event_id NOT IN (SELECT event_id FROM santa_people WHERE user_id = ?)"
+# links (in a ring of four, all of them). By the sign-ups, not santa_people: that forgets who left, and everyone after 30 days
+_OPEN_FOR = _OPEN + " AND ? NOT IN (giver_id, to_id) AND event_id NOT IN (SELECT event_id FROM registrations WHERE user_id = ?)"
 
 
 def reports(con, v: Viewer) -> list[dict]:
     """Admin → Santa reports, the app's staff alone (never a club's organizer, nor anyone playing that game): each open
-    report with the whole thread and both its people, oldest first."""
+    report with the whole thread and both its people, oldest first. Each staff member's first look at a report is an
+    audit row (who and which report, never the pair or a word)."""
     _mod(v)
     out = []
     for r in rows(con, f"SELECT id, event_id, giver_id, to_id, from_giver, created_at {_OPEN_FOR} ORDER BY abs(id)", v.id, v.id):
@@ -484,6 +486,12 @@ def reports(con, v: Viewer) -> list[dict]:
                     "byGiver": bool(r["from_giver"]),
                     "msgs": [{"id": m["id"], "fromGiver": bool(m["from_giver"]), "text": m["text"], "at": m["created_at"]} for m in rows(
                         con, f"SELECT id, from_giver, text, created_at {_MSGS} AND text IS NOT NULL ORDER BY id", r["event_id"], r["giver_id"], r["to_id"])]})
+    if not out:
+        return out
+    with tx(con):  # no log row, no answer: a busy database is an error, never an unlogged look
+        for r in out:
+            if not one(con, "SELECT 1 FROM audit_log WHERE actor_id = ? AND action = 'santa_report_read' AND target = ?", v.id, f"santa_report:{r['id']}"):
+                log_action(con, v.id, "santa_report_read", f"santa_report:{r['id']}")
     return out
 
 
@@ -532,6 +540,7 @@ def drop(con, uid: int, oid: int | None = None) -> None:
         promote(con, e)
 
 
+from . import apple  # noqa: E402
 from .organizing import _staff_event  # noqa: E402  (they import core, core imports this)
 from .evlife import create_event, publish_event  # noqa: E402
 from .tgcomments import _mods  # noqa: E402

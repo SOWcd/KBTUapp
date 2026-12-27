@@ -137,7 +137,7 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
             if not r:
                 raise SystemExit("no seat")
             seats._seat_out(con, r, "removed")
-            notify(con, uid, "seat_removed", f"event:{eid}:{now()}")  # the same template as an organizer's removal
+            notify(con, uid, "seat_removed", f"event:{eid}:{now()}", seats.as_was(con, eid))  # the same template as an organizer's removal
             log_action(con, None, "unseat_by_hand", f"event:{eid}", json.dumps({"user": uid}))
         print("removed")
     else:

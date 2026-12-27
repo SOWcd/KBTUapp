@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import { power } from '../../lib/state/power.svelte';
   import { theme } from '../../lib/state/theme.svelte';
-  import { makeRibbon } from './ribbon';
+  import { makeRibbon, nextPose } from './ribbon';
 
   let { size = 240, energy = 0, hold = false }: { size?: number; energy?: number; hold?: boolean } = $props();
   let canvas = $state<HTMLCanvasElement>();
@@ -11,6 +11,7 @@
   let inView = $state(false);
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
   let phase = 0;
+  const pose = nextPose(); // one for the whole opening, its Back included
   let draw = $state<ReturnType<typeof makeRibbon>>();
   $effect(() => {
     const ctx = canvas?.getContext('2d');
@@ -18,7 +19,7 @@
     const pixels = Math.round(size * Math.min(window.devicePixelRatio || 1, 1.5));
     canvas.width = canvas.height = pixels;
     ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
-    draw = makeRibbon(ctx, size);
+    draw = makeRibbon(ctx, size, pose);
   });
 
   $effect(() => {

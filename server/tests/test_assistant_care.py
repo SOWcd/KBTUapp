@@ -98,7 +98,7 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
         assert "care: true only when" in msgs[0]["content"] and NOT_CARE[0] in msgs[0]["content"]  # the rule, with its hyperbole
         return json.dumps(said), "x"
     monkeypatch.setattr(llm, "chat", model)
-    ask = lambda q="where is the gym?": c.post("/api/assistant", headers=tma(1), json={"q": q})  # noqa: E731
+    ask = lambda q="when is the gym open?": c.post("/api/assistant", headers=tma(1), json={"q": q})  # noqa: E731
     count = lambda t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: E731
 
     # the model flags care: only the verified fixed card; no topic, no vote, nothing kept but the week's count
@@ -134,6 +134,8 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assert vote(ask(Q).json(), consent="old", send=True).status_code == 400
     assert vote(ask(Q).json(), **no).json() == {"sent": False} and vote(ask(Q).json()).json() == {"sent": False}
     assert choice() is False and count("assist_sent") == 0
+    saved = c.patch("/api/me", headers=tma(1), json={"showGoing": False}).json()
+    assert saved["settings"]["showGoing"] is False and saved["kriDislike"] is False
     assert c.delete("/api/me/dislike", headers=tma(1)).json() == {"yes": False} and choice() is None
     con.execute("DELETE FROM assist_marks WHERE kind != 'unknown'")
     con.execute("DELETE FROM assist_votes")
@@ -186,4 +188,25 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assistant.sweep(con)
     assert count("assist_marks") + count("assist_sent") + count("assist_votes") == 0
     assert con.execute("SELECT SUM(n) FROM assist_care").fetchone()[0] == 30
+    con.close()
+
+
+def test_distress_gets_the_card_at_once(env, con, monkeypatch):
+    # words of distress: the help card with no model asked, no read and none of the day's allowance spent, even at its end
+    c, cfg = env
+    login(c, 1, "ann")
+    _board_on(c, cfg)
+    assistant_quota._HITS.clear()
+
+    async def model(*a, **k):
+        raise AssertionError("the model was asked")
+    monkeypatch.setattr(llm, "chat", model)
+    monkeypatch.setattr(assistant_quota, "A_DAY", 0)
+    for path in ("/api/assistant", "/api/assistant/stream"):
+        r = c.post(path, headers=tma(1), json={"q": CARE[0]})
+        got = r.json() if path == "/api/assistant" else json.loads(r.text.split("data: ")[-1])["answer"]
+        assert got == {"text": "", "actions": [], "care": True, "help": texts.HELP_CARD["ru"]}
+    # the stream's first events: no step to wait through, the card at once (nothing for Stop to cut short)
+    assert [json.loads(x)["type"] for x in r.text.split("data: ")[1:]] == ["thought", "done"]
+    assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
     con.close()

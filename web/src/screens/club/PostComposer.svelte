@@ -5,7 +5,7 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import { api, ApiErr, type Id, type Media, type Post, type PostPatch, type PostTag } from '../../lib/api';
-  import { session } from '../../lib/state/session.svelte';
+  import { areaOn, session } from '../../lib/state/session.svelte';
   import { data, phrase, loadNews, loadCastings } from '../../lib/state/data.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -15,7 +15,7 @@
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import { POST_TAGS, castingOn } from '../../lib/posts';
   import { dateInput, fromInputs, nowTs, time } from '../../lib/time';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { haptic } from '../../lib/tg';
   import { burst } from '../../ui/burst';
   import Sheet from '../../ui/Sheet.svelte';
@@ -63,12 +63,24 @@
     : Number.isNaN(castFrom) || Number.isNaN(castTo) ? t('casting.needWhen')
     : castTo <= castFrom ? sw('ed.endEarly') : castTo - castFrom > 14 * 86400 || castTo <= nowTs() ? t('casting.badTime') : null);
   const noPlace = $derived(castShown && place.trim().length < 2);
+  // with a last day it goes to the club's followers, and a Head may mark it (server newsfeed.IMPORTANT); a casting or a post to
+  // every club keeps the members' message above
+  const followed = $derived(areaOn('importantNews') && !isCasting && (was ? was.audience === 'public' : !(broadcast && toClubs)));
+  const canMark = $derived(followed || important || was?.tag === 'important');
+  const label = $derived(tag === 'important' && !canMark ? null : tag);
+  const hadDay = was?.importantUntil ? dateInput(was.importantUntil) : '';
+  let day = $state(hadDay);
+  const firstDay = () => dateInput(nowTs() + 3 * 3600); // from 21:00 today is too late (server newsfeed._until)
+  const dated = $derived(followed && label === 'important');
+  // an older important post without a day may stay so
+  const noDay = $derived(dated && (day ? day !== hadDay && day < firstDay() : was?.tag !== 'important' || !!hadDay));
   const patch = $derived.by(() => {
     const p: PostPatch = {};
     if (!was) return p;
     if (title.trim() !== was.title) p.title = title.trim();
     if (body.trim() !== was.body) p.body = body.trim();
-    if (tag !== was.tag) p.tag = tag;
+    if (label !== was.tag) p.tag = label;
+    if (dated && day && day !== hadDay) p.importantUntil = fromInputs(day, '12:00');
     if ((photo?.url ?? null) !== (was.photo?.url ?? null)) p.photoId = photo?.id ?? null;
     if (pinned !== was.pinned) p.pinned = pinned;
     if (wasCast && castShown && (castFrom !== wasCast.from || castTo !== wasCast.to || place.trim() !== wasCast.place)) p.casting = { from: castFrom, to: castTo, place: place.trim() };
@@ -82,7 +94,7 @@
   let tried = $state(false);
   const noTitle = $derived(title.trim().length < 2);
   const needTitle = () => { tried = true; haptic.error(); titleBox?.querySelector('input')?.focus(); return noTitle; };
-  const castWrong = () => { if (castErr || noPlace) { tried = true; haptic.error(); return true; } return false; };
+  const castWrong = () => { if (castErr || noPlace || noDay) { tried = true; haptic.error(); return true; } return false; };
 
   async function pickPhoto(ev: Event) {
     const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
@@ -100,16 +112,17 @@
     busy = true;
     try {
       if (was) Object.assign(was, await api.updatePost(was.id, patch)); // update an open story or club page in place
-      else await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: tag as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
+      else await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: label as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
+        ...(dated ? { importantUntil: fromInputs(day, '12:00') } : {}),
         ...(isCasting ? { casting: { from: castFrom, to: castTo, place: place.trim() } } : {}) });
       leaving = true;
       haptic.ok();
       if (was) say(phrase('post.saved'), 'sparkles_3d');
-      else { burst(); say(t('post.published'), 'party_popper_3d'); }
+      else { burst(); say(sw('post.published'), 'party_popper_3d'); }
       void loadNews();
       if (isCasting) void loadCastings();
       close(overlay.id);
-    } catch (e) { haptic.error(); say(t(!was && e instanceof ApiErr ? e.message === 'link_title' ? 'post.linkTitle' : e.message === 'ascent' ? 'post.locked' : e.message === 'casting_live' ? 'casting.oneLive' : 'common.error' : 'common.error'), 'warning_3d'); }
+    } catch (e) { haptic.error(); const why = e instanceof ApiErr ? e.message : ''; say(why === 'important_week' ? sw('post.importantWeek') : why === 'important_day' ? sw('post.needDay') : t(!was && e instanceof ApiErr ? e.message === 'link_title' ? 'post.linkTitle' : e.message === 'ascent' ? 'post.locked' : e.message === 'casting_live' ? 'casting.oneLive' : 'common.error' : 'common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
 
@@ -117,13 +130,13 @@
   let leaving = false;
   const hold = () => !leaving && (was ? changed : !!(title.trim() || body.trim() || photo || place.trim()));
   async function onhold() {
-    if (await sheets.ask({ title: t('post.discard'), text: t('post.discardText'), ok: t('post.leave'), cancel: t('common.cancel'), danger: true })) { leaving = true; close(overlay.id); }
+    if (await sheets.ask({ title: sw('post.discard'), text: sw('post.discardText'), ok: sw('post.leave'), cancel: t('common.cancel'), danger: true })) { leaving = true; close(overlay.id); }
   }
 </script>
 
 {#snippet castSwitch()}<Group><Row title={t('casting.mark')} accessory="switch" checked={isCasting} onchange={(on) => (isCasting = on)} /></Group>{/snippet}
 
-<Sheet {overlay} icon={SquarePen} full title={was ? t('post.edit') : t('post.new')} {hold} {onhold}>
+<Sheet {overlay} icon={SquarePen} full title={was ? t('post.edit') : sw('post.new')} {hold} {onhold}>
   <!-- before the Ascent's step a club writes no news, but a casting is open to every club -->
   {#if locked && !isCasting}
     <div class="stack">
@@ -137,19 +150,19 @@
       <p class="from"><OrgLogo org={club} size={22} /><b>{club.name}</b></p>
     {/if}
     <!-- an event announces itself in News once published: no post for it as well -->
-    {#if !was && events}<Group><Row icon={CalendarPlus} title={t('post.eventTip')} accessory="chevron" onclick={() => sheets.editor(pick)} /></Group>{/if}
+    {#if !was && events}<Group><Row icon={CalendarPlus} title={sw('post.eventTip')} accessory="chevron" onclick={() => sheets.editor(pick)} /></Group>{/if}
 
     {#if photo}
       <div class="shot"><img draggable="false" src={photo.url} alt="" /><span class="rm"><IconButton icon={X} kind="glass" size="s" label={sw('ed.photoRemove')} onclick={() => (photo = null)} /></span></div>
     {:else}
       <label class="add" class:busy={uploading}>
-        <ImagePlus size={24} /><span>{t('post.photo')}</span>
+        <ImagePlus size={24} /><span>{sw('post.photo')}</span>
         <input type="file" accept="image/*" onchange={pickPhoto} disabled={uploading} />
       </label>
     {/if}
 
-    <div bind:this={titleBox}><Field label={t('post.title')} bind:value={title} maxlength={120} error={tried && noTitle ? t('post.needTitle') : undefined} /></div>
-    <Field label={t('post.text')} multiline rows={3} bind:value={body} maxlength={2000} placeholder={t('post.body')} />
+    <div bind:this={titleBox}><Field label={sw('post.title')} bind:value={title} maxlength={120} error={tried && noTitle ? sw('post.needTitle') : undefined} /></div>
+    <Field label={sw('post.text')} multiline rows={3} bind:value={body} maxlength={2000} placeholder={t('post.body')} />
 
     {#if !was}{@render castSwitch()}{/if}
     {#if castShown}
@@ -163,27 +176,32 @@
       <Field label={t('casting.place')} bind:value={place} maxlength={80} placeholder={t('casting.placeHint')} error={tried && noPlace ? t('casting.needPlace') : undefined} />
     {/if}
 
-    <span class="lbl">{t('post.tag')}</span>
+    <span class="lbl">{sw('post.tag')}</span>
     <div class="wrap">
-      <Chip selected={tag === null} onclick={() => (tag = null)}>{t('post.noTag')}</Chip>
-      {#each POST_TAGS.filter((x) => x !== 'important' || important || was?.tag === x) as x (x)}<Chip selected={tag === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
+      <Chip selected={label === null} onclick={() => (tag = null)}>{sw('post.noTag')}</Chip>
+      {#each POST_TAGS.filter((x) => x !== 'important' || canMark) as x (x)}<Chip selected={label === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
     </div>
-    {#if tag === 'important' && !was && !(broadcast && toClubs)}<p class="hint">{t('post.importantNote')}</p>{/if}
+    {#if dated}
+      <DateField label={sw('post.lastDay')} bind:value={day} min={firstDay()} bad={tried && noDay} />
+      {#if tried && noDay}<p class="err">{sw('post.needDay')}</p>{/if}
+      {#if !hadDay}<p class="hint">{sw('post.importantFollow')}</p>{/if}
+    {/if}
+    {#if label === 'important' && important && !was && !(broadcast && toClubs)}<p class="hint">{sw('post.importantNote')}</p>{/if}
 
     {#if broadcast && !was}
-      <span class="lbl">{t('post.audience')}</span>
-      <Segmented items={[{ value: 'clubs', label: t('post.toClubs') }, { value: 'public', label: t('post.toPublic') }]} value={toClubs ? 'clubs' : 'public'} label={t('post.audience')}
+      <span class="lbl">{sw('post.audience')}</span>
+      <Segmented items={[{ value: 'clubs', label: sw('post.toClubs') }, { value: 'public', label: sw('post.toPublic') }]} value={toClubs ? 'clubs' : 'public'} label={sw('post.audience')}
         onchange={(v) => (toClubs = v === 'clubs')} />
-      {#if toClubs}<p class="hint">{t('post.clubsNote')}</p>{/if}
+      {#if toClubs}<p class="hint">{sw('post.clubsNote')}</p>{/if}
     {/if}
 
-    <Group footnote={t('post.pinNote')}><Row title={t('post.pin')} accessory="switch" checked={pinned} onchange={(on) => (pinned = on)} /></Group>
+    <Group footnote={sw('post.pinNote')}><Row title={sw('post.pin')} accessory="switch" checked={pinned} onchange={(on) => (pinned = on)} /></Group>
   </div>
   {/if}
 
   {#snippet footer()}
     {#if locked && !isCasting}<!-- no button: nothing to write yet -->
-    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || (was ? !changed : !(title.trim() || body.trim() || photo))} onclick={submit}>{was ? t('common.save') : t('post.publish')}</Button>{/if}
+    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || (was ? !changed : !(title.trim() || body.trim() || photo))} onclick={submit}>{was ? t('common.save') : sw('post.publish')}</Button>{/if}
   {/snippet}
 </Sheet>
 

@@ -123,6 +123,14 @@ def ev_row(con, id: int = 1, org: int = 1, *, start: int | None = None, ends: in
     return id
 
 
+def push_only(con, uid: int, at: int | None = None) -> None:
+    """The bot can't write to them, a live app token can (an Apple-only account, or a blocked bot)."""
+    at = at or int(time.time())
+    con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (uid,))
+    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)", (f"s{uid}".encode(), uid, at, at))
+    con.execute("INSERT INTO push_devices (token, session, user_id, consent, created_at) VALUES (?, ?, ?, 'x', ?)", (f"t{uid}", f"s{uid}".encode(), uid, at))
+
+
 def api_code(fn, *args) -> str:
     """The ApiError code fn(*args) raises."""
     with pytest.raises(ApiError) as e:

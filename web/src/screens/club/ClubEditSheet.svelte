@@ -14,7 +14,7 @@
   import LinksEdit from '../../ui/LinksEdit.svelte';
   import { linkUrl, linkDraft, type LinkDraft } from '../../lib/social';
   import { haptic } from '../../lib/tg';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import Sheet from '../../ui/Sheet.svelte';
   import Pane from '../../ui/Pane.svelte';
   import PencilLine from '@lucide/svelte/icons/pencil-line';

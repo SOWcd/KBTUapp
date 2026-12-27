@@ -11,6 +11,7 @@ import httpx
 TELEGRAM_PAGE = ("t.me",)
 TELEGRAM_FILES = ("telesco.pe", "cdn-telegram.org")
 TIKTOK_FILES = ("tikwm.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com")
+ANYWHERE = ("*",)  # any host: for a link staff paste (eventpage.py); the scheme and address checks stand as for the rest
 TIMEOUT = 30   # seconds for one step of a request: the name lookup, connecting, each read
 DEADLINE = 60  # seconds for a whole fetch however slowly its bytes arrive (a server can trickle a byte per step)
 
@@ -32,7 +33,7 @@ def public(address: str) -> bool:
 
 def host_allowed(host: str, hosts: tuple[str, ...]) -> bool:
     host = host.lower()
-    return any(host == h or host.endswith("." + h) for h in hosts)
+    return any(h == "*" or host == h or host.endswith("." + h) for h in hosts)
 
 
 def allowed(url: str | httpx.URL, hosts: tuple[str, ...]) -> bool:
@@ -90,8 +91,15 @@ async def fetch(http: httpx.AsyncClient, url: str, hosts: tuple[str, ...], cap: 
                 types: tuple[str, ...] = (), seconds: float = DEADLINE) -> bytes | None:
     """The body if it is 200, at most `cap` bytes as counted on arrival (whatever Content-Length said), of one of
     `types`, and complete within `seconds`; otherwise None."""
+    got = await fetch_at(http, url, hosts, cap, form=form, types=types, seconds=seconds)
+    return got[0] if got else None
+
+
+async def fetch_at(http: httpx.AsyncClient, url: str, hosts: tuple[str, ...], cap: int, *, form: dict | None = None,
+                   types: tuple[str, ...] = (), seconds: float = DEADLINE, headers: dict | None = None) -> tuple[bytes, str] | None:
+    """fetch, with the address the redirects ended at (a page's own relative links start there)."""
     try:
-        async with asyncio.timeout(seconds), stream(http, url, hosts, form=form) as r:
+        async with asyncio.timeout(seconds), stream(http, url, hosts, form=form, media_headers=headers) as r:
             if r is None or r.status_code != 200 or int(r.headers.get("content-length", 0)) > cap or not typed(r, types):
                 return None
             buf = bytearray()
@@ -99,6 +107,6 @@ async def fetch(http: httpx.AsyncClient, url: str, hosts: tuple[str, ...], cap: 
                 if len(buf) + len(chunk) > cap:
                     return None
                 buf.extend(chunk)
-            return bytes(buf)
+            return bytes(buf), str(r.request.url.copy_with(host=r.request.headers["Host"]))  # the pinned address back to its name
     except (OSError, ValueError, httpx.HTTPError, httpx.InvalidURL):  # TimeoutError is an OSError
         return None

@@ -42,6 +42,8 @@ def rate_event(con, v: Viewer, eid: int, score: object, comment: object) -> dict
     if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 5:
         raise ApiError("bad_input")
     text = str(comment or "").strip()[:300]
+    if text:
+        apple.need_terms(con, v)
     with tx(con):
         e = _event(con, v, eid)
         if not _rating_view(con, v, e, False)["canRate"]:
@@ -120,7 +122,7 @@ PHOTO_REPORT_AT = 3                              # the third photo tells everyon
 # PHOTO_HIDE people and not kept by a moderator, it's out. A photo taken down is out of event_photos altogether.
 PHOTO_HIDE = 3  # three different people
 PHOTO_SHOWN = f"""f.id NOT IN (SELECT r.target_id FROM reports r WHERE r.target = 'photo' AND r.status = 'open' GROUP BY r.target_id
-                         HAVING (COUNT(DISTINCT r.reporter_id) >= {PHOTO_HIDE}  -- for everyone, unless a moderator already kept it
+                         HAVING (COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM students st WHERE st.user_id = r.reporter_id AND st.manual = 0) THEN r.reporter_id END) >= {PHOTO_HIDE}  -- for everyone, unless a moderator already kept it
                                  AND NOT EXISTS (SELECT 1 FROM reports k WHERE k.target = 'photo' AND k.target_id = r.target_id AND k.status = 'dismissed'))
                              OR SUM(r.reporter_id = ?) > 0)"""
 
@@ -180,6 +182,7 @@ def attach_album_photo(con, eid: int, fid: int, uid: int) -> None:
 
 
 def add_album_photo(con, v: Viewer, eid: int, saved: dict) -> dict:
+    apple.need_terms(con, v)
     e = _event(con, v, eid)
     with tx(con):  # the room counted with the insert: two uploads at once never pass the caps together
         if _album_room(con, v, e) <= 0:
@@ -215,6 +218,7 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
     """An organizer's update (Head+): pinned under the event's title for everyone,
     and the bot tells the people going, holding a seat or waiting — with our template, never the organizer's words.
     Three a day per event at most, so it stays news and never spam."""
+    apple.need_terms(con, v)
     e = _staff_event(con, v, eid, "events")
     text = str(body or "").strip()
     if e["status"] != "published" or not 2 <= len(text) <= 300 or text.startswith("📍 →"):  # that opening is a move's own line
@@ -246,7 +250,7 @@ def delete_update(con, v: Viewer, eid: int, uid: int) -> None:
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
 # when a function runs
-from . import core, gallery  # noqa: E402
+from . import apple, core, gallery  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .cohosts import ACCEPTED  # noqa: E402
 from .seats import _event, end_of, notify, sees_school  # noqa: E402

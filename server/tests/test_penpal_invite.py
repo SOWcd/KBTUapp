@@ -42,7 +42,7 @@ def batch(cfg, con, handler):
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("col", sorted({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}))
+@pytest.mark.parametrize("col", sorted(({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}) - {"n_outside"}))
 def test_every_off_switch_blocks_queue_and_delivery(invite, col):
     _, cfg, con = invite
     uid = uid_of(con, 10)
@@ -54,6 +54,13 @@ def test_every_off_switch_blocks_queue_and_delivery(invite, col):
     m = outbox._due(con)[0]
     con.execute(f"UPDATE users SET {col} = 0 WHERE id = ?", (uid,))
     assert outbox._take(con, m, True) is None  # stale due-row must not bypass the new preference
+
+
+def test_the_outside_switch_starts_off_and_blocks_nothing(invite):
+    _, cfg, con = invite
+    assert con.execute("SELECT n_outside FROM users WHERE id = ?", (uid_of(con, 10),)).fetchone()[0] == 0
+    queue(cfg, con)
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'penpal_invite'").fetchone()
 
 
 def test_never_joined_only_and_no_generic_bypass(invite, capsys):

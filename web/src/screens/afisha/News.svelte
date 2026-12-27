@@ -23,15 +23,16 @@
   import { player } from '../../lib/embed';
   import NewsVideo from './NewsVideo.svelte';
   import { api, type Post } from '../../lib/api';
-  import { session, loadMe } from '../../lib/state/session.svelte';
+  import { areaOn, session, loadMe } from '../../lib/state/session.svelte';
   import { cancelCasting, data, loadNews, loadPublicPosts, phrase } from '../../lib/state/data.svelte';
   import { say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
-  import { ago } from '../../lib/time';
+  import { ago, dayMonth } from '../../lib/time';
   import { castingOn, sourceName, tagName } from '../../lib/posts';
   import { focusPos } from '../../lib/photo';
   import { screenful } from '../../lib/screenful.svelte';
+  import { inApp } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { compact } from '../../lib/chats';
   import OrgLogo from '../../ui/OrgLogo.svelte';
@@ -108,6 +109,10 @@
     live = id;
   }
   const failClip = (id: number) => { if (live === id) { live = null; say(t('common.error'), 'warning_3d'); } };
+  function unfold(p: Post) {
+    open = new Set([...open, p.id]);
+    if (areaOn('importantNews') && !p.read && student) { p.read = true; api.readPosts([p.id]).catch(() => {}); } // opened: the bot needn't tell of it, though it became important after this list loaded
+  }
   const long = (body: string) => body.length > 220 || body.split('\n').length > 4;
   // a last line that is only a link with its button below shows as the button alone: a club's YouTube video (its body
   // is only that link, server youtube.py) or Instagram post (the caption, then its link, server instagram.py)
@@ -140,7 +145,7 @@
         { label: p.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin(p) }] : []),
       ...(p.canEdit && p.casting && castingOn(p.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(p) }] : []),
       // anyone but its own club's writers: the one report sheet
-      ...(!p.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: () => sheets.report('post', p.id, p.title) }] : []),
+      ...(!p.canEdit && (session.me?.student || inApp) ? [{ label: t('cm.report'), icon: Flag, onselect: () => sheets.report('post', p.id, p.title) }] : []),
       ...(p.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown(p) }] : []),
   ];
   // the club's Head+: one pinned post per club, on top of its news; the lists reload in the server's order
@@ -173,7 +178,7 @@
       <span class="who"><b class="ellipsis">{nameOf(p.org)}</b><i><span class="when">{#if !cast}{why(p)}{/if}{ago(p.createdAt)}{#if sourceName(p)}{' · ' + sourceName(p)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</span>{#if p.pinned}<span class="pinned"><Pin size={12} />{t('news.pinned')}</span>{/if}</i></span>
       {#if cast && !p.read}<Tag tone="accent">{t('news.new')}</Tag>{/if}
       {#if p.tag}<Tag tone={p.tag === 'important' ? 'warning' : 'accent'}>{tagName(p.tag)}</Tag>{/if}
-      {#if p.canEdit || p.canDelete || session.me?.student}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}
+      {#if p.canEdit || p.canDelete || session.me?.student || inApp}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}
     </header>
     {#if p.casting}<CastingBlock casting={p.casting} />{/if}
     <!-- the card crops it: a tap shows it whole -->
@@ -181,9 +186,10 @@
     {:else if p.photo}{@const ph = p.photo}<button class="pic" aria-label={p.title} onclick={() => sheets.photos([{ ...ph, id: ph.id ?? -p.id, by: null, mine: true, canDelete: false }], 0)}>
       <img draggable="false" src={ph.url} alt="" loading="lazy" decoding="async" style:object-position={focusPos(ph)} /></button>{/if}
     <h3 class="tt">{#if rich}<RichText text={p.title} entities={p.titleFmt} />{:else}{p.title}{/if}</h3>
+    {#if p.importantUntil}<p class="t-foot">{t('news.lastDay', { day: dayMonth(p.importantUntil) })}</p>{/if}
     {#if body}
       <p class="bd" class:fold={long(body) && !open.has(p.id)}>{#if rich}<RichText text={body} entities={p.fmt} />{:else}<Linked text={body} />{/if}</p>
-      {#if long(body) && !open.has(p.id)}<span class="unfold"><Button kind="plain" size="s" onclick={() => (open = new Set([...open, p.id]))}>{t('news.more')}</Button></span>{/if}
+      {#if long(body) && !open.has(p.id)}<span class="unfold"><Button kind="plain" size="s" onclick={() => unfold(p)}>{t('news.more')}</Button></span>{/if}
     {/if}
     {#if !rich}<div class="vl">{#each videoLinks(p.body) as l (l.url)}<Button kind="tinted" size="s" onclick={() => openLink(l.url)}>{#snippet icon()}<SocialIcon kind={l.kind} size={16} />{/snippet}{l.label}</Button>{/each}</div>{/if}
     {#if p.tg}
@@ -275,8 +281,8 @@
   .bd.fold { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .unfold { align-self: flex-start; margin: -6px 0 0 calc(-1 * var(--s-2)); }
   .re { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-  /* my reaction: Button's calm "on" with the count in the accent */
-  .re :global(.btn[aria-pressed='true'] .lbl) { color: var(--accent-text); }
+  /* my reaction: in ink, as a chosen chip */
+  .re :global(.btn[aria-pressed='true']) { background: var(--text); color: var(--bg); }
   .re .cm { display: flex; margin-left: auto; }
   .tgf { flex-wrap: wrap; row-gap: 6px; }
   .tge { font-size: var(--fs-card); line-height: 1; }

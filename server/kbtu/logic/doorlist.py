@@ -27,13 +27,30 @@ def pending_count(con, v: Viewer, eid: int) -> dict:
     return {**guests.pending_count(con, eid), "list": guests.door_list(con, eid, can(con, v, e["org_id"], "events"))}
 
 
-def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, came: object = True) -> dict:
-    """The door taps a name on the organizers' list (guests.tick), within the door's window."""
+def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, came: object = True, at: object = None) -> dict:
+    """The door taps a name on the organizers' list (guests.tick), within the door's window. at: when the check-in
+    being taken back was made (another helper's newer one stays)."""
     with tx(con):
         e = _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
         if not e["guest_list"] or _admission_shut(con, e, core.now()):
             raise ApiError("closed")
-        return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, came is not False)
+        if came is False:  # taken back only for a while, as a check-in by name (undo_checkin)
+            g = one(con, "SELECT came_at FROM event_guests WHERE event_id = ? AND door_key = ? AND came_at IS NOT NULL", eid, str(key))
+            if g and (g[0] <= core.now() - UNDO or at is not None and g[0] != at):
+                raise ApiError("conflict")
+            if str(key) in guests.scanned(con, eid):  # their own scan proves it, as a ticket's (undo_checkin); a wrong row is unlinked on the board
+                raise ApiError("conflict")
+            _off_rolls(con, eid, f"#g{key}")
+        return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, None if came is None else came is not False)
+
+
+def _off_rolls(con, eid: int, row: str) -> None:
+    """A check-in taken back leaves the event's roll calls too: `row` (roll._seed's '#u<id>' or '#g<key>') is on nobody."""
+    keys = [k for (k,) in rows(con, """SELECT x.door_key FROM qr_expected x JOIN qr_sessions s ON s.id = x.session_id
+        WHERE x.email = ? AND s.roll_event_id = ?""", row, eid)]
+    for k in keys:
+        con.execute("DELETE FROM qr_hand_marks WHERE who = ?", (f"x{k}",))
+        con.execute("UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE list_key = ? AND session_id = (SELECT session_id FROM qr_expected WHERE door_key = ?)", (k, k))
 
 
 class _Preview(Exception):
@@ -43,9 +60,9 @@ class _Preview(Exception):
 LISTS_A_DAY = 30  # saved guest lists per event per day (each one rewrites the door's list)
 
 
-def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
+def guest_list(con, v: Viewer, eid: int, table: object, save: object, dropped: object = None) -> dict:
     """The organizers' own guest list from Studio (guests.load), for the host's organizers (the events right): a list
-    turns the event into a guest-list one, takes every unlisted sign-up's seat (paid ones too) and hands out tickets,
+    turns the event into a guest-list one, preserves paid seats and check-ins, and hands out tickets,
     so never a door helper's or a co-host's team's, who only run the door.
     Without `save` the same work runs and is rolled back: the preview's numbers are exactly what saving does."""
     def check() -> None:
@@ -53,6 +70,8 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
         if e["status"] == "cancelled" or e["hidden_at"] or e["memo_only"] or end_of(e) <= core.now():
             raise ApiError("closed")
 
+    if dropped is not None and (type(dropped) is not int or dropped < 0):
+        raise ApiError("bad_input")
     if save is not True:
         check()
         core.rate_attempt(con, v.id, "guest_list_preview", 40)  # the preview transaction below rolls back
@@ -65,6 +84,8 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
             out = guests.load(con, eid, table)
             if save is not True:
                 raise _Preview(out)
+            if dropped is not None and out["dropped"] > dropped:  # None: a tab opened before Dec 27 sends no count
+                raise ApiError("conflict", "changed")  # roll back every ticket and outbox write; preview again
             log_action(con, v.id, "guest_list", f"event:{eid}", json.dumps({"rows": out["rows"], "removed": out["removed"]}))
             return out
     except _Preview as p:
@@ -186,15 +207,18 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
         return _door_answer(con, v, e, r, t)
 
 
-def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
+def undo_checkin(con, v: Viewer, eid: int, uid: int, at: int | None = None) -> None:
     """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). The levels
-    it brought fall back (_uncame)."""
+    it brought fall back (_uncame). at: when it was made (another helper's newer one stays)."""
     with tx(con):
         _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
-        r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
-                eid, uid, core.now() - UNDO)
+        r = one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?
+            AND checked_in_at = COALESCE(?, checked_in_at)""", eid, uid, core.now() - UNDO, at)
         if not r:
             raise ApiError("conflict")
+        _off_rolls(con, eid, f"#u{uid}")
+        from .. import roll  # imports logic: here, not at the top
+        roll.seatless(con, eid, uid)  # a badge scan may have put them on a pasted name
         _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
             updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
 

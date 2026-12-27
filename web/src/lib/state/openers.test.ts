@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     api: new Proxy({}, { get: (_, k: string) => (...a: unknown[]) => { log.push([`api.${k}`, ...a]); return Promise.resolve(answers[k]); } }),
   };
 });
-vi.mock('./sheets', () => ({ sheets: h.sheets }));
+vi.mock('./sheets', async (real) => ({ ...(await real<typeof import('./sheets')>()), sheets: h.sheets }));
 // the chunks a link opens itself (lazy() is real: it opens them with their stat and key)
 vi.mock('../../screens/sheets/EventSheet.svelte', () => ({ default: 'EventSheet' }));
 vi.mock('../../screens/sheets/PersonSheet.svelte', () => ({ default: 'PersonSheet' }));
@@ -35,22 +35,27 @@ vi.mock('./session.svelte', () => ({
 vi.mock('./ui.svelte', () => ({ ui: h.ui, coming: { n: 0 }, say: h.rec('say'), open: (...a: unknown[]) => h.rec('open')(...a.slice(0, 4)) }));
 vi.mock('./subjects.svelte', () => ({ loadSubjects: () => Promise.resolve() }));
 vi.mock('./channel.svelte', () => ({ channel: h.channel }));
+vi.mock('./going', () => ({ keepRef: h.rec('keepRef'), askDm: h.rec('askDm') }));
+vi.mock('./lists', () => ({ loadMyCard: () => Promise.resolve() }));
 vi.mock('./data.svelte', () => ({
-  keepRef: h.rec('keepRef'),
-  loadMyCard: () => Promise.resolve(),
+  loadAfisha: () => Promise.resolve(),
+  data: { orgs: [{ id: 5, round: { id: 50, quick: true, applied: false } }] },
   eventDetails: (id: number) => { h.log.push(['eventDetails', id]); return h.detailsFail ? Promise.reject(new Error('gone')) : Promise.resolve(); },
 }));
 vi.mock('../api', async () => ({ api: h.api, ApiErr: (await import('../api/errors')).ApiErr, staffEvents: new Set() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k }));
 vi.mock('../tg', () => ({ get inTelegram() { return h.tg.in; }, haptic: { ok: () => {}, error: () => {} }, tgTry: () => {} }));
+vi.mock('../marks', () => ({ askMarks: () => Promise.resolve() }));
 vi.mock('../teamConsent', () => ({ setTeamConsent: h.rec('setTeamConsent') }));
 vi.mock('../perms', () => ({ may: (m: { role: string } | undefined) => m?.role === 'president' }));
 vi.mock('../awards', () => ({ achItem: (a: { code: string }) => `item:${a.code}` }));
+vi.mock('../clubchat', () => ({ joinClubChat: h.rec('joinClubChat') }));
 vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
 
-import { chunks, openDeepLink, openers, resumeGame, warm } from './openers';
+import { chunks, lazy, openDeepLink, openers, resumeGame, warm } from './openers';
+import { riseFrom, takeRise } from './sheets';
 
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
@@ -99,11 +104,11 @@ const cases: [string, unknown[][], string?][] = [
   ['apl_5', [['sheets.myAppeal', 5]], 'forum'],
   ['ask_5', [['sheets.myAsk', 5]], 'profile'],
   ['ph_5', [['sheets.event', 5, null, true]]],
-  ['cp_5', [['asStudent'], ['sheets.comments', 'post', 5, 'cm.title']]],
-  ['cm_5', [['sheets.event', 5], ['asStudent'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
-  ['aw_init26f', [['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
+  ['cp_5', [['asStudent', 'cp_5'], ['sheets.comments', 'post', 5, 'cm.title']]],
+  ['cm_5', [['sheets.event', 5], ['asStudent', 'cm_5'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
+  ['aw_init26f', [['asStudent', 'aw_init26f'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent', 'aw_init26f'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent', 'aw_first_in'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
   [`vh_${H32}`, [['asStudent', `vh_${H32}`], ['app.takeDoor', H32]]],
@@ -111,13 +116,14 @@ const cases: [string, unknown[][], string?][] = [
   ['fp_5', [], 'forum'],
   [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],
   ['sj_0123abcdef', [['sheets.subject', '0123abcdef']]],
-  ['fa_5', [['asStudent'], ['sheets.forum', 5]]],
+  ['fa_5', [['asStudent', 'fa_5'], ['sheets.forum', 5]]],
+  [`l_${H10}`, [['api.refer', H10, 'l']]],
   [`r_${H10}`, [['api.refer', H10, 'r'], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
-  ['ce_5', [['asStudent'], ['sheets.clubEdit', 5, 'chats']]],
-  ['rc_5', [['asStudent'], ['sheets.roundApply', 5, 'link']]],
-  ['iv_5', [['asStudent'], ['sheets.roundApply', 5, 'bot']]],
-  ['tc_5', [['asStudent'], ['open', 'EventSheet', { id: 5 }, 'sheet.event', undefined], ['setTeamConsent', true]]],
-  ['memo_5', [['asStudent'], ['sheets.memo', 5]]],
+  ['ce_5', [['asStudent', 'ce_5'], ['sheets.clubEdit', 5, 'chats']]],
+  ['rc_5', [['asStudent', 'rc_5'], ['sheets.roundApply', 5, 'link']]],
+  ['iv_5', [['asStudent', 'iv_5'], ['sheets.roundApply', 5, 'bot']]],
+  ['tc_5', [['asStudent', 'tc_5'], ['open', 'EventSheet', { id: 5 }, 'sheet.event', undefined], ['setTeamConsent', true]]],
+  ['memo_5', [['asStudent', 'memo_5'], ['sheets.memo', 5]]],
   ['ev_5', [['sheets.event', 5]]],
   [`ev_5_${H10}`, [['keepRef', 5, H10], ['api.refer', H10, 'ev_5'], ['sheets.event', 5]]],
   ['tk_5', [['sheets.ticket', 5]]],
@@ -131,12 +137,13 @@ const cases: [string, unknown[][], string?][] = [
   ['tm_4', [['sheets.club', 4]]],
   ['st_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined]], 'club'],
   ['st_4', [['sheets.club', 4]]],
-  ['ed_3_5', [['asStudent'], ['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.editor', 3, 5]], 'club'], // the bot's "draft ready"
-  ['ed_4_5', [['asStudent'], ['sheets.club', 4]]],
+  ['ed_3_5', [['asStudent', 'ed_3_5'], ['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.editor', 3, 5]], 'club'], // the bot's "draft ready"
+  ['ed_4_5', [['asStudent', 'ed_4_5'], ['sheets.club', 4]]],
   ['sn_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.santaHi', 3]], 'club'],
   ['sn_6', [['open', 'StudioPane', { org: 6 }, 'sheet.studio', undefined]], 'club'], // a member who may not start it: the Studio alone
   ['sn_4', [['sheets.club', 4]]],
   ['mg_5', [['asStudent'], ['eventDetails', 5], ['sheets.manage', 5]]],
+  ['cj_5', [['asStudent', 'cj_5'], ['sheets.club', 5], ['joinClubChat', 5]]],
   ['g_0427', [['sheets.spy', '0427']]], // a game room's QR: its code as typed, leading zero kept
 ];
 
@@ -157,6 +164,19 @@ it('the academic calendar reopens in the same tap once its chunk has loaded', as
   expect(h.log.splice(0)).toEqual([['open', 'AcademicSheet', {}, undefined, undefined]]);
   await opened;
   expect(h.log).toEqual([]);
+});
+
+it('a one-tap application then asks to let the bot write: its answer comes there', async () => {
+  vi.useFakeTimers();
+  try {
+    openers.roundApply(5);
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(h.log).toContainEqual(['api.applyRound', 50, { departments: [], answers: {}, source: 'club' }]);
+    expect(h.log).not.toContainEqual(['askDm', undefined, false, 'join']);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.dynamicImportSettled();
+    expect(h.log).toContainEqual(['askDm', undefined, false, 'join']);
+  } finally { vi.useRealTimers(); h.log.splice(0); }
 });
 
 it.each(cases)('%s opens what it did before', async (p, calls, tab = 'afisha') => {
@@ -204,6 +224,15 @@ it('r_ right after the sign-in: not "already registered"; my own link opens noth
   expect(log.at(-1)).toEqual(['sheets.person', 9, { code: H10, card: h.answers.linkCard, alreadyRegistered: false }]);
   h.answers.linkCard = { friendship: 'self', person: { id: 7 }, registered: true };
   expect((await run(`r_${H10}`)).log).toEqual([['api.refer', H10, 'r'], ['api.linkCard', H10]]);
+});
+
+it('np_ opens the important post itself, or its club when it is gone', async () => {
+  const post = { id: 9, org: { id: 5 } };
+  h.answers.post = post;
+  expect((await run('np_5_9')).log).toEqual([['api.post', 9], ['sheets.stories', [{ org: post.org, items: [{ post }], unread: false, cast: false }], 0]]);
+  h.answers.post = Promise.reject(new Error('gone'));
+  expect((await run('np_5_9')).log).toEqual([['api.post', 9], ['sheets.club', 5]]);
+  expect(await run('np_5')).toEqual({ opened: false, log: [] });
 });
 
 it('mg_ falls back to the event when its details fail', async () => {
@@ -261,4 +290,18 @@ it('a game I am still in opens again at launch; a link or a failed /api/me leave
   expect(h.log).toEqual([]);
   expect(resumeGame({ game: 'spy', id: 9 }, '', false)).toBe(true);
   expect(h.log.splice(0)).toEqual([['sheets.spy', undefined, 9]]);
+});
+
+it('what was tapped is its own sheet\'s: a later tap that opens first does not grow out of it', async () => {
+  const row = {} as Element, chunk = (name: string) => () => Promise.resolve({ default: name as never });
+  h.log.splice(0);
+  riseFrom(row);
+  const lost = lazy(chunk('Club'), {}), won = lazy(chunk('Form'), {});
+  await Promise.all([lost, won]);
+  expect(h.log.splice(0).map((x) => x[1])).toEqual(['Form']);
+  expect(takeRise()).toBe(null);
+  riseFrom(row);
+  await lazy(chunk('Club'), {});
+  expect(h.log.splice(0).map((x) => x[1])).toEqual(['Club']);
+  expect(takeRise()?.el).toBe(row);
 });

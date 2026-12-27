@@ -7,11 +7,11 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, db, texts
+from . import config, db, push, texts
 from .admin_common import _user, print
 from .logic import log_action, notify, now, one, rows
 from .logic.account.me_page import PLATFORMS
-from .logic.core import TZ
+from .logic.core import ApiError, TZ
 
 
 # broadcast-android's templates whose button opens the app's Google Play page instead of android.html (the referrer
@@ -105,16 +105,17 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
     except KeyError as exc:
         sys.exit(f"notice: needs --param {exc.args[0]}=...")
     payload = json.dumps({"t": name, "p": params}, ensure_ascii=False)
+    named = lambda u: json.dumps({"t": name, "p": params, "u": u}, ensure_ascii=False)  # noqa: E731  (by @username: outbox._deliver asks whose it is)
     with db.tx(con, write=not dry):
         owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
             or sys.exit("notice: needs the active creator admin")
         if who is not None:  # a preview goes again each time (the owner checks a changed text), reachable or not
             key = _notice_key(who) or sys.exit("notice: expected @username or Telegram ID")
-            matches = rows(con, "SELECT id FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
-            if len(matches) != 1:
+            matches = rows(con, "SELECT id, can_dm FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id, can_dm FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
+            if len(matches) != 1 or not key.isdigit() and not matches[0]["can_dm"]:  # no chat with the bot: Telegram can't say whose the name is
                 sys.exit("notice: no unique preview recipient; use their Telegram ID")
             ref = f"p{time.time_ns()}"
-            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload, now()))
+            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload if key.isdigit() else named(key), now()))
             log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "preview": 1}, ensure_ascii=False))
             print("queued preview 1")
             return
@@ -132,21 +133,31 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
         except UnicodeError:
             sys.exit("notice: the list must be UTF-8 text")
         ref = f"{name}:{time.strftime('%Y-%m-%d', time.gmtime(now() + TZ))}"  # one a day per person: a rerun queues nobody twice
-        reach, unreachable, missing, seen = [], [], [], set()
+        reach, unreachable, missing, seen = {}, [], [], set()
+        ok = {r[0]: r[1] for r in rows(con, f"SELECT id, can_dm FROM users u WHERE {push.reach(now())} AND banned_at IS NULL AND tg_id > 0")}  # once: a long list holds the lock
         for entry in entries:
             key = _notice_key(entry)
             if key is not None and key in seen:
                 continue
             seen.add(key)
-            u = key and one(con, f"""SELECT id, can_dm = 1 AND banned_at IS NULL AND tg_id > 0 AS ok FROM users
-                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} ORDER BY ok DESC, seen_at DESC LIMIT 1""", key)
-            (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
-        reach = list(dict.fromkeys(reach))
+            us = rows(con, f"SELECT id FROM users WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} LIMIT 2", key) if key else []
+            if len(us) > 1:  # a username given up and taken by someone else: the app can't tell whose it is now
+                missing.append(f"{entry} (several accounts: use their Telegram ID)")
+                continue
+            if us and not key.isdigit() and ok.get(us[0]["id"]) == 0:  # no chat with the bot: Telegram can't say whose the name is
+                unreachable.append(f"{entry} (only in the app: use their Telegram ID)")
+            elif us and us[0]["id"] in ok:
+                # by @username: the postman asks Telegram whose it is before it sends (outbox._deliver); by ID nothing to ask
+                reach[us[0]["id"]] = None if key.isdigit() or reach.get(us[0]["id"], key) is None else key
+            else:
+                (unreachable if us else missing).append(entry)
         if dry:
             print(f"reachable {len(reach)}, not reachable {len(unreachable)}, not found {len(missing)}")
             return
-        queued = sum(con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)",
-                                 (uid, ref, payload, now())).rowcount for uid in reach)
+        queued = sum(con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)
+                                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after, error = NULL
+                                 WHERE error = 'username'""",  # not theirs by name: the same day again, by their ID
+                                 (uid, ref, named(u) if u else payload, now())).rowcount for uid, u in reach.items())
         log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "queued": queued,
                    "unreachable": len(unreachable), "missing": len(missing)}, ensure_ascii=False))
     print(f"queued {queued} (already queued {len(reach) - queued}), not reachable {len(unreachable)}, not found {len(missing)}")
@@ -199,16 +210,60 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         from .logic import fchannel_answers
         fchannel_answers.set_enabled(con, args[1] == "on")
         print(args[1])
-    elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
-        from .logic import fchannel
+    elif cmd == "recap" and args[1:] in (["on"], ["staff"], ["off"]):
+        from .logic import recap
         with db.tx(con):
-            if args[1] == "on":
-                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (fchannel.DIGEST,))
-            elif args[1] == "off":
-                con.execute("DELETE FROM meta WHERE key = ?", (fchannel.DIGEST,))
+            if args[1] == "off":
+                con.execute("DELETE FROM meta WHERE key = ?", (recap.SWITCH,))
             else:
-                fchannel.digest_preview(con, _user(con, args[1])["id"])
-        print(args[1] if args[1] in ("on", "off") else "queued 1")
+                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (recap.SWITCH, args[1]))
+        print(args[1])
+    elif cmd == "forum-notices" and args[1:] in (["on"], ["off"], ["stats"], ["dry"]):
+        from .logic import fchannel_notices
+        if args[1] in ("on", "off"):
+            fchannel_notices.set_enabled(con, args[1] == "on")
+        print(args[1] if args[1] in ("on", "off") else fchannel_notices.report(con) if args[1] == "stats" else fchannel_notices.dry(con))
+    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"]):  # the asks to come into the app's chats
+        from .logic import appchats
+        if args[1:]:
+            key, value = (appchats.NOTICE, args[2]) if args[1] == "notice" else (appchats.SWITCH, args[1])
+            with db.tx(con):
+                con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                            (key,) if value == "off" else (key, value))
+        print(appchats.counts(con))
+    elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
+        from .logic import fchannel_club
+        fchannel_club.set_enabled(con, args[2] == "on")
+        print(f"clubs: {args[2]}")
+    elif cmd == "forum" and (len(args) == 1 or len(args) == 3 and args[2] in ("on", "off")):
+        from .logic import fchannel
+        if len(args) == 3:
+            if args[1] not in fchannel.SWITCHES:
+                sys.exit(usage)
+            fchannel.switch(con, args[1], args[2] == "on")
+        for name in fchannel.SWITCHES:
+            print(f"{name}: {'on' if fchannel.on(con, name) else 'off'}")
+    elif cmd == "forum-streak" and args[1:] in (["flame"], ["medal"], ["off"]):
+        from .logic import fchannel_streak
+        fchannel_streak.switch(con, None if args[1] == "off" else args[1])
+        print(args[1])
+    elif cmd == "question" and (args[1:] in (["list"], ["on"], ["off"]) or args[1:2] == ["add"] and len(args) >= 3 or args[1:2] == ["drop"] and len(args) == 3 and args[2].isdigit()):
+        from .logic import fchannel
+        if args[1] == "add":
+            try:
+                print(f"question {fchannel.question_add(con, args[2], args[3:])}: waiting")
+            except ApiError as e:
+                sys.exit(f"question: {e.message or e.code} (2-6 different options, no links, a question up to 300 characters)")
+        elif args[1] == "drop":
+            print("dropped" if fchannel.question_drop(con, int(args[2])) else sys.exit(f"question {args[2]}: not waiting"))
+        elif args[1] == "list":
+            print("on" if one(con, "SELECT 1 FROM meta WHERE key = ? AND value = 'on'", fchannel.QUESTION) else "off")
+            for q in fchannel.question_list(con):
+                state = "waits" if q["why"] == "queue" else f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime((q['posted_at'] or q['created_at']) + TZ))} {q['status']}, {q['votes']} votes, {q['comments']} comments"
+                print(f"{q['id']}  {state}  {q['body']}  [{' | '.join(json.loads(q['options']))}]")
+        else:
+            fchannel.question_switch(con, args[1] == "on")
+            print(args[1])
     elif cmd == "reveal" and len(args) == 4 and args[1].isdigit() and args[2] == "--reason":
         from .logic import fchannel
         reason = args[3].strip() or sys.exit("--reason: why, in words")

@@ -4,13 +4,14 @@
   // (a finger slides along them; a day picked says how many came and who); the AI translator a row away. Counts only,
   // no per-person logs; the chart is the nightly rows.
   import { staffOnly } from '../../lib/state/staffGate.svelte';
+  import Link from '@lucide/svelte/icons/link';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import { api, type AdminDay } from '../../lib/api';
+  import { api, type AdminDay, type AdminStats } from '../../lib/api';
   import { data } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { t, tn, i18n } from '../../lib/i18n/index.svelte';
-  import { sw } from '../../lib/i18n/staff';
+  import { t, i18n } from '../../lib/i18n/index.svelte';
+  import { sw, swn } from '../../lib/i18n/staff';
   import { haptic, openLink } from '../../lib/tg';
   import { fold } from '../../ui/fold';
   import Pane from '../../ui/Pane.svelte';
@@ -27,6 +28,11 @@
   const today = almatyDay();
   const slots = $derived(st ? week(st, today, 30) : []);
   const peak = $derived(Math.max(1, ...slots.map((d) => d.n ?? 0)));
+
+  let link = $state<number | null>(null); // the invite link whose numbers are open
+  const numbers = (l: NonNullable<AdminStats['links']>[number]) => [['st.linkOpens', l.opens], ['st.linkSigned', l.signed], ['st.linkBack', l.back],
+    ['st.linkWeek', l.week], ['st.linkEvents', l.events], ['st.linkClubs', l.clubs], ['st.linkForum', l.forum]] as const;
+  const fives = (n: number | null, few = '<5') => (n == null ? few : `${n}+`); // counted in whole fives, nothing under five
 
   // a day tapped on the chart: how many and who came in
   let picked = $state<AdminDay | null>(null), pickedDay = $state<number | null>(null);
@@ -58,30 +64,50 @@
       </div>
 
       <div class="chartbox">
-        <div class="chart" role="group" aria-label={t('st.chart')} onpointerdown={(e) => { scrub = true; at(e, true); }} onpointermove={(e) => scrub && at(e, false)}
+        <div class="chart" role="group" aria-label={sw('st.chart')} onpointerdown={(e) => { scrub = true; at(e, true); }} onpointermove={(e) => scrub && at(e, false)}
           onpointerup={() => (scrub = false)} onpointercancel={() => (scrub = false)}>
           <!-- the buttons are for the keyboard and screen readers (a pointer tap is handled by the chart: e.detail is 0 only for keys) -->
           {#each slots as d, i (d.day)}<button class:none={d.n == null} class:on={pickedDay === d.day} class:now={d.day === today} onclick={(e) => e.detail === 0 && pickDay(d.day)}
             aria-label={`${dayName(d.day)}: ${d.n ?? 0}`}><span style:height="{d.n == null ? 4 : Math.max(6, (d.n / peak) * 100)}%" style:animation-delay="{i * 12}ms"></span></button>{/each}
         </div>
-        <div class="foot"><i>{t('st.chart')}</i><i class="num">{t('st.peak', { n: peak })}</i></div>
+        <div class="foot"><i>{sw('st.chart')}</i><i class="num">{sw('st.peak', { n: peak })}</i></div>
       </div>
 
       {#if pickedDay != null}
         <div transition:fold>
-          <Group caption={dayName(pickedDay) + (picked ? ' · ' + tn('st.dayCame', picked.active) + (picked.new ? ' · ' + tn('st.dayNew', picked.new) : '') : '')}>
+          <Group caption={dayName(pickedDay) + (picked ? ' · ' + swn('st.dayCame', picked.active) + (picked.new ? ' · ' + swn('st.dayNew', picked.new) : '') : '')}>
             {#if picked?.people}
               {#each picked.people as p (p.id)}
                 <Row dense title={p.name} subtitle={p.username ? '@' + p.username : undefined} disabled={!p.profile && !p.username}
                   accessory={p.profile ? 'chevron' : p.username ? 'external' : 'none'} onclick={() => (p.profile ? sheets.person(p.id) : openLink('https://t.me/' + p.username))}>
                   {#snippet lead()}<Avatar person={{ id: p.id, name: p.name }} size={32} tappable={false} />{/snippet}
-                  {#snippet detail()}{#if p.new}<Tag tone="success">{t('st.newOne')}</Tag>{/if}{/snippet}
+                  {#snippet detail()}{#if p.new}<Tag tone="success">{sw('st.newOne')}</Tag>{/if}{/snippet}
                 </Row>
               {/each}
-            {:else if picked}<EmptyState inline text={t('st.dayOld')} />
+            {:else if picked}<EmptyState inline text={sw('st.dayOld')} />
             {:else}<EmptyState inline text="…" />{/if}
           </Group>
         </div>
+      {/if}
+
+      {#if st.links?.length}
+        <Group caption={sw('st.brought')} footnote={sw('st.linkNote')}>
+          {#each st.links as l (l.id)}
+            {@const known = l.signed != null}
+            <Row dense whole title={l.name ?? l.person?.name ?? ''} subtitle={known ? sw('st.linkSub', { o: fives(l.opens), n: fives(l.week) }) : sw('st.few')}
+              value={known ? fives(l.signed) : undefined} accessory={known ? 'disclosure' : 'none'} open={link === l.id}
+              onclick={known ? () => { haptic.tap(); link = link === l.id ? null : l.id; } : undefined}>
+              {#snippet lead()}{#if l.person}<Avatar person={l.person} size={32} tappable={false} />{:else}<span class="gi named"><Link size={20} strokeWidth={2} /></span>{/if}{/snippet}
+            </Row>
+            {#if known && link === l.id}
+              <div class="more" transition:fold>
+                {#each numbers(l) as [k, n] (k)}
+                  <Row dense whole title={sw(k)} value={fives(n, sw('st.few'))} />
+                {/each}
+              </div>
+            {/if}
+          {/each}
+        </Group>
       {/if}
 
       {#if st.ai}
@@ -114,5 +140,7 @@
   .chart .on span { opacity: 1; }
   .foot { display: flex; justify-content: space-between; gap: var(--s-2); }
   .gi { display: inline-flex; width: 26px; justify-content: center; color: var(--text-2); }
+  .gi.named { width: 32px; }
+  .more { padding-left: 44px; box-shadow: inset 0 0.5px var(--separator), inset 0 -0.5px var(--separator); } /* under the row's title: its lead and gap */
   .foot i { font: 500 var(--fs-cap)/1.2 var(--font-text); font-style: normal; color: var(--text-3); }
 </style>

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, ApiErr } from '../../lib/api';
-  import { data, loadSupport, supportWrite } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadSupport, supportWrite } from '../../lib/state/staffData';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say } from '../../lib/state/ui.svelte';
   import { t, money, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, on } from '../../lib/tg';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { sponsorMedal, tierLabel, tierName } from '../../lib/awards';
   import { dayMonth } from '../../lib/time';
   import Medal from '../../ui/Medal.svelte';

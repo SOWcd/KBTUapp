@@ -25,6 +25,7 @@
   import { roomOf, spotOf, adminZone, locate, tapAt } from '../../lib/map';
   import { attach, routes, openAt, showsOpen, examOnly, hoursOn, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
   import { goesUp } from '../../lib/routeLine';
+  import { roomAt } from '../../lib/mapgl';
   import { nowTs } from '../../lib/time';
   import { glass, jelly } from '../../ui/glass';
   import Button from '../../ui/Button.svelte';
@@ -33,9 +34,10 @@
   import FloorRail from './FloorRail.svelte';
   import MapPad, { placeGroups, exitTiles, doorHint, doorLabel, adminNote, type PadCheck } from './MapPad.svelte';
   import { floorName, doorNamed } from './mapFind';
+  import { rises, sinks } from './mapRise';
 
-  let { rt, cur, ar, rooms, to = null, out = false, go, pick, onclose }: {
-    rt: RouteView; cur: number; ar: number; rooms: Record<string, number[][]>[]; to?: string | null; out?: boolean;
+  let { rt, floors, cur, ar, rooms, to = null, out = false, go, pick, onclose }: {
+    rt: RouteView; floors: number[] /* what the map shown has */; cur: number; ar: number; rooms: Record<string, number[][]>[]; to?: string | null; out?: boolean;
     go: (f: number, pts: { u: number; v: number }[]) => void; pick: (f: number) => void; onclose: () => void;
   } = $props();
 
@@ -54,7 +56,7 @@
   const spotName = (k: string) => t(`route.spot.${k}` as 'route.spot.canteen');
   /** an entrance by its name on the graph: a start too (A16: people come in from Tole bi, Kazybek bi, Panfilov) */
   const exitNamed = (text: string) => doorNamed(rt.graph, text);
-  const exits = $derived(exitTiles(rt.graph));
+  const exits = $derived(edit ? exitTiles(rt.graph) : []); // read as the keypad opens: a door may have closed since
   /** a picked entrance that won't open now: said by its name, the way still goes */
   const shut = (text: string) => { const n = exitNamed(text); return !n ? (adminZone(roomOf(text) ?? spotOf(text)?.room) ? t('route.admin') : '') : n.e ? t('pad.evac') : showsOpen(n, nowTs()) ? '' : t(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed'); };
   /** a text as a point on its floor (lib/map locate): where its number is printed, else its door, else its nearest
@@ -80,7 +82,7 @@
       return best ? [best] : [];
     }
     const b = endAt('b');
-    return b ? routes(g, ar, a, { at: attach(g, b, ar, b.room || undefined), pt: b }).map((route) => ({ route })) : [];
+    return b ? routes(g, ar, a, { at: attach(g, b, ar, b.room || undefined), pt: b }).map((route) => ({ route })).sort((p, q) => secs(p.route) - secs(q.route)) : [];
   }
   const options = $derived(edit ? [] : optionsFor(endAt('a'), false));
   const rush = $derived(!edit && liftRush(nowTs())); // the break between classes: the lifts are packed; read when the ways show
@@ -92,7 +94,7 @@
       : { ok: false, hint: leaving ? t('pad.outHint') : t('pad.roomHint') };
     if (leaving) {
       const o = optionsFor(place(text), true)[0];
-      return o?.exit ? { ok: true, tone: 'ok', hint: `${doorLabel(o.exit.name!)} \u00b7 ${t('route.openTill', { time: hours(o.exit) }).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
+      return o?.exit ? { ok: true, tone: 'ok', hint: `${doorLabel(o.exit.name!)} \u00b7 ${(openAt(o.exit, nowTs()) ? t('route.openTill', { time: hours(o.exit) }) : t('route.openFrom', { time: hoursOn(o.exit, nowTs()).split('-')[0] })).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
         : { ok: false, tone: 'no', hint: t('route.noExit') };
     }
     return { ok: true, tone: 'ok', hint: exitNamed(text) ? doorHint(exitNamed(text)!, floorName(p.f)) : p.near ? t('pad.near', { room: p.near }) : floorName(p.f) + adminNote(p.room) };
@@ -124,22 +126,28 @@
     if (!last) {
       const lift = leg.up?.k === 'l', up = leg.to! > leg.f;
       if (leg.up?.s === 0) return t('route.toYard') + via; // a level door, no stairs
+      if (route.legs[i + 1].pts[0].node?.s === 0) return t('route.fromYard') + via; // in through it
       return t(lift ? (up ? 'route.liftUp' : 'route.liftDown') : up ? 'route.stairsUp' : 'route.stairsDown', { floor: floorName(leg.to!), near: nearRoom(leg) }).replace(/^./, (c) => c.toUpperCase()) + via; // kk: no room, a small letter first
     }
     const p = chosen?.exit ? null : endAt('b');
     return (chosen?.exit ? t('route.toExit', { name: doorLabel(chosen.exit.name!) }) : pins.b ? t('route.toPin') : p?.near ? t('route.toNear', { room: p.near, near: p.room })
-      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: doorLabel(spotOf(dest) ? dest : p?.room ?? dest) })) + via;
+      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: doorLabel(spotOf(dest) ? dest : p?.room || dest) })) + (!chosen?.exit && !pins.b && exitNamed(dest) && shut(dest) ? ` \u00b7 ${shut(dest)}` : '') + via;
   }
   /** which stairs: " by" the room whose door is nearest to them, or nothing, "the stairs by 384" (a friend's note; a floor has several) */
   function nearRoom(leg: Leg): string {
     const s = leg.up ?? leg.pts[leg.pts.length - 1], by = (n: MapNode) => Math.hypot(n.u - s.u, (n.v - s.v) * ar);
-    const ok = (r: string) => /^\d/.test(r) && r !== roomOf(from); // not "the stairs by 351" to someone standing at 351
+    const ok = (r: string) => /^\d/.test(r) && r !== roomOf(from) && roomAt(leg.f, r).length > 0; // printed on our map; not "the stairs by 351" to someone standing at 351
     // only a door right by them: a far one names the stairs on the other side ("the stairs by 728" sent left)
-    const doors = rt.graph!.n.filter((n) => n.f === leg.f && n.r?.some(ok) && by(n) < 0.1).sort((x, y) => by(x) - by(y));
+    // (15 m), and none of the staff wing's, whose numbers aren't shown (b: route.ts)
+    const doors = rt.graph!.n.filter((n) => n.f === leg.f && !n.b && n.r?.some(ok) && by(n) < 0.06).sort((x, y) => by(x) - by(y));
     const r = doors[0]?.r!.find(ok);
     return r ? t('route.by', { room: r }) : '';
   }
   const p_isEnd = (name: string) => name === chosen?.exit?.name;
+  // every step's words, side by side like pages; the card is as tall as the one shown, and goes to the next one's
+  // height on the pages' own clock
+  const steps = $derived(rt.route && chosen ? rt.route.legs.map((_, i) => words(i)) : []);
+  let pageH = $state<number[]>([]);
 
   // ---- an end on the map ----
   /** the keypad's map button: the typed place shown on the map (the timetable's "Aud. 305" typed in), or, nothing
@@ -181,18 +189,22 @@
 
 {#if chosen && rt.route}
   {@const n = rt.route.legs.length}
-  <!-- the step on the way: a glass island over the plan, a bar per step; the floors are its last row (the rail at the
-       top hid the way) -->
-  <div class="card glass" data-cover use:glass>
-    <div class="top"><span class="cap ellipsis">{t('route.step', { i: rt.step + 1, n })} · {floorName(rt.route.legs[rt.step].f)} · {t('route.min', { n: mins(secs(rt.route)) })}</span>
+  <!-- the step on the way: a glass island over the plan, kept low: what to do and how long the way is, a bar per step,
+       then the floors with the steps' buttons beside them (the rail at the top hid the way). A way of one step has no
+       count and no bars: "step 1 of 1" over a full bar said nothing. Each step is a page (its words and its line): the
+       next slides in from the right as this one leaves to the left, the card growing or shrinking to it meanwhile -->
+  <div class="card glass" data-cover use:glass use:rises out:sinks|global>
+    <div class="top say"><div class="steps" style:height={pageH[rt.step] ? `${pageH[rt.step]}px` : undefined}>{#each steps as text, i (i)}
+        <div class="grow page" class:now={i === rt.step} bind:clientHeight={pageH[i]} style:--at={i - rt.step} aria-hidden={i !== rt.step}><p class="txt">{text}</p>
+          <small class="ellipsis"><span class="eta">{t('route.min', { n: mins(secs(rt.route)) })}</span>{n > 1 ? ` · ${t('route.step', { i: i + 1, n }).replace(/^./, (c) => c.toLowerCase())}` : ''} · {floorName(rt.route.legs[i].f)}</small></div>
+      {/each}</div>
       <IconButton icon={X} label={t('common.close')} size="s" onclick={toWays} /></div>
-    <div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>
-    <div class="top">{#key rt.step}<p class="txt">{words(rt.step)}</p>{/key}
+    {#if n > 1}<div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>{/if}
+    <div class="top ctl"><div class="fl"><FloorRail wide bind:knob={lens} {floors} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} /></div>
       {#if n > 1}<IconButton icon={ChevronLeft} label={t('route.back')} disabled={rt.step === 0} onclick={() => show(rt.step - 1)} />{/if}
       {#if rt.step < n - 1}<IconButton icon={ChevronRight} kind="primary" label={t('route.next')} onclick={() => show(rt.step + 1)} />
       {:else}<Button round done label={t('pad.arrived')} onclick={() => { haptic.ok(); say(t('pad.arrived'), 'partying_face_3d'); stop(); }} />{/if}
     </div>
-    <FloorRail wide bind:knob={lens} floors={[0, 1, 2, 3, 4, 5]} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} />
   </div>
 {:else if leaving}
   <MapPad title={t('pad.whereTitle')} go={t('route.lead')} point="a" placeTab={t('pad.place')} groups={placeGroups()} {check}
@@ -200,7 +212,7 @@
 {:else if edit?.by === 'map'}
   {@const e = edit.end}
   <!-- an end on the map: tap a room, an entrance, a place or any point; the map stays free to move above the card -->
-  <div class="card glass" data-cover use:glass>
+  <div class="card glass" data-cover use:glass use:rises out:sinks|global>
     <div class="top"><span class="pt {e}">{e === 'a' ? t('pad.a') : t('pad.b')}</span>
       <span class="grow"><b class="ellipsis">{cand ? candName : t(e === 'a' ? 'route.tapFrom' : 'route.tapTo')}</b><small class="ellipsis">{candHint}</small></span>
       <IconButton icon={X} label={t('common.close')} size="s" onclick={back} /></div>
@@ -241,17 +253,23 @@
 {/if}
 
 <style>
-  /* the cards over the plan (a step, an end being picked): glass islands, low, so the map stays free above them */
+  /* the cards over the plan (a step, an end being picked): glass islands, low, so the map stays free above them;
+     they come and go with the map's other bottom pieces (mapRise.ts) */
   .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: var(--float-bottom); padding: var(--s-3); border-radius: var(--r-xl); color: var(--text);
-    display: flex; flex-direction: column; gap: var(--s-3); animation: rise var(--t-slow) var(--ease-spring); }
-  @keyframes rise { from { transform: translate3d(0, calc(100% + 24px), 0); } }
+    display: flex; flex-direction: column; gap: var(--s-3); }
   .top { display: flex; align-items: center; gap: var(--s-3); padding-left: var(--s-1); }
-  .cap { flex: 1; font: var(--type-sub); color: var(--text-2); }
-  .bars { display: flex; gap: var(--s-1); margin: calc(var(--s-1) * -1) var(--s-1) 0; }
+  .say { align-items: flex-start; }
+  .ctl { padding-left: 0; gap: var(--s-2); }
+  .fl { flex: 1; min-width: 0; }
+  .bars { display: flex; gap: var(--s-1); margin: 0 var(--s-1); }
   .bars i { flex: 1; height: 3px; border-radius: var(--r-full); background: var(--fill-2); transition: background var(--t-base); }
   .bars i.on { background: var(--text); }
-  .txt { flex: 1; min-width: 0; margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text); animation: txt var(--t-slow) var(--ease-spring); }
-  @keyframes txt { from { opacity: 0; transform: translateY(8px); } }
+  .steps { flex: 1; min-width: 0; position: relative; overflow: hidden; transition: height var(--t-slow) var(--ease-spring); }
+  .page { position: absolute; inset: 0 0 auto; transform: translate3d(calc(var(--at) * (100% + var(--s-3))), 0, 0); transition: transform var(--t-slow) var(--ease-spring); }
+  .page.now { position: relative; }
+  .txt { margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text); text-wrap: balance; }
+  .say small { font-variant-numeric: tabular-nums; }
+  .eta { font-weight: 600; color: var(--text); }
   .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
   .grow b, b.grow { display: block; font: 600 var(--fs-card)/1.2 var(--font-text); color: var(--text); }
   small { font: var(--type-sub); color: var(--text-2); }
@@ -268,5 +286,4 @@
   .row > :global(svg) { flex: none; color: var(--text-3); }
   .row.best > :global(svg) { color: var(--accent-text); }
   .min { flex: none; font: 700 var(--fs-sec)/1 var(--font-display); color: var(--text); white-space: nowrap; }
-  @media (prefers-reduced-motion: reduce) { .card, .txt { animation: none; } }
 </style>

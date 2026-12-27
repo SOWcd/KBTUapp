@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { endOf } from '../../lib/eventTime';
   import Building2 from '@lucide/svelte/icons/building-2';
   import { publicHost, telegramAppLink } from '../../lib/links';
   // Admin → an organization (type an organization and go; no pills on the list's card). One page
@@ -13,7 +14,8 @@
   import { adminOrgs, loadAdminOrgs, patchOrg, putOrg, seen } from '../../lib/state/adminOrgs.svelte';
   import { staffStill } from '../../lib/state/staffAccess.svelte';
   import { openAsCreator } from '../../lib/state/creator.svelte';
-  import { loadAfisha, loadInbox, phrase } from '../../lib/state/data.svelte';
+  import { loadAfisha, phrase } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { loadMe, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -49,7 +51,7 @@
   let busy = $state(false);
   const oops = (e: unknown) => {
     haptic.error();
-    say(e instanceof ApiErr && e.message === 'who' ? sw('adm.noUser') : e instanceof ApiErr && e.code === 'bad_input' ? sw('adm.bad') : t('common.error'), 'warning_3d');
+    say(e instanceof ApiErr && e.message === 'who' ? sw('adm.noUser') : e instanceof ApiErr && e.code === 'bad_input' ? sw('adm.bad') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
   };
 
   const studio = () => { haptic.tap(); openAsCreator(org); sheets.studio(org.id, true); };
@@ -95,10 +97,11 @@
   }
   const memberMenu = (x: AdminOrg, m: AdminMember): MenuItem[] => {
     const name = m.name || '@' + m.username;
+    const fixed = !session.me?.founder && (m.founder || m.id === session.me?.id); // my own role and the creator's are the creator's to change (server oversight.py)
     return [
-      ...ROLES.map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
+      ...(fixed ? [] : ROLES).map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
       ...(m.username ? [{ label: sw('adm.cappWrite'), onselect: () => openLink(`https://t.me/${m.username}`) }] : []),
-      { label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') },
+      ...(fixed ? [] : [{ label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') }]),
     ];
   };
 
@@ -156,7 +159,7 @@
   async function dropEvent(x: AdminEvent) {
     const n = { people: x.people, came: x.came, paid: x.paid, photos: x.photos };
     // people hold seats or paid: it's cancelled first (they hear it), then deleted
-    const live = x.status === 'published' && (x.startsAt ?? 0) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
+    const live = x.status === 'published' && endOf({ startsAt: x.startsAt ?? 0, endsAt: x.endsAt }) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
     if (live) {
       if (!(await sheets.ask({ title: sw('adm.cancelFirst', { title: x.title }), text: sw('adm.cancelFirstText'), ok: sw('adm.cancelGo'), cancel: t('tk.keep'), danger: true }))) return;
       try { await api.cancelEvent(x.id); evGen++; evs = evs!.map((y) => (y.id === x.id ? { ...y, status: 'cancelled' } : y)); void loadAfisha(); }
@@ -231,7 +234,7 @@
         {/each}
         {#if evFailed}<Row dense tone="action" title={t('common.retry')} onclick={loadEvents} />{/if}
       {/if}
-      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null} onchange={(on) => setOfficial(o, on)} />{/if}
+      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null || !session.me?.student} onchange={(on) => setOfficial(o, on)} />{/if}
     </Group>
 
     {#if !o && adminOrgs.failed}<EmptyState inline text={t('common.error')} onretry={loadAdminOrgs} />{/if}

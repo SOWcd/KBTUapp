@@ -49,19 +49,20 @@
   import { menu } from '../../ui/menu';
   import { onMount } from 'svelte';
   import { photoItems } from './mine';
-  import { notificationSettings } from './notificationSettings';
+  import { shownNotifications } from './notificationSettings';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import ThemeGlyph, { glyph } from './ThemeGlyph.svelte';
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
 
-  let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
+  let { editing = false, part = 'skin', onlanyard }: { editing?: boolean; part?: 'skin' | 'frame'; onlanyard?: () => void } = $props();
   const me = $derived(session.me);
   const go = (kind: 'me' | 'privacy' | 'notify' | 'about' | 'donate') => { haptic.tap(); sheets.settings(kind); };
   const s = $derived(me?.settings);
-  const bells = $derived(notificationSettings.filter(([key]) => s?.[key]).length);
-  const bellsText = $derived(bells === notificationSettings.length ? t('set.on') : bells ? `${bells}/${notificationSettings.length}` : t('set.off'));
+  const switches = $derived(shownNotifications(me));
+  const bells = $derived(switches.filter(([key]) => s?.[key]).length);
+  const bellsText = $derived(bells === switches.length ? t('set.on') : bells ? `${bells}/${switches.length}` : t('set.off'));
   // a guest's Privacy holds only what a supporter left with us
   const hasPrivacy = $derived(!!me && !!(me.student || data.support?.total || data.support?.receipts.length || data.support?.rev != null));
   const wornName = $derived(lookData().wornName);
@@ -171,7 +172,7 @@
     if (!(await sheets.ask({ title: t('logins.unlinkAsk'), ok: t('logins.unlink'), cancel: t('common.cancel'), danger: true }))) return;
     void linkWith(() => api.unlinkApple(), t('logins.unlinked'));
   }
-  // an account Apple made (App Store 5.1.1(v)) deletes itself here too; a student's goes through Privacy as before
+  // an account Apple made, in the iPhone app any guest's (App Store 5.1.1(v)), deletes itself here too; a student's goes through Privacy as before
   const deleteApple = () => sheets.deleteAccount({ awards: 0, tickets: data.events.filter((e) => e.my && e.my.status !== 'cancelled').length, clubs: 0 });
 
   onMount(() => {
@@ -205,7 +206,7 @@
 
 <div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
   {#if me?.student && editing}
-    <div data-unit class="sec"><LookPage /></div>
+    <div data-unit class="sec look"><LookPage {part} /></div>
   {:else}
     {#if !me?.student}<div class="spacer"></div>{/if}
     {#if !me?.student}{@render picks()}{/if}
@@ -221,7 +222,7 @@
     {/if}
     <div data-unit class="sec">
       <Group>
-        <Row icon={BatteryMedium} title={t('power.title')} value={t(`power.${power.mode}`)} menu={POWER_MODES.map((m) => ({ label: t(`power.${m}`), checked: power.mode === m,
+        <Row icon={BatteryMedium} title={t('power.title')} value={t(power.why ? 'power.autoOn' : `power.${power.mode}`)} menu={POWER_MODES.map((m) => ({ label: t(`power.${m}`), checked: power.mode === m,
           onselect: () => { if (power.mode !== m) { setPowerMode(m); say(phrase(`say.power.${m}`), POWER_EMOJI[m]); } } }))} />
         {#if iosInstall || home.v === 'unknown' || home.v === 'missed'}<Row icon={Smartphone} title={t('set.homeShort')} tone="action" onclick={addHome} />{/if}
       </Group>
@@ -233,7 +234,8 @@
           <!-- updating and deleting the timetable, subscribing and resetting the calendar: each at its own row -->
           {#if areaOn('timetable')}{#if data.schedule.length && !me.deleteAt}<Row icon={CalendarPlus} title={t('set.schedule')} menu={[{ label: t('sched.weekTitle'), onselect: () => sheets.week() }, { label: t('sched.update'), onselect: () => sheets.schedHowTo() }, { label: t('sched.del'), destructive: true, onselect: () => void dropWeek() }]} />
           {:else}<Row icon={CalendarPlus} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); sheets.schedHowTo(); }} />{/if}{/if}
-          {#if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
+          {#if me.demo}<!-- the store reviewer: made-up events have no calendar address -->
+          {:else if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
           {:else}<Row icon={CalendarDays} title={t('set.calShort')} menu={[{ label: t('set.calSub'), onselect: () => void subscribe() }, { label: t('set.calReset'), destructive: true, onselect: () => void resetCal() }]} />{/if}
         </Group>
       </div>
@@ -243,7 +245,7 @@
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
         <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
-        {#if me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
+        {#if me && !me.demo && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
       </Group>
     </div>
     <!-- my account: how I sign in (outside Telegram: me.logins, linked and unlinked here), then signing out -->
@@ -265,7 +267,7 @@
           <Row icon={Monitor} title={t('web.signOutAll')} tone="destructive" disabled={signingOut} onclick={() => void signOut(true)} />
         </Group>
       </div>
-      {#if lg?.apple && !me.student && !me.deleteAt}
+      {#if (lg?.apple || inApp) && !me.student && !me.deleteAt && !me.demo}
         <div data-unit class="sec">
           <Group><Row icon={Trash2} title={t('logins.delete')} tone="destructive" onclick={deleteApple} /></Group>
         </div>
@@ -280,6 +282,7 @@
   /* one rhythm between groups (iOS's); the first sits closer under the badge */
   .sec { margin-top: 28px; }
   .set-list > .sec:first-child { margin-top: 20px; }
+  .set-list > .sec.look { margin-top: 0; } /* the editor's list starts right under the card's switch (Me) */
   .card { display: grid; gap: var(--s-5); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
   .pk { display: grid; gap: var(--s-3); }
   .pl { display: flex; align-items: center; gap: var(--s-3); font: var(--type-row); letter-spacing: var(--track-row); }

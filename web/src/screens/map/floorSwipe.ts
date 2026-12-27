@@ -3,10 +3,14 @@
 // goes a floor up); the floor changes on the let-go. The map owns the knob's place (kp) and the floor; this only
 // works out where the finger puts them.
 import { haptic } from '../../lib/tg';
+import { motion } from '../../ui/motion';
+import { calm } from '../../ui/fold';
 
 type SwipeHost = {
   /** the floors on the rail, in order */
   floors: () => number[];
+  /** the place on the rail of the lowest floor this map has: the end there (the 2023 plan has no basement) */
+  first: () => number;
   cur: () => number;
   /** one floor's width on the rail, px */
   knobWidth: () => number;
@@ -45,10 +49,10 @@ export function floorSwipe(host: SwipeHost) {
     const now = performance.now();
     sw.hist.push([now, dx]);
     while (sw.hist.length > 2 && now - sw.hist[0][0] > 90) sw.hist.shift();
-    const last = host.floors().length - 1;
+    const last = host.floors().length - 1, first = host.first();
     // on the rail the knob stays under the finger; on the map a half screen's swipe is one floor, the other way
     let p = sw.rail ? sw.k0 + dx / sw.span : sw.k0 - Math.max(-1, Math.min(1, dx / sw.span));
-    if (p < 0) p = -(1 - 1 / (1 - p * 0.6)); else if (p > last) p = last + (1 - 1 / (1 + (p - last) * 0.6)); // a rubber band at the ends
+    if (p < first) p = first - (1 - 1 / (1 + (first - p) * 0.6)); else if (p > last) p = last + (1 - 1 / (1 + (p - last) * 0.6)); // a rubber band at the ends
     sw.p = p;
     // Keep every velocity sample, but publish only the latest position once per displayed frame.
     if (!raf) raf = requestAnimationFrame(paint);
@@ -60,12 +64,12 @@ export function floorSwipe(host: SwipeHost) {
     const z = sw; sw = null;
     if (!z?.on) return;
     host.setDragging(false);
-    const h = z.hist, floors = host.floors(), last = floors.length - 1, kp = z.p;
+    const h = z.hist, floors = host.floors(), last = floors.length - 1, first = host.first(), kp = z.p;
     const vx = h.length > 1 ? (h[h.length - 1][1] - h[0][1]) / Math.max(16, h[h.length - 1][0] - h[0][0]) : 0;
     const fling = Math.abs(vx) > 0.4 ? Math.sign(vx) * (z.rail ? 0.4 : -0.6) : 0;
     const step = Math.round(kp + fling) - z.k0, far = Math.abs(kp - z.k0) > 0.5 || fling !== 0;
-    const i = cancel ? z.k0 : Math.max(0, Math.min(last, z.rail ? z.k0 + step : far ? z.k0 + Math.sign(kp + fling - z.k0) : z.k0)); // the map: one floor a swipe
-    if (i === z.k0) { if (!cancel && (kp < -0.15 || kp > last + 0.15)) haptic.rigid(); host.setKp(i); host.settle(); return; }
+    const i = cancel ? z.k0 : Math.max(first, Math.min(last, z.rail ? z.k0 + step : far ? z.k0 + Math.sign(kp + fling - z.k0) : z.k0)); // the map: one floor a swipe
+    if (i === z.k0) { if (!cancel && (kp < first - 0.15 || kp > last + 0.15)) haptic.rigid(); host.setKp(i); host.settle(); return; }
     host.goTo(floors[i]);
   }
   return { start, move, end };
@@ -92,17 +96,24 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
 }
 
 /** the floor changing (a bare swap of the picture doesn't feel like a floor changing): a lift's depth. Going up
- *  (up > 0), the floor you leave (`ghost`, its overview) sinks away under you and the new one comes down from above,
- *  settling to size; going down, the other way. Both pictures, and the canvas with the new floor's tiles and labels,
- *  scale about the screen's middle (x, y on the stage); opacity and transform only. `done`: the ghost has gone */
-export function liftFloor(first: HTMLElement, ghost: HTMLImageElement, canvas: HTMLElement, up: number, x: number, y: number, done: () => void): void {
-  const m = new DOMMatrix(getComputedStyle(first).transform), o = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
-  const fresh = first.querySelector<HTMLImageElement>('img:not(.ghost)');
-  const ease = { duration: 480, easing: 'cubic-bezier(.3, .75, .25, 1)' }, come = { transform: [`scale(${up > 0 ? 1.08 : 0.93})`, 'scale(1)'], opacity: [0, 1] };
-  ghost.style.transformOrigin = o;
-  ghost.animate({ transform: ['scale(1)', `scale(${up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, { ...ease, fill: 'forwards' }).finished.catch(() => {}).finally(done);
-  if (fresh) { fresh.style.transformOrigin = o; fresh.animate(come, ease); }
-  canvas.animate(come, ease);
+ *  (up > 0), the floor you leave (`was`: a still picture of it as it stood, words and marks too) sinks away under you
+ *  and the new one comes down from above, settling to size; going down, the other way. The new floor's picture, the
+ *  canvas with its tiles and labels and its marks scale about the screen's middle (x, y on the stage) as one; opacity
+ *  and transform only, one clock and one curve. Reduced motion, power saving: a short fade, nothing scales.
+ *  Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
+export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number): Animation[] {
+  const quiet = calm(), from = quiet ? 1 : up > 0 ? 1.08 : 0.93;
+  const ease = { duration: quiet ? motion().fast : 480, easing: quiet ? 'ease-out' : 'cubic-bezier(.3, .75, .25, 1)', fill: 'both' } as const;
+  const come = { transform: [`scale(${from})`, 'scale(1)'], opacity: [0, 1] };
+  const fresh = first.querySelector<HTMLImageElement>('img:not(.q)'), m = new DOMMatrix(getComputedStyle(first).transform);
+  if (fresh) fresh.style.transformOrigin = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
+  return [
+    was.animate({ transform: ['scale(1)', `scale(${quiet ? 1 : up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, ease),
+    canvas.animate(come, ease),
+    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
+    plan.animate({ scale: [from, 1], translate: [`${(1 - from) * x}px ${(1 - from) * y}px`, '0px 0px'], opacity: [0, 1] }, ease),
+    ...(fresh ? [fresh.animate(come, ease)] : []),
+  ];
 }
 
 /** the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the

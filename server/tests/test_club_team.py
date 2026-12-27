@@ -33,6 +33,8 @@ def test_team_rank_rule(env, con):
     assert c.delete(f"/api/orgs/1/members/{ids['vice']}", headers=H["vice"]).status_code == 204                 # leaving by yourself
     assert c.post("/api/orgs/1/transfer", headers=H["head"], json={"userId": ids["memb"]}).status_code == 403
     assert c.post("/api/orgs/1/transfer", headers=H["pres"], json={"userId": ids["out"]}).status_code == 404    # not in the club
+    for bad in (2**70, True, None, [ids["memb"]]):                                                               # not an id: refused, not a 500
+        assert c.post("/api/orgs/1/transfer", headers=H["pres"], json={"userId": bad}).status_code == 400
     team = c.post("/api/orgs/1/transfer", headers=H["pres"], json={"userId": ids["head"]}).json()
     assert {m["fullName"].split()[-1].lower(): m["role"] for m in team} == {"head": "president", "pres": "vice", "memb": "head"}
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'presidency_transfer'").fetchone()[0] == 1
@@ -105,6 +107,10 @@ def test_invite_cards(env, monkeypatch):
     assert "http" not in card["input_message_content"]["message_text"] and "Ali T" in card["input_message_content"]["message_text"]
     assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1}).status_code == 200
     assert "startapp=join_1_" in sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"]
+    con.execute("INSERT INTO org_tags (id, org_id, name, color, department, created_at) VALUES (5, 1, 'Design', '#FF4FA3', 1, 0)")
+    assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1, "dept": 5}).status_code == 200  # "Invite to Design"
+    assert [x[0] for x in con.execute("SELECT dept_id FROM org_invites ORDER BY rowid")] == [None, 5]
+    assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1, "dept": 6}).status_code == 400
     assert c.post("/api/share", headers=tma(62, "Mem"), json={"kind": "join", "id": 1}).status_code == 403
     assert c.post("/api/share", headers=A, json={"kind": "nope"}).status_code == 400
     assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "regular"}).status_code == 400    # not earned
@@ -280,7 +286,7 @@ def test_team_two(env, con):
     vice_rights = list(logic.core.LEVEL_RIGHTS["vice"])
     assert c.post("/api/orgs/1/roles", headers=tma(22), json=smm).status_code == 403                  # a Head makes none
     assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, "rights": vice_rights}).status_code == 403
-    for bad in ({"color": "pink"}, {"name": ""}, {"name": "x" * 25}, {"rights": ["president"]}):
+    for bad in ({"color": "pink"}, {"name": ""}, {"name": "x" * 25}, {"rights": ["president"]}, {"rights": [["head"]]}):
         assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, **bad}).status_code == 400
     rid = c.post("/api/orgs/1/roles", headers=tma(21), json=smm).json()["roles"][0]["id"]
     assert c.post("/api/orgs/1/roles", headers=tma(20), json={**smm, "name": "smm LEAD"}).json()["message"] == "taken"
@@ -578,3 +584,18 @@ def test_transfer_to_someone_who_left_a_moment_ago(env, con, monkeypatch):
     racing(monkeypatch, teams, lambda con: con.execute("DELETE FROM org_members WHERE user_id = ?", (ids["vice"],)))
     assert c.post("/api/orgs/1/transfer", headers=tma(20, "Pres"), json={"userId": ids["vice"]}).status_code == 404
     assert con.execute("SELECT role FROM org_members WHERE org_id = 1 AND user_id = ?", (ids["pres"],)).fetchone()[0] == "president"
+
+
+def test_department_with_meeting_cannot_be_deleted(env, con):
+    c, cfg = env
+    president = login(c, 20, "pres")["id"]
+    it_club(con, president)
+    tid = con.execute("INSERT INTO org_tags (org_id, name, color, department, created_at) VALUES (1, 'Design', '#123456', 1, 0)").lastrowid
+    eid = ev_row(con, visibility="members", meeting=1, meeting_tag=tid)
+    response = c.delete(f"/api/orgs/1/tags/{tid}", headers=tma(20))
+    assert response.status_code == 409
+    assert con.execute("SELECT meeting_tag FROM events WHERE id = ?", (eid,)).fetchone()[0] == tid
+    assert con.execute("SELECT 1 FROM org_tags WHERE id = ?", (tid,)).fetchone()
+    con.execute("UPDATE events SET starts_at = 1000, ends_at = 2000 WHERE id = ?", (eid,))  # held: it no longer blocks, and stays closed
+    assert c.delete(f"/api/orgs/1/tags/{tid}", headers=tma(20)).status_code == 200
+    assert tuple(con.execute("SELECT meeting_tag, for_board FROM events WHERE id = ?", (eid,)).fetchone()) == (None, 1)

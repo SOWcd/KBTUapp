@@ -1,7 +1,7 @@
 """A club's group moderated for swearing, as the popular group bots do, but ours and reported in Studio.
 
 Off by default. A linked group's switch (chats.swear) is its club's President's or Vice's; on only when our bot may delete
-and restrict there (app.py asks Telegram). Then the bot (bot_groups._swear) reads each new or edited message's text and caption
+and restrict there (app.py asks Telegram). Then the bot (bot_swear._swear) reads each new or edited message's text and caption
 for a word of swear.py's lists: the message goes, a template warning naming nobody is said (never their words, no count),
 and the third within 7 days mutes them for an hour; the count starts over. A chat's admins are left alone. A hit is one
 row: chat, Telegram id (and app id when known), the matched stem, when, its warning number, whether it muted. Nothing for
@@ -33,6 +33,8 @@ def missing(member: dict) -> list[str]:
 
 
 def _lead(con, v: core.Viewer, oid: int, roles: tuple) -> None:
+    if v.lent_full and oid == v.staff_org and v.lent_role in roles:  # the creator from Admin, as that role
+        return
     if not (v.student and one(con, f"""SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
             WHERE m.org_id = ? AND m.user_id = ? AND o.status != 'archived' AND u.banned_at IS NULL
             AND m.role IN ({",".join("?" * len(roles))})""", oid, v.id, *roles)):
@@ -42,6 +44,7 @@ def _lead(con, v: core.Viewer, oid: int, roles: tuple) -> None:
 def target(con, v: core.Viewer, oid: int, cid: int) -> int:
     """The Telegram id of this club's linked group, whose switch this President or Vice may flip."""
     _lead(con, v, oid, SWITCH)
+    core._may(con, v, oid, "profile")  # as every other setting of the club's chats
     c = one(con, "SELECT tg_chat_id FROM chats WHERE id = ? AND org_id = ? AND kind = 'group' AND tg_chat_id IS NOT NULL", cid, oid)
     if not c:
         raise ApiError("not_found")

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
+from contextlib import closing
 from typing import Annotated
 
 import anyio
 import httpx
-from fastapi import APIRouter, Body, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
@@ -20,6 +22,8 @@ from ..logic.assistant_live import Live
 from ..logic.stats import kri_unavailable
 from .shared import Setup
 
+log = logging.getLogger("kbtu.app")
+LOOKS_AT_ONCE = 2  # the AI's looks at comments a worker runs together (routes/fchannel.py has the Forum's own)
 IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
 form_imports: dict[int, list[float]] = {}
 VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
@@ -44,6 +48,7 @@ async def _live_jobs(con: Con):
 def add(api: APIRouter, s: Setup) -> None:
     app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
     send_file = s.send_file
+    looks = asyncio.Semaphore(LOOKS_AT_ONCE)
 
     @api.post("/api/reports/consent")
     def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
@@ -59,8 +64,24 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.comments(con, v, kind, tid)
 
     @api.post("/api/{kind}s/{tid}/comments")
-    def add_comment(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
-        return logic.add_comment(con, v, kind, tid, body.get("body"), body.get("asOrg"), body.get("replyTo"))
+    def add_comment(kind: str, tid: int, con: Con, v: Me, later: BackgroundTasks, body: dict = Body(...)):
+        out, cid = logic.add_comment(con, v, kind, tid, body.get("body"), body.get("asOrg"), body.get("replyTo"), look=s.ai_on)
+        if cid:  # the answer has left: the look delays nobody (moderation.comment_settle)
+            only = s.screen_only if logic.account.accepted(con, v.id, s.policy) else ai.EU_ONLY
+            later.add_task(look, cid, str(body["body"]).strip(), only)
+        return out
+
+    async def look(cid: int, text: str, only: tuple[str, ...]) -> None:
+        logic.core.CALLER.set(None)  # not the caller's any more (db.tx): the words of an account deleted since need the look too
+        try:
+            async with looks:
+                with closing(db.connect(cfg.db_path)) as con:  # (con: the links known to be down are skipped)
+                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only, anon=False)
+            if verdict:
+                with closing(db.connect(cfg.db_path)) as con:
+                    await run_in_threadpool(logic.moderation.comment_settle, con, cid, verdict)
+        except Exception as exc:  # noqa: BLE001 - it stays as it stands, for a moderator, as with no answer
+            log.warning("comment look: %s", type(exc).__name__)  # the type alone: never the words
 
     @api.patch("/api/{kind}s/{tid}/comments")
     def switch_comments(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
@@ -185,27 +206,37 @@ def add(api: APIRouter, s: Setup) -> None:
     # the students' assistant (logic/assistant.py): the current policy gates the choice of providers
     async def kri(con, v, request: Request, body: dict, live: Live | None = None) -> dict:
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or "ru"
+        if logic.assistant.distress(body.get("q")):  # the helplines at once: no model, no reads, none of the day's 30 spent
+            logic.core.need_student(v)
+            return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,
+                    logic.assistant.reply_language(body.get("q"), lang))}
         cause = "empty_reply"
-        step = live.step if live else lambda _: None
+        step = live.step if live else lambda *_: None
         try:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
+            logic.core.need_student(v)
+            at_once = await run_in_threadpool(lambda: logic.assistant.quick(con, v, body, lang, campus_map=now_cfg.enable_campus_map))
+            if at_once:  # hello, "what's my name", "TB1", "where is 305": no model, no documents, none of the day's 30
+                return at_once
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
                                                campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
                                                psych=bookings.on(con, now_cfg.psych, v), step=step)
             if logic.assistant.DOCS:
-                step("docs")
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
-                                               year, ok=ok)
+                                               year, ok=ok, step=step)
             only = _ai_only(assist_only)
             yes = only == ai.ASSIST_PROVIDERS and await run_in_threadpool(
                 lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
             step("thinking")
+            said_in = logic.assistant.reply_language(msgs[-1]["content"], lang)
+            mine = logic.assistant.filler(con, v, said_in)
             if live:
-                live.facts = logic.assistant.contacts(ok["facts"])
-            # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early
-            hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) else None
+                live.facts, live.own = logic.assistant.contacts(ok["facts"]), mine
+            # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early;
+            # nor for a line that asks nothing: only the answer's first line stays (assistant.reply)
+            hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) and not logic.assistant.aside(msgs[-1]["content"]) else None
             try:
                 text, _ = await llm.chat(cfg, ai_http(), logic.assistant.with_lang(msgs), con=con, only=only,
                                          chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0.3,
@@ -216,7 +247,7 @@ def add(api: APIRouter, s: Setup) -> None:
             except llm.ChatFailure as e:
                 cause = e.reason
                 raise ApiError("unavailable", "assistant") from None
-            return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
+            return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"], mine)
         except ApiError as e:  # no model answer (down, or the day's 30 used): the helplines still come to one in distress
             if e.code in ("unavailable", "rate_limited") and logic.assistant.distress(body.get("q")):
                 return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,

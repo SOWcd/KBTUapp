@@ -1,7 +1,7 @@
 // SOWER's particles (ui/SowerArt.svelte). Seed: a handful thrown across the card, low along its foot and rising to
 // its top right corner, as three depths (far dust, the body, a few near grains) which the CSS drifts against each
 // other. Orbit: a sphere of grains, evenly spread and leaning, its near and far halves turned against each other.
-// Each is three paths of zero-length round-capped strokes, as the orb's (tools/orb-dots.mjs); used as masks.
+// Each is three paths of zero-length round-capped strokes; used as masks.
 //   node tools/sower-dots.mjs   ->   src/assets/sower/{far,mid,near,globe-near,globe-far}.svg
 import fs from 'node:fs';
 let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; // seeded: the same picture every run

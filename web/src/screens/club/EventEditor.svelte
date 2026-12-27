@@ -4,7 +4,7 @@
   // missing, in that same line; no second mode), the event's card itself with the name typed on its cover, one surface
   // with when, where and a few words, tickets, and the actions at the page's end (a small island floats up once it is
   // ready and that end is out of sight). Everything else is a named row that pushes its own page, as iOS Settings
-  // does (Telegram's Back pops it; one Back, no Done). The cover is one photo aimed by itself (lib/photo autoFocus);
+  // does (Telegram's Back pops it; one Back, no Done). The cover is one photo aimed by itself (lib/photoFile autoFocus);
   // each format, the Feed's tall slide, the card and a list's thumbnail, can take its own crop or its own photo.
   // Publishing runs an instant check first (lib/eventCheck.ts: a trip once went out free while its text asked 7500
   // tenge) with a one-tap fix per note. A new event or a draft: "Publish" or "Draft"; a published one: "Save" (the
@@ -66,7 +66,7 @@
     ed.panel = panel;
     panel.animate([{ transform: 'translate3d(0,100%,0)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' });
     if (id) ed.load(); else ed.restoreText();
-    const chrome = hideChrome();
+    const chrome = hideChrome(false, true);
     return () => { ed.media.stop.abort(); chrome(); };
   });
 
@@ -127,8 +127,8 @@
     {#if ed.kri.on}<EventEditorKri {ed} />{/if}
 
     {#if ed.review?.reason && ed.review.mine}<Notice tone="warning" text={t('rv.returned', { why: t(`rv.why.${ed.review.reason}`) })} />
-    {:else if ed.review?.askedAt && ed.review.mine}<Notice tone="accent" text={t('rv.waiting')} />
-    {:else if ed.judge}<Notice tone="accent" text={t('rv.from')} />{/if}
+    {:else if ed.review?.askedAt && ed.review.mine}<Notice tone="accent" text={sw('rv.waiting')} />
+    {:else if ed.judge}<Notice tone="accent" text={sw('rv.from')} />{/if}
 
     <!-- the event as the Afisha shows it: the cover, the name typed on it, its line under the name; two round glass
          controls float over the picture (the preview, the cover's page) -->
@@ -160,7 +160,7 @@
         <Row icon={Calendar} title={sw('ed.start')} trailing={startAt} detail={whenMark} />
         <Row icon={Flag} title={sw('ed.end')} trailing={endAt} />
         <Row icon={f.online ? VideoCall : MapPin} title={ed.placeVal || ''} placeholder={t('ex.placeAdd')} invalid={ed.tried && !!err.place} detail={placeMark} accessory="chevron" onclick={() => ed.open('place')} />
-        <Row icon={AlignLeft} title={ed.aboutLine} placeholder={t('ex.aboutAdd')} detail={aboutMark} accessory="chevron" onclick={() => ed.open('about')} />
+        <Row icon={AlignLeft} title={ed.aboutLine} placeholder={sw('ex.aboutAdd')} detail={aboutMark} accessory="chevron" onclick={() => ed.open('about')} />
       </Group>
     </div>
     {#if ed.tried && err.when}<p class="err">{err.when}</p>{/if}
@@ -168,7 +168,7 @@
     {#if ed.tickets}
       <Group caption={t('ex.tickets')} footnote={!ed.canPrice && !ed.isMeeting && !ed.member ? (ed.full ? sw('ed.paidRight') : sw('ed.paidOfficial')) : undefined}>
         {#if ed.canPrice}<Row icon={Ticket} title={t('ex.price')} value={ed.tried && ed.priceBad ? '' : ed.priceVal} invalid={ed.tried && ed.priceBad} accessory="chevron" onclick={() => ed.open('price')} />
-        {:else}<Row icon={Ticket} title={t('ex.price')} value={t('ex.free')} />{/if}
+        {:else}<Row icon={Ticket} title={t('ex.price')} value={ed.priceVal} />{/if}
         <Row icon={Users} title={sw('ed.seats')} value={ed.tried && err.seats ? '' : ed.seatsVal} invalid={ed.tried && !!err.seats} accessory="chevron" onclick={() => ed.open('seats')} />
         <Row icon={Clock} title={t('ex.regUntil')} value={ed.tried && err.reg ? '' : ed.regVal} invalid={ed.tried && !!err.reg} accessory="chevron" onclick={() => ed.open('reg')} />
       </Group>
@@ -181,7 +181,7 @@
 
     <!-- the way out, at the end of the form: the main action (a calm ink capsule), the draft beside it in the quiet fill -->
     <div class="finish" bind:this={finish}>
-      {#if ed.member && ed.goKind === 'send'}<p class="dh">{t('rv.sendHint')}</p>{/if}
+      {#if ed.member && ed.goKind === 'send'}<p class="dh">{sw('rv.sendHint')}</p>{/if}
       <Button kind="primary" size="l" full loading={ed.busy === ed.goKind} disabled={ed.goKind === 'save' && !ed.dirty} onclick={() => publish(ed)}>{ed.goLabel}</Button>
       {#if !ed.live && ed.goKind !== 'save' || ed.judge}
         <div class="alt">

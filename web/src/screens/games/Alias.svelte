@@ -18,7 +18,6 @@
   import { haptic } from '../../lib/tg';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import Sheet from '../../ui/Sheet.svelte';
-  import Orb from '../../ui/Orb.svelte';
   import Cover from './Cover.svelte';
   import Button from '../../ui/Button.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -92,7 +91,7 @@
       </section>
     </div>
   {:else if phase === 'ready'}
-    <div class="phase stagger">
+    <div class="phase mid stagger">
       <header class="who">
         <p class="cap">{aw(mode === 'croc' ? 'passCroc' : 'pass')}</p>
         <h2>{team(turn)}</h2>
@@ -101,7 +100,7 @@
       {@render table(turn)}
     </div>
   {:else if phase === 'play'}
-    <div class="phase">
+    <div class="phase fill">
       <header class="clock" class:low={left <= 10}>
         <h2 class="cap">{team(turn)}</h2>
         <p class="cn num" role="timer" aria-label={aw('left', { time: mmss(left) })}>{mmss(left)}</p>
@@ -112,8 +111,8 @@
     </div>
   {:else}
     <div class="phase stagger">
+      <Cover id="alias" />
       <header class="who">
-        <div class="orb"><Orb size={120} tone="success"><span class="om"><Speech size={48} strokeWidth={1.8} /></span></Orb></div>
         <h2>{aw('won', { team: team(won) })}</h2>
       </header>
       {@render table(won)}
@@ -135,13 +134,15 @@
 
 <style>
   .home, .phase { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-4); text-align: center; }
-  .orb { display: grid; place-items: center; margin: var(--s-3) 0 var(--s-2); }
-  .om { display: flex; color: white; opacity: 0.94; }
+  /* a turn about to start: one thing on the screen, in the middle of the page; in play the word takes all the room left */
+  .phase.mid, .phase.fill { min-height: 100%; }
+  .phase.mid { justify-content: center; gap: var(--s-6); }
+  .fill .word { flex: 1; }
   h2, h3, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
   .pitch { font: 600 var(--fs-row)/1.4 var(--font-text); letter-spacing: var(--track-row); color: var(--text); text-wrap: balance; }
   .lead { font: var(--type-body); color: var(--text-2); }
-  .cap { font: 600 var(--fs-micro)/1.2 var(--font-text); letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+  .cap { font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
   .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-3); }
   .facts li { display: inline-flex; align-items: center; gap: 6px; font: var(--type-sub); color: var(--text-3); }
   .card { border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; text-align: left; }
@@ -157,6 +158,7 @@
   .step b { min-width: 4.6em; text-align: center; font: 600 var(--fs-body)/1 var(--font-text); }
 
   .who { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding-top: var(--s-5); }
+  .mid .who { padding-top: 0; }
   .who h2 { font: 700 var(--fs-title)/1.1 var(--font-display); letter-spacing: var(--track-title); text-wrap: balance; }
   .rows li { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--card-pad) var(--s-4);
     font: var(--type-row); color: var(--text-2); }

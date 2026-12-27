@@ -1,6 +1,6 @@
 """The forum channel's discussion group (FORUM_GROUP), the bot's side of logic/tgcomments.py: who may comment,
 /report, edits, and the bot round's deletions. The bot is the group's admin with "delete messages" and "ban users"
-only. Each batch's comments here are handled before anything else the batch holds (bot.hear), and the slow parts
+only. Each batch's comments here are handled before anything else the batch holds (bot_ears.hear), and the slow parts
 (the AI's look) run as tasks beside the ears, so a stranger's comment never waits behind a receipt's OCR."""
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ def spawn(coro, chain: str | None = "tgc") -> None:
         t = asyncio.create_task(coro)
     if chain is not None:
         _last[chain] = t
+        t.add_done_callback(lambda t: _last.pop(chain) if _last.get(chain) is t else None)  # a chain a chat: they would pile up
     _tasks.add(t)
     t.add_done_callback(_tasks.discard)
 
@@ -145,6 +146,8 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
     who = rules.commenter(con, tg)
     if who == "student" and posing(msg.get("from") or {}, _text(msg)):  # the anonymous author's mark: only the bot signs so
         doomed.append(msg["message_id"])
+        if edit:  # in the app since it was written
+            logic.fchannel.tg_comment_gone(con, msg["message_id"])
         return
     if who == "student":
         if not edit and _is_report(cfg, _text(msg)):
@@ -155,17 +158,19 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
                 if exc.code != "rate_limited":
                     raise
         elif edit:  # the app's thread shows the words as they are now; a reported one is judged again
-            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg), photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
+            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg), attached=tgc_photos.attachment(msg), chat=cfg.tgc_chat)
             if cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg)):
                 spawn(_judge(cfg, http, cid, rules.fresh_edit(con, tg)))
         elif root and cfg.forum_channel:  # the Forum tab's count and thread, under a forum post's copy only (the bot's own never comes here)
             f = msg.get("from") or {}  # the display name as the group shows it; never the account's id or @username
             logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None,
                                      _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}", to.get("message_id"),
-                                     photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
+                                     attached=tgc_photos.attachment(msg), chat=cfg.tgc_chat)
         return
     doomed.append(msg["message_id"])
-    if edit:  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes
+    if edit:
+        logic.fchannel.tg_comment_gone(con, msg["message_id"])
+    if edit and who != "banned":  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes
         return
     if who == "banned" or not tg:
         if tg:
@@ -302,6 +307,11 @@ def _gone(r: dict) -> bool:
         for s in ("message to delete not found", "message to edit not found"))
 
 
+def _barred(r: dict) -> bool:
+    """A 400 about the bot's place in the chat (its rights gone), not about this message: nothing wrong with the post."""
+    return r.get("error_code") == 400 and any(s in str(r.get("description")).lower() for s in ("rights", "chat not found", "admin_required"))
+
+
 def drop_post_photos(cfg: Config, con) -> None:
     logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
     logic.fchannel.pics_gone(con, comment_photos.directory(cfg.db_path), "fchcpic:")
@@ -349,6 +359,8 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         else:
             break  # the network, a flood wait: next round
     for pid, mark, msg, body, sign, pics in F.edits_due(con):  # an edited post: its message changed in place, comments and all
+        if not F.edit_due(con, pid, mark):
+            continue
         text = f"{html.escape(body)}\n\n<i>— {html.escape(sign)}</i>"
         done, lost, refused, carried = [], False, False, False  # carried: the first photo's edit put the words in as its caption
         for x, n, m, path, sync in pics:  # a new photo into its own album message (the caption rides on the first)
@@ -360,7 +372,8 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             r = await _call(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": m, "media": json.dumps(
                 {"type": "photo", "media": "attach://x", **({"caption": text, "parse_mode": "HTML"} if n == 0 else {})})}, {"x": f.read_bytes()})
             if not (r.get("ok") or "not modified" in str(r.get("description"))):
-                lost, refused = r.get("error_code") != 400, r.get("error_code") == 400
+                refused = r.get("error_code") == 400 and not _barred(r)
+                lost = not refused
                 break
             carried = carried or n == 0
             done.append(x)
@@ -371,13 +384,17 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             await asyncio.to_thread(F.edit_refused, con, pid, mark)
             continue
         if not carried:  # the words: the caption, or the message itself
+            if not F.edit_due(con, pid, mark):  # taken down while a photo went in
+                continue
             r = await _call(cfg, http, "editMessageCaption", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML", "caption": text}) if pics else \
                 await _call(cfg, http, "editMessageText", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML",
                                                            "text": text, "link_preview_options": {"is_disabled": True}})
-            if not (r.get("ok") or "not modified" in str(r.get("description"))):
-                if r.get("error_code") != 400:
+            if not (r.get("ok") or _gone(r) or "not modified" in str(r.get("description"))):  # gone: deleted by hand, Publish again sends it anew
+                if r.get("error_code") != 400 or _barred(r):
                     break
-                log.warning("forum channel: edit of message %s refused: %s", msg, str(r.get("description"))[:200])  # not tried forever
+                log.warning("forum channel: edit of message %s refused: %s", msg, str(r.get("description"))[:200])
+                await asyncio.to_thread(F.edit_refused, con, pid, mark)
+                continue
         await asyncio.to_thread(F.edit_synced, con, pid, mark, done)
     for key, root in F.copies(con):
         if not cfg.tgc_chat:
@@ -503,18 +520,25 @@ AUTHOR = {"tgc_removed": "status = 'deleted' AND review = 1",
           "tgc_back": "status = 'restored'"}
 
 
-async def edit_first(cfg: Config, http: httpx.AsyncClient, con, m, body: dict) -> httpx.Response | None:
-    """A verdict on a comment: the "under review" message edited into it. None when there's none to edit or Telegram
-    won't (too old, deleted by him, blocked): the postman sends it new then (a block: the app's card, take_saved)."""
+def first_dm(con, m, chat: int) -> int | None:
+    """The "under review" message a comment's verdict is edited into, if this chat has one."""
     if m["kind"] not in ("tgc_confirmed", "tgc_back"):
         return None
-    mid = (one(con, "SELECT dm_id FROM tgc_comments WHERE id = ? AND author_id = ? AND dm_chat_id = ?",
-               int(m["ref"].split(":")[1]), m["user_id"], body["chat_id"]) or [None])[0]
-    if not mid:
-        return None
+    return (one(con, "SELECT dm_id FROM tgc_comments WHERE id = ? AND author_id = ? AND dm_chat_id = ?",
+                int(m["ref"].split(":")[1]), m["user_id"], chat) or [None])[0]
+
+
+async def edit_first(cfg: Config, http: httpx.AsyncClient, mid: int, body: dict) -> httpx.Response | None:
+    """A verdict on a comment: the "under review" message (first_dm) edited into it. None when Telegram won't (too old,
+    deleted by him, blocked): the postman sends it new then (a block: the app's card, take_saved). A flood wait or an
+    outage is no refusal: the postman tries the edit again, never a second message."""
     r = await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/editMessageText",
                         json={k: x for k, x in body.items() if k != "link_preview_options"} | {"message_id": mid})
-    return r if r.status_code == 200 and r.json().get("ok") else None
+    if r.status_code == 429 or r.status_code >= 500 or (answer := r.json()).get("ok"):
+        return r
+    if "not modified" in str(answer.get("description")):  # an edit whose answer was lost: it says so already
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": mid}})
+    return None
 
 
 def sent(con, m, answer: dict) -> None:
@@ -539,7 +563,9 @@ def render(con, m, lang: str) -> tuple[str, str | None, str] | None:
         rule = texts.pick(texts.TGC_RULES, lang).get(c["clause"] or "other") if c else ""
         head = texts.bot_message(lang, kind, rule=rule)[0] if c else ""
         # Telegram counts the words after its HTML is read: a 4096-character comment and the template must fit its 4096
-        words = "\n\n" + html.escape(c["body"][:4096 - len(head) - 2]) if c and kind == "tgc_back" else ""
+        # UTF-16 units, two bytes each (an emoji is two units)
+        room = 2 * 4096 - len(f"{head}\n\n".encode("utf-16-le"))
+        words = "\n\n" + html.escape(c["body"].encode("utf-16-le")[:room].decode("utf-16-le", "ignore")) if c and kind == "tgc_back" else ""
         return (head + words, None, "") if c else None
     if kind == "tgc_good":  # to the owner: an accurate reporter, for him to decide about the moderator status
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))

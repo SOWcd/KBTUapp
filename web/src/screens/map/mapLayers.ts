@@ -5,7 +5,7 @@ import { Map as GLMap, type GeoJSONSource, type MapMouseEvent, type LayerSpecifi
 import { FRAMES, Z0, LEVELS, NUM, NUM_W, NUM_TIER, STEPS, lngLat, zoomFor, widthAt, tilesOf, tileSize, type Frame, type Ver } from '../../lib/mapgl';
 
 type RasterPaint = 'raster-brightness-min' | 'raster-brightness-max' | 'raster-hue-rotate';
-const INVERT: Record<RasterPaint, number> = { 'raster-brightness-min': 0.95, 'raster-brightness-max': 0.05, 'raster-hue-rotate': 180 }; // as CSS invert(0.95) hue-rotate(180deg): the colours keep their hue
+const INVERT: Record<RasterPaint, number> = { 'raster-brightness-min': 0.95, 'raster-brightness-max': 0, 'raster-hue-rotate': 180 }; // as CampusMap's filter on .first: the paper pure black (its tint makes it our ground), the colours keep their hue
 const PLAIN: Record<RasterPaint, number> = { 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-hue-rotate': 0 };
 /** Uni-Q's plans and the 2023 one are black on white paper: the dark look inverts them; ours is drawn twice */
 const inkOf = (ver: Ver, dark: boolean) => (ver !== 'kbtu' && dark ? INVERT : PLAIN);

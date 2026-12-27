@@ -15,7 +15,8 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { api, ApiErr, staffEvents, type AutoEvent, type ChannelModPost, type DoneRow, type InboxItem, type ReportItem, type TgcRule } from '../../lib/api';
-  import { data, loadAfisha, loadInbox } from '../../lib/state/data.svelte';
+  import { data, loadAfisha } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { adminOrgs, loadAdminOrgs, refreshAdminOrgs } from '../../lib/state/adminOrgs.svelte';
   import { loadChannel } from '../../lib/state/channel.svelte';
   import { loadMe, session } from '../../lib/state/session.svelte';
@@ -44,7 +45,7 @@
   import Row from '../../ui/Row.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Field from '../../ui/Field.svelte';
-  import ForumWho, { whyLine } from './ForumWho.svelte';
+  import ForumWho, { modWords, whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
   import ReportCase from './ReportCase.svelte';
 
@@ -81,7 +82,7 @@
       if (e instanceof ApiErr && e.code === 'conflict' && e.message === 'decided') {
         const by = (e.data as { by?: string | null }).by;
         handled[it.key] = { text: by ? sw('adm.decided', { name: by }) : sw('adm.decidedAnon'), it, at };
-      } else { delete handled[it.key]; haptic.error(); say(t('common.error'), 'warning_3d'); }
+      } else { delete handled[it.key]; haptic.error(); say(t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     }
     void loadInbox(); void loadMe();
     if (admin && (it.kind === 'capp' || it.kind === 'opath' || it.kind === 'claim')) void refreshAdminOrgs(); // a club opened, made official, a leader placed
@@ -117,17 +118,19 @@
   const ruleOf = (r: ReportItem): TgcRule => rules[r.id] ?? r.rule ?? 'other';
   const repTarget = (r: ReportItem) => (r.target === 'fpost' ? `fchan:${r.id}` : `${r.target}:${r.id}`);
   async function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
-    // nothing brings these back (no Undo in Done): asked first, as every destructive staff tap is
-    if (remove && noWayBack(r) && !(await sheets.ask({ title: sw('adm.takeDownAsk'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
+    // the thing itself never comes back: asked first, as every destructive staff tap is
+    if (remove && noWayBack(r) && !(await sheets.ask({ ...(r.target === 'tgc' ? { title: sw('adm.tgcDownAsk'), text: sw('adm.tgcDownText') } : { title: sw('adm.takeDownAsk') }), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
-    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
+    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined, r.target === 'fpost' ? r.text : undefined, r.photoRevision));
   }
   // a report's two answers, [label, action]: take it down, or leave it (a Telegram comment already out: confirm or restore)
   type Act = [string, () => void];
   const acts = (it: InboxItem, r: ReportItem): { remove: Act; keep: Act } =>
     r.target === 'tgc' && r.removed ? { remove: [sw('adm.tgcConfirm'), () => resolve(it, r, true)], keep: [sw('adm.tgcRestore'), () => resolve(it, r, false)] }
     : r.target === 'photo' && data.galleryPost ? { remove: [sw('adm.photoDelete'), () => void dropPhoto(it, r)], keep: [sw('adm.photoBack'), () => resolve(it, r, false)] }
-    : { remove: [sw('adm.takeDown'), () => resolve(it, r, true)], keep: [sw('adm.keep'), () => resolve(it, r, false)] };
+    : { remove: [sw('adm.takeDown'), () => resolve(it, r, true)], keep: [r.target === 'comment' && r.removed ? t('fc.release') : sw('adm.keep'), () => resolve(it, r, false)] };
+  // a comment the check doubts or holds, reported by nobody: its doubt stands where the reports would
+  const checkMeta = (r: ReportItem) => (r.target === 'comment' && r.note && !r.count ? whyLine(r.note, null, true) : '');
   const tgcMeta = (r: ReportItem) => [r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ');
   // a photo with the Gallery on: Delete asks first (Done's Undo has it for 30 days); Return keeps it, for everyone again
   async function dropPhoto(it: InboxItem, r: ReportItem) {
@@ -138,7 +141,7 @@
     else if (r.target === 'event') sheets.event(r.id);
     else if (r.target === 'user') sheets.person(r.id);
     else if (r.target === 'photo' && r.where.kind === 'gallery') // a Gallery post of no event: the photo itself, full screen
-      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp$/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
+      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp(?=\?|$)/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
     else if (r.target === 'photo') sheets.event(r.where.id);
     else if (r.target === 'post') sheets.comments('post', r.id, r.text.split(' · ')[0]);
     else if (r.target === 'ask') sheets.forum(r.id);
@@ -197,7 +200,7 @@
       return [
         ...RULES.map((k): MenuItem => ({ label: t(`tgc.rule.${k}`), checked: ruleOf(r) === k, onselect: () => (rules[r.id] = k) })),
         { label: sw('adm.abuse'), destructive: true, onselect: async () => {
-          if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw('adm.abuseText'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
+          if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw(admin ? 'adm.abuseText' : 'adm.abuseTextMod'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
         } },
       ];
     }
@@ -258,7 +261,7 @@
   {#if it.kind === 'report'}
     {@const r = it.data}
     {@const a = acts(it, r)}
-    <ReportCase {r} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : ''} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
+    <ReportCase {r} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : checkMeta(r)} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
       lookLabel={lookLabel(r)} remove={a.remove} keep={a.keep} />
   {:else if it.kind === 'capp'}
     {@const a = it.data}
@@ -285,27 +288,28 @@
   {:else if it.kind === 'fpost'}
     {@const p = it.data as ChannelModPost}
     {@const hide = () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false))}
-    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} org={p.org} />
     {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
-    <p class="text selectable">{p.body}</p>
+    <p class="text selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
       t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
-    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true)))}
+    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true, false, p.body)))}
     {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true), t('fc.takeDown'), hide)}
     {:else}{@render two(t(p.status === 'hidden' ? 'fc.restore' : 'fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'freply'}
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
     <ForumWho anon={r.anon} nick={r.nick} />
-    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note, null, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
-    {#if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
+    {#if r.own}<i class="meta">{t('fc.ownPost')}</i>
+    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
     {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
     {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'chat'}

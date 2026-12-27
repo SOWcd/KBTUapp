@@ -11,11 +11,11 @@
   /** " · administration area" after a room on floor 4's south side, else nothing */
   export const adminNote = (r: string | null | undefined) => (adminZone(r) ? ' \u00b7 ' + tr('route.admin') : '');
   /** the places people know by name, with where they are */
-  function placeTiles(adm = false): PadTile[] {
-    return SPOTS.filter((s) => !!s.adm === adm).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
+  function placeTiles(ok: (s: typeof SPOTS[number]) => boolean): PadTile[] {
+    return SPOTS.filter(ok).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
   }
-  /** the places, then the offices under their own title */
-  export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles() }, { title: tr('pad.admin'), tiles: placeTiles(true) }];
+  /** the places, then the toilets and the offices, each under their own title */
+  export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles((s) => !s.adm && !s.wc) }, { title: tr('pad.wc'), tiles: placeTiles((s) => !!s.wc) }, { title: tr('pad.admin'), tiles: placeTiles((s) => !!s.adm) }];
   /** an entrance (or Independence Hall's point) of the route graph in the reader's language (lib/map DOOR_KEYS) */
   export const doorLabel = (name: string): string => (DOOR_KEYS[name] ? tr(DOOR_KEYS[name]) : name);
   /** the entrances as tiles (not the night post), each open till when or closed now; on A and B alike ("from one entrance to another, through the building") */
@@ -62,13 +62,15 @@
   } = $props();
 
   const example = EX[Math.floor(Math.random() * EX.length)] ?? '305';
-  const LET = ['\u0430', '\u0431', '\u0432']; // a, b, v as typed on a door; no g on the plan
-  let typed = $state(untrack(() => start)), fresh = $state(-1), side = $state<'num' | 'place'>('num'), shook = $state(0);
-  const word = $derived(/[^\d\u0430-\u0433]/.test(typed));
+  // the letters as typed on a door: a, b, v, and the two more only the numbers with them on the plan take (43, 86, 868)
+  const ABC = ['\u0430', '\u0431', '\u0432', '\u0433', 'c'];
+  let typed = $state(untrack(() => (/^\d/.test(start) ? asTyped(start) : start))), fresh = $state(-1), side = $state<'num' | 'place'>('num'), shook = $state(0);
+  const word = $derived(/[^\d\u0430-\u0433c]/.test(typed));
+  const LET = $derived(ABC.filter((l, i) => i < 3 || ALL.includes(normRoom(parseInt(typed) + l))));
   const res = $derived(check(typed));
   const sug = $derived(word || !typed ? [] : suggest(typed).slice(0, 5));
   const letter = $derived(LET.includes(typed.slice(-1)) ? (LET[LET.indexOf(typed.slice(-1)) + 1] ?? '–') : LET[0]);
-  const letterOn = $derived(!word && /[\d\u0430-\u0433]$/.test(typed));
+  const letterOn = $derived(!word && /[\d\u0430-\u0433c]$/.test(typed));
 
   function deny() { haptic.error(); shook++; }
   function key(k: string) {
@@ -81,28 +83,32 @@
       else if (/\d$/.test(typed)) typed += LET[0];
       else return deny();
       fresh = typed.length - 1;
-    } else if (typed.length < 4 && !LET.includes(typed.slice(-1))) { typed += k; fresh = typed.length - 1; }
+    } else if (typed.length < 4 && !ABC.includes(typed.slice(-1))) { typed += k; fresh = typed.length - 1; }
     else return deny();
     haptic.tap();
   }
   /** a room as typed on the keypad: the maps' Latin a, b, v back to the Cyrillic the letter key shows (86c stays Latin) */
-  const asTyped = (r: string) => r.replace(/[abv]/g, (c) => '\u0430\u0431\u0432'['abv'.indexOf(c)]);
+  function asTyped(r: string) { return r.toLowerCase().replace(/[abv]/g, (c) => '\u0430\u0431\u0432'['abv'.indexOf(c)]); }
   function take(v: string) { haptic.select(); typed = v; fresh = -1; }
   function submit() { if (res.ok) onsubmit(typed); else deny(); }
 
-  // the key under the finger lights at once (pointerdown), not on release
+  // the key under the finger lights and types at once (pointerdown), not on release; a click with no finger before it is
+  // a keyboard's or a screen reader's, and types too
   function press(node: HTMLButtonElement, k: string) {
-    const down = () => { node.classList.add('hit'); setTimeout(() => node.classList.remove('hit'), 140); key(k); };
-    node.addEventListener('pointerdown', down);
-    return { destroy: () => node.removeEventListener('pointerdown', down) };
+    let touched = false;
+    const hit = () => { node.classList.add('hit'); setTimeout(() => node.classList.remove('hit'), 140); key(k); };
+    const down = () => { touched = true; hit(); }, click = () => { if (!touched) hit(); touched = false; }, fresh = () => { touched = false; };
+    node.addEventListener('pointerdown', down); node.addEventListener('click', click);
+    node.addEventListener('keydown', fresh); node.addEventListener('pointercancel', fresh); // a press slid off its key has no click
+    return { destroy: () => { node.removeEventListener('pointerdown', down); node.removeEventListener('click', click); node.removeEventListener('keydown', fresh); node.removeEventListener('pointercancel', fresh); } };
   }
 </script>
 
 <MapSheet label={title} {onclose}>
   {#snippet head()}<h2><span class="pt {point}" aria-hidden="true">{point === 'a' ? t('pad.a') : t('pad.b')}</span><span class="ellipsis">{title}</span></h2>{/snippet}
   <Segmented items={[{ value: 'num' as const, label: t('pad.number') }, { value: 'place' as const, label: placeTab }]} bind:value={side} onchange={() => haptic.select()} />
-  <!-- the place side is only its tiles: no number to show there -->
-  {#if side === 'num'}
+  <!-- the place side is only its tiles: the number's part folds away as the tiles take its room, on one clock -->
+  <div class="num" class:shut={side !== 'num'} inert={side !== 'num'}><div>
     {#key shook}
       <div class="disp" class:word class:shake={shook > 0} role="status">
         {#if !typed}<span class="ph">{example}</span><i class="caret"></i>
@@ -112,7 +118,7 @@
     {/key}
     <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
     <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
-  {/if}
+  </div></div>
   <div class="body" class:tall={side === 'place'}>
     <div class="pad" class:hide={side !== 'num'} inert={side !== 'num'}>
       {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as k (k)}<button use:press={k}>{k}</button>{/each}
@@ -151,7 +157,7 @@
   @keyframes blink { 50% { opacity: 0; } }
   .disp.shake { animation: shake 0.4s; }
   @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-  .hint { height: 22px; margin: 0; text-align: center; font: 600 var(--fs-sub)/22px var(--font-text); color: var(--text-3); }
+  .hint { min-height: 22px; margin: 0; text-align: center; font: 600 var(--fs-sub)/max(22px, 1.3em) var(--font-text); color: var(--text-3); }
   .hint::first-letter, .tile small::first-letter { text-transform: uppercase; }
   .hint.ok { color: var(--success-text); }
   .hint.no { color: var(--danger-text); }
@@ -159,6 +165,9 @@
   .sug button { border-radius: var(--r-full); background: var(--fill); font: var(--type-label); animation: chip var(--t-slow) var(--ease-spring) backwards; }
   .sug button.on { background: var(--text); color: var(--bg); }
   @keyframes chip { from { opacity: 0; transform: translateY(8px) scale(0.9); } }
+  .num { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-slow) var(--ease-spring), opacity var(--t-base); }
+  .num.shut { grid-template-rows: 0fr; opacity: 0; }
+  .num > div { min-height: 0; overflow: hidden; }
   .body { --k: clamp(52px, calc((100dvh - 430px) / 4.6), 68px); position: relative; height: calc(var(--k) * 4 + 30px); margin: var(--s-3) 0; transition: height var(--t-slow) var(--ease-spring); }
   .body.tall { height: calc(var(--k) * 4 + 80px); }
   .body > div { position: absolute; inset: 0; transition: opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
@@ -182,8 +191,9 @@
   /* a long name: two lines at most (names spilled over the next row); a closed door's why in full on two lines too */
   .tile b, .tile.off small { font-weight: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
   .tile small { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--type-cap); font-weight: 450; color: var(--text-3); }
-  /* a door that won't open is dimmed and struck, an evacuation one with its red mark: it must not invite a tap */
-  .tile.off { opacity: 0.45; }
+  /* a door that won't open is grey and struck, an evacuation one with its red mark: it must not invite a tap; no opacity,
+     its words are to be read */
+  .tile.off { color: var(--text-2); }
   .tile.off small { white-space: normal; }
   .tile.off b { text-decoration: line-through; }
   .tile.evac small, .tile.evac > :global(svg) { color: var(--danger-text); }

@@ -15,9 +15,9 @@
   import Pane from '../../ui/Pane.svelte';
   import Button from '../../ui/Button.svelte';
 
-  let { overlay, list, onremove, ongone, add, adding = () => 0, title }: {
+  let { overlay, list, onremove, ongone, add, adding = () => 0, title, about }: {
     overlay: Overlay; list: () => AlbumPhoto[]; onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>; ongone?: (p: AlbumPhoto) => void;
-    add?: () => void; adding?: () => number; title?: string;
+    add?: () => void; adding?: () => number; title?: string; about?: () => void;
   } = $props();
 
   const photos = $derived(list());
@@ -39,6 +39,8 @@
     {#if photos.length}<p class="n fs-body faint num">{tn('gallery.photos', photos.length)}</p>{/if}
     {#if add}
       <div class="add"><Button kind="primary" size="m" disabled={adding() > 0} onclick={add}>{#snippet icon()}<Plus size={18} strokeWidth={2.4} />{/snippet}{t('album.addMine')}</Button></div>
+    {:else if about}
+      <div class="add"><Button kind="secondary" size="s" onclick={about}>{t('event.about')}</Button></div>
     {/if}
     <PhotoGrid {photos} onopen={(p) => p.pending || view(photos.indexOf(p))} />
     {#if adding()}<p class="up fs-sub faint" aria-busy="true">{t('look.uploading')}</p>
