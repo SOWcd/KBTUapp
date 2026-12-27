@@ -138,6 +138,24 @@ def test_failed_post_is_refetched_after_later_posts(work, monkeypatch, entry, to
     assert work.con.execute("SELECT count(*) FROM posts").fetchone()[0] == 2
 
 
+def test_failed_post_is_read_again_after_a_restart(work, env, monkeypatch):
+    """A deploy between the failure and the next sweep: the channel's cursor is past the post already."""
+    client = work.client
+    client.messages = {11: message(11, photo=True), 12: message(12)}
+    client.errors[11] = OSError("download interrupted")
+    for mid in (11, 12):
+        asyncio.run(client.handlers[0](NS(message=client.messages[mid])))
+    assert mirror.last(work.con, 500) == 12
+    client.errors.clear()
+    assert mirror.failed(work.con) == {(500, 11)}
+    work.retry = mirror.failed(work.con)  # the next process, as run() starts it
+    sweep(work, monkeypatch)
+    assert [r[0] for r in work.con.execute("SELECT msg_id FROM tg_post_msgs ORDER BY msg_id")] == [11, 12]
+    assert mirror.failed(work.con) == set()
+    mirror.failed_are(work.con, {(500, 13), (600, 1)})
+    assert mirror.failed(work.con) == {(500, 13)}  # a channel no longer joined is let go
+
+
 def test_live_message_in_another_topic_keeps_the_first_read_pending(work, monkeypatch):
     pick_topic(work, 5)
     work.client.messages[11] = message(11, topic=5)
