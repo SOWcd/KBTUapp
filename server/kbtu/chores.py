@@ -205,29 +205,32 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
                     return  # try again next round
             con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
             continue
+        photo = jpg.read_bytes() if jpg and jpg.exists() else None
+        # Its signature goes first: once the request is out, a lost answer or a process stopped by a deploy may leave the
+        # post in the channel, and posting it again would repeat it there. It then goes again only once the event changes.
+        mark = lambda s: con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (s, e["id"]))  # noqa: E731
+        mark(sig)
         try:
-            if jpg and jpg.exists():
+            if photo:
                 r = await _chan(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
-                                {"photo": jpg.read_bytes()})
+                                {"photo": photo})
             else:
                 r = await _chan(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
                                                      "link_preview_options": {"is_disabled": True}})
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("channel post %d: %s", e["id"], type(exc).__name__)
-            # The request went out and its answer was lost: the post may be in the channel, and posting it again each
-            # round would repeat it there. Its signature is kept, so it goes again only once the event changes.
             # A refused or timed-out connection never reached Telegram: the next round tries again.
-            if not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
-                con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
+            if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+                mark(e["channel_sig"])
             return
         if not r.get("ok"):  # the bot isn't the channel's admin, or a flood wait: next round
             log.warning("channel post %d: %s", e["id"], str(r.get("description"))[:200])
             if _refused(r):  # this post itself can't go (too long...): skipped until the event changes, the rest go on
-                con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
                 continue
+            mark(e["channel_sig"])
             return
         con.execute("UPDATE events SET channel_msg = ?, channel_photo = ?, channel_sig = ? WHERE id = ?",
-                    (r["result"]["message_id"], int(bool(jpg and jpg.exists())), sig, e["id"]))
+                    (r["result"]["message_id"], int(bool(photo)), sig, e["id"]))
 
 
 def optimize_day(con) -> None:

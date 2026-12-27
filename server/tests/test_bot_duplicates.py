@@ -175,6 +175,14 @@ def test_channel_post_with_a_lost_answer_is_not_posted_again(env, con):
             await chores.post_channel(cfg2, http, con)
     asyncio.run(go())
     assert len(logic.channel_due(con, cfg.bot_username)) == 1  # never reached Telegram: still due
+    fail["exc"] = asyncio.CancelledError()  # a deploy cuts the postman mid-send: it may be in the channel
+    con.execute("UPDATE events SET title = 'Quiz night' WHERE id = ?", (eid,))
+    try:
+        asyncio.run(go())
+    except asyncio.CancelledError:
+        pass
+    assert logic.channel_due(con, cfg.bot_username) == []
+    con.execute("UPDATE events SET title = 'Quiz' WHERE id = ?", (eid,))  # changed: it goes again
     fail["exc"] = httpx.ReadTimeout("slow")
     asyncio.run(go())
     assert logic.channel_due(con, cfg.bot_username) == []  # may be posted: not again
