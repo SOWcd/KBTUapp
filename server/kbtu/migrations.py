@@ -1271,6 +1271,19 @@ MIGRATIONS: list[tuple[int, str]] = [
     # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
     (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
     ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
+    # Graduates on the Minecraft server: no account to apply with, the club's team adds a nick; the adder's link goes with their account
+    (362, """CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
+    INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

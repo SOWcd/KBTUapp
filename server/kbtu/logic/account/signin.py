@@ -379,7 +379,8 @@ def end_tokens(con, uid: int) -> None:
 
 def new_codes(con, uid: int) -> None:
     """Every reusable credential someone else signed in here could have made or copied: those tokens, club invite links, the
-    link to a volunteers' door, the Minecraft code, the badge, the tickets."""
+    link to a volunteers' door, the Minecraft code, the badge, the tickets. Not the graduates' Minecraft codes a team member sees: a new one would lock
+    a playing graduate out with nobody to tell them, and a used code opens nothing; the team removes and adds one again."""
     end_tokens(con, uid)
     for t, by in (("org_invites", "created_by"), ("vol_hands", "made_by")):
         con.execute(f"UPDATE {t} SET revoked_at = ? WHERE {by} = ? AND revoked_at IS NULL", (core.now(), uid))
