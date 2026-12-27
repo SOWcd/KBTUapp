@@ -260,6 +260,9 @@ def book(con, v: Viewer, rid: int, body: dict) -> list[dict]:
         a = one(con, "SELECT * FROM round_apps WHERE round_id = ? AND user_id = ? AND stage != 'withdrawn'", rid, v.id)
         if not a or not a["invited_at"]:
             raise ApiError("forbidden")
+        if a["came"] is not None or a["slot_id"] and one(con,
+                "SELECT 1 FROM round_slots WHERE id = ? AND starts_at <= ?", a["slot_id"], now()):
+            raise ApiError("closed")  # a started or marked interview keeps its booking and reminders
         if a["sent_at"]:  # told: their result stands, the time is for those still waiting
             raise ApiError("closed")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'round_iv_remind' AND ref LIKE ? AND sent_at IS NULL", (f"ivr:{a['id']}:%",))

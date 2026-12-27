@@ -41,7 +41,7 @@ def test_a_free_seat_skips_capped_paid_holds_to_a_free_waitlister(env, con, monk
     con.executemany("""INSERT INTO registrations (event_id, user_id, status, ticket_code, waitlisted_at, created_at, updated_at)
         VALUES (1, ?, 'waitlist', ?, ?, 0, 0)""", ((payer, "W1", 1), (free, "W2", 2)))
     monkeypatch.setattr(seats, "_unchecked", lambda con, eid: 10 ** 6)  # unreviewed receipts past the cap: no paid hold
-    monkeypatch.setattr(seats, "_free_seat", lambda con, e, uid: uid == free)  # a first-year's free seat
+    monkeypatch.setattr(seats, "first_year_free", lambda con, uid: uid == free)  # a first-year's free seat
     seats.promote(con, core.one(con, "SELECT * FROM events WHERE id = 1"))
     got = dict(con.execute("SELECT user_id, status FROM registrations WHERE event_id = 1").fetchall())
     assert got == {payer: "waitlist", free: "going"}

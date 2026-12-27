@@ -217,7 +217,7 @@ it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat 
   expect(goingBusy.has(1)).toBe(true);
   cancelGoing(1);
   await Promise.resolve();
-  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, status ?? undefined);
   expect(register).not.toHaveBeenCalled();
   answer(cancelled);
   await Promise.all(actions);
@@ -343,7 +343,7 @@ it('keeps the waitlist status inert and leaves only after the separate action is
   expect(unregister).not.toHaveBeenCalled();
   unregister.mockResolvedValueOnce(card({ ...ticket, status: 'cancelled' }));
   answer(true); await confirmed; await Promise.all(actions);
-  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, 'waitlist');
   expect(register).not.toHaveBeenCalled();
   expect(eventById(1)?.my?.status).toBe('cancelled');
 });
@@ -386,4 +386,16 @@ it('a sign-up refused over changed questions reads the new ones onto the card', 
   await Promise.all(actions);
   await vi.waitFor(() => expect(eventById(1)?.form).toEqual(form));
   expect(eventById(1)?.my).toBeNull();
+});
+
+
+it('refreshes a promotion the phone has not seen when leaving the waitlist conflicts', async () => {
+  data.events = [card({ ...ticket, status: 'waitlist', ticketCode: null })];
+  unregister.mockRejectedValueOnce(new ApiErr('conflict', 'changed', {}, 409));
+  event.mockResolvedValueOnce(card(ticket));
+  toggleGoing(1);
+  await Promise.all(actions);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1, 'waitlist');
+  expect(eventById(1)?.my).toEqual(ticket);
+  expect(register).not.toHaveBeenCalled();
 });
