@@ -55,7 +55,11 @@
     if (round.status !== 'ready') return;
     const x = r;
     if (!x) return;
-    if (x.mine) { picks = [...x.mine.departments]; answers = { ...x.mine.answers }; sent = true; saved = snap; return; }
+    if (x.mine) {
+      picks = x.mine.departments.filter((id) => x.departments.some((dept) => dept.tagId === id)).slice(0, x.picks);
+      if (x.departments.length === 1) picks = [x.departments[0].tagId];
+      answers = { ...x.mine.answers }; sent = true; saved = snap; return;
+    }
     const d = draft.read();
     if (Array.isArray(d?.picks) && d.answers && typeof d.answers === 'object') {
       picks = d.picks.filter((id) => x.departments.some((dept) => dept.tagId === id));
