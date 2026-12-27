@@ -96,22 +96,27 @@ test.describe('the birthday card', () => {
   });
 
   // the card in its four states, on a usual phone and a small one
-  for (const width of [375, 320]) test(`signed by many, the signing, the offer, signed by nobody: ${width}`, async ({ open, page, qa }) => {
+  for (const width of [375, 320]) test(`signed by many, the signing, the offer, signed by nobody: ${width}`, async ({ open, qa }) => {
     test.slow(); // four phones in a row
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
+    // each of the four is a page of its own, so each takes the width
+    const phone = async (who: 'Dana' | 'Ali', path: string) => {
+      const p = await open(who, { path });
+      await p.page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
+      return p;
+    };
     qa.sql(MANY);
-    const dana = await landed(await open('Dana', { path: '/?startapp=bday' }));
+    const dana = await landed(await phone('Dana', '/?startapp=bday'));
     await expect(sheet(dana, 'title').getByText('Zhansaya')).toBeAttached();
     await shot(dana, `card-${width}-many`);
-    const ali = await settled(await open('Ali', { path: '/?startapp=bd_qa-birthday-today' }));
+    const ali = await settled(await phone('Ali', '/?startapp=bd_qa-birthday-today'));
     await sheet(ali, 'sign').getByRole('button', { name: b('w3'), exact: true }).click();
     await expect.poll(async () => (await mine(ali)).signed.length).toBe(1);
     await shot(ali, `card-${width}-sign`);
-    const offer = await landed(await open('Ali', { path: '/?startapp=bday' }));
+    const offer = await landed(await phone('Ali', '/?startapp=bday'));
     await expect(sheet(offer, 'title').getByText(b('byClub'), { exact: false })).toBeAttached();
     await shot(offer, `card-${width}-offer`);
     qa.sql('DELETE FROM bday_signs');
-    const alone = await landed(await open('Dana', { path: '/?startapp=bday' }));
+    const alone = await landed(await phone('Dana', '/?startapp=bday'));
     await expect(sheet(alone, 'title').getByText(b('app'), { exact: true })).toBeAttached();
     await shot(alone, `card-${width}-none`);
   });
