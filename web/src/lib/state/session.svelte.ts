@@ -166,6 +166,11 @@ export const guestHere = (): boolean => inApp && !!session.me && !session.me.stu
 export function asStudent(action: () => void, again?: string, lock = false): void {
   if (session.revoked || session.banned) return;
   if (session.me?.student || session.me?.demo) return action();
+  signIn(action, again, lock);
+}
+/** The same sign-in and return intent, including an old student row still awaiting Microsoft confirmation. */
+export function signIn(action: () => void, again?: string, lock = false): void {
+  if (session.revoked || session.banned) return;
   recovery.write(recovery.scope(), AGAIN, JSON.stringify(again ?? null));
   loginHook?.(() => {
     if (session.revoked || session.banned) return;

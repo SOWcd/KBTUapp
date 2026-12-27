@@ -66,6 +66,7 @@ PAGE_PER_IP = 20  # one address's hits on the page a minute (per worker): a camp
 # person: no id, reason, link or error text is in a key
 ROAD_APP = ("guest.useful", "verify.show", "verify.id_show", "verify.id_invalid", "intent.want", "intent.complete")
 ENTRY = ("entry.show", "entry.collected")
+MC_SIGNIN = ("mc.signin.show", "mc.signin.tap")  # SMP's sign-in button: counts only
 ROAD_SERVER = ("guest.first", "ms.start", "ms.finish", "ms.claim", "verify.complete")  # guest.first: from users, in week()
 # the key flows, step by step (each step's key in order), then what ends one short: where people drop, counts only
 FUNNELS = {
@@ -128,7 +129,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             "lay.web_ios_standalone.x.shift.0", "lay.web_ios_standalone.x.shift.1")
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
+KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS, *MC_SIGNIN,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.") and k not in (*ENTRY, *ROAD_SERVER)),  # never from the app: page_hit's and the server's own
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),

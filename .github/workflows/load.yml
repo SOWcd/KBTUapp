@@ -1,0 +1,73 @@
+name: Link surge (synthetic, runner only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      people:
+        description: Distinct returning students (1 to 10000)
+        type: number
+        default: 1500
+        required: true
+      minutes:
+        description: Arrival window in minutes (greater than 0, at most 30)
+        type: number
+        default: 5
+        required: true
+      workers:
+        description: Uvicorn worker processes (1 to 32; production has 8)
+        type: number
+        default: 8
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  surge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the production Dockerfile (no push or deployment)
+        run: docker build --tag kbtu-surge .
+      - name: Arithmetic only
+        run: |
+          docker run --rm --network none --entrypoint python \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/server/tools,dst=/app/server/tools,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/server/tests,dst=/app/server/tests,readonly" \
+            kbtu-surge -m unittest discover -s tests -p test_loadtest.py
+      - name: Run the surge on the runner
+        env:
+          PEOPLE: ${{ inputs.people }}
+          MINUTES: ${{ inputs.minutes }}
+          WORKERS: ${{ inputs.workers }}
+        run: |
+          mkdir -p surge-results
+          # Limit both server and generator together to at most four cores, below production's eight.
+          load_cores=$(nproc)
+          if [ "$load_cores" -gt 4 ]; then load_cores=4; fi
+          echo "Runner cores: $(nproc); shared container CPU quota: $load_cores" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA; ref: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          docker run --rm --network none --cpus "$load_cores" --ulimit nofile=65536:65536 \
+            --entrypoint python -e PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/server/tools,dst=/app/server/tools,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/surge-results,dst=/results" \
+            kbtu-surge tools/loadtest.py --surge "$PEOPLE" --minutes "$MINUTES" \
+              --workers "$WORKERS" --output /results
+      - name: Publish the table even when requests failed
+        if: always()
+        run: |
+          if [ -f surge-results/summary.md ]; then
+            cat surge-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No completed surge result. Setup, arithmetic, build or execution failed; inspect the job log.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo 'The runner has fewer cores than production and shares them with the load generator. Capacity is a lower bound for this workload; it is not a production latency measurement.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: surge-${{ inputs.people }}-${{ inputs.minutes }}m-${{ inputs.workers }}w
+          path: surge-results/
+          if-no-files-found: warn
+          retention-days: 14
