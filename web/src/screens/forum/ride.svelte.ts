@@ -8,12 +8,24 @@ export function ride(): { readonly h: number; on: (node: HTMLElement) => () => v
   let touching = $state(false), h = $state(keyboard.h);
   $effect(() => { if (!touching || keyboard.h > h) h = keyboard.h; });
   const on = (node: HTMLElement) => {
-    let t = 0;
-    const down = () => { clearTimeout(t); touching = true; };
+    let t = 0, pointer: number | undefined;
+    const down = (e: PointerEvent) => { clearTimeout(t); pointer = e.pointerId; touching = true; };
     // a phone's click (and the focus Field takes back in it) comes a moment after the finger left
-    const up = () => { clearTimeout(t); t = window.setTimeout(() => { touching = false; }, 350); };
-    node.addEventListener('pointerdown', down, true); node.addEventListener('pointerup', up, true); node.addEventListener('pointercancel', up, true);
-    return () => { clearTimeout(t); node.removeEventListener('pointerdown', down, true); node.removeEventListener('pointerup', up, true); node.removeEventListener('pointercancel', up, true); };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointer) return;
+      pointer = undefined;
+      t = window.setTimeout(() => { touching = false; }, 350);
+    };
+    // The guess can already lift the bar out from under the pointer before release.
+    node.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      clearTimeout(t);
+      node.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
   };
   return { get h() { return h; }, on };
 }
