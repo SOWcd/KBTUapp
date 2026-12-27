@@ -1,7 +1,9 @@
 """Surge arithmetic only: no database, app, server, clock sleeps or HTTP requests."""
 import unittest
 
-from tools.loadtest import arrival_offset, cohort, percentile, summarize
+import os
+
+from tools.loadtest import arrival_offset, capacity, cohort, percentile, stat_fields, summarize
 
 
 class SurgeArithmetic(unittest.TestCase):
@@ -29,6 +31,13 @@ class SurgeArithmetic(unittest.TestCase):
         self.assertEqual(got, {"count": 6, "p50_ms": 100, "p95_ms": 40000, "p99_ms": 40000,
                                "errors": 4, "429s": 1, "censored": 1})
         self.assertEqual(summarize([])["count"], 0)
+
+    def test_proc_stat_and_capacity(self):
+        tick = os.sysconf("SC_CLK_TCK")
+        line = f"42 (python -m uvicorn) S 7 42 42 0 -1 4194560 100 0 0 0 {3 * tick} {tick} 0 0 20 0 9 0 1 2 3"
+        self.assertEqual(stat_fields(line), (7, 4.0))
+        self.assertEqual(capacity(0.5), 3360)  # 8 cores x 300 s x 0.7 / 0.5 s
+        self.assertEqual(capacity(0), 0)
 
 
 if __name__ == "__main__":
