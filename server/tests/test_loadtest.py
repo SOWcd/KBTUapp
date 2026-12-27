@@ -3,7 +3,7 @@ import unittest
 
 import os
 
-from tools.loadtest import arrival_offset, capacity, cohort, percentile, stat_fields, summarize
+from tools.loadtest import arrival_offset, capacity, cohort, generator_bound, percentile, stat_fields, summarize
 
 
 class SurgeArithmetic(unittest.TestCase):
@@ -38,6 +38,8 @@ class SurgeArithmetic(unittest.TestCase):
         self.assertEqual(stat_fields(line), (7, 4.0))
         self.assertEqual(capacity(0.5), 3360)  # 8 cores x 300 s x 0.7 / 0.5 s
         self.assertEqual(capacity(0), 0)
+        self.assertFalse(generator_bound(0.15, 0.32))  # the 300-phone run
+        self.assertTrue(generator_bound(1.15, 0.78))   # the 600-phone run
 
 
 if __name__ == "__main__":
