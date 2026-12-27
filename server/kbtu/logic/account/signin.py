@@ -18,7 +18,8 @@ def ms_link(con, uid: int, who: dict) -> None:
     names over typed ones (otherwise "confirmed" proved nothing about who it is); the old portal's
     names stay (they came from KBTU already). Whoever's invite link brought them now counts it (awards.brought)."""
     from ... import checkin  # imports logic: here, not at the top
-    by = one(con, """SELECT u.referred_by FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 1 WHERE u.id = ?""", uid)
+    by = one(con, """SELECT u.referred_by FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 1
+        WHERE u.id = ? AND u.referred_by NOT IN (SELECT user_id FROM named_links)""", uid)  # a named link earns no medal
     before = _levels(con, by[0]) if by and by[0] else None
     con.execute("""UPDATE students SET ms_oid = ?, email = ?, manual = 0, verified_at = ?, ms_profile = ?,
         first_name = CASE WHEN manual = 1 THEN COALESCE(NULLIF(?, ''), first_name) ELSE first_name END,
@@ -57,14 +58,14 @@ def ms_link(con, uid: int, who: dict) -> None:
 
 
 
-LINK = re.compile(r"r|u|fp|(?:ev|fp)_\d{1,12}|aw_[a-z0-9_]{1,40}")  # which link was opened: the deep link's kind and id
+LINK = re.compile(r"r|l|u|fp|(?:ev|fp)_\d{1,12}|aw_[a-z0-9_]{1,40}")  # which link was opened: the deep link's kind and id
 LINKS_A_DAY = 5  # opens one opener can add to one sharer a day: cycling through every event's card is no way up
 
 
 def refer(con, v: Viewer, code: object, link: object = "") -> None:
     """Opened by someone's invite link (r_<their link code>, never a user ID), a card they shared (ev_, fp_, aw_ with
     their share code, seats.ev_ref: it names nobody and adds no friend) or their profile QR (u_<id>_<badge code>, the
-    same QR the invite sheet shows; both halves must match): the first link wins, and only before I signed in with
+    same QR the invite sheet shows; both halves must match), or by a link the owner named (l_, named_link): the first link wins, and only before I signed in with
     KBTU; it counts for them once I have (ms_link). Any open, signed in or not, adds to their opens: once per opener
     per link per day (raw taps are a game), at most LINKS_A_DAY from one opener a day."""
     m = re.fullmatch(r"(?:(\d{1,12})_)?([A-Z2-7]{10})", code) if isinstance(code, str) else None
@@ -87,6 +88,20 @@ def refer(con, v: Viewer, code: object, link: object = "") -> None:
                 and con.execute("INSERT OR IGNORE INTO link_opens (sharer_id, opener_id, day, link) VALUES (?, ?, ?, ?)",
                                 (by["id"], v.id, day, link)).rowcount:
             con.execute("UPDATE users SET link_opens = link_opens + 1 WHERE id = ?", (by["id"],))
+
+
+def named_link(con, name: str) -> str:
+    """The code of the owner's invite link with this name (a contact, a channel, a poster), made on first use: opened as
+    l_<code>, it counts by refer's rules, as a student's own r_ does (daily._links compares them)."""
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 60:
+        raise ApiError("bad_input", "name")
+    with tx(con):
+        r = one(con, "SELECT user_id FROM named_links WHERE name = ?", name)
+        uid = r[0] if r else deletion._placeholder(con)
+        if not r:
+            con.execute("INSERT INTO named_links (user_id, name, created_at) VALUES (?, ?, ?)", (uid, name, core.now()))
+        return badges._qr_code(con, uid, "link_code")
 
 
 def forget_opens(con) -> None:

@@ -337,7 +337,7 @@ def admin_stats(con, v: Viewer) -> dict:
             "msCutoff": core.MS_AGE_CUTOFF,
             "ai": ai_state(con), "today": one(con, "SELECT COUNT(*) FROM visits WHERE day = ?", day_of(t))[0],
             "notificationCounts": notifications.summary(con, t),
-            "referrers": _referrers(con),
+            "links": _links(con),
             "days": [{"day": r["day"], "active": r["active"], "new": r["new"], "students": r["students"]}
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
 
@@ -360,18 +360,32 @@ def deck_stats(con, v: Viewer) -> dict:
             "growth": [r[0] for r in rows(con, "SELECT students FROM stats_days ORDER BY day")]}
 
 
-def _referrers(con, top: int = 20) -> dict:
-    """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
-    (signin.refer); active: how many of the brought opened the app in the last 7 days. Only the sharers and their counts,
-    never whom they brought, nor what those did (the Forum is anonymous, and a count of one names its writer)."""
-    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n, COALESCE(SUM(u.seen_at >= ?), 0) AS active FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
-        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", core.now() - 7 * 86400, top)
-    opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
-    ids = {r["id"] for r in [*brought, *opens]}
-    # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
-    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
-    return {k: [{"person": core.person_ref(who[r["id"]]), **{f: r[f] for f in r.keys() if f != "id"}} for r in got if r["id"] in who]
-            for k, got in (("brought", brought), ("opens", opens))}
+def _links(con, top: int = 50) -> list[dict]:
+    """Every invite link that brought someone or was opened, and every named one (signin.named_link): its opens, how many
+    signed in with KBTU by it (medals.brought) and what those did since, from the tables that hold it anyway. Counts only,
+    never who came. The Forum is anonymous: only what its readers see under a name counts there, and reactions; in whole
+    fives, None under five, so neither a small group nor one step between two looks tells who wrote."""
+    got = rows(con, f"""WITH came AS (SELECT u.id, u.referred_by, u.seen_at, s.verified_at FROM users u
+            JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.referred_by IS NOT NULL)
+        SELECT l.id, n.name, l.link_opens AS opens, COUNT(c.id) AS signed,
+            COUNT(*) FILTER (WHERE (c.seen_at + {core.TZ}) / 86400 > (c.verified_at + {core.TZ}) / 86400) AS back,
+            COUNT(*) FILTER (WHERE c.seen_at >= ?) AS week,
+            COUNT(*) FILTER (WHERE c.id IN (SELECT user_id FROM qr_marks WHERE done_at IS NOT NULL) OR EXISTS (
+                SELECT 1 FROM registrations r WHERE r.user_id = c.id AND (r.status = 'going' OR r.checked_in_at IS NOT NULL))) AS events,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id AND o.kind = 'club' WHERE m.user_id = c.id)) AS clubs,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.user_id = c.id)
+                OR EXISTS (SELECT 1 FROM fchan_comments t WHERE t.user_id = c.id AND t.gone = 0)
+                OR EXISTS (SELECT 1 FROM fchan_posts f WHERE f.user_id = c.id AND f.status = 'live' AND f.anon = 0 AND f.org_id IS NULL)
+                OR EXISTS (SELECT 1 FROM fchan_signed g JOIN fchan_replies a ON a.id = g.reply_id AND a.status = 'live'
+                    WHERE g.user_id = c.id AND g.anon = 0 AND g.org_id IS NULL)) AS forum
+        FROM users l LEFT JOIN named_links n ON n.user_id = l.id LEFT JOIN students me ON me.user_id = l.id LEFT JOIN came c ON c.referred_by = l.id
+        -- a deleted account (its student row gone) keeps others' referred_by, never a place here
+        WHERE n.user_id IS NOT NULL OR me.user_id IS NOT NULL AND (l.link_opens > 0 OR c.id IS NOT NULL)
+        GROUP BY l.id ORDER BY n.user_id IS NULL, signed DESC, opens DESC, l.id LIMIT ?""", core.now() - 7 * 86400, top)
+    ids = [r["id"] for r in got if r["name"] is None]
+    who = {p["id"]: core.person_ref(p) for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))})", *ids)}
+    return [{**dict(r), "person": who.get(r["id"]), "forum": r["forum"] // 5 * 5 or None}
+            for r in sorted(got, key=lambda r: (-r["signed"], -r["opens"]))]
 
 
 def admin_day(con, v: Viewer, day: int) -> dict:

@@ -1,9 +1,12 @@
 """Friends and referrals."""
 from __future__ import annotations
 
+import re
 import time
 
-from kbtu import db, logic
+import pytest
+
+from kbtu import admin, db, logic
 from kbtu.logic import evextras, Viewer
 from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, set_clock, tma  # noqa: F401  (env: the fixture)
 
@@ -151,19 +154,92 @@ def test_link_opens_and_brought(env, con, monkeypatch):
         VALUES (?, '25B000302', 'X', 'Testov', 1, '1', 0, 1, 0, 0)""", (uid,))
     logic.ms_link(con, uid, {"oid": "o302", "email": "x302@kbtu.kz", "first": "X", "last": "Testov"})
     assert c.get("/api/me", headers=tma(300)).json()["referrals"]["count"] == 1
-    # the Admin stats: the top sharers and their counts, nobody they brought
+    # the Admin stats: each link and its counts, nobody who came by it
     assert c.get("/api/admin/stats", headers=tma(301)).status_code == 403
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ole["id"],))
-    top = c.get("/api/admin/stats", headers=tma(301)).json()["referrers"]
-    assert [(r["person"]["id"], r["n"]) for r in top["brought"]] == [(ann["id"], 1)]
-    assert [(r["person"]["id"], r["n"]) for r in top["opens"]] == [(ann["id"], LINKS_A_DAY + 2)]
-    assert set(top["brought"][0]) == {"person", "n", "active"} and top["brought"][0]["active"] == 1
+    links = lambda: c.get("/api/admin/stats", headers=tma(301)).json()["links"]  # noqa: E731
+    row, = links()
+    assert (row["person"]["id"], row["name"], row["opens"], row["signed"], row["week"]) == (ann["id"], None, LINKS_A_DAY + 2, 1, 1)
+    assert set(row) == {"id", "name", "person", "opens", "signed", "back", "week", "events", "clubs", "forum"}
     con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (logic.now() - 8 * 86400, uid))  # brought still, active no more
-    row = c.get("/api/admin/stats", headers=tma(301)).json()["referrers"]["brought"][0]
-    assert (row["n"], row["active"]) == (1, 0)
+    row, = links()
+    assert (row["signed"], row["week"]) == (1, 0)
     delete_now(c, cfg, tma(300))                                                       # gone with the account
     assert con.execute("SELECT link_opens FROM users WHERE id = ?", (ann["id"],)).fetchone()[0] == 0
-    assert c.get("/api/admin/stats", headers=tma(301)).json()["referrers"] == {"brought": [], "opens": []}
+    assert links() == []
+
+
+def test_named_links(env, con, monkeypatch, capsys):
+    """`admin invite-link`: a link of its own for a contact or a place, counted by a student's link's rules (the first
+    link wins, once, only before the KBTU sign-in), and what those who came by it did, in counts: the Forum's in whole
+    fives, nothing under five, never an anonymous post; a deleted account leaves every count."""
+    c, cfg = env
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    def made(name):
+        admin.main(["invite-link", name])
+        return capsys.readouterr().out.strip()
+    url = made("Poster, 1st floor")
+    code = re.fullmatch(rf"https://t\.me/{cfg.bot_username}\?startapp=l_([A-Z2-7]{{10}})", url)[1]
+    assert made("  Poster,  1st floor ") == url != made("A channel")                    # the same name: the same link
+    with pytest.raises(SystemExit):
+        made(" ")
+    t = [logic.now()]
+    set_clock(monkeypatch, lambda: t[0])
+    ann, boss = login(c, 400, "ann"), login(c, 401, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    mine = ann["referrals"]["code"]
+    refer = lambda tg, cd, link="l": c.post("/api/referral", headers=tma(tg), json={"code": cd, "link": link}).status_code  # noqa: E731
+    def poster():
+        rows = c.get("/api/admin/stats", headers=tma(401)).json()["links"]
+        assert not [r for r in rows if r["name"] == "A channel" and (r["opens"] or r["signed"])]
+        return next(r for r in rows if r["name"] == "Poster, 1st floor")
+    assert (poster()["opens"], poster()["signed"], poster()["person"], poster()["forum"]) == (0, 0, None, None)  # listed before its first open
+    assert c.get(f"/api/invite/{code}", headers=tma(400)).status_code == 404            # nobody's card, nobody's friend
+    people = range(410, 416)
+    for tg in people:
+        c.get("/api/me", headers=tma(tg))
+        assert refer(tg, code) == refer(tg, code) == refer(tg, mine, "r") == 204       # twice, then Ann's: the first link wins
+    c.get("/api/me", headers=tma(420))
+    assert refer(420, mine, "r") == refer(420, code) == 204                             # Ann's first: hers
+    assert refer(400, code) == 204                                                     # signed in already: an open alone
+    assert (poster()["opens"], poster()["signed"]) == (8, 0)
+    ids = [login(c, tg, f"p{tg}")["id"] for tg in people]
+    login(c, 420, "eve")
+    row = poster()
+    assert [row[k] for k in ("signed", "back", "week", "events", "clubs", "forum")] == [6, 0, 6, 0, 0, None]
+    assert c.get("/api/me", headers=tma(400)).json()["referrals"]["count"] == 1
+    # what they did: a seat, a check-in (one of them the same person's), a club; one is back the next day
+    it_club(con, ann["id"], (ids[0], "member"))
+    ev_row(con, by=ann["id"])
+    con.executemany("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, ?, ?, 0, 0)",
+                    [(ids[0], "going", "a"), (ids[1], "cancelled", "b")])
+    con.execute("INSERT INTO qr_sessions (id, title, pin_hash, created_at) VALUES (1, 'x', 'x', 0)")
+    con.executemany("INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at) VALUES (1, ?, 0, ?)", [(ids[0], 1), (ids[2], 1), (ids[3], None)])
+    con.execute("UPDATE users SET seen_at = seen_at + 86400 WHERE id = ?", (ids[4],))
+    row = poster()
+    assert [row[k] for k in ("back", "events", "clubs")] == [1, 2, 1]
+    # the Forum: four of them seen there, and the fifth only anonymously: not a word; five and six read the same
+    post = lambda uid, anon: con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at) VALUES (?, 'Hello', ?, 'live', 0)", (uid, anon)).lastrowid  # noqa: E731
+    pid = post(ids[0], 0)
+    con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, ?)", [(pid, u) for u in ids[:3]])
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (pid, ids[3]))
+    post(ids[4], 1)
+    for rid, anon in ((1, 1), (2, 0)):
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, created_at) VALUES (?, ?, 'Hello', 'live', 0)", (rid, pid))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon) VALUES (?, ?, ?)", (rid, ids[4], anon))
+        assert poster()["forum"] == (None if anon else 5)
+    post(ids[5], 0)
+    assert poster()["forum"] == 5
+    # a sign-in by a named link gives nobody a medal; the link's row never enters the app's counts
+    uid = con.execute("SELECT user_id FROM named_links WHERE name LIKE 'Poster%'").fetchone()[0]
+    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (ids[5],))
+    logic.ms_link(con, ids[5], {"oid": "o415", "email": "x415@kbtu.kz", "first": "X", "last": "Testov"})
+    assert not con.execute("SELECT 1 FROM achievement_levels WHERE user_id = ? UNION SELECT 1 FROM bot_outbox WHERE user_id = ?", (uid, uid)).fetchone()
+    assert c.get("/api/admin/stats", headers=tma(401)).json()["users"] == 9
+    delete_now(c, cfg, tma(410))                                                       # one leaves: out of every count
+    row = poster()
+    assert [row[k] for k in ("opens", "signed", "events", "clubs", "forum")] == [8, 5, 1, 0, 5]
+    assert con.execute("SELECT referred_by FROM users WHERE id = ?", (ids[0],)).fetchone()[0] is None
 
 
 def test_my_invite_stats_are_private_totals(env, con, monkeypatch):

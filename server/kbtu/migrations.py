@@ -1284,6 +1284,13 @@ MIGRATIONS: list[tuple[int, str]] = [
         nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
     ) STRICT, WITHOUT ROWID;
     INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The owner's named invite links (account.named_link): each is a nameless users row, so a named link and a student's own
+    # share one code, one count of opens and one referred_by, in an older image too
+    (363, """CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      created_at INTEGER NOT NULL
+    ) STRICT;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

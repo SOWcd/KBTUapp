@@ -4,8 +4,9 @@
   // (a finger slides along them; a day picked says how many came and who); the AI translator a row away. Counts only,
   // no per-person logs; the chart is the nightly rows.
   import { staffOnly } from '../../lib/state/staffGate.svelte';
+  import Link from '@lucide/svelte/icons/link';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import { api, type AdminDay } from '../../lib/api';
+  import { api, type AdminDay, type AdminStats } from '../../lib/api';
   import { data } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -27,6 +28,10 @@
   const today = almatyDay();
   const slots = $derived(st ? week(st, today, 30) : []);
   const peak = $derived(Math.max(1, ...slots.map((d) => d.n ?? 0)));
+
+  let link = $state<number | null>(null); // the invite link whose numbers are open
+  const numbers = (l: NonNullable<AdminStats['links']>[number]) => [['st.linkOpens', l.opens], ['st.linkSigned', l.signed], ['st.linkBack', l.back],
+    ['st.linkWeek', l.week], ['st.linkEvents', l.events], ['st.linkClubs', l.clubs], ['st.linkForum', l.forum == null ? sw('st.few') : `${l.forum}+`]] as const;
 
   // a day tapped on the chart: how many and who came in
   let picked = $state<AdminDay | null>(null), pickedDay = $state<number | null>(null);
@@ -84,12 +89,20 @@
         </div>
       {/if}
 
-      {#if st.referrers?.brought.length}
-        <Group caption={sw('st.brought')}>
-          {#each st.referrers.brought as r (r.person.id)}
-            <Row dense title={r.person.name} subtitle={sw('st.broughtActive', { n: r.active ?? 0 })} value={String(r.n)} accessory="chevron" onclick={() => sheets.person(r.person.id)}>
-              {#snippet lead()}<Avatar person={r.person} size={32} tappable={false} />{/snippet}
+      {#if st.links?.length}
+        <Group caption={sw('st.brought')} footnote={sw('st.linkNote')}>
+          {#each st.links as l (l.id)}
+            <Row dense title={l.name ?? l.person?.name ?? ''} subtitle={sw('st.linkSub', { o: l.opens, n: l.week })} value={String(l.signed)} accessory="disclosure" open={link === l.id}
+              onclick={() => { haptic.tap(); link = link === l.id ? null : l.id; }}>
+              {#snippet lead()}{#if l.person}<Avatar person={l.person} size={32} tappable={false} />{:else}<span class="gi named"><Link size={20} strokeWidth={2} /></span>{/if}{/snippet}
             </Row>
+            {#if link === l.id}
+              <div class="more" transition:fold>
+                {#each numbers(l) as [k, n] (k)}
+                  <Row dense whole title={sw(k)} value={String(n)} />
+                {/each}
+              </div>
+            {/if}
           {/each}
         </Group>
       {/if}
@@ -124,5 +137,7 @@
   .chart .on span { opacity: 1; }
   .foot { display: flex; justify-content: space-between; gap: var(--s-2); }
   .gi { display: inline-flex; width: 26px; justify-content: center; color: var(--text-2); }
+  .gi.named { width: 32px; }
+  .more { padding-left: 44px; box-shadow: inset 0 0.5px var(--separator), inset 0 -0.5px var(--separator); } /* under the row's title: its lead and gap */
   .foot i { font: 500 var(--fs-cap)/1.2 var(--font-text); font-style: normal; color: var(--text-3); }
 </style>
