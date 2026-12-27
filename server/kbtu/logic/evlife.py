@@ -177,15 +177,16 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
         # a leaders meeting's "in an hour" (admin meeting call) follows the new start
         con.execute("""UPDATE bot_outbox SET send_after = MAX(?, ?) WHERE kind = 'meet_call' AND ref = ? AND sent_at IS NULL AND error IS NULL""",
                     (core.now(), after["starts_at"] - 3600, f"mc:{eid}"))
-    for r in rows(con, """SELECT r.user_id, r.status, r.checked_in_at, u.n_remind FROM registrations r JOIN users u ON u.id = r.user_id
-            WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')""", eid):
-        if moved:
-            if r["status"] == "going":  # holds and the waitlist get a reminder once paid or seated
-                _remind(con, r[0], after)
-        if soon and r["checked_in_at"] or quiet and not soon and r["n_remind"]:
-            continue
-        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL", r[0], f"event:{eid}:%"):
-            notify(con, r[0], "event_changed", f"event:{eid}:{after['updated_at']}", after=core.now() if soon or moved else core.now() + 600)  # always on
+    if moved and not soon:  # holds and the waitlist get a reminder once paid or seated
+        notify_many(con, "remind_2h", f"event:{eid}:{after['starts_at']}", """SELECT r.user_id FROM registrations r
+            JOIN users u ON u.id = r.user_id WHERE r.event_id = ? AND r.status = 'going' AND u.n_remind""",
+            eid, after=after["starts_at"] - 7200)
+    notify_many(con, "event_changed", f"event:{eid}:{after['updated_at']}", """SELECT r.user_id FROM registrations r
+        JOIN users u ON u.id = r.user_id WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')
+        AND (NOT ? OR COALESCE(r.checked_in_at, 0) = 0) AND NOT (? AND u.n_remind)
+        AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = r.user_id AND b.kind = 'event_changed'
+            AND b.ref LIKE ? AND b.sent_at IS NULL AND b.error IS NULL)""",
+        eid, soon, quiet and not soon, f"event:{eid}:%", after=core.now() if soon or moved else core.now() + 600)  # always on
     if placed and after["place"]:
         con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
                     (core.next_update_id(con), eid, v.id, f"📍 → {after['place']}", core.now()))
