@@ -99,7 +99,11 @@
     try {
       const r = await api.checkin(id, raw, looked);
       res = r; seq++; shown = raw; admit = () => void check(raw, true);
-      if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
+      if (r.result === 'ok' || r.result === 'already') {
+        count = { came: r.came, going: r.going };
+        const row = people?.find((p) => p.person.id === r.person.id);
+        if (row) { row.checkedInAt = r.at; row.manual = false; }
+      }
       if (r.result === 'ok') {
         haptic.ok();
         code = '';

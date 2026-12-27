@@ -29,3 +29,10 @@ it('still advances automatically when the server does not require an ID check', 
   await ctx.check('K7M2');
   expect(ctx.setTimeout).toHaveBeenCalledOnce();
 });
+
+it.each(['ok', 'already'])('updates the roster after QR admission: %s', async (result) => {
+  const ctx = context({ result, person, came: 1, going: 1, at: 42, adult: false });
+  runInNewContext(code, ctx);
+  await ctx.check('K7M2');
+  expect(ctx.people[0]).toMatchObject({ checkedInAt: 42, manual: false });
+});
