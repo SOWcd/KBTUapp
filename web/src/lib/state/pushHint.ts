@@ -15,5 +15,5 @@ export function webPushHint() {
     return offerWebPush(t('set.pushOffer'), () => {
       try { localStorage.setItem(PUSH_OFFERED, '1'); } catch { /* this launch still waits for the answer */ }
     });
-  });
+  }, true); // past the launch's budget: a home-screen app's first launch is the one moment it can be asked in time
 }
