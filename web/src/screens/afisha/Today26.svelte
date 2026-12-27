@@ -64,7 +64,7 @@
     const back = backOf(c), pic = back.pic;
     if ('e' in c) {
       const e = c.e, mine = e.my?.status === 'going';
-      return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
+      return { c, e, pic, emoji: e.emoji, color: (pic && e.cover?.color) || back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
         // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are.
         // With no picture of its own, out of the card

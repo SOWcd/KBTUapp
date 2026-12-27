@@ -17,7 +17,9 @@
   // The glass is paint over a picture blurred once (Cover's frost): no live backdrop filter in a list that scrolls.
   // `shape`: the poster's own width over its height: a wide poster's room takes that shape, so it stands with no empty
   // bands and the card ends under its words.
-  // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines.
+  // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines. A title too long
+  // for two lines of the big type (a Kazakh one easily is) goes a step smaller too, on three.
+  const LENGTHY = 40;
   let { src, thumb, shape, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
     src?: string; thumb?: string; shape?: number; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
     long?: boolean; meta?: string; sub?: string; face?: { name: string; src?: string }; icon?: IconName;
@@ -27,7 +29,7 @@
 </script>
 
 <!-- a div, not an article: the forum's own posts are the articles, and a card repeats one's words -->
-<div class="hc {look}" class:long class:pic={!!src} class:wide class:shaped={!!src && !!shape && look === 'stage'} style:--shape={shape} data-theme={look === 'bleed' ? 'dark' : undefined} style:--c={color}>
+<div class="hc {look}" class:long class:lengthy={!long && title.length > LENGTHY} class:pic={!!src} class:wide class:shaped={!!src && !!shape && look === 'stage'} style:--shape={shape} data-theme={look === 'bleed' ? 'dark' : undefined} style:--c={color}>
   <div class="back" class:drawn={!src}>
     {#if src && look === 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} depth />{/if}
   </div>
@@ -106,6 +108,7 @@
   .title { font: var(--type-hero); letter-spacing: var(--tracking-display); text-wrap: balance; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .long .title { font: var(--type-title-2); text-wrap: pretty; -webkit-line-clamp: 4; line-clamp: 4; }
+  .lengthy .title { font: var(--type-title-2); text-wrap: pretty; -webkit-line-clamp: 3; line-clamp: 3; }
   .lock { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-s); margin-top: var(--space-2); padding-top: var(--space-3);
     border-top: var(--hairline) solid var(--color-separator); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }

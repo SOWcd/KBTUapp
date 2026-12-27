@@ -262,7 +262,7 @@ test('the Today card, to look at', async ({ open }, info) => {
     const page = p.page, card = page.locator('.heroes .hc').first();
     await expect(card).toBeVisible();
     // the long title is written into the card itself: settled() knows the first card by its seeded name
-    if (name === 'cover-bright') await card.locator('.title').evaluate((el, kk) => { el.textContent = kk; }, kk);
+    if (name === 'cover-bright') await card.evaluate((el, kk) => { el.classList.add('lengthy'); el.querySelector('.title')!.textContent = kk; }, kk);
     await page.clock.fastForward(5000);
     await page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
     await p.look(`card-${name}`);
