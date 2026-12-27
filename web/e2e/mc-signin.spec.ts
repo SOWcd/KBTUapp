@@ -74,7 +74,7 @@ test('an unconfirmed student can sign in; a confirmed ineligible student sees th
   const phone = await open('Ali', { path: '/?startapp=mc' });
   await page.bringToFront();
   await page.getByRole('button', { name: ru['mc.signIn'], exact: true }).click();
-  await expect(page.getByRole('button', { name: ru['login.msConfirm'], exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: ru['login.ms'], exact: true })).toBeVisible();
   // A completed Microsoft return with an account still excluded by the server (deletion pending).
   qa.sql(`UPDATE students SET manual = 0, ms_oid = 'smp-test-ali' WHERE user_id = 2;
     UPDATE users SET delete_at = ${NOW + 86400} WHERE id = 2;`);

@@ -43,7 +43,7 @@
   let dirty = $state(false);
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
-  const needsSignIn = $derived(!team && !student?.ms && (!student || data.mc?.eligible === false));
+  const needsSignIn = $derived(!team && !student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
   const valid = $derived(NICK.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
   // "the season · the deadline" in every language: one fact a line
@@ -192,9 +192,8 @@
         </Group>
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
     {:else if needsSignIn}
-      <p class="fs-body dim">{t('mc.signInHelp')}</p>
+      {#if data.mc && !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{:else}<p class="fs-body dim">{t('mc.signInHelp')}</p>{/if}
       <Button kind="primary" size="l" full onclick={enter}>{t('mc.signIn')}</Button>
-      {#if data.mc && !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{/if}
     {:else if !team && data.mc}
       {#if mine && !editing}
         <!-- the application as a pass: who plays under which names, and under the tear the code for the first login -->
@@ -243,7 +242,7 @@
         </form>
       {:else if mine}
         <div class="acts">
-          {#if data.mc.open}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
+          {#if data.mc.open && data.mc.eligible}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
           <Button kind="plain" destructive disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>
         </div>
       {/if}

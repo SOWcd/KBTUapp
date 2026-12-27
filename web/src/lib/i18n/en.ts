@@ -636,7 +636,7 @@ const en: Dict = {
   'mc.closed': "Registration and editing have closed.",
   'mc.taken': "That nickname is reserved for this season. Choose another.",
   'mc.signIn': "Sign in with KBTU",
-  'mc.signInHelp': "Sign in with KBTU, then return here to apply.",
+  'mc.signInHelp': "Sign in with KBTU, then return here to apply. Graduates are added by the organizer.",
   'common.clear': "Clear",
   'common.color': "Colour",
 

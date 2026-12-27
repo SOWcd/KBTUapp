@@ -26,3 +26,20 @@ test('a KBTU account on another Telegram: the rebind screen, then Not now drops 
   await expect(red).toBeHidden();
   expect((await bota.api('/api/me') as { msMove: unknown }).msMove).toBeNull();
 });
+
+test('the red button: the app starts anew as the moved account, never as a lost session', async ({ open, qa, page, faults }) => {
+  faults.allow.push(/ 403$/);
+  qa.sql(`DELETE FROM students WHERE user_id = 3;
+    UPDATE students SET ms_oid = 'oid-ali', email = 'a_nurlanov@kbtu.kz' WHERE user_id = 2;
+    INSERT INTO meta (key, value) VALUES ('ms_move:3', json_object('oid', 'oid-ali', 'at', CAST(strftime('%s', 'now') AS INTEGER),
+      'old_tg', 1002, 'new_tg', 1003, 'token', 'e2e-rebind-token-0123456'));`);
+  // what the server's move does to the two rows (its rules, which refuse seeded Bota, are test_account_move.py's)
+  await page.route('**/api/ms/move', (route) => {
+    qa.sql(`UPDATE users SET tg_id = 999999 WHERE id = 3; UPDATE users SET tg_id = 1003 WHERE id = 2; UPDATE users SET tg_id = 1002 WHERE id = 3;
+      DELETE FROM meta WHERE key = 'ms_move:3';`);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await open('Bota');
+  await page.getByRole('button', { name: ru['login.rebindBtn'] as string }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kb-recovery-account') ?? 'null')?.user).catch(() => null)).toBe(2);
+});
