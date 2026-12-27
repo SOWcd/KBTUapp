@@ -1,6 +1,7 @@
 // The Forum's transitions as recordings, for a person to step through frame by frame (e2e/results/motion/<clip>.webm;
 // CI's artifact `forum-motion`): the feed to a post and back, the plus to the writing window and its closing, the
-// keyboard put away, the anonymous switch in the window and under a post. WebKit, as on an iPhone, with an iPhone's
+// keyboard put away, the anonymous switch in the window and under a post, the reactions opened and one picked, an
+// answer sent, the answers arriving late (a slow network stood in for: the read is held back). WebKit, as on an iPhone, with an iPhone's
 // keyboard stood in for (e2e/kb.ts). One clip a test, one test at a time (its own CI part, one worker: a busy machine
 // drops the recording's frames); a dot in the corner turns white in the frame the move is asked for, which is how a
 // clip is cut. The recorder loses its last second or two: each clip stands still for three after its move.
@@ -11,6 +12,7 @@
 // story pulled down and let go.
 // Nothing is compared: what a transition must hold is checked in e2e/forum.spec.ts.
 import { test, expect, settled, type Phone } from './fixtures';
+import { held } from './film';
 import { iosKeyboard, kbDone } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -42,6 +44,18 @@ const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Sta
   { name: 'f-write-keyboard-away', ready: ({ page, write }) => compose(page, write), move: ({ page }) => kbDone(page) },
   { name: 'g-answer-switch', ready: async ({ page, thread }) => { await openPost(page); await thread.getByRole('textbox').click(); await page.waitForTimeout(900); },
     move: ({ thread }) => thread.getByRole('switch').click() },
+  { name: 'i-reactions-open', ready: async () => {}, move: ({ page }) => page.locator('[data-post="1"] .rx').click() },
+  { name: 'j-reaction-pick', ready: async ({ page }) => { await page.locator('[data-post="1"] .rx').click(); await page.waitForTimeout(600); },
+    move: ({ page }) => page.locator('[data-post="1"] .five button').nth(2).click() },
+  { name: 'k-answer-send', ready: async ({ page, thread }) => {
+    await openPost(page); await thread.getByRole('textbox').click(); await page.waitForTimeout(900);
+    await thread.getByRole('textbox').pressSequentially('Count me in too', { delay: 20 });
+  }, move: ({ thread }) => thread.getByRole('button', { name: s('forumb.send'), exact: true }).click() },
+  // the answers come 400 ms after the post has opened: the grey rows give way to them
+  { name: 'l-answers-arrive', ready: async ({ page }) => {
+    const held = new Promise<void>((go) => { letGo = go; });
+    await page.route('**/forum-posts/1/thread*', async (route) => { await held; await route.continue(); });
+  }, move: ({ page }) => openPost(page), at: 10, next: async ({ thread }) => { letGo(); await thread.getByText('I can do the design, count me in').waitFor(); } },
   // a short sheet the keyboard has lifted (the report sheet's note), closed by Back
   { name: 'h-sheet-field-close', ready: async ({ page }) => {
     await page.locator('[data-post] article', { hasText: 'Is the library open on Sunday' }).getByRole('button', { name: s('common.more'), exact: true }).click();
@@ -50,6 +64,7 @@ const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Sta
     await page.waitForTimeout(900); // the keyboard stands, the phone has told of it
   }, move: ({ p }) => p.back.press() },
 ];
+let letGo = () => {}; // the held read of a post's answers goes on
 const openPost = (page: Phone['page']) => page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } });
 async function compose(page: Phone['page'], write: Stage['write']) {
   await page.locator('[data-compose]').click();
@@ -84,7 +99,7 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
 
 // ---- the same moves as films: every 40 ms of the page's own time, one picture ----
 // The main ones again in the light theme (film/<clip>-light) and with the phone's Reduce Motion on (film/<clip>-reduced)
-const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close'];
+const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close', 'j-reaction-pick', 'k-answer-send', 'l-answers-arrive'];
 const FILMS = [...CLIPS.map((clip) => ({ clip, look: '' })), ...CLIPS.filter((c) => AGAIN.includes(c.name)).flatMap((clip) => [{ clip, look: '-light' }, { clip, look: '-reduced' }])];
 for (const { clip, look } of FILMS) test(`film: ${clip.name}${look}`, async ({ open, page }, info) => {
   test.skip(info.project.name !== (look === '-light' ? 'webkit-375-light' : 'webkit-375-dark') || !process.env.PW_WS, 'one film each, WebKit from the Linux image');
@@ -105,38 +120,6 @@ for (const { clip, look } of FILMS) test(`film: ${clip.name}${look}`, async ({ o
     await step(STEP);
   }
 });
-
-/** From here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock.
- *  Gives the step: so many ms of the page's own time. */
-async function held(page: Phone['page']): Promise<(ms: number) => Promise<void>> {
-  await page.evaluate(() => {
-    const seen = new Map<Animation, number>();
-    // endless ones (a skeleton's breath) run on; one WebKit won't hold is left alone
-    const hold = (a: Animation) => {
-      if (seen.has(a)) return;
-      seen.set(a, -1);
-      try { if (Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) { a.pause(); a.currentTime = 0; seen.set(a, 0); } } catch { /* left to run */ }
-    };
-    const sweep = () => document.getAnimations().forEach(hold);
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (...args: Parameters<Element['animate']>) { const a = animate.apply(this, args); hold(a); return a; };
-    for (const e of ['transitionrun', 'animationstart']) document.addEventListener(e, sweep, true);
-    (window as unknown as { __film: (ms: number) => void }).__film = (ms) => {
-      sweep();
-      for (const [a, t] of seen) {
-        if (t < 0) continue;
-        const end = Number(a.effect?.getComputedTiming().endTime ?? 0), next = t + ms;
-        try { if (next >= end) { seen.set(a, -1); a.finish(); } else { a.currentTime = next; seen.set(a, next); } } catch { seen.set(a, -1); }
-      }
-    };
-  });
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 2000);
-  return async (ms) => {
-    await page.clock.runFor(ms);
-    await page.evaluate((n) => (window as unknown as { __film: (ms: number) => void }).__film(n), ms);
-  };
-}
 
 // ---- a comment swiped to be answered, in both themes: the finger (a dot) goes a frame at a time ----
 // WebKit has no touch to inject: a held mouse goes through the same handlers. Once in real time (swipe-<theme>.webm), once

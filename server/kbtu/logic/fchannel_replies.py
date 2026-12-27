@@ -143,14 +143,14 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
 RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
-def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
+def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int = 0) -> None:
     """A send repeated after its answer was lost on a bad network (the first one is in) would
     post the same words twice in the group: refused as a duplicate. uid: my signed comment; None: the anonymous
     author's own reply (unsigned rows under my post). to: the comment it answers (the same words to another is new)."""
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
-            AND r.comment_msg IS :to AND r.created_at > :since AND {who}""",
-            {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
+            AND r.comment_msg IS :to AND r.created_at > :since AND r.id != :skip AND {who}""",
+            {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid, "skip": skip}).fetchone():
         raise ApiError("bad_input", "duplicate")
 
 
@@ -261,6 +261,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
                 "name": voice["org"]["name"] if voice.get("org") else shown_name(person) if person else None,
                 "person": person_ref(person) if person else None, "tg": False,
+                **({"edited": True} if r["edit_rev"] else {}),
                 **({"flame": flame[r["who"]]} if person and r["who"] in flame else {}),
                 "photos": pics.get((False, r["id"]), [])} | voice
 
@@ -300,7 +301,7 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     with tx(con):
         r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AND s.org_id IS NULL AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
-        if not r:
+        if not r or r["edit_rev"]:  # this look was for the first version; the edit has its own verdict
             return None
         note = doubt(verdict, bool(r["signed"]))
         if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
@@ -435,7 +436,8 @@ def _report_reply(con, uid: int, r) -> None:
                 FROM fchan_reply_reports x JOIN students s ON s.user_id = x.user_id AND s.manual = 0 WHERE x.reply_id = ?""",
                            core.now() - REPORTER_AGE, r["id"])
             has_photos = comment_photos.has_photos(con, r["id"])
-            kept = has_photos and one(con, "SELECT 1 FROM audit_log WHERE action = 'fchan_reply_keep' AND target = ?", f"fchanr:{r['id']}")
+            kept = has_photos and one(con, """SELECT 1 FROM audit_log WHERE action = 'fchan_reply_keep' AND target = ?
+                AND COALESCE(json_extract(data, '$.rev'), 0) = ?""", f"fchanr:{r['id']}", r["edit_rev"])  # a Keep of these very words
             if not kept and (n >= PHOTO_HIDE_AT if has_photos else older >= REPLY_HIDE_AT):
                 _drop(con, r, "reports", "hidden", UNDO_WINDOW)
                 log_action(con, None, "fchan_reply_auto_hide", f"fchanr:{r['id']}")
@@ -474,17 +476,19 @@ def replies_to_send(con) -> list:
         LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id LEFT JOIN orgs o ON o.id = s.org_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
         AND (s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
-        if r["masked"]:  # an anonymous comment: its nick marked as a comment, never the account nor the post author's bare mark
-            sign = texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
-        elif r["org"]:
-            sign = r["org"]
-        elif r["who"]:  # a signed comment: the commenter's short name, as a signed post's
-            who = one(con, PERSON + " WHERE u.id = ?", r["who"])
-            sign = short_name(who) if who else "?"
-        else:
-            sign = texts.FCH_REPLY_NICK.format(nick=texts.nick(r["nick_a"], r["nick_n"])) if r["nick_a"] is not None else texts.FCH_REPLY_SIGN
-        out.append((r["id"], reply_body(r), r["comment_msg"] or int(r["root"]), sign))
+        out.append((r["id"], reply_body(r), r["comment_msg"] or int(r["root"]), reply_sign(con, r)))
     return out
+
+
+def reply_sign(con, r) -> str:
+    if r["masked"]:  # an anonymous comment has its own nick, never the account or the post author's bare mark
+        return texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
+    if r["org"]:
+        return r["org"]
+    if r["who"]:
+        who = one(con, PERSON + " WHERE u.id = ?", r["who"])
+        return short_name(who) if who else "?"
+    return texts.FCH_REPLY_NICK.format(nick=texts.nick(r["nick_a"], r["nick_n"])) if r["nick_a"] is not None else texts.FCH_REPLY_SIGN
 
 
 def answered(con, pid: int, msg: int, by: int, masked: bool = False) -> int | None:

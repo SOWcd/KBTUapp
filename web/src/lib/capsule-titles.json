@@ -85,7 +85,7 @@
     "screens/forum/Smp.svelte": [{"title": "\"KBTU SMP\"", "icon": "Gamepad2"}],
     "screens/forum/SkillsSheet.svelte": [{"title": "t('fo.mySkills')", "icon": "Wrench"}],
     "screens/forum/Thread.svelte": [{"title": "t('fct.title')", "icon": "MessageCircle"}],
-    "screens/forum/Write.svelte": [{"title": "t(edit ? 'fc.editTitle' : 'fc.new')", "icon": "SquarePen"}],
+    "screens/forum/Write.svelte": [{"title": "t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new')", "icon": "SquarePen"}],
     "screens/games/Alias.svelte": [{"title": "aw(mode === 'croc' ? 'modeCroc' : 'title')", "icon": "Speech"}],
     "screens/games/Chess.svelte": [{"title": "cw('title')", "icon": "ChessPawn"}],
     "screens/games/ChessGame.svelte": [{"title": "cw('title')", "icon": "ChessPawn"}],
