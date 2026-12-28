@@ -25,7 +25,7 @@
   import { loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/lists';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { api, type MyMark, type MyMarks } from '../../lib/api';
+  import { api, ApiErr, type MyMark, type MyMarks } from '../../lib/api';
   import { qualityName } from '../../lib/marks';
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
@@ -92,11 +92,11 @@
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
-  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
+  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'friendsWrite' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
     haptic.tap();
     try {
       if (await saveSwitch(k, on) && !quiet) say(phrase(on ? 'say.notifyOn' : 'say.notifyOff'), on ? 'megaphone_3d' : 'crescent_moon_3d');
-    } catch { say(t('common.error'), 'warning_3d'); }
+    } catch (e) { say(t(e instanceof ApiErr && e.message === 'contact_session' ? 'fr.writeSignIn' : 'common.error'), 'warning_3d'); }
   }
 
   // one channel for my notifications (server push.py): the pick shows at once, back if the server says no
@@ -128,7 +128,7 @@
   }
   // what we keep about a student first
   const SEES = [['set.portal', 'set.portalText'], ['set.allSee', 'set.allSeeText'], ['set.orgSee', 'set.orgSeeText'],
-    ['set.teamSee', 'set.teamSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
+    ['set.teamSee', 'set.teamSeeText'], ['set.friendsSee', 'set.friendsSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
   // the web app's own rows on About (they were the bar's ⋯ menu, then Settings' own group)
   async function share() {
     const url = telegramAppLink();
@@ -180,6 +180,9 @@
     {#if me?.student}
       <!-- friends only: my profile's events, Afisha's faces, "bring a friend" (the server's showGoing); and off, nobody can
            send me a friend request (my friends and the requests waiting stay) -->
+      <div class="gap"><Group footnote={t('fr.writeSettingText')}>
+        <Row title={t('fr.writeSetting')} accessory="switch" checked={me.settings.friendsWrite} onchange={(on) => set('friendsWrite', on, true)} />
+      </Group></div>
       <div class="gap"><Group>
         <Row title={t('set.showGoing')} accessory="switch" checked={me.settings.showGoing} onchange={(on) => set('showGoing', on, true)} />
         <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />

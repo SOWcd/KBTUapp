@@ -115,6 +115,11 @@ export class Demo {
     }
     if (p === '/me/unlocked') return { unlocked: [] };
     if (['/posts/read', '/pymk/dismiss', '/roster/seen'].includes(p) && method === 'POST') return;
+    if (method === 'POST' && /^\/friends\/\d+\/contact$/.test(p)) {
+      const who = find(this.world.people, id);
+      if (who.friendship !== 'friends' || this.blocked.has(id)) throw new ApiErr('not_found');
+      return { state: 'unavailable' }; // fictional people have no external Telegram contact
+    }
     if (method === 'POST' && p === '/friends/requests' || /^\/friends(\/requests)?\/\d+(\/(accept|decline))?$/.test(p)) {
       const who = find(this.world.people, Number(body.userId ?? p.match(/\d+/)![0]));
       who.friendship = p.endsWith('/accept') ? 'friends' : p === '/friends/requests' ? 'requested' : 'none';

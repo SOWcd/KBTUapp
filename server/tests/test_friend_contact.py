@@ -1,0 +1,386 @@
+"""A friend's current username, one explicit permission at a time; CI only."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+import pytest
+
+from kbtu import auth, db, logic, outbox, push
+from kbtu.logic import friend_contact as contact
+from kbtu.logic import web_auth
+from kbtu.logic.friends import _befriend
+from helpers import BOT, delete_now, env, it_club, login, racing, set_clock  # noqa: F401
+
+
+def tma(tg):
+    person = {"id": tg, "first_name": "Test"}
+    if tg == 32:
+        person["username"] = "ben_example"
+    return {"Authorization": "tma " + auth.sign_init_data(person, BOT)}
+
+
+@pytest.fixture
+def pair(env, con):
+    c, cfg = env
+    a, b, stranger = (login(c, tg, name)["id"] for tg, name in ((31, "ann"), (32, "ben"), (33, "cat")))
+    _befriend(con, a, b)
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    return c, cfg, a, b, stranger
+
+
+def write(c, uid, tg=31):
+    return c.post(f"/api/friends/{uid}/contact", headers=tma(tg))
+
+
+def answer(c, rid, yes=True, tg=32):
+    return c.post(f"/api/friends/contact/{rid}/answer", headers=tma(tg), json={"yes": yes})
+
+
+def request_id(con):
+    return con.execute("SELECT id FROM friend_contacts ORDER BY id DESC LIMIT 1").fetchone()[0]
+
+
+def test_stranger_self_friend_and_per_friend_yes(pair, con):
+    c, _, a, b, stranger = pair
+    assert write(c, b, 33).status_code == 404
+    assert write(c, a).status_code == 404
+    assert c.get("/api/me", headers=tma(32)).json()["settings"]["friendsWrite"] is False
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    first = write(c, b)
+    assert first.json() == {"state": "waiting"}
+    assert "no-store" in first.headers["cache-control"]
+    rid = request_id(con)
+    owner = c.get("/api/friends", headers=tma(32)).json()
+    assert owner["contactRequests"][0]["id"] == rid
+    assert c.get(f"/api/users/{a}", headers=tma(32)).json()["contactRequest"] == rid
+    assert c.get("/api/me", headers=tma(32)).json()["counters"]["friendRequests"] == 1
+    assert answer(c, rid, tg=33).status_code == 204
+    assert answer(c, rid, yes="true").status_code == 400
+    assert write(c, b).json() == {"state": "waiting"}
+    assert answer(c, rid).status_code == 204
+    assert answer(c, rid, False).status_code == 204  # first answer wins
+    assert c.get(f"/api/users/{b}", headers=tma(31)).json()["contactAllowed"] is True
+    con.execute("UPDATE users SET tg_username = 'ben_current' WHERE id = ?", (b,))
+    assert write(c, b).json() == {"state": "ready", "username": "ben_current"}
+    _befriend(con, stranger, b)
+    assert write(c, b, 33).json() == {"state": "waiting"}  # no blanket permission
+    for path in (f"/api/users/{b}", "/api/friends", "/api/friends/contact/export"):
+        assert "ben_current" not in c.get(path, headers=tma(31)).text
+    assert "ben_current" not in str([tuple(r) for r in con.execute("SELECT * FROM friend_contacts")])
+    assert "ben_current" not in str([tuple(r) for r in con.execute("SELECT * FROM bot_outbox")])
+
+
+def test_no_and_silence_are_identical_in_api_profile_and_export(pair, con):
+    c, _, _, b, _ = pair
+    assert write(c, b).json() == {"state": "waiting"}
+    rid = request_id(con)
+    before = [c.get(p, headers=tma(31)).json() for p in (f"/api/users/{b}", "/api/friends", "/api/friends/contact/export")]
+    assert answer(c, rid, False).status_code == 204
+    assert write(c, b).json() == {"state": "waiting"}
+    after = [c.get(p, headers=tma(31)).json() for p in (f"/api/users/{b}", "/api/friends", "/api/friends/contact/export")]
+    assert before == after
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+    assert con.execute("SELECT COUNT(*) FROM friend_contacts").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM friend_contact_attempts").fetchone()[0] == 1
+    own = c.get("/api/friends/contact/export", headers=tma(32))
+    assert "no-store" in own.headers["cache-control"]
+    assert own.json()["received"][0]["status"] == "no"
+    assert answer(c, rid, True).status_code == 204
+    assert write(c, b).json() == {"state": "waiting"}
+
+
+@pytest.mark.parametrize("yes", [False, True])
+@pytest.mark.parametrize("end", ["unfriend-a", "unfriend-b", "block-a", "block-b"])
+def test_permission_question_and_notices_end_together(pair, con, yes, end):
+    c, _, a, b, _ = pair
+    write(c, b)
+    rid = request_id(con)
+    if yes:
+        answer(c, rid)
+    tg, uid = (31, b) if end.endswith("a") else (32, a)
+    if end.startswith("block"):
+        assert c.post("/api/forum/blocks", headers=tma(tg), json={"user": uid}).is_success
+    else:
+        assert c.delete(f"/api/friends/{uid}", headers=tma(tg)).status_code == 204
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+    assert write(c, b).status_code == 404
+    assert answer(c, rid).status_code == 204
+    con.execute("DELETE FROM blocks")
+    _befriend(con, a, b)
+    assert write(c, b).json() == {"state": "waiting"}
+    assert request_id(con) != rid
+    assert answer(c, rid).status_code == 204  # old deep link cannot answer the new question
+    assert write(c, b).json() == {"state": "waiting"}
+    assert con.execute("SELECT COUNT(*) FROM friend_contact_attempts").fetchone()[0] == 2
+
+
+def test_no_username_before_and_after_yes_is_the_same(pair, con):
+    c, _, _, b, _ = pair
+    con.execute("UPDATE users SET tg_username = NULL WHERE id = ?", (b,))
+    empty = write(c, b).json()
+    assert empty == {"state": "unavailable"}
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert not con.execute("SELECT 1 FROM friend_contact_attempts").fetchone()
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    write(c, b)
+    answer(c, request_id(con))
+    con.execute("UPDATE users SET tg_username = NULL WHERE id = ?", (b,))
+    assert write(c, b).json() == empty
+    assert con.execute("SELECT COUNT(*) FROM friend_contacts").fetchone()[0] == 1
+
+
+def test_setting_is_explicit_off_by_default_and_not_a_persistent_individual_yes(pair, con):
+    c, _, a, b, stranger = pair
+    assert c.patch("/api/me", headers=tma(32), json={"friendsWrite": "false"}).status_code == 400
+    assert c.patch("/api/me", headers=tma(32), json={"friendsWrite": True}).json()["settings"]["friendsWrite"]
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    assert write(c, b).json()["state"] == "ready"
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert write(c, b, 33).status_code == 404
+    c.patch("/api/me", headers=tma(32), json={"friendsWrite": False})
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    assert write(c, b).json() == {"state": "waiting"}
+    answer(c, request_id(con))
+    c.patch("/api/me", headers=tma(32), json={"friendsWrite": True})
+    c.patch("/api/me", headers=tma(32), json={"friendsWrite": False})
+    con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    assert write(c, b).json()["state"] == "ready"
+
+
+def test_cap_and_concurrent_duplicate_asks(pair, con, monkeypatch):
+    c, cfg, a, b, stranger = pair
+    monkeypatch.setattr(contact, "ASKS_A_DAY", 1)
+    def tap():
+        connection = db.connect(cfg.db_path)
+        try:
+            return contact.contact(connection, logic.Viewer(a, "user", True), b)
+        finally:
+            connection.close()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: tap(), range(2))) == [{"state": "waiting"}] * 2
+    assert con.execute("SELECT COUNT(*) FROM friend_contacts").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM friend_contact_attempts").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'friend_contact_ask'").fetchone()[0] == 1
+    _befriend(con, a, stranger)
+    con.execute("UPDATE users SET tg_username = 'cat_example' WHERE id = ?", (stranger,))
+    assert write(c, stranger).status_code == 429
+    c.delete(f"/api/friends/{b}", headers=tma(31))
+    _befriend(con, a, b)
+    assert write(c, b).status_code == 429  # unfriending does not reset the allowance
+    at = logic.core.now()
+    set_clock(monkeypatch, lambda: at + 86401)
+    assert write(c, b).json() == {"state": "waiting"}
+    contact.sweep(con)
+    assert con.execute("SELECT COUNT(*) FROM friend_contact_attempts").fetchone()[0] == 1
+
+
+def test_cap_is_checked_inside_the_transaction(pair, con, monkeypatch):
+    c, _, a, b, _ = pair
+    monkeypatch.setattr(contact, "ASKS_A_DAY", 1)
+    racing(monkeypatch, contact, lambda c: c.execute("INSERT INTO friend_contact_attempts (user_id, at) VALUES (?, ?)", (a, logic.core.now())))
+    assert write(c, b).status_code == 429
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+
+
+@pytest.mark.parametrize("operation", ["reveal", "answer"])
+def test_revocation_is_checked_inside_the_transaction(pair, con, monkeypatch, operation):
+    c, _, a, b, _ = pair
+    write(c, b)
+    rid = request_id(con)
+    if operation == "reveal":
+        answer(c, rid)
+    racing(monkeypatch, contact, lambda connection: connection.execute(
+        "DELETE FROM friendships WHERE a = ? AND b = ?", (min(a, b), max(a, b))))
+    assert (write(c, b).status_code if operation == "reveal" else answer(c, rid).status_code) == (404 if operation == "reveal" else 204)
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+
+
+@pytest.mark.parametrize("column", ["user_id", "blocked_id"])
+@pytest.mark.parametrize("yes", [False, True])
+def test_recovered_block_revokes_permissions_even_after_unblock(pair, con, column, yes):
+    c, _, a, b, stranger = pair
+    write(c, b)
+    rid = request_id(con)
+    if yes:
+        answer(c, rid)
+    left, right = (stranger, b) if column == "user_id" else (b, stranger)
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (left, right, logic.core.now()))
+    from kbtu.logic.account.move import fold_into
+    with db.tx(con):
+        fold_into(con, a, stranger)
+        assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+        assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+    assert write(c, b).status_code == 404
+    con.execute("DELETE FROM blocks")
+    assert answer(c, rid).status_code == 204
+    assert write(c, b).json() == {"state": "waiting"}
+
+
+def test_teammates_keep_their_existing_profile_contact(pair, con):
+    c, _, a, b, _ = pair
+    it_club(con, a, (b, "member"))
+    assert c.get(f"/api/users/{b}", headers=tma(31)).json()["username"] == "ben_example"
+    c.delete(f"/api/friends/{b}", headers=tma(31))
+    assert c.get(f"/api/users/{b}", headers=tma(31)).json()["username"] == "ben_example"
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+
+
+def test_non_student_and_invalid_ids_cannot_request_or_answer(pair, con):
+    c, _, _, b, _ = pair
+    for uid in (-1, 0, 2**80):
+        assert write(c, uid).status_code == 404
+        assert answer(c, uid).status_code == 204
+    guest = {"Authorization": "tma " + auth.sign_init_data({"id": 34, "first_name": "Guest"}, BOT)}
+    assert c.post(f"/api/friends/{b}/contact", headers=guest).status_code == 401
+    assert c.post("/api/friends/contact/1/answer", headers=guest, json={"yes": True}).status_code == 401
+
+
+@pytest.mark.parametrize("moved", ["asker", "owner"])
+def test_changing_telegram_ends_individual_permissions_and_sharing(pair, con, moved):
+    c, _, a, b, _ = pair
+    con.execute("UPDATE users SET tg_username = 'ann_example' WHERE id = ?", (a,))
+    write(c, b)
+    answer(c, request_id(con))
+    write(c, a, 32)
+    uid = a if moved == "asker" else b
+    con.execute("UPDATE users SET friends_write = 1 WHERE id = ?", (uid,))
+    con.execute("UPDATE users SET tg_id = 42 WHERE id = ?", (uid,))
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+    assert con.execute("SELECT friends_write FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
+
+
+def test_recent_self_move_does_not_open_friends_who_enabled_sharing(pair, con):
+    c, _, a, b, _ = pair
+    con.execute("UPDATE users SET friends_write = 1 WHERE id = ?", (b,))
+    logic.log_action(con, a, "account_self_move", f"user:{a}", "{}")
+    refused = write(c, b)
+    assert refused.status_code == 409 and refused.json()["message"] == "just_moved"
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+
+
+def test_microsoft_joined_session_cannot_share_or_open_telegram_contacts(pair, con):
+    c, cfg, a, b, _ = pair
+    con.execute("UPDATE users SET tg_username = 'ann_example' WHERE id = ?", (a,))
+    write(c, b)
+    rid = request_id(con)
+    con.execute("UPDATE users SET friends_write = 1 WHERE id = ?", (a,))
+    con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"ms_joined:{b}",))
+    token = web_auth.issue(con, b, "", logic.core.now())
+    c.cookies.set(web_auth.COOKIE, token)
+    web = {"X-KBTU": "1", "Origin": f"https://{cfg.domain}"}
+    assert c.post(f"/api/friends/{a}/contact", headers=web).status_code == 403
+    assert c.patch("/api/me", headers=web, json={"friendsWrite": True}).status_code == 403
+    assert c.post(f"/api/friends/contact/{rid}/answer", headers=web, json={"yes": True}).status_code == 403
+    assert c.get("/api/friends/contact/export", headers=web).status_code == 403
+    assert c.get(f"/api/users/{a}", headers=web).json().get("contactRequest") is None
+    assert c.get("/api/friends", headers=web).json()["contactRequests"] == []
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (b,))
+    m = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'friend_contact_ask'").fetchone()) | {"lang": "en", "tg_id": 32}
+    assert contact.notice_allowed(con, m)
+    assert not contact.notice_allowed(con, m, app=True)
+    assert answer(c, rid).status_code == 204
+    assert write(c, b).json() == {"state": "ready", "username": "ben_example"}
+
+
+@pytest.mark.parametrize("tg", [31, 32])
+def test_deletion_erases_permissions_notices_counters_and_setting(pair, con, tg):
+    c, cfg, a, b, _ = pair
+    write(c, b)
+    answer(c, request_id(con))
+    con.execute("UPDATE users SET friends_write = 1 WHERE id IN (?, ?)", (a, b))
+    delete_now(c, cfg, tma(tg))
+    uid = a if tg == 31 else b
+    assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
+    assert not con.execute("SELECT 1 FROM friend_contact_attempts WHERE user_id = ?", (uid,)).fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
+    assert con.execute("SELECT friends_write FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
+
+
+def test_notice_links_to_authenticated_question_and_yes_never_carries_handle(pair, con):
+    c, _, a, b, stranger = pair
+    write(c, b)
+    m = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'friend_contact_ask'").fetchone()) | {"lang": "en", "tg_id": 32}
+    assert m["payload"] == "{}" and m["send_after"] >= logic.core.now() + contact.ASK_DELAY - 1
+    text, _, link = contact.render(con, m)
+    assert "ben_example" not in text and link == f"fc_{a}_{request_id(con)}"
+    assert c.get(f"/api/users/{a}", headers=tma(33)).json().get("contactRequest") is None
+    assert c.get(f"/api/users/{a}", headers=tma(32)).json()["contactRequest"] == request_id(con)
+    answer(c, request_id(con))
+    assert contact.render(con, m) is None
+    yes = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'friend_contact_yes'").fetchone()) | {"lang": "en", "tg_id": 31}
+    assert contact.render(con, yes)[2] == f"u_{b}"
+    assert "ben_example" not in str(contact.render(con, yes))
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (a,))
+    assert contact.notice_allowed(con, yes)
+    con.execute("UPDATE users SET n_friends = 0 WHERE id = ?", (a,))
+    assert not contact.notice_allowed(con, yes)
+    con.execute("UPDATE users SET n_friends = 1 WHERE id = ?", (a,))
+    c.delete(f"/api/friends/{b}", headers=tma(31))
+    assert contact.render(con, yes) is None and not contact.notice_allowed(con, yes)
+
+
+def test_revoke_after_render_before_delivery_sends_nothing(pair, con, monkeypatch):
+    c, cfg, a, b, _ = pair
+    write(c, b)
+    con.execute("UPDATE users SET can_dm = 1")
+    con.execute("UPDATE bot_outbox SET send_after = 0")
+    monkeypatch.setattr(outbox, "_hold", lambda *_: 0)
+    original, sent = outbox._take, []
+    def take(*args, **kwargs):
+        msg = original(*args, **kwargs)
+        con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(a, b), max(a, b)))
+        return msg
+    monkeypatch.setattr(outbox, "_take", take)
+    async def send(*args, **kwargs):
+        sent.append(args)
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+    monkeypatch.setattr(outbox, "_send", send)
+    async def deliver():
+        async with httpx.AsyncClient() as http:
+            await outbox._batch(cfg, http, con, outbox._due(con))
+    asyncio.run(deliver())
+    assert sent == []
+
+
+@pytest.mark.parametrize("change", ["unfriend", "notifications-off", "maybe"])
+def test_app_push_rechecks_permission_and_never_duplicates_an_uncertain_send(pair, con, monkeypatch, change):
+    c, cfg, a, b, _ = pair
+    write(c, b)
+    con.execute("UPDATE users SET can_dm = 1")
+    con.execute("UPDATE bot_outbox SET send_after = 0")
+    monkeypatch.setattr(outbox, "_hold", lambda *_: 0)
+    monkeypatch.setattr(outbox, "_pushes", lambda *_: True)
+    sent, checked = [], []
+
+    async def app_send(cfg, connection, uid, text, start, at, lock, still, until):
+        assert uid == b and start == f"fc_{a}_{request_id(con)}" and "ben_example" not in text
+        async with lock:
+            assert still()  # the outbox already marked this attempt before asking the app provider
+            checked.append(True)
+            if change == "maybe":
+                return "maybe"
+            if change == "unfriend":
+                connection.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(a, b), max(a, b)))
+            else:
+                connection.execute("UPDATE users SET n_friends = 0 WHERE id = ?", (b,))
+            assert not still()  # what the real push sender checks before each device
+        return ""
+
+    async def telegram_send(*args, **kwargs):
+        sent.append(args)
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    monkeypatch.setattr(push, "deliver", app_send)
+    monkeypatch.setattr(outbox, "_send", telegram_send)
+
+    async def deliver():
+        async with httpx.AsyncClient() as http:
+            await outbox._batch(cfg, http, con, outbox._due(con))
+
+    asyncio.run(deliver())
+    assert checked == [True] and sent == []
+    if change == "maybe":
+        assert con.execute("SELECT error FROM bot_outbox WHERE kind = 'friend_contact_ask'").fetchone()[0] == "lost"

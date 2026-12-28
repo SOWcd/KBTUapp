@@ -342,6 +342,7 @@ export interface Settings {
   nFriends: boolean;
   nProjectPings: boolean;
   showGoing: boolean;
+  friendsWrite: boolean;       // explicit permission for current friends; off by default
   canFriend: boolean;           // others may send me a friend request
   showBoard: boolean;           // show me in the app-wide student leaderboards
   suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
@@ -979,6 +980,8 @@ export interface PersonCard extends PersonRef {
   shelf: string[];
   awards: Awards;
   friendship: 'none' | 'requested' | 'incoming' | 'friends';
+  contactRequest?: Id;        // my pending question from this friend
+  contactAllowed?: true;      // this friend answered Yes to my request
   cvAvailable?: true;           // only for the recipient of a pending request with a shared CV
   friendsSince: Ts | null;
   going: EventCard[];           // only when friends and they allow it
@@ -1014,7 +1017,7 @@ export interface MedalRank { person: PersonRef; levels: number }
  *  with ENABLE_MUTUAL_NAMES, the mutual friends who said yes themselves; the rest of mutualFriends stays a number. */
 export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number; mutualNamed?: PersonRef[] }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
-export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
+export interface Friends { contactRequests?: { id: Id; person: PersonRef }[]; friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
 export type Friendship = PersonCard['friendship'];
 /** A student found by @username, and where the two of us stand. */
 export interface FoundStudent { person: PersonRef; course: number | null; school: string | null; friendship: Friendship; me: boolean; closed?: boolean }

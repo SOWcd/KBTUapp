@@ -135,6 +135,7 @@ export const openers = {
    *  card is for students only (server profiles.person): a guest signs in first, then it opens (u_<id> after Microsoft) */
   person: (id: Id, invite?: InviteLanding, search?: string) => invite ? lazy(chunks.person, { id, invite }, 'sheet.person', `invite:${id}:${invite.code}`)
     : asStudent(() => lazy(chunks.person, search ? { id, search } : { id }, 'sheet.person', id), `u_${id}`),
+  friendContact: (id: Id, question: Id) => lazy(chunks.person, { id, question }, 'sheet.person', `fc:${question}`),
   /** my QR full screen (the back of my badge); `from`: the code tapped there, which it grows out of */
   myQr: (link: string, p: PersonCard, from?: Element | null) => lazy(chunks.myQr, { link, p, from }),
   /** Admin → Awards → Show QR: the award's rotating code full screen, for the hall's cameras */
@@ -535,6 +536,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
+    fc: [(id, question) => sheets.friendContact(Number(id), Number(question)), true, /^(\d{1,15})_(\d{1,15})$/],
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
     // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it

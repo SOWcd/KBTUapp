@@ -17,6 +17,8 @@
   import type { MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
   import PersonCv from '../profile/PersonCv.svelte';
+  import FriendWrite from '../profile/FriendWrite.svelte';
+  import FriendContactQuestion from '../profile/FriendContactQuestion.svelte';
   import Streak from '../profile/Streak.svelte';
   import Medal from '../../ui/Medal.svelte';
   import Pin from '../../ui/Pin.svelte';
@@ -56,20 +58,20 @@
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
-  let { overlay, id, invite, search: username }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string } = $props();
+  let { overlay, id, invite, search: username, question }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string; question?: Id } = $props();
   const viewer = untrack(() => session.me?.id);
 
   // svelte-ignore state_referenced_locally
   const pre = personCard(id); // a sheet is one person for its life
   // svelte-ignore state_referenced_locally
   let p = $state<PersonCard | null>(session.me?.id === id ? null : pre.card ?? null); // mine: data.myCard is fresher
-  let cvChecked = $state(false);
+  let profileChecked = $state(false);
   let failed = $state<string | null>(null);  // the error's text: the day's limit of strangers' profiles (audit M2) says so
   $effect(() => {
-    // A cached profile can still show its badge while the current attachment permission is checked.
-    const read = untrack(() => pre.card && (pre.card.friendship === 'incoming' || data.friends?.incoming.some((r) => r.person.id === id))
+    // A cached profile can still show its badge while the server checks the current private actions.
+    const read = untrack(() => pre.card && (question || pre.card.friendship === 'friends' || pre.card.friendship === 'incoming' || data.friends?.incoming.some((r) => r.person.id === id))
       ? api.person(id) : pre.p);
-    read.then((x) => { p = x; cvChecked = true; }).catch((e) => {
+    read.then((x) => { p = x; profileChecked = true; }).catch((e) => {
       const limit = e instanceof ApiErr && e.code === 'rate_limited';
       if (limit && p) asStranger(); else if (!invite || session.me?.student) failed = t(limit ? 'person.tooMany' : 'common.error'); // the server refuses it now
     });
@@ -236,12 +238,15 @@
       </div>
     {:else if !me && session.me?.student}
       {@const fr = shown.friendship}
+      {#if profileChecked && shown.contactRequest && fr === 'friends' && (!question || question === shown.contactRequest)}
+        {#key shown.contactRequest}<FriendContactQuestion id={shown.contactRequest} name={shown.name} />{/key}
+      {/if}
       <!-- the landing: one tap, friends (my waiting request too) -->
       {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}
       <div class="act">
         <div class="pills">
           {#if fr === 'friends'}
-            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{:else}<FriendWrite {id} active={() => !overlay.closing && shown?.friendship === 'friends' && !shown?.blocked} />{/if}
             <Button kind="neutral" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
           {:else}
             <!-- a teammate: straight to their Telegram chat -->
@@ -269,7 +274,9 @@
             </Button>
           {/if}
         </div>
-        {#if fr === 'friends'}<p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
+        {#if fr === 'friends'}
+          {#if profileChecked && shown.contactAllowed && !shown.username}<p class="t-foot quiet">{t('fr.writeAllowed')}</p>{/if}
+          <p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
         {:else if landing}<p class="t-foot quiet">{t('fr.invitesYou')}</p>{/if}
       </div>
     {/if}
@@ -285,7 +292,7 @@
     {@const streak = p.awards.achievements.find((a) => a.code === 'streak')}
     {@const n = earned.length + badges.length}
     <div class="below">
-      {#if cvChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
+      {#if profileChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
         <PersonCv sender={id} owner={viewer} />
       {/if}
       {#if p.bday}

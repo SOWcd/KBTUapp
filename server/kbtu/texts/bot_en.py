@@ -125,6 +125,8 @@ EN = {
     "cohost_left": ("✂️ <b>{org}</b> no longer hosts <b>{title}</b> together with <b>{host}</b>.", "Open"),
     "meeting_invite": ("📌 {org}: a required meeting, <b>{title}</b>\n🗓 {when} · {place}\nAnswer in the app: coming or not (if not, say why).", "Answer"),
     "friend_invite": ("🎟 <b>{name}</b> invites you to <b>{title}</b>\n🗓 {when} · {place}", "Take a look"),
+    "friend_contact_ask": ("✉️ A friend wants to write to you on Telegram. Show your username? Decide in the app.", "Open question"),
+    "friend_contact_yes": ("✉️ A friend has allowed you to open their Telegram. Tap Message on their profile.", "Open profile"),
     "friend_new": ("🤝 You and <b>{name}</b> are friends now — you'll each see where the other is going", "Open"),
     "birthday": ("🎂 It’s <b>{name}</b>’s birthday today", "Open profile"),
     "bday_card": ("🎉 Happy birthday! Your card is waiting, take a look", "Open the card"),

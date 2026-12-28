@@ -5,7 +5,8 @@ from fastapi import APIRouter, Body, Query, Response
 
 from .. import logic
 from ..app import Con, Me, NoStore
-from ..logic import ApiError
+from ..db import tx
+from ..logic import ApiError, friend_contact
 from .shared import Setup
 
 
@@ -21,10 +22,26 @@ def add(api: APIRouter, s: Setup) -> None:
             out["bday"] = card
         return out
 
+    @api.post("/api/friends/{uid}/contact")
+    def contact(uid: int, con: Con, v: Me, _: NoStore):
+        return friend_contact.contact(con, v, uid)
+
+    @api.get("/api/friends/contact/export")
+    def contact_export(con: Con, v: Me, _: NoStore):
+        logic.need_student(v)
+        return friend_contact.export_account(con, v.id)
+
+    @api.post("/api/friends/contact/{rid}/answer", status_code=204)
+    def contact_answer(rid: int, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        if not isinstance(body.get("yes"), bool):
+            raise ApiError("bad_input")
+        friend_contact.answer(con, v, rid, body["yes"])
+
     # ---- friends ----
     @api.get("/api/friends")
-    def friends(con: Con, v: Me):
-        return logic.friends(con, v)
+    def friends(con: Con, v: Me, _: NoStore):
+        with tx(con, write=False):
+            return logic.friends(con, v)
 
     @api.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
     def streak_board(con: Con, v: Me):
