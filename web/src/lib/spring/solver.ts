@@ -15,18 +15,20 @@ export type SearchResult = {
 export const MAX_NODES = 20_000;
 const MAX_RESULTS = 20;
 const clock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+// Array.isArray narrows a readonly array to any[] and loses its item type; a plain boolean keeps it.
+const isList = (v: unknown): boolean => Array.isArray(v);
 const overlaps = (a: Meeting, b: Meeting) => a.weekday === b.weekday && a.begins < b.ends && b.begins < a.ends;
 
 export function search(subjects: readonly Subject[], maxResults = MAX_RESULTS): SearchResult {
-  if (!Array.isArray(subjects) || subjects.length > 8 || !Number.isInteger(maxResults) || maxResults < 1 || maxResults > MAX_RESULTS)
+  if (!isList(subjects) || subjects.length > 8 || !Number.isInteger(maxResults) || maxResults < 1 || maxResults > MAX_RESULTS)
     throw new RangeError('Expected at most 8 subjects and 1..20 results');
   const codes = new Set<string>(), ids = new Set<number>();
   for (const s of subjects) {
     if (!s || typeof s.code !== 'string' || !/^[A-Z0-9][A-Z0-9 ._-]{0,23}$/.test(s.code) || codes.has(s.code)
-      || !Array.isArray(s.options) || s.options.length > 12) throw new RangeError('Invalid subject');
+      || !isList(s.options) || s.options.length > 12) throw new RangeError('Invalid subject');
     codes.add(s.code);
     for (const o of s.options) {
-      if (!o || !Number.isSafeInteger(o.id) || o.id < 1 || ids.has(o.id) || !Array.isArray(o.meetings)
+      if (!o || !Number.isSafeInteger(o.id) || o.id < 1 || ids.has(o.id) || !isList(o.meetings)
         || o.meetings.length < 1 || o.meetings.length > 6) throw new RangeError('Invalid group');
       ids.add(o.id);
       for (const m of o.meetings) {
