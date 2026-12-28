@@ -1,15 +1,12 @@
-// Review pictures use qa.py's fictional people, visible tabs, and the same fixture on the PR and its base.
-// WRITE_BUTTON_BEFORE skips the feature that does not yet exist on the base; its absence is the before picture.
+// Review pictures use qa.py's fictional people and visible tabs; the switch (`admin friend-write`) is on here alone.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { test, expect, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const s = (key: keyof typeof ru) => ru[key] as string;
-const before = process.env.WRITE_BUTTON_BEFORE === '1';
 
 for (const lang of ['ru', 'kk', 'en']) test(`proposed bot wording in ${lang}`, async ({ page }, info) => {
-  test.skip(before, 'The base has no contact notification templates.');
   const messages: [string, string][] = JSON.parse(execFileSync(process.env.QA_PYTHON || 'python3', ['-c',
     'import json, sys; from kbtu import texts; print(json.dumps([texts.bot_message(sys.argv[1], k) for k in ("friend_contact_ask", "friend_contact_yes")]))', lang],
   { cwd: resolve(import.meta.dirname, '../../server'), encoding: 'utf8' }));
@@ -34,6 +31,7 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
   test('profile, question and privacy setting', async ({ open, qa }, info) => {
     qa.sql(`INSERT INTO friendships (a, b, created_at) VALUES (2, 3, 1);
       DELETE FROM org_members WHERE user_id = 3;
+      INSERT INTO meta (key, value) VALUES ('friend_write', 'on');
       UPDATE users SET tg_username = 'bota_example' WHERE id = 3;`);
     const save = async (p: Phone, name: string) => {
       await p.page.setViewportSize({ width, height: 812 });
@@ -41,8 +39,8 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
       await p.page.clock.fastForward(5000);
       await p.look(`friend contact ${name}`);
       if (process.env.PW_WS) {
-        await p.page.screenshot({ path: `e2e/results/ux/write-button/${before ? 'before' : 'after'}/${width}-${name}-${info.project.name}.png`, animations: 'disabled' });
-        if (!before) await expect(p.page).toHaveScreenshot(`write-button/${width}-${name}.png`, {
+        await p.page.screenshot({ path: `e2e/results/ux/write-button/${width}-${name}-${info.project.name}.png`, animations: 'disabled' });
+        await expect(p.page).toHaveScreenshot(`write-button/${width}-${name}.png`, {
           style: '* { --gx: 0 !important; --gy: 0 !important; }',
         });
       }
@@ -50,21 +48,28 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
     const ali = await open('Ali', { path: '/?startapp=u_3' });
     const profile = ali.page.getByRole('dialog', { name: s('cap.person') });
     await expect(profile.getByRole('button', { name: s('inv.toButton'), exact: true })).toBeVisible();
-    if (!before) await expect(profile.getByRole('button', { name: s('person.writeShort'), exact: true })).toBeVisible();
+    await expect(profile.getByRole('button', { name: s('person.writeShort'), exact: true })).toBeVisible();
     await save(ali, 'profile');
-    if (!before) {
-      await profile.getByRole('button', { name: s('person.writeShort'), exact: true }).click();
-      await expect(profile.getByRole('button', { name: s('fr.writeWaitingShort'), exact: true })).toBeVisible();
-      await save(ali, 'waiting');
-    }
+    await profile.getByRole('button', { name: s('person.writeShort'), exact: true }).click();
+    await expect(profile.getByRole('button', { name: s('fr.writeWaitingShort'), exact: true })).toBeVisible();
+    await save(ali, 'waiting');
 
-    const bota = await open('Bota', { path: before ? '/?startapp=u_2' : '/?startapp=fc_2_1' });
+    const bota = await open('Bota', { path: '/?startapp=fc_2_1' });
     await bota.page.setViewportSize({ width, height: 812 });
     await bota.page.bringToFront();
     const question = bota.page.getByRole('dialog', { name: s('cap.person') });
     await expect(question.getByRole('button', { name: s('inv.toButton'), exact: true })).toBeVisible();
-    if (!before) await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeVisible();
+    await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeVisible();
     await save(bota, 'question');
+    await question.getByRole('button', { name: s('fr.writeYes'), exact: true }).click();
+    await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeHidden();
+    const given = async () => (await bota.api<{ contactGiven?: true }>('/api/users/2')).contactGiven;
+    await expect.poll(given).toBe(true);
+    await question.getByRole('button', { name: s('common.more'), exact: true }).click();
+    await expect(bota.page.getByText(s('fr.writeStop'), { exact: true })).toBeVisible();
+    await save(bota, 'stop');
+    await bota.page.getByText(s('fr.writeStop'), { exact: true }).click();
+    await expect.poll(given).toBeUndefined();
     await bota.back.press();
     await expect(question).toBeHidden();
     await bota.page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.profile')}`) }).click();
@@ -72,7 +77,7 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
     await bota.page.getByRole('button', { name: s('set.privacy'), exact: true }).click();
     const privacy = bota.page.getByRole('region', { name: s('set.privacy'), exact: true });
     await expect(privacy).toBeVisible();
-    if (!before) await expect(privacy.getByRole('switch', { name: s('fr.writeSetting'), exact: true })).not.toBeChecked();
+    await expect(privacy.getByRole('switch', { name: s('fr.writeSetting'), exact: true })).not.toBeChecked();
     await save(bota, 'settings');
   });
 });

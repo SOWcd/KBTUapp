@@ -1010,7 +1010,14 @@ CREATE TABLE forum_notice_state (
 CREATE TABLE friend_contact_attempts (
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE friend_contact_holds (
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (asker_id, owner_id)
     ) STRICT;
 CREATE TABLE friend_contacts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2514,7 +2521,9 @@ CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX files_by_path ON files(path);
 CREATE INDEX form_answers_by_form ON form_answers(form_id, created_at);
+CREATE INDEX friend_contact_attempts_owner ON friend_contact_attempts (owner_id);
 CREATE INDEX friend_contact_attempts_user ON friend_contact_attempts (user_id, at);
+CREATE INDEX friend_contact_holds_owner ON friend_contact_holds (owner_id);
 CREATE INDEX friend_contacts_owner ON friend_contacts (owner_id, status);
 CREATE INDEX friend_contacts_pair ON friend_contacts (a, b);
 CREATE INDEX friend_request_cvs_expiry ON friend_request_cvs(expires_at);

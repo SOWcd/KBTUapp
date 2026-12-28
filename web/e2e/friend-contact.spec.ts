@@ -7,6 +7,7 @@ const s = (key: keyof typeof ru) => ru[key] as string;
 test('Write asks once, opens only an allowed current handle, and explains a missing handle', async ({ open, qa }) => {
   qa.sql(`INSERT INTO friendships (a, b, created_at) VALUES (2, 3, 1);
     DELETE FROM org_members WHERE user_id = 3;
+    INSERT INTO meta (key, value) VALUES ('friend_write', 'on');
     UPDATE users SET tg_username = 'bota_example' WHERE id = 3;`);
   const ali = await open('Ali', { path: '/?startapp=u_3' });
   const sheet = ali.page.getByRole('dialog', { name: s('cap.person') });

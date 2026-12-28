@@ -26,6 +26,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def contact(uid: int, con: Con, v: Me, _: NoStore):
         return friend_contact.contact(con, v, uid)
 
+    @api.delete("/api/friends/{uid}/contact", status_code=204)
+    def contact_take_back(uid: int, con: Con, v: Me, _: NoStore):
+        friend_contact.take_back(con, v, uid)
+
     @api.get("/api/friends/contact/export")
     def contact_export(con: Con, v: Me, _: NoStore):
         logic.need_student(v)

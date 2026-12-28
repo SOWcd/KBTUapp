@@ -411,6 +411,7 @@ export interface Me {
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
   forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
+  friendWrite?: true;  // GET /api/me only: Write on a friend's profile is on (`admin friend-write`)
   forumClubs?: OrgRef[]; // GET /api/me only: the clubs I may write as in the Forum; absent: none
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
@@ -982,6 +983,7 @@ export interface PersonCard extends PersonRef {
   friendship: 'none' | 'requested' | 'incoming' | 'friends';
   contactRequest?: Id;        // my pending question from this friend
   contactAllowed?: true;      // this friend answered Yes to my request
+  contactGiven?: true;        // I answered Yes to theirs: mine to take back
   cvAvailable?: true;           // only for the recipient of a pending request with a shared CV
   friendsSince: Ts | null;
   going: EventCard[];           // only when friends and they allow it

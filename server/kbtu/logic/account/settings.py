@@ -161,6 +161,8 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         need_student(v)
         if type(patch["friendsWrite"]) is not bool or v.staff_org:
             raise ApiError("bad_input")
+        if patch["friendsWrite"] and not friend_contact.enabled(con):
+            raise ApiError("not_found")
         core.need_current_student(con, v)
         friend_contact.require_contact_session(con, v.id)
     for k, col in SETTINGS.items():

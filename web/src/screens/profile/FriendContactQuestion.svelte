@@ -9,7 +9,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
 
-  let { id, name }: { id: number; name: string } = $props();
+  let { id, name, done }: { id: number; name: string; done?: (yes: boolean) => void } = $props();
   const viewer = untrack(() => session.me?.id);
   let answered = $state(false);
   async function answer(yes: boolean) {
@@ -17,7 +17,7 @@
     answered = true; haptic.tap();
     try {
       await answerContact(id, yes);
-      if (viewer === session.me?.id) friendsChanged();
+      if (viewer === session.me?.id) { friendsChanged(); done?.(yes); }
     }
     catch { if (viewer === session.me?.id) { answered = false; say(t('common.error'), 'warning_3d'); } }
   }

@@ -180,9 +180,11 @@
     {#if me?.student}
       <!-- friends only: my profile's events, Afisha's faces, "bring a friend" (the server's showGoing); and off, nobody can
            send me a friend request (my friends and the requests waiting stay) -->
-      <div class="gap"><Group footnote={t('fr.writeSettingText')}>
-        <Row title={t('fr.writeSetting')} accessory="switch" checked={me.settings.friendsWrite} onchange={(on) => set('friendsWrite', on, true)} />
-      </Group></div>
+      {#if me.friendWrite || me.settings.friendsWrite}<!-- a permission given is turned off here whatever the server's switch -->
+        <div class="gap"><Group footnote={t('fr.writeSettingText')}>
+          <Row title={t('fr.writeSetting')} accessory="switch" checked={me.settings.friendsWrite} onchange={(on) => set('friendsWrite', on, true)} />
+        </Group></div>
+      {/if}
       <div class="gap"><Group>
         <Row title={t('set.showGoing')} accessory="switch" checked={me.settings.showGoing} onchange={(on) => set('showGoing', on, true)} />
         <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />
@@ -244,7 +246,7 @@
     {/if}
   {:else if kind === 'sees'}
     <!-- who sees what: read rather than tapped -->
-    <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
+    <Group>{#each SEES.filter(([h]) => h === 'set.portal' ? areaOn('portal') : h !== 'set.friendsSee' || me?.friendWrite) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
     <!-- the app's card (channel, group, helping; Google Play on Android); outside Telegram, the web
          app's own rows (open in Telegram, share, reload); then the papers -->

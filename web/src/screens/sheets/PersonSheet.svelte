@@ -17,6 +17,7 @@
   import type { MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
   import PersonCv from '../profile/PersonCv.svelte';
+  import { takeBackContact } from '../../lib/api/friendContact';
   import FriendWrite from '../profile/FriendWrite.svelte';
   import FriendContactQuestion from '../profile/FriendContactQuestion.svelte';
   import Streak from '../profile/Streak.svelte';
@@ -209,10 +210,21 @@
       if (on) { updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); dispatchEvent(new CustomEvent('kb:blocked', { detail: id })); } },
       on ? 'none' : shown.friendship, true)) p = before;
   }
+  function answered(yes: boolean) { if (p) p = { ...p, contactRequest: undefined, contactGiven: yes || undefined }; }
+  // my Yes to their "Write" taken back: gone from the menu at once, back if the server says no
+  async function stopWriting() {
+    if (!p) return;
+    p = { ...p, contactGiven: undefined }; haptic.tap();
+    try {
+      await takeBackContact(id);
+      if (session.me?.settings.friendsWrite) say(t('fr.writeStopAll')); // else the menu's word would promise too much
+    } catch { if (p) p = { ...p, contactGiven: true }; say(t('common.error'), 'warning_3d'); }
+  }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first
   const more = $derived.by((): MenuItem[] => {
     if (!shown) return [];
     const name = shown.name, items: MenuItem[] = [{ label: t('person.report'), icon: Flag, onselect: () => sheets.report('user', id, name) }];
+    if (profileChecked && shown.contactGiven && shown.friendship === 'friends') items.push({ label: t('fr.writeStop'), onselect: () => void stopWriting() });
     if (shown.blocked) items.push({ label: t('person.unblock'), onselect: () => void block(false) });
     if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, onselect: () => void unfriend() });
     if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, onselect: () => void block(true) });
@@ -239,14 +251,14 @@
     {:else if !me && session.me?.student}
       {@const fr = shown.friendship}
       {#if profileChecked && shown.contactRequest && fr === 'friends' && (!question || question === shown.contactRequest)}
-        {#key shown.contactRequest}<FriendContactQuestion id={shown.contactRequest} name={shown.name} />{/key}
+        {#key shown.contactRequest}<FriendContactQuestion id={shown.contactRequest} name={shown.name} done={answered} />{/key}
       {/if}
       <!-- the landing: one tap, friends (my waiting request too) -->
       {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}
       <div class="act">
         <div class="pills">
           {#if fr === 'friends'}
-            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{:else}<FriendWrite {id} active={() => !overlay.closing && shown?.friendship === 'friends' && !shown?.blocked} />{/if}
+            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{:else if session.me.friendWrite}<FriendWrite {id} active={() => !overlay.closing && shown?.friendship === 'friends' && !shown?.blocked} />{/if}
             <Button kind="neutral" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
           {:else}
             <!-- a teammate: straight to their Telegram chat -->

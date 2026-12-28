@@ -1481,9 +1481,18 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TABLE friend_contact_attempts (
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX friend_contact_attempts_user ON friend_contact_attempts (user_id, at);
+    CREATE INDEX friend_contact_attempts_owner ON friend_contact_attempts (owner_id);
+    CREATE TABLE friend_contact_holds (
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (asker_id, owner_id)
+    ) STRICT;
+    CREATE INDEX friend_contact_holds_owner ON friend_contact_holds (owner_id);
     CREATE TRIGGER friend_contacts_notice_delete AFTER DELETE ON friend_contacts BEGIN
       DELETE FROM bot_outbox WHERE kind IN ('friend_contact_ask', 'friend_contact_yes') AND ref = 'fc:' || OLD.id;
     END;

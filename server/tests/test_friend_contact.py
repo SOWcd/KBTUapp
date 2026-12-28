@@ -1,11 +1,15 @@
 """A friend's current username, one explicit permission at a time; CI only."""
 import asyncio
+import dataclasses
+from contextlib import closing
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
 
-from kbtu import auth, db, logic, outbox, push
+from kbtu import admin, auth, db, logic, outbox, push
+from kbtu import app as server
 from kbtu.logic import friend_contact as contact
 from kbtu.logic import web_auth
 from kbtu.logic.friends import _befriend
@@ -25,6 +29,7 @@ def pair(env, con):
     a, b, stranger = (login(c, tg, name)["id"] for tg, name in ((31, "ann"), (32, "ben"), (33, "cat")))
     _befriend(con, a, b)
     con.execute("UPDATE users SET tg_username = 'ben_example' WHERE id = ?", (b,))
+    contact.set_enabled(con, True)
     return c, cfg, a, b, stranger
 
 
@@ -58,7 +63,6 @@ def test_stranger_self_friend_and_per_friend_yes(pair, con):
     assert answer(c, rid, yes="true").status_code == 400
     assert write(c, b).json() == {"state": "waiting"}
     assert answer(c, rid).status_code == 204
-    assert answer(c, rid, False).status_code == 204  # first answer wins
     assert c.get(f"/api/users/{b}", headers=tma(31)).json()["contactAllowed"] is True
     con.execute("UPDATE users SET tg_username = 'ben_current' WHERE id = ?", (b,))
     assert write(c, b).json() == {"state": "ready", "username": "ben_current"}
@@ -178,7 +182,7 @@ def test_cap_and_concurrent_duplicate_asks(pair, con, monkeypatch):
 def test_cap_is_checked_inside_the_transaction(pair, con, monkeypatch):
     c, _, a, b, _ = pair
     monkeypatch.setattr(contact, "ASKS_A_DAY", 1)
-    racing(monkeypatch, contact, lambda c: c.execute("INSERT INTO friend_contact_attempts (user_id, at) VALUES (?, ?)", (a, logic.core.now())))
+    racing(monkeypatch, contact, lambda c: c.execute("INSERT INTO friend_contact_attempts (user_id, owner_id, at) VALUES (?, ?, ?)", (a, b, logic.core.now())))
     assert write(c, b).status_code == 429
     assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
 
@@ -294,7 +298,7 @@ def test_deletion_erases_permissions_notices_counters_and_setting(pair, con, tg)
     delete_now(c, cfg, tma(tg))
     uid = a if tg == 31 else b
     assert not con.execute("SELECT 1 FROM friend_contacts").fetchone()
-    assert not con.execute("SELECT 1 FROM friend_contact_attempts WHERE user_id = ?", (uid,)).fetchone()
+    assert not con.execute("SELECT 1 FROM friend_contact_attempts WHERE ? IN (user_id, owner_id)", (uid,)).fetchone()
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind LIKE 'friend_contact_%'").fetchone()
     assert con.execute("SELECT friends_write FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
 
@@ -384,3 +388,144 @@ def test_app_push_rechecks_permission_and_never_duplicates_an_uncertain_send(pai
     assert checked == [True] and sent == []
     if change == "maybe":
         assert con.execute("SELECT error FROM bot_outbox WHERE kind = 'friend_contact_ask'").fetchone()[0] == "lost"
+
+
+def notices(con):
+    return [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind LIKE 'friend_contact_%'")]
+
+
+@pytest.mark.parametrize("how", ["late-no", "take-back"])
+def test_a_yes_ends_by_a_later_no_or_when_taken_back(pair, con, how):
+    c, _, a, b, _ = pair
+    write(c, b)
+    rid = request_id(con)
+    given = lambda tg, uid: c.get(f"/api/users/{uid}", headers=tma(tg)).json().get("contactGiven")  # noqa: E731
+    assert given(32, a) is None
+    answer(c, rid)
+    assert notices(con) == ["friend_contact_yes"]
+    assert given(32, a) is True and given(31, b) is None  # only who gave it can take it back
+    assert c.delete(f"/api/friends/{b}/contact", headers=tma(31)).status_code == 204  # the asker's own call ends nothing
+    assert write(c, b).json()["state"] == "ready"
+    if how == "late-no":
+        assert answer(c, rid, False).status_code == 204
+    else:
+        assert c.delete(f"/api/friends/{a}/contact", headers=tma(32)).status_code == 204
+    assert notices(con) == []
+    assert write(c, b).json() == {"state": "waiting"}
+    assert given(32, a) is None
+    assert "contactAllowed" not in c.get(f"/api/users/{b}", headers=tma(31)).json()
+    assert answer(c, rid, True).status_code == 204  # a stale Yes brings nothing back
+    assert write(c, b).json() == {"state": "waiting"}
+    assert c.get("/api/friends/contact/export", headers=tma(32)).json()["received"][0]["status"] == "no"
+
+
+def test_a_no_holds_30_days_across_a_new_friendship_and_the_asker_cannot_tell(pair, con, monkeypatch):
+    c, _, a, b, stranger = pair
+    con.execute("UPDATE users SET tg_username = 'cat_example' WHERE id = ?", (stranger,))
+    _befriend(con, a, stranger)
+    write(c, b)
+    answer(c, request_id(con), False)
+    write(c, stranger)  # never answered
+    for uid in (b, stranger):
+        assert c.delete(f"/api/friends/{uid}", headers=tma(31)).status_code == 204
+        _befriend(con, a, uid)
+        assert write(c, uid).json() == {"state": "waiting"}
+    assert [r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'friend_contact_ask'")] == [stranger]
+    assert c.get("/api/friends", headers=tma(32)).json()["contactRequests"] == []
+    seen = c.get("/api/friends/contact/export", headers=tma(31)).json()
+    assert [r["status"] for r in seen["sent"]] == ["waiting", "waiting"] and set(seen["sent"][0]) == {"id", "owner_id", "created_at", "status"}
+    assert seen["holds"] == [] and [r["owner_id"] for r in seen["attempts"]] == [b, stranger, b, stranger]
+    states = [{k: v for k, v in c.get(f"/api/users/{uid}", headers=tma(31)).json().items() if k.startswith("contact")} for uid in (b, stranger)]
+    assert states == [{}, {}]
+    assert [h["asker_id"] for h in c.get("/api/friends/contact/export", headers=tma(32)).json()["holds"]] == [a]
+    at = logic.core.now()
+    set_clock(monkeypatch, lambda: at + contact.HOLD - 60)
+    contact.sweep(con)
+    assert con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
+    set_clock(monkeypatch, lambda: at + contact.HOLD + 60)
+    contact.sweep(con)
+    assert not con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
+    con.execute("DELETE FROM friendships")
+    _befriend(con, a, b)
+    write(c, b)
+    assert con.execute("SELECT status FROM friend_contacts").fetchone()[0] == "pending"  # may ask again
+
+
+@pytest.mark.parametrize("tg", [31, 32])
+def test_either_ones_deletion_erases_the_hold(pair, con, tg):
+    c, cfg, _, b, _ = pair
+    write(c, b)
+    answer(c, request_id(con), False)
+    assert con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
+    delete_now(c, cfg, tma(tg))
+    assert not con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
+
+
+def test_the_switch_stops_everything_but_a_no_a_taking_back_and_the_export(pair, con, monkeypatch, capsys):
+    c, cfg, a, b, stranger = pair
+    _befriend(con, b, stranger)
+    write(c, b)
+    answer(c, request_id(con))
+    write(c, b, 33)
+    rid = request_id(con)
+    con.execute("UPDATE users SET can_dm = 1")
+    waiting = [dict(r) | {"lang": "en", "tg_id": tg} for tg, kind in ((31, "yes"), (32, "ask"))
+               for r in con.execute("SELECT * FROM bot_outbox WHERE kind = ?", (f"friend_contact_{kind}",))]
+    assert len(waiting) == 2 and all(contact.notice_allowed(con, m) for m in waiting)
+    assert c.get("/api/me", headers=tma(31)).json()["friendWrite"] is True
+    c.patch("/api/me", headers=tma(32), json={"friendsWrite": True})
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    admin.main(["friend-write", "off"])
+    assert capsys.readouterr().out.split()[-1] == "off"
+    assert not any(contact.notice_allowed(con, m) for m in waiting)
+    me = c.get("/api/me", headers=tma(32)).json()
+    assert "friendWrite" not in me and me["counters"]["friendRequests"] == 0
+    assert write(c, b).status_code == 404 and write(c, b, 33).status_code == 404
+    assert c.get("/api/friends", headers=tma(32)).json()["contactRequests"] == []
+    assert "contactAllowed" not in c.get(f"/api/users/{b}", headers=tma(31)).json()
+    assert "contactRequest" not in c.get(f"/api/users/{stranger}", headers=tma(32)).json()
+    assert answer(c, rid).status_code == 404
+    assert c.patch("/api/me", headers=tma(33), json={"friendsWrite": True}).status_code == 404
+    # what takes a permission away, or shows it to its owner, stays
+    assert c.patch("/api/me", headers=tma(32), json={"friendsWrite": False}).json()["settings"]["friendsWrite"] is False
+    assert answer(c, rid, False).status_code == 204
+    assert c.get(f"/api/users/{a}", headers=tma(32)).json()["contactGiven"] is True
+    assert c.delete(f"/api/friends/{a}/contact", headers=tma(32)).status_code == 204
+    assert [r["status"] for r in c.get("/api/friends/contact/export", headers=tma(32)).json()["received"]] == ["no", "no"]
+    con.execute("DELETE FROM meta WHERE key = ?", (contact.SWITCH,))
+    assert not contact.enabled(con)  # no row, as on a new server: off
+
+
+def test_a_restored_copy_brings_no_permission_back(pair, con):
+    c, cfg, _, b, _ = pair
+    write(c, b)
+    answer(c, request_id(con))
+    con.execute("UPDATE users SET friends_write = 1 WHERE id = ?", (b,))
+    copy = str(Path(cfg.db_path).with_name("copy.db"))
+    db.copy(con, copy)
+    server.create(dataclasses.replace(cfg, db_path=copy))
+    with closing(db.connect(copy)) as new:
+        assert not new.execute("SELECT 1 FROM friend_contacts").fetchone() and notices(new) == []
+        assert not new.execute("SELECT 1 FROM users WHERE friends_write = 1").fetchone()
+        assert not contact.enabled(new)
+    assert write(c, b).json()["state"] == "ready"  # the live one is untouched
+
+
+def test_opened_usernames_share_the_daily_cap_with_questions(pair, con, monkeypatch):
+    c, _, a, b, stranger = pair
+    dan = login(c, 34, "dan")["id"]
+    for uid in (stranger, dan):
+        _befriend(con, a, uid)
+        con.execute("UPDATE users SET tg_username = 'person_' || id WHERE id = ?", (uid,))
+    con.execute("UPDATE users SET friends_write = 1 WHERE id IN (?, ?)", (b, dan))
+    monkeypatch.setattr(contact, "ASKS_A_DAY", 2)
+    assert write(c, b).json()["state"] == "ready"
+    assert write(c, stranger).json() == {"state": "waiting"}
+    assert write(c, dan).status_code == 429
+    assert write(c, b).json()["state"] == "ready"  # the same person again is no new one
+    answer(c, request_id(con), tg=33)
+    con.execute("UPDATE users SET tg_username = 'cat_example' WHERE id = ?", (stranger,))
+    assert write(c, stranger).json()["state"] == "ready"  # counted when asked
+    at = logic.core.now()
+    set_clock(monkeypatch, lambda: at + 86401)
+    assert write(c, dan).json()["state"] == "ready"

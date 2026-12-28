@@ -247,6 +247,12 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             with db.tx(con):
                 bday.switch(con, args[1] == "on")
         print("on" if bday.on(con) else "off", "| chats that greet:", con.execute("SELECT COUNT(*) FROM bday_chats WHERE on_at IS NOT NULL").fetchone()[0])
+    elif cmd == "friend-write" and args[1:] in ([], ["on"], ["off"]):  # Write on a friend's profile (logic/friend_contact.py)
+        from .logic import friend_contact
+        if args[1:]:
+            with db.tx(con):
+                friend_contact.set_enabled(con, args[1] == "on")
+        print("on" if friend_contact.enabled(con) else "off")
     elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
         from .logic import fchannel_club
         fchannel_club.set_enabled(con, args[2] == "on")
