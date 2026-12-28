@@ -1902,7 +1902,7 @@ CREATE TABLE schedule_classes (
   kind    TEXT,                                     -- lecture / practice / lab
   room    TEXT,
   teacher TEXT
-, names TEXT, term TEXT, exact_end INTEGER NOT NULL DEFAULT 0) STRICT;
+, names TEXT, term TEXT, exact_end INTEGER NOT NULL DEFAULT 0, applied_at INTEGER) STRICT;
 CREATE TABLE server_errors (
       id INTEGER PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1951,7 +1951,7 @@ CREATE TABLE spring_options (
       created_at INTEGER NOT NULL,
       official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
       hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
-    ) STRICT;
+    , report_epoch INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE spring_plans (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       term TEXT NOT NULL,
@@ -1965,7 +1965,7 @@ CREATE TABLE spring_plans (
 CREATE TABLE spring_reports (
       option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (option_id, user_id)
     ) STRICT, WITHOUT ROWID;
 CREATE TABLE staff_mutes (
@@ -2190,7 +2190,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -3002,6 +3002,15 @@ CREATE TRIGGER santa_msgs_gone AFTER DELETE ON santa_people BEGIN
       UPDATE santa_chats SET until = 0 WHERE event_id = OLD.event_id;
       DELETE FROM santa_msgs WHERE event_id = OLD.event_id AND NOT EXISTS (SELECT 1 FROM santa_msgs r
         WHERE r.event_id = santa_msgs.event_id AND r.giver_id = santa_msgs.giver_id AND r.to_id = santa_msgs.to_id AND r.text IS NULL);
+    END;
+CREATE TRIGGER schedule_revision_delete AFTER DELETE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = OLD.user_id;
+    END;
+CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = NEW.user_id;
+    END;
+CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
     END;
 CREATE TRIGGER kri_consents_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM kri_consents WHERE user_id = OLD.user_id;

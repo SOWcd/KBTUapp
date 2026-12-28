@@ -44,6 +44,8 @@ AskMod = Annotated[tuple[Viewer, bool], Depends(ask_mod_viewer)]
 def subj_reader(request: Request, v: Me, con: Con) -> Viewer:
     """Who is listed on a subject is find-people data (the policy's section 3): read on the policy in force; an earlier
     one gets the in-place gate (forbidden/consent). Check that the feature is on first."""
+    if not request.app.state.cfg.enable_forum:
+        raise ApiError("not_found")
     logic.subjects.catalogue(request.app.state.cfg.subjects_file)
     logic.need_student(v)
     if not logic.account.accepted(con, v.id, request.app.state.policy):

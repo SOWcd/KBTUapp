@@ -253,7 +253,7 @@ def _sched_named(msg: dict) -> bool:
     return name.endswith(SCHED_FILES) or name.endswith(tuple("_" + e[1:] for e in SCHED_FILES)) or mime in SCHED_MIMES
 
 
-async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict, pick: str = "") -> dict | None:
+async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict, pick: str = "", pick_at: int = 0) -> dict | None:
     """A student's week from the portal's schedule page (portal.py; Share -> Web Archive ->
     Telegram -> the bot): it replaces their classes when the page's name is theirs (the Microsoft one), each class
     keeping its names in the languages sent before (the portal switched to another language, the page sent again).
@@ -294,7 +294,7 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict, pick: 
     term, other = logic.week_terms(con, u["id"], week.dates(time.strftime("%Y-%m-%d", time.gmtime(logic.core.now() + logic.core.TZ))), week.lessons)
     if pick and pick != term:
         term, other = pick, term
-    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"], term=term, other=other, pick=bool(pick))
+    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"], term=term, other=other, pick=bool(pick), pick_at=pick_at)
     if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
 
@@ -574,7 +574,7 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
                                   "text": thanks, "reply_markup": {"inline_keyboard": []}})
         return
     if (s := re.fullmatch(r"st:(\d{4}-(?:spring|summer|fall))", data)) and same_sender and _sched_file(orig):  # which term a timetable is for: the file, taken again
-        if body := await _schedule(cfg, http, con, orig, s[1]):
+        if body := await _schedule(cfg, http, con, orig, s[1], msg.get("date", 0)):
             await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
         return
     if not m or not same_sender:

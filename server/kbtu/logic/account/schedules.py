@@ -166,7 +166,7 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
 
 
 def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None, term: str | None = None,
-                  other: str | None = None, pick: bool = False) -> dict | None:
+                  other: str | None = None, pick: bool = False, pick_at: int = 0) -> dict | None:
     """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
     replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
     page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
@@ -184,6 +184,8 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     def match() -> tuple[list, bool, tuple | None]:
         """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
         of, week = my_week(con, uid)
+        if pick and any(c["exact_end"] and (c["applied_at"] is None or pick_at <= c["applied_at"]) for c in week):
+            return week, False, None
         # A builder week is never the portal upload a correction button can take back.
         same = not any(c["exact_end"] for c in week) and _slots(week) == page
         if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
@@ -238,7 +240,8 @@ def _merge(saved, lessons: list, lang: str | None) -> tuple[dict, list[dict], li
     names = [{**(x["was"]["stored"] if "was" in x else {}), **({page: x["subject"]} if page else {})} for x in new]
     kept = [x for x in new if "was" in x]
     return {"lang": page, "was": len(old), "had": sched_langs([o["known"] for o in old]), "has": sched_langs(names), "added": len(new) - len(kept),
-            "removed": len(old) - len(kept), "moved": sum(1 for x in kept if (_at(x), x["ends"], _room(x)) != (_at(x["was"]), x["was"]["ends"], _room(x["was"])))}, new, names
+            "removed": len(old) - len(kept), "moved": sum(1 for x in kept if (_at(x), class_ends(x["ends"]) if x["was"].get("exact_end") else x["ends"], _room(x))
+                != (_at(x["was"]), x["was"]["ends"], _room(x["was"])))}, new, names
 
 
 def drop_my_schedule(con, v: Viewer) -> None:

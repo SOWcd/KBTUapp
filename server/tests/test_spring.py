@@ -14,9 +14,16 @@ from fastapi.testclient import TestClient
 from kbtu import admin_spring, app, config, logic, portal
 from kbtu.logic import spring
 from helpers import delete_now
-from test_core import BOT, env, login, set_clock, tma  # noqa: F401
+from test_core import BOT, env, login as login_student, set_clock, tma  # noqa: F401
 
 TERM = '2027-spring'
+
+
+def login(c, uid, name):
+    login_student(c, uid, name)
+    response = c.post('/api/me/consent', headers=tma(uid), json={'version': logic.CONSENT})
+    assert response.status_code == 200
+    return response.json()
 
 
 def option(code='MATH101', group='A', *, day=1, begins='09:00', ends='10:00'):
@@ -343,29 +350,29 @@ def test_legacy_destination_requires_confirmation_and_is_replaced(enabled, con, 
     assert con.execute('SELECT COUNT(*) FROM schedule_classes WHERE term IS NULL').fetchone()[0] == 0
 
 
-def test_official_corrects_wording_keeps_plan_and_survives_author_deletion(enabled, con):
+def test_official_keeps_student_plan_and_survives_author_deletion(enabled, con):
     c, cfg = enabled
     author = login(c, 10, 'author')['id']
     login(c, 20, 'reader')
-    body = option() | {'subject': 'Misleading wording'}
-    oid = add(c, body).json()['option']['id']
-    assert save(c, [oid], user=20).status_code == 200
-    before = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()
+    oid = add(c).json()['option']['id']
+    before = save(c, [oid], user=20).json()
     official = option()
     official['meetings'][0].update(room='401', teacher='Official instructor')
     result = spring.import_official(con, [official], dry_run=False, subjects_file=cfg.subjects_file)
-    assert result['update'] == 1 and result['create'] == 0
+    assert result['update'] == 0 and result['create'] == 1
     row = con.execute('SELECT * FROM spring_options WHERE id = ?', (oid,)).fetchone()
-    assert row['official'] == 1 and row['author_id'] == author
-    assert add(c, option(day=5), user=20).json()['option']['id'] == oid
-    assert row['subject'] == 'Catalogue Algebra' and row['group_name'] == 'A'
-    assert json.loads(row['meetings'])[0]['room'] == '401'
+    assert row['official'] == 0 and row['author_id'] == author
+    assert json.loads(row['meetings'])[0]['room'] == '305'
+    published = add(c, option(day=5), user=20).json()['option']
+    assert published['id'] != oid and published['official']
+    assert published['subject'] == 'Catalogue Algebra' and published['meetings'][0]['room'] == '401'
+    assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json() == before
     logic.account.delete_me(con, logic.Viewer(author, 'user', True))
     state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()
-    assert state['main'] == [oid] and state['invalid'] == [] and state['review'] != before['review']
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': before['review']}).json()['message'] == 'review_plan'
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': state['review'], 'replace': state['replace']}).status_code == 200
-    assert add(c, body, user=20).json()['option']['group'] == 'A'
+    assert state == before
+    assert con.execute('SELECT author_id FROM spring_options WHERE id = ?', (oid,)).fetchone()[0] is None
+    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20),
+                  json={'review': state['review'], 'replace': state['replace']}).status_code == 200
 
 
 def test_reports_spare_official_and_cli_restores_student_entries(enabled, con):
@@ -652,28 +659,23 @@ def test_official_import_preserves_hidden_reports_and_course_quota(enabled, con)
     official['meetings'][0]['teacher'] = 'Official instructor'
     spring.import_official(con, [official, option(group='B', day=2)], dry_run=False, subjects_file=cfg.subjects_file)
     r = con.execute('SELECT * FROM spring_options WHERE id = ?', (ids[0],)).fetchone()
-    assert r['hidden'] and r['official'] and r['author_id'] == uid
+    assert r['hidden'] and not r['official'] and r['author_id'] == uid
     assert con.execute('SELECT COUNT(*) FROM spring_reports').fetchone()[0] == 1
     assert add(c, option(group='D', day=4)).status_code == 429
     assert add(c, option('CS101', day=4)).status_code == 200
     listed = c.get('/api/spring/options', params={'term': TERM}, headers=tma(10)).json()['options']
-    assert [o['official'] for o in listed] == [True, False, False]
+    assert [o['official'] for o in listed] == [True, True, False, False, False]
     spring.moderation(con, ids[0], hidden=False)
     assert add(c).json()['option']['meetings'][0]['teacher'] == 'Official instructor'
 
 
-@pytest.mark.parametrize('variant', ['single_official', 'student_variants', 'different_label'])
+@pytest.mark.parametrize('variant', ['single_official', 'different_label'])
 def test_ambiguous_official_file_leaves_ids_and_plans_unchanged(enabled, con, variant):
     c, cfg = enabled
     login(c, 10, 'student')
-    if variant == 'student_variants':
-        oid = add(c).json()['option']['id']
-        add(c, option(day=2))
-        batch = [option(day=2)]
-    else:
-        spring.import_official(con, [option()], dry_run=False, subjects_file=cfg.subjects_file)
-        oid = con.execute('SELECT id FROM spring_options').fetchone()[0]
-        batch = [option(day=2), option(group='B')] if variant == 'single_official' else [option(group='B')]
+    spring.import_official(con, [option()], dry_run=False, subjects_file=cfg.subjects_file)
+    oid = con.execute('SELECT id FROM spring_options').fetchone()[0]
+    batch = [option(day=2), option(group='B')] if variant == 'single_official' else [option(group='B')]
     saved = save(c, [oid]).json()
     before = [tuple(r) for r in con.execute('SELECT * FROM spring_options ORDER BY id')]
     for dry in (True, False):

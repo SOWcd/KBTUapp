@@ -28,6 +28,16 @@ def test_spring_migration_preserves_two_hundred_timetables():
         after = con.execute('SELECT * FROM schedule_classes ORDER BY id').fetchall()
         assert len(after) == 6000 and [r[:-1] for r in after] == before
         assert {r[-1] for r in after} == {0}
+        con.executescript('BEGIN;\n' + dict(MIGRATIONS)[369] + '\nCOMMIT;')
+        current = con.execute('SELECT * FROM schedule_classes ORDER BY id').fetchall()
+        assert [r[:-1] for r in current] == after and {r[-1] for r in current} == {None}
+        assert con.execute('SELECT SUM(schedule_revision) FROM users').fetchone()[0] == 0
+        con.execute("UPDATE schedule_classes SET room = '401' WHERE id = 1")
+        assert con.execute('SELECT schedule_revision FROM users WHERE id = 1').fetchone()[0] == 1
+        con.execute('DELETE FROM schedule_classes WHERE id = 1')
+        assert con.execute('SELECT schedule_revision FROM users WHERE id = 1').fetchone()[0] == 2
+        con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (1, 1, '09:00', '10:00', 'New class')")
+        assert con.execute('SELECT schedule_revision FROM users WHERE id = 1').fetchone()[0] == 3
         assert not con.execute('PRAGMA foreign_key_check').fetchall()
     finally:
         con.close()

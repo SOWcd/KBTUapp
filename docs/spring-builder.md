@@ -1,6 +1,6 @@
 # Spring builder: server and pure logic
 
-PR #1481 stays on hold. No screens, menus or startup requests. `ENABLE_SPRING_BUILDER=1` is the only opt-in;
+PR #1481 is merged; the builder remains off by default. No screens, menus or startup requests. `ENABLE_SPRING_BUILDER=1` is the only opt-in;
 otherwise every `/api/spring` route returns 404 before authentication/body parsing and `/api/me.off` includes
 `springBuilder`. `ENABLE_TIMETABLE=0` also blocks plan reads, saves and apply. Deletion, export on the host,
 moderation and retention work while the builder is off.
@@ -20,13 +20,17 @@ The plan and timetable stay unchanged. A term that is no longer current gives 40
 
 Apply replaces **all** saved classes after the existing replacement confirmation, including any old or null-term rows.
 Its replacement token covers every saved row. Each new class starts with its own title and no inherited translations.
-Builder end times remain exact; portal rows retain their ten-minute adjustment. An old bot correction cannot take
-back a builder week merely because its slots match the old page. Ordinary portal upload, correction, deletion and
-assistant text handling otherwise match main, with either switch setting.
+Builder end times remain exact; portal rows retain their ten-minute adjustment. A bot correction whose message
+predates (or shares a second with) the applied week cannot replace it, even in the same term or with different slots. A newly sent portal page still replaces it; later correction messages work normally.
+The bot compares effective ends against builder classes, so a ten-minute shortening counts as a change.
+Portal-to-portal comparison stays unchanged, with either switch setting.
 
 ## Data and limits
 
-Migration **368** adds `exact_end INTEGER NOT NULL DEFAULT 0` and four tables. No timetable index, rebuild or backfill.
+Migration **368** added `exact_end INTEGER NOT NULL DEFAULT 0` and four tables.
+Additive migration **369** adds the report round on options/reports, `applied_at` on classes, and a per-account
+`schedule_revision`. Insert/update/delete triggers advance the revision; no second timetable, rebuild or backfill.
+Older applied rows without a timestamp conservatively refuse correction buttons; fresh uploads still work.
 
 - `spring_options`: whole groups, public descriptions, official/hidden flags, private nullable author and creation time.
 - `spring_reports`: one report per option/student and its time.
@@ -36,12 +40,16 @@ Migration **368** adds `exact_end INTEGER NOT NULL DEFAULT 0` and four tables. N
 A term (`YYYY-spring`) is open from November 1 before it through July 14, Almaty time. All student writes recheck
 current verification and term eligibility under the write lock. University staff accounts are excluded; verified
 student accounts with app staff duties use the same interface. Publishing also checks the existing Apple Terms gate.
-First write needs `consent: "spring1"`; a missing feature consent gives 403 `forbidden` / `spring_consent`.
+Every write first requires the current global policy under the write lock, including students who already accepted
+`spring1`; an older policy gives 403 `forbidden` / `consent` without storing anything.
+First write also needs `consent: "spring1"`; a missing feature consent gives 403 `forbidden` / `spring_consent`.
 
 One option has 1..6 meetings. A plan has 0..8 distinct courses; nonempty main/spare each select one whole group
 per course without clashes. Empty selections are allowed while planning. Apply needs a nonempty main.
-Student course titles come from configured `subjects.json`; unknown codes give `unknown_code`. Student meetings
-have **no teacher field**, including in storage. Only an official file can supply a teacher (up to 100 characters).
+Student course titles come from configured `subjects.json`; unknown codes give `unknown_code`. Unknown official
+codes may keep the university file's title; contact links, handles and phone numbers are refused.
+`ENABLE_FORUM=0` leaves the builder's configured catalogue available while subject cards stay disabled.
+Student meetings have **no teacher field**, including in storage. Only an official file can supply a teacher (up to 100 characters).
 Group/room labels are short ASCII forms with at most six digits total, excluding phone numbers. Codes: up to 24
 ASCII letters/digits/spaces/`.`/`_`/`-`; titles: 120; labels: 12. Controls/hidden formatting are refused. Days: 1..6;
 times: `HH:MM`, start before end. Touching endpoints are allowed, internal overlaps are refused.
@@ -51,12 +59,16 @@ Counts use their own tables inside the write transaction. Duplicate retries crea
 term/course/days/times/kinds; changing descriptions alone cannot clone it. Official entries take precedence for the
 same term/course/group label/kinds. Catalogue responses expose `official` and list official entries first.
 Three distinct other students' reports hide a student option. Reports never automatically hide official entries.
-Host hide/restore preserves reports; another distinct report can trigger hiding again after restoration.
+Host hide/restore preserves reports and quotas. Only new reports in the round started by the last restoration count
+towards hiding; three distinct new reporters are needed again. Duplicate reports remain idempotent across rounds.
 
 Account erasure deletes private plans, reports and feature consent, and clears contribution links. Shared descriptions
 and other students' selections remain. No author/report identity is returned publicly. Host/database operators can
 see private links; hiding authors does not guarantee anonymity. Applied classes follow normal timetable retention
-and assistant processing. There is no new assistant text filter.
+and assistant processing. Assistant feedback captures an answer-specific timetable revision before reading facts,
+then checks it under the feedback write lock. If classes changed, only the vote is kept, never the question/answer
+text. This also covers ordinary portal re-uploads, deletions, changes during generation, and legacy answers whose
+revision is unknown. Unchanged weeks retain the existing class/room redaction. No extra timetable is stored.
 
 At July 15, term access closes. Nightly and startup cleanup erase expired options, reports and plans even while off;
 startup also handles restored backups before serving. Export only reads the caller's unexpired rows and consent;
@@ -116,11 +128,13 @@ python -m kbtu.admin spring export 123
 
 Dry run is the default. Writes require the builder switch. Output is counts only; errors do not echo the file.
 An ID is kept only for the same term, course, label and set of class kinds. Times/rooms/official teacher may change.
-Any ambiguous match, including conflicting slot claims or multiple student variants of one identity, refuses the
-whole file in dry run and write. Imports never merge/delete variants or rewrite plans: selections keep their IDs.
-They preserve hidden status, authorship, timestamps and reports, so imports cannot reset quotas or undo moderation.
-Only explicit host restore unhides. New official rows have no author; promoted rows keep their private contribution
-link until account erasure. Private exports and moderation descriptions must never enter ordinary logs or Git.
+Only conflicting official records refuse an otherwise valid file, in both dry run and write. Official slot identities
+are separate from student identities. Student variants, slot claims and hidden options cannot block publication:
+a new official row is published without changing student rows or their saved main/spare references, reports or quotas.
+Existing official rows keep their IDs, hidden status, attribution, timestamps and reports when updated. Imports never
+merge/delete variants or rewrite plans. Only explicit host restore unhides. New official rows have no author;
+legacy official rows retain their private contribution link until account erasure. Private exports and moderation
+descriptions must never enter ordinary logs or Git.
 
 ## Solver and release
 
@@ -135,7 +149,8 @@ Rollback boundary: **the first personal builder write**, including empty plan/co
 After it, keep this image and disable the switch for emergency shutdown; older images lack erasure/replay for the
 new personal references and shorten exact class ends. Preserve existing repository rollback limits.
 
-Production row count supplied by the owner: 2,394 classes from 193 students, none without a term. No new timing work.
-Migration stays 368; schema is regenerated. No local tests, type checks or builds. CI must pass on this branch;
-PR #1481 remains on hold. No pictures changed. Finding-by-finding closure and unchecked work:
-[spring-builder-review.md](spring-builder-review.md).
+The feature remains disabled. The proposed policy texts are not published; approval and the future consent screen
+are still prerequisites for enabling. No screens, startup requests or pictures change in this fixes branch.
+Regression coverage is in `server/tests/test_spring_fixes.py`, with existing import expectations updated in
+`test_spring.py`, additive migration coverage in `test_migrations.py`, and catalogue configuration coverage in
+`test_deployment_switches.py`. No local tests, type checks or builds: CI must pass before release.

@@ -153,7 +153,7 @@ class Config:
     def __post_init__(self) -> None:
         if not self.enable_forum:
             for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_mc", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("subjects_file", "")):
+                              ("tgc_chat", 0)):
                 object.__setattr__(self, name, off)
 
 

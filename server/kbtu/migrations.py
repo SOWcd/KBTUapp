@@ -1447,6 +1447,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;
     ALTER TABLE schedule_classes ADD COLUMN exact_end INTEGER NOT NULL DEFAULT 0;
     """),
+    # Fresh moderation rounds and timetable generations retain no second copy of anyone's classes.
+    (369, """ALTER TABLE spring_options ADD COLUMN report_epoch INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE spring_reports ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE schedule_classes ADD COLUMN applied_at INTEGER;
+    ALTER TABLE users ADD COLUMN schedule_revision INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = NEW.user_id;
+    END;
+    CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
+    END;
+    CREATE TRIGGER schedule_revision_delete AFTER DELETE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = OLD.user_id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

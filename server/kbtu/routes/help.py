@@ -174,7 +174,7 @@ def add(api: APIRouter, s: Setup) -> None:
             if at_once:  # hello, "what's my name", "TB1", "where is 305": no model, no documents, none of the day's 30
                 return at_once
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
-                                               logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
+                                               now_cfg.enable_forum and logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
                                                campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
                                                psych=bookings.on(con, now_cfg.psych, v), step=step)
             if logic.assistant.DOCS:
