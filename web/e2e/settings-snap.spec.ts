@@ -50,7 +50,7 @@ for (const [width, height] of WIDTHS) test.describe(`${width}: Settings' pages`,
     const p = await settled(await open('Ali', { path: '/' }));
     const page: Page = p.page, theme = info.project.metadata.theme as string;
     let d: Record<string, unknown> = ru;
-    const w = (k: keyof typeof ru) => d[k] as string;
+    const w = (k: keyof typeof ru) => (d[k] as string).replace(/\u00ad/g, ''); // soft hyphens aren't in the accessible names
     const row = (k: keyof typeof ru) => page.getByRole('button', { name: new RegExp(`^${esc(w(k))}`) }).last();
     const shoot = async (name: string, k: keyof typeof ru) => {
       const pane = page.getByRole('region', { name: w(k), exact: true }).last();
@@ -101,7 +101,7 @@ for (const [width, height] of WIDTHS) test.describe(`${width}: Settings' pages`,
     await page.clock.fastForward(5000);
     await visit('notifications-kk', 'me.notifications');
     await visit('privacy-kk', 'set.privacy');
-    await langs.getByRole('radio', { name: '\u0420\u0443\u0441\u0441\u043a\u0438\u0439', exact: true }).click(); // the server keeps the language: left as it was found
+    await page.getByRole('radiogroup', { name: w('me.guestLang') }).getByRole('radio', { name: '\u0420\u0443\u0441\u0441\u043a\u0438\u0439', exact: true }).click(); // the server keeps the language: left as it was found
     await page.clock.fastForward(2000);
   });
 });
