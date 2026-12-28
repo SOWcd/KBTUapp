@@ -166,7 +166,8 @@
 </Pane>
 
 <style>
-  .spring { display: flex; flex-direction: column; gap: var(--gap-group); }
+  /* a computer's window: a column a week reads in, not a stretched one */
+  .spring { display: flex; flex-direction: column; gap: var(--gap-group); width: 100%; max-width: 40rem; margin-inline: auto; }
   .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); margin: 0 0 var(--s-4); }
   .head b { font-weight: 700; }
   .head span { color: var(--text-2); }
