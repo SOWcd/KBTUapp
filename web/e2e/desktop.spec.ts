@@ -166,7 +166,7 @@ test('an event open', async ({ open }) => {
 });
 
 test('a photo open in old Telegram: no Save, the report flag opens the report sheet directly', async ({ open }) => {
-  const p = await settled(await open('Ali'));
+  const p = await settled(await open('Ali', { version: '7.10' }));
   await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
   await expect(pill(p, 'album.addMine')).toBeVisible();
