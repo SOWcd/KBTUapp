@@ -9,7 +9,6 @@ import { t, type Key } from '../i18n/index.svelte';
 import { atRest, lean } from '../lean';
 import { say } from './ui.svelte';
 import { areaOn, session } from './session.svelte';
-import { sheets } from './sheets';
 import { haptic, tg } from '../tg';
 import { burst } from '../../ui/burst';
 import { untrack } from 'svelte';
@@ -249,24 +248,12 @@ export async function loadPublicPosts(): Promise<void> {
 export const currentCastings = (now = nowTs()): Post[] => data.castings.filter((p) => p.casting && castingOn(p.casting, now));
 // a read in flight when a casting is called off (castingsSeq bumped) is dropped: it would put the casting back in the strip
 let castingsSeq = 0;
+/** A casting is being called off: an older read on its way is not to undo it. */
+export const castingTap = (): void => { castingsSeq++; };
 export const loadCastings = () => {
   const n = ++castingsSeq;
   return quiet(async () => { const got = await api.castings(); if (n === castingsSeq) data.castings = got; });
 };
-
-/** The club calls a casting off, after a question: marked at once, back if the server says no; the post stays. */
-export async function cancelCasting(p: Post): Promise<void> {
-  const c = p.casting;
-  if (!c || !(await sheets.ask({ title: t('casting.cancelAsk'), text: t('casting.cancelText'), ok: t('casting.cancel'), cancel: t('casting.keep'), danger: true }))) return;
-  const strip = data.castings;
-  c.cancelled = true; castingsSeq++; data.castings = strip.filter((x) => x.id !== p.id);
-  haptic.warn();
-  try {
-    Object.assign(p, await api.cancelCasting(p.id)); // now it can also be deleted
-    say(t('casting.cancelSay'), 'waving_hand_3d_default');
-    void loadNews(); void loadPublicPosts(); // the other lists hold their own copies
-  } catch { c.cancelled = false; data.castings = strip; haptic.error(); say(t('common.error'), 'warning_3d'); }
-}
 
 // whose chats we hold or have on the way. A guest becoming a student gets the student directory.
 let chatsFor: string | null | undefined;
