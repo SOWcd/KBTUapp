@@ -62,7 +62,10 @@ async function shot(p: Phone, name: string, theme: string) {
   writeFileSync(`${OUT}/contrast-${name}-${theme}.json`, JSON.stringify(await lowest(p.page)));
 }
 const theme = (info: { project: { metadata: Record<string, unknown> } }) => info.project.metadata.theme as string;
-const sheet = (page: Page, key: string, lang = 'ru') => page.getByRole('dialog', { name: w(key, lang), exact: true });
+/** a sheet by the name it says: its heading (a subject's name), or its capsule's word where it has none */
+const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+/** the builder's own pane: Today under it has classes of its own */
+const pane = (page: Page, lang = 'ru') => page.getByRole('region', { name: w('cap', lang), exact: true });
 
 test('the first use asks; then nothing yet', async ({ page, open }, info) => {
   const p = await at(page, open, 'new');
@@ -80,17 +83,17 @@ test('the weeks that fit, a subject\'s groups, a group added, choosing subjects'
   const p = await at(page, open, 'some');
   await expect(page.locator('.tile').first()).toBeVisible();
   await shot(p, 'weeks', theme(info));
-  await page.getByRole('button', { name: /Calculus II/ }).first().click();
-  await expect(sheet(page, 'capGroups')).toBeVisible();
+  await pane(page).getByRole('button', { name: /Calculus II/ }).first().click();
+  await expect(sheet(page, 'Calculus II')).toBeVisible();
   await shot(p, 'groups', theme(info));
-  await sheet(page, 'capGroups').getByRole('button', { name: w('addGroup') }).click();
-  await expect(sheet(page, 'capNew')).toBeVisible();
+  await sheet(page, 'Calculus II').getByRole('button', { name: w('addGroup') }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(2);
   await shot(p, 'new-group', theme(info));
   await p.back.press();
   await p.back.press();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: w('add'), exact: true }).click();
-  await expect(sheet(page, 'capSubjects')).toBeVisible();
+  await expect(sheet(page, w('capSubjects'))).toBeVisible();
   await shot(p, 'subjects', theme(info));
 });
 
@@ -143,8 +146,8 @@ for (const [width, height] of [[320, 568], [430, 932]]) test(`Kazakh at ${width}
   const p = await at(page, open, 'kept', 'kk');
   await expect(page.locator('.tile').first()).toBeVisible();
   await shot(p, `kk-${width}-kept`, theme(info));
-  await page.getByRole('button', { name: /Algorithms/ }).first().click();
-  await expect(sheet(page, 'capGroups', 'kk')).toBeVisible();
+  await pane(page, 'kk').getByRole('button', { name: /Algorithms/ }).first().click();
+  await expect(sheet(page, 'Algorithms and Data Structures')).toBeVisible();
   await shot(p, `kk-${width}-groups`, theme(info));
 });
 test('Kazakh at 320: no week fits', async ({ page, open }, info) => {
