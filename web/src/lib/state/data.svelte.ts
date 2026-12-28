@@ -287,13 +287,13 @@ export function loadChats(join = false, account?: Promise<unknown>): Promise<Cha
   const early = tg.initData && account ? api.chats().catch(() => null) : undefined;
   const read: Promise<Chats | null> = Promise.resolve(account).then(async () => {
     if (read !== chatsFlight) return null;
-    if (request.aborted) throw new Error('cancelled');
+    if (request.aborted) throw new Error();
     const owner = chatsViewer();
-    if (early && (!session.boardKnown || tg.user?.id !== session.me?.tg.id || viewer !== null && viewer !== owner)) throw new Error('cancelled');
+    if (early && (!session.boardKnown || tg.user?.id !== session.me?.tg.id || viewer !== null && viewer !== owner)) throw new Error();
     chatsFor = owner;
     const c = await (early ?? api.chats());
     if (read !== chatsFlight) return null;
-    if (!c || request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error('cancelled');
+    if (!c || request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error();
     return data.chats = c;
   }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; })
     .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });
@@ -413,7 +413,7 @@ export async function rateFromPrompt(id: Id, score: number): Promise<void> { // 
     let flight, fresh;
     do { flight = myPastFlight ?? loadMyPast(); fresh = await flight; } while (myPastFlight && flight !== myPastFlight);
     if (promptRatings.get(id) !== tap || request.aborted || owner !== session.me?.id || session.banned || session.revoked) return;
-    if (!fresh || !session.boardKnown) throw new Error('unavailable');
+    if (!fresh || !session.boardKnown) throw new Error();
     const e = data.myPast?.find((e) => e.id === id), past = data.past.find((e) => e.id === id);
     if (pastLive && e?.my && canAskRating(e) && past?.my && (past.my.rating != null || past.my.ratingDismissed))
       Object.assign(e.my, { rating: past.my.rating, ratingDismissed: past.my.ratingDismissed });
