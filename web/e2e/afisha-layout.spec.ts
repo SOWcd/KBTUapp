@@ -199,10 +199,19 @@ test('Hero keeps its picks, fills upcoming covers up to eight and lights only th
   const titles = page.locator('.t26 .heroes .title');
   const reload = async () => {
     await page.evaluate(() => localStorage.removeItem('kbtu.hero'));
+    const fresh = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
     await page.reload();
     await page.bringToFront();
-    await expect(titles.first()).toHaveText('Hero cap 1');
-    await expect(titles.filter({ hasText: /^Club news$/ }).first()).toBeAttached();
+    await fresh;
+    await page.waitForTimeout(300); // the answer is in the store
+    // the set in view stays the first shown frame's; what the answers bring joins out of sight: another tab and back
+    const tab = (k: 'tab.forum' | 'tab.afisha') => page.locator('nav').getByRole('button', { name: new RegExp(`^${ru[k]}`) });
+    await expect(async () => {
+      await tab('tab.forum').click();
+      await tab('tab.afisha').click();
+      await expect(titles.first()).toHaveText('Hero cap 1', { timeout: 1000 });
+      await expect(titles.filter({ hasText: /^Club news$/ }).first()).toBeAttached({ timeout: 1000 });
+    }).toPass();
   };
   await reload();
   const first = (await titles.allTextContents()).slice(0, 3);

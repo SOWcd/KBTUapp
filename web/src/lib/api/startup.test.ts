@@ -56,17 +56,17 @@ it.each(['ios', 'android', 'android_x', 'tdesktop', 'macos', 'webk', 'unknown'])
   expect(fetch).toHaveBeenCalledWith('/api/chats', expect.objectContaining({ headers: { Authorization: 'tma signed-launch' } }));
   await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all'), server.chats()]);
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(8);
   expect(fetch.mock.calls[0][0]).toBe(`/api/me?platform=${tg.kind}`);
   await server.me(true); // consumed once: later refreshes always reach the server
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(9);
 });
 
 it('reuses a stored Telegram launch and bounds early requests with the client timeout', async () => {
   const { fetch, first } = launch('android_x', { stored: true });
   expect(first?.auth).toBe(tg.initData);
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(8);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=android', expect.objectContaining({
     headers: { Authorization: 'tma signed-launch' }, signal: expect.any(AbortSignal),
   }));
@@ -76,19 +76,19 @@ it.each(['iPhone OS 18', 'Linux; Android 14', 'Macintosh'])('reuses browser earl
   tg.initData = '';
   const { fetch, first } = launch('web', { web: { opened: true, ua, mark: 'first-account' } });
   expect(first?.web).toBe('first-account');
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(7);
   await server.me(true);
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all')]);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(7);
   expect(fetch.mock.calls[0][0]).toBe(`/api/me?platform=${tg.kind}`);
 });
 
 it('reuses the Google Play early account, including &app=play', async () => {
   tg.initData = ''; tg.playApp = true;
   const { fetch } = launch('web', { web: { opened: true, ua: 'Linux; Android 14', referrer: 'android-app://kz.sow.kbtu/' } });
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(7);
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(7);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=android&app=play', expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
 });
 
@@ -100,7 +100,7 @@ it('drops the whole browser batch when another tab changed the session before en
   expect(window).not.toHaveProperty('__kbFirst');
   values.delete('kb-web-session-change'); // the rejected batch cannot be revived
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all')]);
-  expect(fetch).toHaveBeenCalledTimes(10);
+  expect(fetch).toHaveBeenCalledTimes(12);
 });
 
 it('drops the browser batch if its session mark can no longer be read', async () => {
@@ -110,7 +110,7 @@ it('drops the browser batch if its session mark can no longer be read', async ()
   await server.me(true);
   expect(window).not.toHaveProperty('__kbFirst');
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all')]);
-  expect(fetch).toHaveBeenCalledTimes(10);
+  expect(fetch).toHaveBeenCalledTimes(12);
 });
 
 it.each(['http', 'network'])('a failed early browser account drops its companions even when retry succeeds (%s)', async (failure) => {
@@ -122,7 +122,7 @@ it.each(['http', 'network'])('a failed early browser account drops its companion
   fetch.mockResolvedValueOnce(Response.json({ id: 7, reportLog: [] }));
   await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
   await Promise.all([server.events(), server.orgs(), server.schedule(), server.posts('all')]);
-  expect(fetch).toHaveBeenCalledTimes(10);
+  expect(fetch).toHaveBeenCalledTimes(12);
 });
 
 it.each(['http', 'network'])('a failed early Telegram account keeps the successful new ticket (%s)', async (failure) => {
@@ -131,12 +131,12 @@ it.each(['http', 'network'])('a failed early Telegram account keeps the successf
   const ticket = [{ id: 91, my: { status: 'going', ticketCode: 'EXAMPLE-NEW-TICKET' } }];
   first!.r['/events']!.promise = Promise.resolve(Response.json(ticket));
   await first!.r['/me?platform=ios']!.promise.catch(() => {});
-  expect(Object.keys(first!.r)).toHaveLength(6);
+  expect(Object.keys(first!.r)).toHaveLength(8);
   fetch.mockResolvedValueOnce(Response.json({ id: 7, reportLog: [] }));
   await expect(server.me(true)).resolves.toEqual({ id: 7, reportLog: [] });
   await expect(server.events()).resolves.toEqual(ticket);
   await Promise.all([server.orgs(), server.schedule(), server.posts('all'), server.chats()]);
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(9);
   expect(fetch.mock.calls.filter(([url]) => url === '/api/events')).toHaveLength(1);
 });
 
@@ -144,7 +144,7 @@ it('drops the other early answers once one says the session is gone', async () =
   const { fetch } = launch('ios', { me: Promise.resolve(Response.json({ error: 'unauthorized', message: 'signed_out' }, { status: 401 })) });
   await expect(server.me(true)).rejects.toMatchObject({ code: 'unauthorized' });
   await server.events();
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(9);
 });
 
 it('asks for nothing on a first visit outside Telegram', () => {
@@ -157,7 +157,7 @@ it('asks for nothing on a first visit outside Telegram', () => {
 it('still starts on old webviews and with blocked session storage', async () => {
   const { fetch } = launch('ios', { legacy: true, blocked: true });
   await server.me(true);
-  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(fetch).toHaveBeenCalledTimes(8);
   expect(fetch).toHaveBeenCalledWith('/api/me?platform=ios', expect.objectContaining({ signal: undefined }));
 });
 
@@ -166,7 +166,7 @@ it.each(['auth', 'age', 'path'])('does not reuse a prefetch with a different %s'
   if (changed === 'auth') tg.initData = 'another-launch';
   if (changed === 'age') first!.at = Date.now() - 20_001;
   await server.me(changed !== 'path'); // reportLog=false is a distinct request
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(9);
 });
 
 it('keeps account cancellation and ban handling for prefetched responses', async () => {
@@ -200,6 +200,6 @@ it.each([false, true])('remembers backgrounding before the bundle adopts a prelo
   fetch.mockResolvedValueOnce(Response.json({ id: 7 }));
 
   await expect(server.me(true)).resolves.toEqual({ id: 7 });
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(9);
   expect(failed.mock.calls).toEqual([['away', 'GET /me']]);
 });

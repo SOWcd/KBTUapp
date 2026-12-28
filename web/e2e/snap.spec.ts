@@ -96,6 +96,13 @@ test('Afisha, the top', async ({ open }) => {
 test('Afisha, the forum card', async ({ open }) => {
   const p = await ali(open);
   const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') }).first();
+  // its feed comes after the launch, and the set in view never changes: the card joins while the Afisha is out of sight
+  const tab = (k: 'tab.forum' | 'tab.afisha') => p.page.locator('nav').getByRole('button', { name: new RegExp(`^${tr(k)}`) });
+  await expect(async () => {
+    await tab('tab.forum').click();
+    await tab('tab.afisha').click();
+    await expect(card).toBeAttached({ timeout: 1000 });
+  }).toPass();
   await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
 });
 
