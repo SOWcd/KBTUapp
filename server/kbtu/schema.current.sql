@@ -1902,7 +1902,7 @@ CREATE TABLE schedule_classes (
   kind    TEXT,                                     -- lecture / practice / lab
   room    TEXT,
   teacher TEXT
-, names TEXT, term TEXT) STRICT;
+, names TEXT, term TEXT, exact_end INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE server_errors (
       id INTEGER PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1934,6 +1934,40 @@ CREATE TABLE sponsor_consents (
       show INTEGER NOT NULL CHECK (show IN (0, 1)),
       at INTEGER NOT NULL
     , amount TEXT CHECK (amount IS NULL OR show = 1)) STRICT;
+CREATE TABLE spring_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE spring_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term TEXT NOT NULL,
+      code TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      group_name TEXT NOT NULL,
+      meetings TEXT NOT NULL CHECK (json_valid(meetings)),
+      identity TEXT NOT NULL UNIQUE,
+      author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+    ) STRICT;
+CREATE TABLE spring_plans (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      term TEXT NOT NULL,
+      subjects TEXT NOT NULL CHECK (json_valid(subjects)),
+      main TEXT NOT NULL CHECK (json_valid(main)),
+      spare TEXT NOT NULL CHECK (json_valid(spare)),
+      revision INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, term)
+    ) STRICT, WITHOUT ROWID;
+CREATE TABLE spring_reports (
+      option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (option_id, user_id)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE staff_mutes (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         kind    TEXT NOT NULL,
@@ -2606,6 +2640,10 @@ CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
 CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
+CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
+CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
+CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, official DESC, id);
+CREATE INDEX spring_reports_user ON spring_reports (user_id, created_at);
 CREATE INDEX students_by_email ON students(lower(email));
 CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;

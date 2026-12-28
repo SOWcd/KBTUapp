@@ -87,7 +87,7 @@ def schedule(con, v: Viewer) -> list[dict]:
     if not v.student:
         return []
     term, got = my_week(con, v.id)
-    return [{"weekday": c["weekday"], "begins": c["begins"], "ends": class_ends(c["ends"]), "subject": c["subject"], "kind": c["kind"],
+    return [{"weekday": c["weekday"], "begins": c["begins"], "ends": c["ends"] if c["exact_end"] else class_ends(c["ends"]), "subject": c["subject"], "kind": c["kind"],
              "room": c["room"], "teacher": c["teacher"], "names": n or None, "term": term} for c, n in zip(got, _names(got)[1])]
 
 
@@ -184,7 +184,8 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     def match() -> tuple[list, bool, tuple | None]:
         """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
         of, week = my_week(con, uid)
-        same = _slots(week) == page
+        # A builder week is never the portal upload a correction button can take back.
+        same = not any(c["exact_end"] for c in week) and _slots(week) == page
         if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
             return week, same, None
         res = _merge(week if of == term or pick and same else [], lessons, lang)

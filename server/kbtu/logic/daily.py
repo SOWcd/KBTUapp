@@ -302,10 +302,10 @@ def stats_day(con) -> None:
     if not one(con, "SELECT 1 FROM meta WHERE key = 'stats_sweeps'"):
         return
     from .. import checkin  # imports logic: here, not at the top
-    from . import receipts
+    from . import receipts, spring
     # each on its own: one sweep raising skips no later one (the policy's retention among them), and waits for tomorrow
     # itself (Inkar's review, #349)
-    for sweep in (_forget_old, fchannel_streak.record_medals, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+    for sweep in (spring.sweep, _forget_old, fchannel_streak.record_medals, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   fchannel_translate.sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
