@@ -213,7 +213,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
       || (localStorage.getItem('twa') && matchMedia('(display-mode: standalone)').matches))) kind += '&app=play'; } catch (e) {}
   }
   var head = d ? { Authorization: 'tma ' + d } : { 'X-KBTU': '1' }, r = {};
-  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all'].concat(d ? ['/chats'] : []).forEach(function (p) {
+  // (the two past lists too: the first screen's rating question comes from them, and asked with the bundle they landed after it)
+  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/events/past', '/events/past?attended=1'].concat(d ? ['/chats'] : []).forEach(function (p) {
     // Remember backgrounding before the bundle can adopt this request (api/client.ts).
     var request = { hidden: document.hidden };
     var changed = function () { request.hidden = request.hidden || document.hidden; };
