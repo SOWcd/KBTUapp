@@ -19,7 +19,7 @@
   import PersonCv from '../profile/PersonCv.svelte';
   import { takeBackContact } from '../../lib/api/friendContact';
   import FriendWrite from '../profile/FriendWrite.svelte';
-  import FriendAsk from '../profile/FriendAsk.svelte';
+  import FriendContactQuestion from '../profile/FriendContactQuestion.svelte';
   import Streak from '../profile/Streak.svelte';
   import Medal from '../../ui/Medal.svelte';
   import Pin from '../../ui/Pin.svelte';
@@ -251,7 +251,7 @@
     {:else if !me && session.me?.student}
       {@const fr = shown.friendship}
       {#if profileChecked && shown.contactRequest && fr === 'friends' && (!question || question === shown.contactRequest)}
-        {#key shown.contactRequest}<div class="question"><FriendAsk id={shown.contactRequest} name={shown.name} done={answered} /></div>{/key}
+        {#key shown.contactRequest}<div class="question"><FriendContactQuestion id={shown.contactRequest} name={shown.name} done={answered} /></div>{/key}
       {/if}
       <!-- the landing: one tap, friends (my waiting request too) -->
       {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}
