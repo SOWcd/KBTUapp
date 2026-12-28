@@ -2,8 +2,8 @@
   // KRI itself: a live sphere of particles in the text's own colour (white on the night, ink on the day). Two shells
   // of points, the inner one turning the other way, seen in perspective: the near ones bigger and brighter, a slow
   // wave running through the surface, each point twinkling on its own beat. Small it is the sign that thinks; large
-  // (the welcome's centre) it is also a ball of glass: one light from the upper left glides over the grains as they
-  // turn, the rim catches a little of it. Canvas 2D, at most 1400 dots a frame, large never more than every other frame.
+  // (the welcome's centre) it is also a ball of glass: one light from the upper left stays where it is while the grains
+  // pass under it, the rim catches a little of it. Canvas 2D, at most 1400 dots a frame, large never more than every other frame.
   //   size    the box, CSS px (fit: the picture's size, the box is its parent's)
   //   energy  0 at rest, 1 thinking: it turns faster and the wave deepens
   //   hold    nothing to draw for now (covered by another sheet, the screen closing): it stands as it was
@@ -30,7 +30,7 @@
     const X = new Float32Array(n), Z = new Float32Array(n), R = new Float32Array(n), B = new Uint8Array(n);
     const ct = Math.cos(pose[0]), st = Math.sin(pose[0]), cr = Math.cos(pose[1]), sr = Math.sin(pose[1]);
     const dot = (0.45 + size / 400) * k, LEVELS = big ? 8 : 6, half = px / 2, rim = 0.8 * half; // the outline, as the eye's distance draws it
-    let last = 0, raf = 0, odd = false, ink = '', inkAt = -9, glass: CanvasGradient, glint: CanvasGradient;
+    let last = 0, raf = 0, odd = false, ink = '', inkAt = -9, glass: CanvasGradient;
 
     function draw() {
       // the colour is the theme's: read now and then, not every frame
@@ -40,8 +40,6 @@
         if (big && now !== ink) {
           glass = g!.createRadialGradient(half, half, rim * 0.5, half, half, rim * 1.04);
           glass.addColorStop(0, 'transparent'); glass.addColorStop(0.86, now); glass.addColorStop(1, 'transparent');
-          glint = g!.createRadialGradient(half - rim * 0.36, half - rim * 0.42, 0, half - rim * 0.36, half - rim * 0.42, rim * 0.62);
-          glint.addColorStop(0, now); glint.addColorStop(1, 'transparent');
         }
         ink = now;
       }
@@ -56,14 +54,11 @@
         // the light: from the upper left, a little towards me; it stays where it is while the grains pass under it
         const lit = big ? Math.max(0, -0.5 * xu + 0.6 * yu + 0.62 * zu) ** 4 : 0;
         R[i] = dot * (inner ? 0.7 : 1) * (0.4 + 0.9 * d * d) * (1 + 0.3 * lit);
-        const v = big ? 0.04 + 0.62 * d * d * d + 0.6 * lit : 0.05 + 0.95 * d * d * d;
+        const v = big ? 0.05 + 0.72 * d * d * d + 0.6 * lit : 0.05 + 0.95 * d * d * d;
         B[i] = Math.min(LEVELS - 1, Math.floor(v * (0.75 + 0.25 * Math.sin(at * 2.3 + PH[i] * 7)) * LEVELS));
       }
       g!.clearRect(0, 0, px, px);
-      if (big) { // the glass the grains are in: its rim and the light's soft spot, both barely there
-        g!.globalAlpha = 0.07; g!.fillStyle = glass; g!.fillRect(0, 0, px, px);
-        g!.globalAlpha = 0.06; g!.fillStyle = glint; g!.fillRect(0, 0, px, px);
-      }
+      if (big) { g!.globalAlpha = 0.07; g!.fillStyle = glass; g!.fillRect(0, 0, px, px); } // the glass the grains are in: its rim, barely there
       g!.fillStyle = ink;
       for (let b = 0; b < LEVELS; b++) { // one path per brightness
         g!.globalAlpha = (b + 0.6) / LEVELS;

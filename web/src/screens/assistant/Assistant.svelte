@@ -215,8 +215,8 @@
       for (let el: HTMLElement | null = sign; el && el !== list; el = el.offsetParent as HTMLElement | null) { x += el.offsetLeft; y += el.offsetTop; }
       const from = ball.getBoundingClientRect(), to = list.getBoundingClientRect(), scale = sign.offsetWidth / from.width;
       const dx = to.left + x + sign.offsetWidth / 2 - (from.left + from.width / 2), dy = to.top + y + sign.offsetHeight / 2 - (from.top + from.height / 2);
-      ball.animate({ transform: ['none', `translate(${dx}px, ${dy}px) scale(${scale})`], opacity: [1, 1, 0], offset: [0, 0.72, 1] }, move);
-      sign.animate({ opacity: [0, 0, 1], offset: [0, 0.72, 1] }, { duration: move.duration, easing: 'linear' });
+      ball.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 }], move);
+      sign.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1, offset: 0.92 }, { opacity: 1 }], { duration: move.duration });
     });
     return { duration: move.duration };
   }
@@ -406,7 +406,7 @@
       <div class="exhibit ds" class:writing={left ? left.writing : kb > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
-            <Sphere size={256} fit {pose} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
+            <Sphere size={256} fit {pose} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={covered || overlay.closing || !!left} />
           </div>
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>

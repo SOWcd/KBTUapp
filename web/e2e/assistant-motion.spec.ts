@@ -66,7 +66,7 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: ${clip
   await clip.ready?.(p);
   await page.evaluate(() => { (window as unknown as { __work: number[] }).__work.length = 0; });
   const gaps = await during(page, () => clip.move(p), clip.ms ?? 700);
-  const work = (await page.evaluate(() => (window as unknown as { __work: number[] }).__work)).filter((ms) => ms > 0.3).sort((a, b) => a - b); // the callbacks that drew
-  const at = (q: number) => Math.round((work[Math.min(work.length - 1, Math.floor(q * work.length))] ?? 0) * 10) / 10;
+  const work = (await page.evaluate(() => (window as unknown as { __work: number[] }).__work)).filter((ms) => ms > 0.05).sort((a, b) => a - b); // the callbacks that drew (their script; the painting itself shows in the gaps)
+  const at = (q: number) => Math.round((work[Math.min(work.length - 1, Math.floor(q * work.length))] ?? 0) * 100) / 100;
   console.log(`KRI ${JSON.stringify({ clip: clip.name, run, ...gaps, draws: work.length, drawMs: at(0.5), drawP95: at(0.95), drawMax: at(1) })}`);
 });
