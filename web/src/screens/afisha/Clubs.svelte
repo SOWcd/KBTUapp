@@ -8,6 +8,7 @@
   import List from '@lucide/svelte/icons/list';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Newspaper from '@lucide/svelte/icons/newspaper';
+  import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import { onMount, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
@@ -15,6 +16,7 @@
   import type { Org, OrgCategory, Post } from '../../lib/api';
   import { api } from '../../lib/api';
   import { clubSub, nextLines, roundDue, service, soonByOrg, waitsDmp } from '../../lib/clubs';
+  import { cw } from '../../lib/i18n/club';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { castingStatus } from '../../lib/posts';
   import { clubHit } from '../../lib/search';
@@ -105,8 +107,8 @@
   const casting = (p: Post) => [t('casting.offline'), castingStatus(p.casting!), p.casting!.place].filter(Boolean).join(' · ');
   function why({ o, why: w }: Dealt): string {
     const p = castAt.get(o.id);
-    return w === 'friends' && o.friends[0] ? (o.friendsN > 1 ? t('cla.friends', { name: o.friends[0].name, n: o.friendsN - 1 }) : t('cla.friend', { name: o.friends[0].name }))
-      : w === 'like' ? t(`clubs.cat.${o.category!}`) : w === 'going' ? t('cla.going') : w === 'cast' && p ? casting(p)
+    return w === 'friends' && o.friends[0] ? (o.friendsN > 1 ? cw('cla.friends', { name: o.friends[0].name, n: o.friendsN - 1 }) : cw('cla.friend', { name: o.friends[0].name }))
+      : w === 'like' ? t(`clubs.cat.${o.category!}`) : w === 'going' ? cw('cla.going') : w === 'cast' && p ? casting(p)
       : w === 'due' ? `${t('clubs.recruitingNow')} · ${roundDue(o.round!.closesAt)}` : w === 'open' ? t('clubs.recruitingNow')
       : w === 'event' ? next.get(o.id) ?? t('club.upcoming') : o.members ? tn('club.members', o.members) : t('clubs.popular');
   }
@@ -182,14 +184,14 @@
   {#if memberships.length && !(ui.pills && seeking)}<ClubBadges {memberships} {soon} />{/if}
 
   <div class={['below', { tall: typing || seeking }]}>
-    <Section title={t('cla.forYou')}>
+    <Section title={seeking ? t('clubs.allClubs') : cw('cla.forYou')}>
       <!-- a computer's top bar has the field (ui/StandaloneBar) -->
       {#if !ui.pills}<div class="find" onfocusin={seek} onfocusout={() => (typing = false)}><SearchField bind:value={q} placeholder={t('clubs.search')} /></div>{/if}
 
       {#if seeking}
         {#if found.length}<div class="card">{#each found as o (o.id)}{@render club(o)}{/each}</div>{:else}<EmptyState title={t('clubs.nothing')} />{/if}
       {:else}
-        <div class="words" role="group" aria-label={t('cla.likes')}>
+        <div class="words" role="group" aria-label={cw('cla.likes')}>
           {#each INTERESTS as c (c)}<button class={{ on: likes.includes(c) }} aria-pressed={likes.includes(c)} onclick={() => like(c)}>{t(`clubs.cat.${c}`)}</button>{/each}
         </div>
 
@@ -200,7 +202,7 @@
             {#each [0, 1, 2] as i (i)}<div class="deal wait"><span class="who"><i class="ph disc"></i><span class="nm"><i class="ph"></i><i class="ph short"></i></span></span><i class="ph"></i><i class="ph pill"></i></div>{/each}
           </div>
         {:else if !data.orgs.length}
-          <EmptyState title={t('cla.none')} action={{ label: t('create.button'), onclick: newClub }} />
+          <EmptyState title={cw('cla.none')} action={{ label: t('create.button'), onclick: newClub }} />
         {:else if dealt.length}
           <ol class="hand">
             {#each dealt as d, i (d.o.id)}
@@ -225,14 +227,14 @@
                     {#if d.why !== 'due'}<span class="due">{roundDue(o.round.closesAt)}</span>{/if}
                   {:else if o.recruiting && o.myRequest !== 'rejected'}<Button {kind} onclick={() => toggleJoin(o.id)}>{t('join.apply')}</Button>
                   {:else}<Button {kind} onclick={() => toggleSub(o.id)}>{t('club.follow')}</Button>{/if}
-                  <span class="pass"><IconButton icon={X} kind="plain" label={t('cla.no')} onclick={() => pass(o)} /></span>
+                  <span class="pass"><IconButton icon={X} kind="plain" label={cw('cla.no')} onclick={() => pass(o)} /></span>
                 </div>
               </li>
             {/each}
           </ol>
-          {#if ranked.length > dealt.length}<Button kind="gray" size="l" full onclick={() => turn++}>{t('cla.more')}</Button>{/if}
+          {#if ranked.length > dealt.length}<Button kind="gray" size="l" full onclick={() => turn++}>{cw('cla.more')}</Button>{/if}
         {:else}
-          <EmptyState title={t('cla.over')} action={no.length ? { label: t('cla.again'), onclick: again } : undefined} />
+          <EmptyState title={cw('cla.over')} action={no.length ? { label: cw('cla.again'), onclick: again } : undefined} />
         {/if}
       {/if}
     </Section>
@@ -244,7 +246,7 @@
 
       <section class="all">
         <Filter {groups} picked={filter === 'all' ? [] : [labels.get(filter) ?? '']} clear={() => (picked = 'all')}>
-          <h2>{t('clubs.allClubs')}<span class="n">{clubs.length}</span></h2>
+          <h2>{t('clubs.allClubs')}</h2>
         </Filter>
         {#if filter !== 'all'}
           <div class="card">
@@ -267,7 +269,7 @@
         {#if data.orgs.length && filter === 'all' && !all}<Row icon={List} title={t('clubs.allN', { n: data.orgs.length })} accessory="disclosure" onclick={() => { haptic.tap(); all = true; }} />{/if}
         {#if data.chats?.all.length}<Row icon={MessageCircle} title={t('chats.sheet')} accessory="chevron" onclick={() => sheets.chats(data.chats!.all)} />{/if}
         <Row icon={Newspaper} title={t('page.news')} accessory="chevron" onclick={() => void sheets.news()} />
-        <Row tone="add" title={t('create.button')} onclick={newClub} />
+        <Row icon={Plus} title={t('create.button')} onclick={newClub} />
       </Group>
     {/if}
   </div>
@@ -310,7 +312,6 @@
 
   /* the list by name */
   h2 { font: var(--type-heading); letter-spacing: var(--track-heading); padding-left: var(--s-1); }
-  .n { margin-left: var(--s-2); font-weight: 450; color: var(--text-3); font-variant-numeric: tabular-nums; }
   h3 { margin: var(--s-6) var(--s-1) 0; font: var(--type-heading); letter-spacing: var(--track-heading); }
   .all { margin-bottom: calc(-1 * var(--s-4)); } /* its closed list is the first row of the group under it */
   .all .card { margin-top: var(--s-3); }

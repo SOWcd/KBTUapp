@@ -13,7 +13,8 @@
   import { badgeOrder, used } from '../../lib/badgeOrder';
   import { nextLines } from '../../lib/clubs';
   import { coverOf } from '../../lib/covers';
-  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { cwn } from '../../lib/i18n/club';
+  import { t } from '../../lib/i18n/index.svelte';
   import { canLeave, may, roleLabel } from '../../lib/perms';
   import { nameOf } from '../../lib/short';
   import { data } from '../../lib/state/data.svelte';
@@ -68,8 +69,8 @@
     {@const club = !!look && !!clubLook(look)}
     {@const vars = look && club ? lookVars(look) : ''}
     {@const n = apps[m.org.id] ?? 0}
-    {@const line = n ? tn('cla.apps', n) : next.get(m.org.id)}
-    <div class={['hang', look, { club, main: i === 0 }]} style={vars} {@attach nearing(m.org.id)}>
+    {@const line = n ? cwn('cla.apps', n) : next.get(m.org.id)}
+    <div class={['peg', look, { club, main: i === 0 }]} style={vars} {@attach nearing(m.org.id)}>
       <div class={['strap', 'lan-strap', { plain: !look }]} aria-hidden="true">{#if look}<span>{STRAP[look]}</span>{/if}</div>
       <button class={['badge', 'rest', { club, main: i === 0 }]} style="{vars}{look ? '' : `;background:${coverOf(m.org)}`}" aria-label={[nameOf(m.org), roleLabel(m), line].filter(Boolean).join(', ')}
         onclick={(ev) => open(m, ev.currentTarget)} {@attach canLeave(m) && longPress(hold(m))}>
@@ -84,13 +85,14 @@
 </div>
 
 <style>
-  /* the straps come from above the screen: the row starts at its top edge and the page's own gap is inside it */
-  .shelf { --drop: calc(var(--page-top) + 34px); align-items: stretch; gap: var(--s-3); margin: calc(-1 * var(--page-top)) calc(-1 * var(--gutter)) 0;
-    padding: var(--drop) var(--gutter) var(--s-6); scroll-padding-inline: var(--gutter); }
+  /* the straps come from above the screen: the row starts at its top edge and the page's own gap is inside it, as is the
+     room its badges' shadow falls in (cut at the row's edge, it left a line across the light page) */
+  .shelf { --drop: calc(var(--page-top) + 34px); align-items: stretch; gap: var(--s-3); margin: calc(-1 * var(--page-top)) calc(-1 * var(--gutter)) calc(-1 * var(--s-8));
+    padding: var(--drop) var(--gutter) calc(var(--s-6) + var(--s-8)); scroll-padding-inline: var(--gutter); }
   @media (min-width: 800px) { .shelf { --go: linear-gradient(90deg, transparent, black var(--gutter) calc(100% - var(--gutter)), transparent); -webkit-mask-image: var(--go); mask-image: var(--go); } }
-  .hang { position: relative; flex: none; display: flex; width: 62%; max-width: 300px; scroll-snap-align: start; }
-  .hang.main { width: 84%; max-width: 420px; }
-  .one .hang.main { width: 100%; max-width: none; }
+  .peg { position: relative; flex: none; display: flex; width: 62%; max-width: 300px; scroll-snap-align: start; }
+  .peg.main { width: 84%; max-width: 420px; }
+  .one .peg.main { width: 100%; max-width: none; }
   .strap { position: absolute; top: calc(-1 * var(--drop)); left: 50%; width: 26px; height: var(--drop); margin-left: -13px; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 7px; overflow: hidden; }
   .strap.plain { background: linear-gradient(90deg, rgb(24, 24, 26), rgb(74, 74, 79) 50%, rgb(24, 24, 26)); }
 

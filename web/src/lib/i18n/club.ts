@@ -1,5 +1,5 @@
 // cw() and cwn(), "club words": t() and tn() that also know the club screens' words (club.ru.ts: recruitment rounds,
-// join questions, the memo to DMP). Like staff.ts, they stay out of the start bundle: a screen that imports this module
+// join questions, the memo to DMP, the Clubs tab). Like staff.ts, they stay out of the start bundle: a screen that imports this module
 // carries them in its own chunk, so they are in memory before any of its cw() calls run. Every other key falls through.
 import { i18n, show, t, tn, type Key } from './index.svelte';
 import ru, { type ClubKey } from './club.ru';

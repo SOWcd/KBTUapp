@@ -21,7 +21,7 @@ function seed(qa: Qa, info: TestInfo, who: Who): void {
     `INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, created_by, created_at, updated_at, published_at)
       VALUES (${id('tumarorchestrakbtu')}, 'published', 'Autumn concert', 'Atrium', ${start}, ${start + 7200}, 'microphone_3d', '#2B4C9A', '#1E3770', 80, 1, ${now - 86400}, ${now - 86400}, ${now - 86400});`,
     ...mine.map(([s, role]) => `INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (${id(s)}, 2, '${role}', ${now - 30 * 86400});`),
-    ...(who === 'president' ? [5047, 5048, 5049].map((u) => `INSERT INTO join_requests (org_id, user_id, created_at) VALUES (${id('cybersportkbtu')}, ${u}, ${now - 3600});`) : []),
+    ...(who === 'president' ? [`INSERT INTO join_requests (org_id, user_id, created_at) SELECT ${id('cybersportkbtu')}, user_id, ${now - 3600} FROM students WHERE user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = ${id('cybersportkbtu')}) LIMIT 3;`] : []),
     ...(who === 'none' ? ['DELETE FROM subscriptions WHERE user_id = 2;'] : []),
   ].join('\n'));
 }

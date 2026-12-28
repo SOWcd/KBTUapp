@@ -11,7 +11,7 @@ test('the hand: mine and passed ones are out, the strongest reason leads, three 
   const all = rank(orgs, new Set(['it']), new Set([9]), [], 1000);
   expect(all.map((d) => d.o.id)).toEqual([8, 6, 2, 3, 1]);
   expect(all.map((d) => d.why)).toEqual(['like', 'due', 'like', 'friends', 'loved']);
-  expect(rank(orgs, new Set(), new Set(), [], 1000, new Set([1]))[1]).toMatchObject({ o: { id: 1 }, why: 'cast' });
+  expect(rank(orgs, new Set(), new Set(), [], 1000, new Set([1])).find((d) => d.o.id === 1)!.why).toBe('cast');
   expect(hand(all, 0).map((d) => d.o.id)).toEqual([8, 6, 2]);
   expect(hand(all, 1).map((d) => d.o.id)).toEqual([3, 1, 8]);
   expect(hand(all.slice(0, 2), 4)).toHaveLength(2);

@@ -281,6 +281,17 @@ const ru = {
   'qual.askYes': "Показывать",
   'qual.askNo': "Не показывать",
   'qual.share': "Показывать клубам, куда подаю заявку",
+  'cla.forYou': "Для тебя",
+  'cla.more': "Ещё три",
+  'cla.no': "Не моё",
+  'cla.going': "Ты идёшь на их событие",
+  'cla.over': "Это все клубы",
+  'cla.again': "Сначала",
+  'cla.none': "Клубов пока нет",
+  'cla.likes': "Что тебе интересно",
+  'cla.friend': "Здесь {name}",
+  'cla.friends': "Здесь {name} и ещё {n}",
+  'cla.apps': { one: "{n} новая заявка", few: "{n} новые заявки", many: "{n} новых заявок", other: "{n} новых заявок" },
 } as const;
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Plural };
