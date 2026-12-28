@@ -117,7 +117,7 @@
 
       <Group caption={sw('subjects')}>
         {#each b.subjects as code (code)}
-          <Row dense title={b.title(code)} value={inUse(code)} accessory="chevron" onclick={() => open(Groups, { b, code })} />
+          <Row dense title={b.title(code)} subtitle={inUse(code)} accessory="chevron" onclick={() => open(Groups, { b, code })} />
         {/each}
         {#if b.subjects.length < 8}<Row tone="add" title={sw('add')} onclick={() => open(Pick, { b })} />{/if}
       </Group>

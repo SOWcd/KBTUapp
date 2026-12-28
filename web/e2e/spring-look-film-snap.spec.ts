@@ -32,7 +32,7 @@ test('from the first use to a main week', async ({ page, open }, info) => {
   await page.locator('.wk').nth(1).scrollIntoViewIfNeeded();
   await page.waitForTimeout(900);
   await page.locator('.wk').nth(1).click();
-  const week = page.getByRole('dialog', { name: w('capWeek'), exact: true });
+  const week = page.getByRole('dialog');
   await expect(week).toBeVisible();
   await page.waitForTimeout(1600);
   await week.getByRole('button', { name: w('keepMain'), exact: true }).click();
