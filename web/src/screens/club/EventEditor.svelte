@@ -66,7 +66,7 @@
     ed.panel = panel;
     panel.animate([{ transform: 'translate3d(0,100%,0)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' });
     if (id) ed.load(); else ed.restoreText();
-    const chrome = hideChrome();
+    const chrome = hideChrome(false, true);
     return () => { ed.media.stop.abort(); chrome(); };
   });
 
@@ -168,7 +168,7 @@
     {#if ed.tickets}
       <Group caption={t('ex.tickets')} footnote={!ed.canPrice && !ed.isMeeting && !ed.member ? (ed.full ? sw('ed.paidRight') : sw('ed.paidOfficial')) : undefined}>
         {#if ed.canPrice}<Row icon={Ticket} title={t('ex.price')} value={ed.tried && ed.priceBad ? '' : ed.priceVal} invalid={ed.tried && ed.priceBad} accessory="chevron" onclick={() => ed.open('price')} />
-        {:else}<Row icon={Ticket} title={t('ex.price')} value={t('ex.free')} />{/if}
+        {:else}<Row icon={Ticket} title={t('ex.price')} value={ed.priceVal} />{/if}
         <Row icon={Users} title={sw('ed.seats')} value={ed.tried && err.seats ? '' : ed.seatsVal} invalid={ed.tried && !!err.seats} accessory="chevron" onclick={() => ed.open('seats')} />
         <Row icon={Clock} title={t('ex.regUntil')} value={ed.tried && err.reg ? '' : ed.regVal} invalid={ed.tried && !!err.reg} accessory="chevron" onclick={() => ed.open('reg')} />
       </Group>

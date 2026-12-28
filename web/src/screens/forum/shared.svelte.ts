@@ -1,9 +1,10 @@
 // What the Forum's screens share (Feed, Post, Thread, Field, Write). The feed itself, its paging, reactions, polls and
 // live news are the app's own (lib/state/channel*.ts); here: who I write as, drafts, open threads, my post on its way
 // (a stand-in on top of the feed) and one the AI refused (it stays in my feed, to me alone, with its reason).
-import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media } from '../../lib/api';
+import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ChannelTranslations, type ForumWhy, type Id, type Lang, type Media, type OrgRef } from '../../lib/api';
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
+import { data } from '../../lib/state/data.svelte';
 import { asStudent, session } from '../../lib/state/session.svelte';
 import { say } from '../../lib/state/ui.svelte';
 import { haptic } from '../../lib/tg';
@@ -27,7 +28,7 @@ export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.ano
 export type Shot = { key: number; url: string; id: Id | string | null; media: Media | null };
 /** What a field holds unsent: the words, the face they were typed under, the lock (an answer for the author alone),
  *  the photos (one may still be on its way: it lands in this list) and the poll. */
-export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]; poll: { options: string[]; days: 1 | 3 | 7 } | null };
+export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]; poll: { options: string[]; days: 1 | 3 | 7 } | null; org?: OrgRef | null /* the club they were to be signed as */ };
 /** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review; 'e:<id>': my live post's edit):
  *  they come back when the field opens again, as they were left. In memory alone and gone at sign-out: unsent words, an
  *  anonymous author's above all, are never left on a phone the next person may hold. */
@@ -41,7 +42,8 @@ export const draft = {
   /** words given back to a field that is not open: before what it holds, under the more hidden face of the two */
   add: (id: Id | string, d: Kept) => {
     const was = drafts.get(id);
-    drafts.set(id, was ? { text: [d.text, was.text].filter(Boolean).join('\n'), anon: d.anon || was.anon, secret: d.secret || was.secret, shots: [...d.shots, ...was.shots], poll: was.poll ?? d.poll } : d);
+    drafts.set(id, was ? { text: [d.text, was.text].filter(Boolean).join('\n'), anon: d.anon || was.anon, secret: d.secret || was.secret, shots: [...d.shots, ...was.shots], poll: was.poll ?? d.poll,
+      org: d.anon || was.anon ? null : d.org ?? was.org } : d);
   },
 };
 
@@ -51,6 +53,11 @@ export const noReply = (e: unknown): boolean => !(e instanceof ApiErr) || e.code
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
 export const threads = $state<Record<number, ChannelComment[]>>({});
+export class PostTranslation {
+  current = $state<{ source: string; lang: Lang; text: string }>();
+}
+export type ThreadTranslation = { source: string; lang: Lang; items: ChannelTranslations };
+export const translationKey = (c: ChannelComment): string => `${c.tg ? 'c' : 'r'}${c.id}`;
 // blocked (PersonSheet): their signed comments leave the threads at once, an anonymous one never (it would tell whose)
 if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
   const id = (e as CustomEvent<Id>).detail;
@@ -79,9 +86,9 @@ export async function blockAuthor(person: { id: Id; name: string }): Promise<voi
 }
 
 /** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */
-export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) : p.person?.name ?? p.sign) || t('forumb.anon');
-export const nameOf = (c: Pick<ChannelComment, 'anon' | 'nick' | 'name'> & { person?: ChannelComment['person']; assistant?: boolean }): string =>
-  c.assistant ? t('fplus.assistant') : (c.anon ? nickName(c.nick) : c.person?.name ?? c.name) ?? t('forumb.anon');
+export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) : p.org?.name ?? p.person?.name ?? p.sign) || t('forumb.anon');
+export const nameOf = (c: Pick<ChannelComment, 'anon' | 'nick' | 'name'> & { person?: ChannelComment['person']; org?: OrgRef | null; assistant?: boolean }): string =>
+  c.assistant ? t('fplus.assistant') : (c.anon ? nickName(c.nick) : c.org?.name ?? c.person?.name ?? c.name) ?? t('forumb.anon');
 
 /** Me as a signed author (the stand-in for a post or an answer on its way). */
 export const me = () => ({ id: session.me?.id ?? 0, name: session.me?.name ?? '', avatar: session.me?.avatar ?? null, founder: false });
@@ -95,20 +102,21 @@ export function botSign(): string {
 export type Pic = Media & { id?: Id };
 /** my live post being edited: its id, its words and photos as they are now (an edit replaces photos one for one);
  *  head: a review's subject line, the server's */
-export type Editing = { id: Id; was: string; ids: Id[]; head?: string };
+export type Editing = { id: Id; was: string; ids: Id[]; head?: string;
+  comment?: { photo: boolean; save: (body: string) => Promise<void>; active: () => boolean } };
 /** What the writing field opens with. why: a refusal by the rules, said until I change the words; tip: the AI's reason
  *  and advice; topic: 'sj:<id>', a subject's review, or 'mc', a build
  *  (spot: its coordinates); replaces: the refused card these words come from */
 export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; poll?: ChannelPollDraft | null;
-  edit?: Editing; topic?: string | null; spot?: Spot; replaces?: Id };
+  edit?: Editing; org?: OrgRef | null; topic?: string | null; spot?: Spot; replaces?: Id };
 
 /** When the pace lets me post again (the server's word, from the last refusal or the field's opening). */
 export const pace = $state({ next: null as number | null });
 
 /** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
-export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null, topic: string | null = null): ChannelFeedPost {
-  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true, topic,
-    person: anon || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
+export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null, topic: string | null = null, org: OrgRef | null = null): ChannelFeedPost {
+  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : org?.name ?? botSign(), mine: true, topic, org, ours: !!org,
+    person: anon || org || !session.me ? null : me(), flame: anon || org ? undefined : data.myCard?.flame, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
     ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}) };
   updateChannelPosts((posts) => [temp, ...posts]);
   return temp;

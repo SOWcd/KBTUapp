@@ -25,32 +25,25 @@
    it reads the device and shows that device's steps. Self-contained; the colours are ui/tokens.css's. */
 :root {
   --bg: #000000; --surface: rgba(255,255,255,.055); --ui: #1C1C1E; --ui-2: #2C2C2E; --line: rgba(255,255,255,.13);
-  --fill: rgba(235,238,255,.12); --text: #F4F6FF; --text-2: rgba(240,243,255,.68); --text-3: rgba(232,236,255,.52);
-  --accent: #3B6BFF; --accent-text: #8FA8FF; --accent-soft: rgba(59,107,255,.18); --glass: rgba(36,36,38,.74); --hi: rgba(255,255,255,.16); --o1: .5; --o2: .42; --o3: .16;
+  --fill: rgba(235,235,245,.12); --text: #FFFFFF; --text-2: rgba(235,235,245,.74); --text-3: rgba(235,235,245,.54);
+  --accent: #FFFFFF; --on-accent: #0A0A0C; --accent-text: var(--text); --accent-soft: rgba(235,235,245,.2); --glass: rgba(36,36,38,.74); --hi: rgba(255,255,255,.16);
   --ease: cubic-bezier(.32,.72,0,1);
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #F2F2F7; --surface: #FFFFFF; --ui: #FFFFFF; --ui-2: #E9E9EE; --line: rgba(11,20,51,.13);
-    --fill: rgba(11,20,51,.075); --text: #0B1433; --text-2: rgba(11,20,51,.66); --text-3: rgba(11,20,51,.5);
-    --accent-text: #2F5BE6; --accent-soft: rgba(59,107,255,.12); --glass: rgba(255,255,255,.78); --hi: #fff; --o1: .3; --o2: .26; --o3: .14;
+    --bg: #F2F2F7; --surface: #FFFFFF; --ui: #FFFFFF; --ui-2: #E9E9EE; --line: rgba(0,0,0,.12);
+    --fill: rgba(60,60,67,.09); --text: #0A0A0C; --text-2: rgba(60,60,67,.86); --text-3: rgba(60,60,67,.76);
+    --accent: #0A0A0C; --on-accent: #FFFFFF; --accent-soft: rgba(60,60,67,.14); --glass: rgba(255,255,255,.78); --hi: #fff;
   }
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
 body { min-height: 100vh; min-height: 100dvh; color: var(--text); font: 450 15px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
-/* the boot screen's lights (index.html), standing still */
-.lights { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-.lights b { --u: min(1vmin, 6px); position: absolute; left: calc(50% + (var(--x) - 70) * var(--u)); top: calc(38% + (var(--y) - 70) * var(--u)); width: calc(140 * var(--u)); height: calc(140 * var(--u)); background: radial-gradient(closest-side, var(--c), transparent); opacity: var(--o); }
-.lights b:nth-child(1) { --c: #3B6BFF; --o: var(--o1); --x: -45; --y: -70; }
-.lights b:nth-child(2) { --c: #7C4DFF; --o: var(--o2); --x: 50; --y: 80; }
-.lights b:nth-child(3) { --c: #30B0C7; --o: var(--o3); --x: 45; --y: -20; }
 main { position: relative; display: flex; flex-direction: column; align-items: center; gap: 20px; max-width: 420px; min-height: 100vh; min-height: 100dvh; margin: 0 auto;
   padding: calc(env(safe-area-inset-top, 0px) + 36px) 20px calc(env(safe-area-inset-bottom, 0px) + 28px); text-align: center; animation: in .7s var(--ease) backwards; }
 @keyframes in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
-.mark { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 26%; color: #fff; background: linear-gradient(135deg, #2A4FD6, #5B2BC0);
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.16), inset 0 -8px 14px -8px rgba(0,0,0,.3), 0 14px 30px -12px rgba(59,107,255,.6); }
+.mark { display: flex; color: var(--text); }
 h1 { font-size: 28px; font-weight: 700; line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
 .sub { margin-top: 8px; color: var(--text-2); text-wrap: pretty; }
 
@@ -137,7 +130,7 @@ svg.g { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 :root:not(.droid) .s3 { padding: 10px; }
 :root:not(.droid) .dlg { padding: 6px 12px 12px; border-radius: 26px; }
 :root:not(.droid) .dlg .it, .dlg .sw { background: var(--fill); }
-:root:not(.droid) .dlg .ok { flex: none; height: 32px; display: flex; align-items: center; padding: 0 13px; border-radius: 16px; background: var(--accent); color: #fff; font-size: 13px; box-shadow: inset 0 1px 1px rgba(255,255,255,.22), 0 6px 14px -8px rgba(59,107,255,.8); }
+:root:not(.droid) .dlg .ok { flex: none; height: 32px; display: flex; align-items: center; padding: 0 13px; border-radius: 16px; background: #0A84FF; color: #fff; font-size: 13px; }
 .dlg .sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-top: 6px; padding: 8px 10px 8px 12px; border-radius: 14px; }
 .dlg .sw span { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.2; text-align: left; }
 .dlg .sw em { position: relative; flex: none; width: 42px; height: 26px; border-radius: 13px; background: #34C759; }
@@ -148,12 +141,12 @@ li { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 1
 li + li { border-top: .5px solid var(--line); }
 li::before { content: attr(data-n); flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--fill); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color .4s ease, color .4s ease; }
 li.on { color: var(--text); }
-li.on::before { background: var(--accent); color: #fff; }
+li.on::before { background: var(--accent); color: var(--on-accent); }
 
 .acts { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; cursor: pointer;
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.22), inset 0 -8px 14px -8px rgba(0,0,0,.3), 0 10px 22px -12px rgba(59,107,255,.8); transition: transform .12s ease; }
-.btn.quiet { background: var(--fill); color: var(--text); box-shadow: none; }
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; cursor: pointer;
+  transition: transform .12s ease; }
+.btn.quiet { background: var(--fill); color: var(--text); }
 .btn:active { transform: scale(.965); }
 .link { display: block; width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line); color: var(--text-2); font-size: 15px; font-weight: 500; -webkit-user-select: all; user-select: all; }
 .qr { width: 196px; padding: 14px; border-radius: 22px; background: #fff; }
@@ -167,7 +160,6 @@ li.on::before { background: var(--accent); color: #fff; }
 </style>
 </head>
 <body>
-<div class="lights" aria-hidden="true"><b></b><b></b><b></b></div>
 <main>
   <span class="mark"><svg viewBox="0 0 28 24" width="40" height="34" aria-hidden="true"><g fill="currentColor"><rect x="1" y="1.5" width="26" height="4" rx="1.5"/><rect x="2" y="7" width="3" height="11" rx="1.5"/><rect x="7.25" y="7" width="3" height="11" rx="1.5"/><rect x="12.5" y="7" width="3" height="11" rx="1.5"/><rect x="17.75" y="7" width="3" height="11" rx="1.5"/><rect x="23" y="7" width="3" height="11" rx="1.5"/><rect x="0" y="19.5" width="28" height="3" rx="1.5"/></g></svg></span>
   <div><h1 data-t="h"></h1><p class="sub" data-t="sub"></p></div>

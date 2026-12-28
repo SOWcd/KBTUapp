@@ -78,8 +78,8 @@
         removed: ok ? q.removed : [{ ...r, undo: !held }, ...q.removed] } };
     }
     haptic.ok();
-    try { await api.channelReplyMod(r.id, ok, again); void load(); if (!ok && !held) setTimeout(load, 61_000); }
-    catch { mod = before; fail(); }
+    try { await api.channelReplyMod(r.id, ok, again, r.body); void load(); if (!ok && !held) setTimeout(load, 61_000); }
+    catch { mod = before; fail(); void load(); } // edited meanwhile: the card shows the new words
   }
 
   async function replyRestore(r: ChannelModReply) {
@@ -97,7 +97,7 @@
 
 {#snippet row(p: ChannelModPost, kind: 'held' | 'live' | 'removed')}
   <div class="mrow">
-    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} org={p.org} />
     <span class="mm">{ago(p.at)}{kind === 'held' && p.why ? ' · ' + whyLine(p.why, p.aiWhy, false, p.appeal) : ''}</span>
     <p class="mt selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />

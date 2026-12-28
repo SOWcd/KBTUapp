@@ -7,6 +7,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { shellOf } from './src/lib/shell';
 import { deploymentLinks, type Brand } from './src/lib/brand';
+import { lateWords } from './tools/late-words';
 import { publicLinks } from './tools/public-links';
 
 // What the first screen needs is asked for with the HTML, not after the bundle runs: Inter's latin and cyrillic files
@@ -125,6 +126,18 @@ function lucideIcon(): Plugin {
   };
 }
 
+// Emit the builder's solver as a detached, on-demand chunk before its screen exists. No startup import or preload.
+function springSolver(): Plugin {
+  return {
+    name: 'kb-spring-solver',
+    apply: 'build',
+    buildStart() {
+      this.emitFile({ type: 'chunk', id: fileURLToPath(new URL('./src/lib/spring/solver.ts', import.meta.url)),
+        name: 'spring-solver', preserveSignature: 'strict' });
+    },
+  };
+}
+
 // A client's build: `BRAND=<id> npm run build` takes brands/<id>/brand.json (src/lib/brand.ts says what is in it). The
 // app reads it as __BRAND__ (its name in every string, its mark in KbtuMark's place); here the page gets the name, the mark on the boot
 // screen and the accent over the tokens, and the manifest the name. The folder's other files replace public/'s
@@ -181,7 +194,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: { __BRAND__: JSON.stringify(brand), __APP_NAME__: JSON.stringify(brand?.name ?? 'KBTU App'),
       __BOT_USERNAME__: JSON.stringify(links.botUsername), __PUBLIC_BASE_URL__: JSON.stringify(links.publicBaseUrl) },
-    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
+    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), lateWords(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker(), springSolver()],
     server: { host: true, port: 5180 },
     // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)
     optimizeDeps: { exclude: ['@lucide/svelte'] },

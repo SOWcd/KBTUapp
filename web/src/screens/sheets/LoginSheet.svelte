@@ -17,7 +17,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { api, ApiErr } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { session, loadMe, wanted } from '../../lib/state/session.svelte';
+  import { session, loadMe, wanted, forgetRecovery } from '../../lib/state/session.svelte';
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram, openLink, openTelegramLink, on, telegramAppLink } from '../../lib/tg';
@@ -89,7 +89,7 @@
     close(overlay.id); setTimeout(() => after?.(), 380);
   });
 
-  // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here, loadMe confirms (done above)
+  // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here (moveHere)
   // the iPhone app: this phone becomes that account's, so the app starts anew as it
   async function joinHere() {
     haptic.tap(); busy = true; error = '';
@@ -102,9 +102,10 @@
       void loadMe();
     }
   }
+  // this Telegram is another account's from now on: the app starts anew as it, or loadMe takes the new id for a lost session
   async function moveHere() {
     haptic.tap(); busy = true; error = '';
-    try { await api.msMove(moveOffer?.token ?? ''); away = true; await loadMe(); }
+    try { await api.msMove(moveOffer?.token ?? ''); forgetRecovery(); location.reload(); return; }
     catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? e.message : '';
@@ -257,7 +258,7 @@
   .head b { font: 700 var(--fs-t1)/1.15 var(--font-display, var(--font-text)); letter-spacing: -0.015em; text-wrap: balance; }
   .head.hero { padding: 8vh var(--s-3) 3vh; }
   /* the entrance's own timeline: a numeral in a small disc, a hairline between them; the step to do is ink */
-  .steps { margin: var(--s-1) 0 var(--s-2); padding: var(--s-4); border-radius: var(--r-group); background: var(--fill-2); list-style: none; color: var(--text-2); }
+  .steps { margin: var(--s-1) 0 var(--s-2); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); list-style: none; color: var(--text-2); }
   .steps li { position: relative; display: flex; align-items: flex-start; gap: var(--s-3); font: 450 var(--fs-body)/1.35 var(--font-text); }
   .steps li:first-child { padding-bottom: var(--s-4); }
   .steps li:first-child::before { content: ''; position: absolute; left: 12.5px; top: 30px; bottom: 4px; width: 1px; background: var(--line-2); }
@@ -271,7 +272,7 @@
   .rebind { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; padding: var(--s-2) 0; }
   .alert { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--danger-text); background: var(--danger-soft); }
   .rebind .title { font: 700 var(--fs-t3)/1.2 var(--font-display, var(--font-text)); letter-spacing: -0.01em; text-wrap: balance; }
-  .who { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-group); background: var(--fill-2); }
+  .who { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
   .who b { font: 600 var(--fs-row)/1.3 var(--font-text); }
   .who i { font: 450 var(--fs-body)/1.35 var(--font-text); font-style: normal; color: var(--text-2); }
   .what { margin: 2px 0 0; text-align: center; color: var(--text-3); line-height: 1.45; }

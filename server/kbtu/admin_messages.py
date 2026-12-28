@@ -206,6 +206,16 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             with db.tx(con):
                 notify(con, _user(con, args[1])["id"], WELCOME, f"p{now()}")
             print("queued 1")
+    elif cmd == "newcomer-notices" and len(args) == 2:
+        from .logic import newcomer_notices
+        if args[1] in ("on", "off"):
+            newcomer_notices.set_enabled(con, args[1] == "on")
+            print(args[1] + (" (waiting for forum-notices on)" if args[1] == "on" and not newcomer_notices.enabled(con) else ""))
+        elif re.fullmatch(r"@[A-Za-z0-9_]+", args[1]):
+            queued = newcomer_notices.preview(con, _user(con, args[1])["id"])
+            print("queued 1 preview" if queued else "queued 0: no visible events in the next seven days")
+        else:
+            sys.exit("newcomer-notices: @username | on | off")
     elif cmd == "forum-answers" and args[1:] in (["on"], ["off"]):
         from .logic import fchannel_answers
         fchannel_answers.set_enabled(con, args[1] == "on")
@@ -218,6 +228,11 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (recap.SWITCH, args[1]))
         print(args[1])
+    elif cmd == "forum-notices" and args[1:] in (["on"], ["off"], ["stats"], ["dry"]):
+        from .logic import fchannel_notices
+        if args[1] in ("on", "off"):
+            fchannel_notices.set_enabled(con, args[1] == "on")
+        print(args[1] if args[1] in ("on", "off") else fchannel_notices.report(con) if args[1] == "stats" else fchannel_notices.dry(con))
     elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"]):  # the asks to come into the app's chats
         from .logic import appchats
         if args[1:]:
@@ -226,16 +241,16 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
                 con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (key,) if value == "off" else (key, value))
         print(appchats.counts(con))
-    elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
-        from .logic import fchannel
-        with db.tx(con):
-            if args[1] == "on":
-                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (fchannel.DIGEST,))
-            elif args[1] == "off":
-                con.execute("DELETE FROM meta WHERE key = ?", (fchannel.DIGEST,))
-            else:
-                fchannel.digest_preview(con, _user(con, args[1])["id"])
-        print(args[1] if args[1] in ("on", "off") else "queued 1")
+    elif cmd == "bday" and args[1:] in ([], ["on"], ["off"]):  # the birthday card (logic/bday.py)
+        from .logic import bday
+        if args[1:]:
+            with db.tx(con):
+                bday.switch(con, args[1] == "on")
+        print("on" if bday.on(con) else "off", "| chats that greet:", con.execute("SELECT COUNT(*) FROM bday_chats WHERE on_at IS NOT NULL").fetchone()[0])
+    elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
+        from .logic import fchannel_club
+        fchannel_club.set_enabled(con, args[2] == "on")
+        print(f"clubs: {args[2]}")
     elif cmd == "forum" and (len(args) == 1 or len(args) == 3 and args[2] in ("on", "off")):
         from .logic import fchannel
         if len(args) == 3:
@@ -244,6 +259,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             fchannel.switch(con, args[1], args[2] == "on")
         for name in fchannel.SWITCHES:
             print(f"{name}: {'on' if fchannel.on(con, name) else 'off'}")
+    elif cmd == "forum-streak" and args[1:] in (["flame"], ["medal"], ["off"]):
+        from .logic import fchannel_streak
+        fchannel_streak.switch(con, None if args[1] == "off" else args[1])
+        print(args[1])
     elif cmd == "question" and (args[1:] in (["list"], ["on"], ["off"]) or args[1:2] == ["add"] and len(args) >= 3 or args[1:2] == ["drop"] and len(args) == 3 and args[2].isdigit()):
         from .logic import fchannel
         if args[1] == "add":

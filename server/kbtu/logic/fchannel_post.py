@@ -68,6 +68,8 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
     if (topic not in TOPICS and not head) or not isinstance(anon, bool) or body.get("help") is not None:
         raise ApiError("bad_input")
+    if (org := club.asked(body)) is not None and head:  # a review and a build are one person's
+        raise ApiError("bad_input", "org")
     pics, free = _pics(body), on(con, "free")
     text = _clean(body.get("body"), free=free)
     if head and body.get("poll") is not None:  # a review is words (and photos) alone
@@ -81,14 +83,14 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if body.get("again") is True and _again(con, v.id, text) if free else _repeat(con, v.id, text):
+        if body.get("again") is True and _again(con, v.id, text, pics) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
-        sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
+        sign = club.signature(con, v, org) if org is not None else None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _post_id(con, anon)
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note)
-            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check')""",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus)))
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note, org_id)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check', ?)""",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus), org))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
@@ -137,14 +139,14 @@ def own_post(con, pid: int) -> dict:
 
 
 def to_look(con, table: str, rid: int, text: str) -> bool | None:
-    """Whether these words are anonymous (all the AI hears of their author), or None: no longer the row's, edited again, taken
+    """Whether these words are anonymous (all the AI hears of their author; a club's are: no person's name stands under them), or None: no longer the row's, edited again, taken
     down or deleted meanwhile (an edit has a look of its own). Not by its
     note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
     if table == "fchan_replies":
-        r = one(con, """SELECT COALESCE(s.anon, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
-            WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+        r = one(con, """SELECT COALESCE(s.anon OR s.org_id IS NOT NULL, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
+            WHERE r.id = ? AND r.status IN ('live', 'held') AND r.edit_rev = 0""", rid)
         return bool(r[0]) if r else None
-    p = one(con, "SELECT body, anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
+    p = one(con, "SELECT body, anon OR org_id IS NOT NULL AS anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
     return bool(p["anon"]) if p and words(con, rid, p["body"]) == text else None
 
 
@@ -160,7 +162,7 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        note = doubt(verdict, not p["anon"])
+        note = doubt(verdict, not p["anon"] and not p["org_id"])
         if note in HARM and p["status"] == "live" and guarded(con, note):
             ai_hide(con, p, note)
             return note
@@ -193,7 +195,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref)
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
@@ -207,11 +209,11 @@ def _unpost(con, p, why: str, delay: int = 0) -> None:
 
 
 def delete(con, v: Viewer, pid: int) -> None:
-    """The author takes it down: the words wiped at once, the channel message after it; a wordless row stays for the
+    """The author takes it down (a club's: whoever may write as it, fchannel_club.may_delete): the words wiped at once, the channel message after it; a wordless row stays for the
     day's count (deleting can't buy another post)."""
     with tx(con):
-        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status != 'gone'", pid, v.id)
-        if not p:
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status != 'gone'", pid)
+        if not p or not club.may_delete(con, v, p["user_id"], p["org_id"]):
             raise ApiError("not_found")
         _wipe(con, p)
 
@@ -241,8 +243,8 @@ def _wipe(con, p) -> None:
 def _notes_off(con, pid: int) -> None:
     """The bot's notes to the author about this post: out of the outbox with it, so no row ties
     them to a removed post (a sent one's time would match the channel's)."""
-    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?)",
-                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fx:{pid}"))
+    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?, ?)",
+                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fm:{pid}", f"fx:{pid}"))
 
 
 def resigns(con) -> list:
@@ -263,10 +265,11 @@ def resigned(con, msg: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import apple, core  # noqa: E402
+from . import apple, core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

@@ -11,15 +11,16 @@ which keeps only the channel's message id. Only the owner reveals an anonymous a
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
-- fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
 - fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
-- fchannel_hot.py      a hot post to students who missed it (FORUM_GROW: cadence, win-back, holdout), reactions to the author
+- fchannel_hot.py      a hot post to students who missed it while the smart notices are off, reactions to the author
+- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often, the holdout
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
 - fchannel_polls.py    polls (vote) and asks for help (set_coming, expire_help)
 - fchannel_edits.py    my live post edited (edit), the edits held from before, the bot's edit in place
 - fchannel_replies.py  the anonymous author's replies and signed comments under a post: reserve, settle, send, report
+- fchannel_club.py     a club's own posts and comments: who may, how a reader sees them, who hears which of the team wrote
 - fchannel_free.py     the switches (`admin forum`), the founder's message about a text the AI doubts and its Remove
 - fchannel_mod.py      moderators: held and recent posts and replies, take-down, undo, republish; the owner's reveal
 - fchannel_bot.py      the bot's side (tgc.py): what to send, signatures, sent and lost, the first comment, comments
@@ -56,8 +57,8 @@ UNDO_WINDOW = 60         # a moderator's take-down leaves the channel after it: 
 # letters and dots fold to ASCII; the ideographic dots count as dots): a scheme, www., a domain (Latin or IDN labels,
 # a Latin TLD or a Cyrillic one Telegram links), an e-mail, @handle, a phone or a card number (+..., a Kazakh 8/7 7xx
 # number; ten digits or more in any spacing: _long_number). ponytail: any "word.letters" counts as a domain ("node.js"
-# too), since Telegram knows every Latin TLD; a TLD list if students trip on it. The app mirrors these as you type
-# (web/src/lib/forumRules.ts); tests/fchannel_rules.json holds the cases both must agree on
+# too), since Telegram knows every Latin TLD; a TLD list if students trip on it. tests/fchannel_rules.json holds
+# the cases
 _CYR_TLD = "\u0440\u0444|\u0440\u0443\u0441|\u043e\u043d\u043b\u0430\u0439\u043d|\u0441\u0430\u0439\u0442|\u043e\u0440\u0433|\u043a\u043e\u043c|\u043c\u043e\u0441\u043a\u0432\u0430|\u049b\u0430\u0437|\u0431\u0435\u043b|\u0443\u043a\u0440|\u0441\u0440\u0431|\u0434\u0435\u0442\u0438"
 LINKY = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://|\bwww\.|\b[^\W_][\w-]*(\.[^\W_][\w-]*)*\.(?:[a-z]{2,}|" + _CYR_TLD + r")\b|@\w{3,}"
                    r"|\+\d[\d\s().-]{7,}\d|\b[78][\s(.-]*\d{3}[\s).-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}\b)")
@@ -141,9 +142,14 @@ def _stored_body(text: str) -> str:
     return text.ljust(2, "\u2063")
 
 
-def _again(con, uid: int, text: str) -> bool:
+def _again(con, uid: int, text: str, pics: list[int]) -> bool:
     """The very same post is in already: this is the app's retry of one whose answer was lost."""
-    return one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?", uid, text, core.now() - AGAIN) is not None
+    recent = "SELECT id FROM fchan_posts p WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?"
+    args = (uid, text, core.now() - AGAIN)
+    if not pics:
+        return one(con, recent + " AND NOT EXISTS (SELECT 1 FROM fchan_photos f WHERE f.post_id = p.id)", *args) is not None
+    p = one(con, recent + " AND id = (SELECT post_id FROM fchan_photos WHERE id = ?)", *args, pics[0])
+    return bool(p and [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])] == pics)
 
 
 def _repeat(con, uid: int, text: str, skip: int = 0) -> bool:
@@ -186,8 +192,6 @@ CHECK_OVER = 60       # a row still 'check' (from when the AI looked first) this
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .fchannel import X` keeps working
-from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
-from .fchannel_digest import digest_preview  # noqa: E402,F401
 from .fchannel_hot import hot_round, hot_render  # noqa: E402,F401
 from .fchannel_appeals import APPEALS_A_DAY, appeal, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
@@ -197,12 +201,14 @@ from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _po
 from .fchannel_polls import _poll_off, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
 from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_due, edit_synced  # noqa: E402,F401
+from .fchannel_edits import comment_edit_input, comment_edit_save, comment_edits_due, comment_edit_due, comment_edit_synced  # noqa: E402,F401
 from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
+from . import fchannel_club as club  # noqa: E402,F401
 from .fchannel_free import AGAIN, FLOOD, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
 from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401

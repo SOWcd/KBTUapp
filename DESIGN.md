@@ -91,11 +91,14 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **Cards, rows, groups, chips, badges, in-flow buttons:** content, not chrome; glass on every card is noise ("too childish").
 - **A piece inside glass:** a quiet fill (`base.css` does it), never glass on glass.
 - **Anything in a list that scrolls:** no live blur there, the bars over it excepted (measured: `scroll-perf.yml`).
-- **A Today card's plate** (`ds/HeroCard`) and the ticket: drawn glass over a picture frosted once, no backdrop filter.
+- **A Today card** (`ds/HeroCard`): the poster lies whole on a ground of its own colour (pale in light, deep in dark), the words under it in the page's ink; nothing on the picture, no plate, no frosted copy, no scrim. **The ticket:** drawn glass, no backdrop filter.
 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
+- **The top row is one material** (`base.css .top-glass`: the capsule, the side pills, the shelf): all clear over a page (a
+  tab, a story, a post's comments, a pane, the map: `hideChrome(false, true)`), all solid with no live blur over a dimmed
+  one (a sheet's scrim, a dark veil). The pills wear the theme of the screen on top, as the capsule does.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
@@ -119,7 +122,11 @@ opacity catches up fast, and they leave quicker than they came.
   springs back. Let go well off the bar: nothing is chosen.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
-- **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
+- **Door** (`lib/state/sheets` `irisOpen`, `irisShut`): a screen opened from a round control or picked in the app's menu (the map, the Feed, the
+  Gallery, the News, Games, the anthem) swells out of that button whole, as the menu itself does, solid by the time it
+  is half open, a ripple of light crossing it; Back folds it into the button, which catches it (Back mid-way: the same
+  frames backwards; a pull or an edge swipe keeps the finger's way). One transform and one opacity, never a clip-path.
+  Reduced motion and power saving: a 120 ms fade.
 - **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes
   back into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place,
   its width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and
@@ -128,6 +135,8 @@ opacity catches up fast, and they leave quicker than they came.
   hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
   computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
   itself; it gets no flight of its own.
+- **A badge that opens** (`ui/Pane grows`): my club's badge on the Clubs tab is the rise for a pushed page: the badge itself
+  widens over Studio and gives way to it, the tab under it holds still, and Back folds Studio into the same badge.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
@@ -166,7 +175,8 @@ Every control has a 44×44 hit area.
 | A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
-| A chip, a segmented switch, a field | `ui/Chip`, `ui/Segmented`, `ui/Field` | Quiet fills, no rim |
+| A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
+| A field | `ui/Field`, `ui/DateField` | `--field` with `--field-rim`: a quiet fill in the dark, white with a hair edge in the light (grey on the grey ground looks switched off) |
 | A sheet | `ui/Sheet` | Solid; its one action floats in a glass island (`.island.glass`) |
 | A menu | `ui/Menu` (`ui/menu.ts`) | Glass; grows from what was tapped. More than 7 items: a sheet |
 | A question | `ui/Ask` | The glass alert; every destructive action asks here |
@@ -208,7 +218,7 @@ moves onto `ui/` when it is redone, after which `ds/` is deleted.
 
 ## Appendix B: the owner's verdicts
 Quotes and **(owner)** items are his own words; keep them in every design.
-- **Anchors he likes:** the lanyard badges (Profile, recruiting cards on Clubs; a club with a badge always shows its REAL
+- **Anchors he likes:** the lanyard badges (Profile, my clubs on top of Clubs; a club with a badge always shows its REAL
   badge art, never a generated background); the Afisha hero (words on the cover itself, no inner box); the top-right
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); the tile menu behind the four-dots button and the map's opening, as they are; pure black dark theme; 3D objects with iridescence kept inside the object; the

@@ -11,8 +11,9 @@ export function friendsChanged(): void { people.clear(); void loadFriends(); voi
 
 /** Friends, requests and where friends go, in the background (the speed rule: the page never waits for it); their faces
  * and the covers of where they go are fetched ahead too, so the page opens complete, not picture by picture. */
-let friendsSeq = 0; // an older answer that lands last is dropped, never shown over the newer one
+let friendsSeq = 0, friendsPuts = 0, friendsPutAt = 0;
 export async function loadFriends(): Promise<void> {
+  if (friendsPuts && Date.now() - friendsPutAt < 15_000) return; // a write on its way reads after itself; a hung one holds nothing
   const n = ++friendsSeq;
   if (!session.me?.student) { data.friends = null; return; }
   try {
@@ -21,6 +22,14 @@ export async function loadFriends(): Promise<void> {
     data.friends = f;
     warm([...f.incoming, ...f.friends].slice(0, 16).map((r) => r.person.avatar), f.going.slice(0, 6).flatMap((e, i) => [e.cover?.thumb, i < 2 ? e.cover?.url : null]));
   } catch { /* the last copy stays */ }
+}
+
+/** Keep optimistic rows until the last pending write settles, then read the server's list. */
+export function friendsWrite(sending: boolean): void {
+  friendsSeq++;
+  friendsPuts += sending ? 1 : -1;
+  if (sending) friendsPutAt = Date.now();
+  if (!friendsPuts) void loadFriends();
 }
 
 /** The app-wide streak board, in the background (the server keeps its ranking a few minutes); their faces fetched ahead. */
@@ -65,8 +74,7 @@ export function volGone(e: unknown): boolean {
 const lostQueue = (e: unknown) => e instanceof ApiErr && e.code !== 'unavailable';
 
 export const loadLibrary = () => quiet(async () => { data.library = await api.library(); });
-export const loadAppeals = () => quiet(async () => { const r = await api.appeals(); data.appeals = r.items; data.solved = r.solved; });
-export async function loadSg(): Promise<void> { try { data.sg = await api.sgQueue(); } catch (e) { if (lostQueue(e)) data.sg = null; } }
+export const loadAppeals = () => quiet(async () => { data.appeals = (await api.appeals()).items; });
 export const loadAsks = () => quiet(async () => { data.asks = (await api.myAsks()).items; });
 export async function loadHelpq(): Promise<void> { try { data.helpq = await api.helpQueue(); } catch (e) { if (lostQueue(e)) data.helpq = null; } }
 export async function loadVol(): Promise<boolean> { try { data.vol = await api.volLedger(); return true; } catch (e) { volGone(e); return false; } }

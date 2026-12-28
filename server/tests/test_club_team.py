@@ -584,3 +584,18 @@ def test_transfer_to_someone_who_left_a_moment_ago(env, con, monkeypatch):
     racing(monkeypatch, teams, lambda con: con.execute("DELETE FROM org_members WHERE user_id = ?", (ids["vice"],)))
     assert c.post("/api/orgs/1/transfer", headers=tma(20, "Pres"), json={"userId": ids["vice"]}).status_code == 404
     assert con.execute("SELECT role FROM org_members WHERE org_id = 1 AND user_id = ?", (ids["pres"],)).fetchone()[0] == "president"
+
+
+def test_department_with_meeting_cannot_be_deleted(env, con):
+    c, cfg = env
+    president = login(c, 20, "pres")["id"]
+    it_club(con, president)
+    tid = con.execute("INSERT INTO org_tags (org_id, name, color, department, created_at) VALUES (1, 'Design', '#123456', 1, 0)").lastrowid
+    eid = ev_row(con, visibility="members", meeting=1, meeting_tag=tid)
+    response = c.delete(f"/api/orgs/1/tags/{tid}", headers=tma(20))
+    assert response.status_code == 409
+    assert con.execute("SELECT meeting_tag FROM events WHERE id = ?", (eid,)).fetchone()[0] == tid
+    assert con.execute("SELECT 1 FROM org_tags WHERE id = ?", (tid,)).fetchone()
+    con.execute("UPDATE events SET starts_at = 1000, ends_at = 2000 WHERE id = ?", (eid,))  # held: it no longer blocks, and stays closed
+    assert c.delete(f"/api/orgs/1/tags/{tid}", headers=tma(20)).status_code == 200
+    assert tuple(con.execute("SELECT meeting_tag, for_board FROM events WHERE id = ?", (eid,)).fetchone()) == (None, 1)

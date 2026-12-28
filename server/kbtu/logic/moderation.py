@@ -1,6 +1,7 @@
 """Comments, reports, take-downs and their undo."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 
@@ -58,7 +59,8 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
                  WHERE c.{col} = ? AND (c.deleted_at IS NULL OR c.note IS NOT NULL AND c.user_id = ?)
                  AND (c.as_org = 1 OR ? OR {NOT_BLOCKED.format(u="c.user_id")})
-                 ORDER BY c.created_at, c.id LIMIT 300""", tid, v.id, head, v.id)
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT 300""", tid, v.id, head, v.id)
+    found.reverse()
     by_id = {c["cid"]: c for c in found}  # a reply quotes the comment it answers while that is still up
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
@@ -261,11 +263,12 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
             a = may_touch_ask(con, r["target_id"]) and one(con, "SELECT title, body FROM asks WHERE id = ? AND status IN ('live', 'held')", r["target_id"])
             text, where = (" · ".join(x for x in (a["title"], a["body"][:400]) if x), ("ask", r["target_id"])) if a else (None, None)
         elif r["target"] == "fpost":  # a forum channel post: its words, and the way to it in the channel (an anonymous one names nobody)
-            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id, why, topic FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
+            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id, org_id, why, topic FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
             # whose it is, with the card itself (a post out by its reports, or older than a week, is in no moderators' list):
             # a signed one its author, an anonymous one only its random nick
-            au = p and not p["anon"] and p["topic"] != "team" and one(con, PERSON + " WHERE u.id = ?", p["user_id"])
-            who = {"anon": bool(p["anon"]), "nick": fchannel._nick(p), "author": person_ref(au) if au else None} if p else {}
+            au = p and not p["anon"] and not p["org_id"] and p["topic"] != "team" and one(con, PERSON + " WHERE u.id = ?", p["user_id"])
+            who = {"anon": bool(p["anon"]), "nick": fchannel._nick(p), **fchannel.club.moderated(
+                fchannel.club.voices(con, v, {(p["org_id"], p["user_id"])}), p, person_ref(au) if au else None)} if p else {}
             text, where = (fchannel.words(con, r["target_id"], p["body"]), ("fpost", r["target_id"], p["tg_msg"])) if p else (None, None)  # a poll's options too
             photos = fchannel._photos(con, [r["target_id"]]).get(r["target_id"], [])
             # edited since: the words as they were reported, oldest report's first
@@ -287,7 +290,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         # what the reporters wrote, newest first, never who wrote it
         notes = [{"reason": n["reason"], "note": n["note"], "at": n["created_at"]} for n in rows(con, """SELECT reason, note, created_at FROM reports
             WHERE status = 'open' AND target = ? AND target_id = ? AND note IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5""", r["target"], r["target_id"])]
-        out.append({**({"photos": photos, "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"], "removed": c["deleted_at"] is not None} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
+        out.append({**({"photos": photos, "photoRevision": _photo_revision(photos), "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"], "removed": c["deleted_at"] is not None} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
     # comments the check hid or doubts, reported by nobody (a reported one is above, with its note); the hidden first: their authors wait
     for c in rows(con, f"""SELECT * FROM comments WHERE {NOTED} AND user_id != ? AND NOT EXISTS
@@ -311,10 +314,16 @@ def close_gone(con) -> None:
                 con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = ? AND target_id = ? AND status = 'open'", (core.now(), t, i))
 
 
-def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None) -> list[str]:
+def _photo_revision(photos: list[dict]) -> str | None:
+    paths = [p["url"].split("?", 1)[0] for p in photos]
+    return hashlib.sha256("\n".join(paths).encode()).hexdigest() if paths else None
+
+
+def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None, photo_seen: object = False) -> list[str]:
     """Take the thing down (a comment deleted, a post or an event hidden, an album photo out, a profile's own words and
     photo gone) or leave it; either way its reports close. A photo and a profile's words are kept 30 days for an undo
-    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's. Returns files to delete from disk (none now; kept for the route's shape)."""
+    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's; photo_seen: its photos' revision (False: an older app
+    sends none). Returns files to delete from disk (none now; kept for the route's shape)."""
     _mod(v)
     if _about(con, target, tid) == v.id:
         raise ApiError("forbidden")
@@ -325,6 +334,8 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: ob
         raise core.decided(con, f"{target}:{tid}")  # another moderator came first (or it went by itself)
     if target == "fpost":  # the channel's own take-down (its audit line fchan_hide, the minute's Undo) and its reports close, as one
         with tx(con):
+            if not remove and photo_seen is not False and photo_seen != _photo_revision(fchannel._photos(con, [tid]).get(tid, [])):
+                raise ApiError("conflict", "edited")
             p = one(con, "SELECT body FROM fchan_posts WHERE id = ?", tid)
             if not remove and isinstance(seen, str) and p and seen != fchannel.words(con, tid, p["body"]):
                 raise ApiError("conflict", "edited")

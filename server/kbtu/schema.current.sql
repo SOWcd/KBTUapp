@@ -219,6 +219,66 @@ CREATE TABLE auto_events (  -- IF NOT EXISTS: tests rewind user_version
       org_id   INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,  -- NULL: no event in it, or its draft deleted (never proposed again)
       at       INTEGER NOT NULL) STRICT;
+CREATE TABLE bday (
+      user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
+      consent    TEXT NOT NULL,
+      at         INTEGER NOT NULL,
+      set_day    INTEGER NOT NULL,
+      friends_at INTEGER
+    ) STRICT;
+CREATE TABLE bday_cards (
+      id      INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day     INTEGER NOT NULL,
+      told    INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1)),
+      UNIQUE (user_id, day)
+    ) STRICT;
+CREATE TABLE bday_chats (
+      chat_id INTEGER PRIMARY KEY,
+      title   TEXT NOT NULL,
+      lang    TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      on_at   INTEGER,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      org_id  INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      by_user INTEGER REFERENCES users(id) ON DELETE SET NULL
+    ) STRICT;
+CREATE TABLE bday_named (
+      post_id INTEGER NOT NULL REFERENCES bday_posts(id) ON DELETE CASCADE,
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, card_id)
+    ) STRICT, WITHOUT ROWID;
+CREATE TABLE bday_posts (
+      id         INTEGER PRIMARY KEY,
+      chat_id    INTEGER NOT NULL,
+      day        INTEGER NOT NULL,
+      big        INTEGER NOT NULL CHECK (big IN (0, 1)),
+      lang       TEXT NOT NULL,
+      key        TEXT NOT NULL UNIQUE,
+      message_id INTEGER,
+      redo       INTEGER NOT NULL DEFAULT 0 CHECK (redo IN (0, 1)),
+      UNIQUE (chat_id, day)
+    ) STRICT;
+CREATE TABLE bday_quiet (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      no      INTEGER NOT NULL DEFAULT 0 CHECK (no IN (0, 1)),
+      until   INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+CREATE TABLE bday_signs (
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wish    INTEGER NOT NULL,
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (card_id, user_id)
+    ) STRICT, WITHOUT ROWID;
+CREATE TABLE bday_yes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      chat_id INTEGER NOT NULL,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      at      INTEGER NOT NULL,
+      wrote   INTEGER,
+      PRIMARY KEY (user_id, chat_id)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE blocks (
         user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -862,7 +922,7 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT, org_id INTEGER REFERENCES orgs(id)) STRICT;
 CREATE TABLE fchan_private (
         id INTEGER PRIMARY KEY,
         post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -886,7 +946,7 @@ CREATE TABLE fchan_replies (
       send_at     INTEGER,
       drop_at     INTEGER,
       created_at  INTEGER NOT NULL
-    , explained INTEGER, ai_reason TEXT, published_at INTEGER, note TEXT) STRICT;
+    , explained INTEGER, ai_reason TEXT, published_at INTEGER, note TEXT, edit_rev INTEGER NOT NULL DEFAULT 0, edit_sync INTEGER) STRICT;
 CREATE TABLE fchan_reply_reports (
       reply_id INTEGER NOT NULL REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -896,12 +956,21 @@ CREATE TABLE fchan_reply_reports (
 CREATE TABLE fchan_signed (
       reply_id INTEGER PRIMARY KEY REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
-    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER) STRICT;
+    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER, org_id INTEGER REFERENCES orgs(id)) STRICT;
 CREATE TABLE fchan_tally (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
       choice  INTEGER NOT NULL CHECK (choice BETWEEN 0 AND 5),
       n       INTEGER NOT NULL,
       PRIMARY KEY (post_id, choice)
+    ) STRICT, WITHOUT ROWID;
+CREATE TABLE fchan_tr (
+      post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('p', 'r', 'c')),
+      id INTEGER NOT NULL,
+      lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      h BLOB NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (kind, id, lang)
     ) STRICT, WITHOUT ROWID;
 CREATE TABLE fchan_voted (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
@@ -935,9 +1004,8 @@ CREATE TABLE forms (
     ) STRICT;
 CREATE TABLE forum_notice_state (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      control INTEGER NOT NULL CHECK (control IN (0, 1)),       -- 1: the holdout, no forum notices
-      winback_seen INTEGER NOT NULL DEFAULT 0,                  -- the seen_at the stages below belong to
-      winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
+      unopened INTEGER NOT NULL DEFAULT 0
     ) STRICT;
 CREATE TABLE friend_invites (                        -- "Bring a friend"
   from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1210,6 +1278,14 @@ CREATE TABLE mc_applications (
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     );
+CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
 CREATE TABLE mc_sync_tokens (
         org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
         digest BLOB NOT NULL UNIQUE,
@@ -1217,6 +1293,9 @@ CREATE TABLE mc_sync_tokens (
         created_at INTEGER NOT NULL,
         fetched_at INTEGER
     );
+CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1249,6 +1328,12 @@ CREATE TABLE mutual_names (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         version TEXT NOT NULL,
         at INTEGER NOT NULL) STRICT;
+CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,
@@ -1817,7 +1902,7 @@ CREATE TABLE schedule_classes (
   kind    TEXT,                                     -- lecture / practice / lab
   room    TEXT,
   teacher TEXT
-, names TEXT, term TEXT) STRICT;
+, names TEXT, term TEXT, exact_end INTEGER NOT NULL DEFAULT 0, applied_at INTEGER) STRICT;
 CREATE TABLE server_errors (
       id INTEGER PRIMARY KEY,
       at INTEGER NOT NULL,
@@ -1849,6 +1934,40 @@ CREATE TABLE sponsor_consents (
       show INTEGER NOT NULL CHECK (show IN (0, 1)),
       at INTEGER NOT NULL
     , amount TEXT CHECK (amount IS NULL OR show = 1)) STRICT;
+CREATE TABLE spring_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE spring_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term TEXT NOT NULL,
+      code TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      group_name TEXT NOT NULL,
+      meetings TEXT NOT NULL CHECK (json_valid(meetings)),
+      identity TEXT NOT NULL UNIQUE,
+      author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+    , report_epoch INTEGER NOT NULL DEFAULT 0) STRICT;
+CREATE TABLE spring_plans (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      term TEXT NOT NULL,
+      subjects TEXT NOT NULL CHECK (json_valid(subjects)),
+      main TEXT NOT NULL CHECK (json_valid(main)),
+      spare TEXT NOT NULL CHECK (json_valid(spare)),
+      revision INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, term)
+    ) STRICT, WITHOUT ROWID;
+CREATE TABLE spring_reports (
+      option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (option_id, user_id)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE staff_mutes (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         kind    TEXT NOT NULL,
@@ -2012,6 +2131,10 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE tr_uses (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
       org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       handle     TEXT NOT NULL,                       -- lowercase, no @
@@ -2067,7 +2190,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -2236,6 +2359,11 @@ CREATE INDEX audit_by_at ON audit_log(at);
 CREATE INDEX audit_by_target ON audit_log(target, id);
 CREATE INDEX auto_events_event ON auto_events(event_id);
 CREATE INDEX auto_events_org ON auto_events(org_id, at);
+CREATE INDEX bday_md ON bday (md);
+CREATE INDEX bday_cards_day ON bday_cards (day);
+CREATE INDEX bday_named_card ON bday_named (card_id);
+CREATE INDEX bday_signs_user ON bday_signs (user_id);
+CREATE INDEX bday_yes_chat ON bday_yes (chat_id);
 CREATE INDEX blocks_by_blocked ON blocks(blocked_id);
 CREATE INDEX outbox_due ON bot_outbox(sent_at, send_after);
 CREATE INDEX outbox_kind ON bot_outbox(kind, ref);
@@ -2358,10 +2486,12 @@ CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
+CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;
 CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);
+CREATE INDEX fchan_tr_post ON fchan_tr(post_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX files_by_path ON files(path);
@@ -2510,6 +2640,10 @@ CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
 CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
+CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
+CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
+CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, official DESC, id);
+CREATE INDEX spring_reports_user ON spring_reports (user_id, created_at);
 CREATE INDEX students_by_email ON students(lower(email));
 CREATE INDEX students_by_verified ON students(verified_at);
 CREATE UNIQUE INDEX students_ms_oid ON students(ms_oid) WHERE ms_oid IS NOT NULL;
@@ -2528,6 +2662,7 @@ CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
 CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
@@ -2558,6 +2693,10 @@ CREATE INDEX web_login_used_expires ON web_login_used(expires_at);
 CREATE INDEX web_sessions_last_used ON web_sessions(last_used_at);
 CREATE INDEX web_sessions_user ON web_sessions(user_id);
 CREATE INDEX yt_videos_by_org ON yt_videos(org_id, channel_id);
+CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
 CREATE TRIGGER chat_seen_chat_sync_delete AFTER DELETE ON chat_sync BEGIN
   DELETE FROM chat_seen WHERE chat_id = OLD.chat_id AND org_id IS NOT COALESCE((SELECT org_id FROM chat_sync WHERE chat_id = OLD.chat_id),
       (SELECT org_id FROM chats WHERE tg_chat_id = OLD.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
@@ -2670,6 +2809,13 @@ CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN
       UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
         AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
     END;
+CREATE TRIGGER fchan_tr_comment_changed AFTER UPDATE OF body, gone, photo_hidden, photo_source ON fchan_comments
+      WHEN NEW.body IS NOT OLD.body OR NEW.gone != 0 OR NEW.photo_hidden != 0 OR NEW.photo_source IS NOT OLD.photo_source BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = NEW.msg_id;
+    END;
+CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
+    END;
 CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
       WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
@@ -2699,6 +2845,12 @@ CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
       WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
+CREATE TRIGGER fchan_tr_post_changed AFTER UPDATE OF body, edit_sync, status, tg_msg, appealed_at ON fchan_posts
+      WHEN NEW.body IS NOT OLD.body OR NEW.edit_sync IS NOT NULL AND NEW.edit_sync IS NOT OLD.edit_sync
+        OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL BEGIN
+      DELETE FROM fchan_tr WHERE post_id = NEW.id AND (kind = 'p' OR NEW.status != 'live'
+        OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL);
+    END;
 CREATE TRIGGER held_fchan_post AFTER UPDATE OF status ON fchan_posts WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
       INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id = NEW.id;
     END;
@@ -2714,6 +2866,13 @@ CREATE TRIGGER live_fchan_posts_gone AFTER DELETE ON fchan_posts
 CREATE TRIGGER live_fchan_posts_new AFTER INSERT ON fchan_posts
       WHEN NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER fchan_tr_reply_changed AFTER UPDATE OF body, status, tg_msg ON fchan_replies
+      WHEN NEW.body IS NOT OLD.body OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = NEW.id;
+    END;
+CREATE TRIGGER fchan_tr_reply_deleted AFTER DELETE ON fchan_replies BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = OLD.id;
     END;
 CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_replies
       WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0) != (NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
@@ -2843,6 +3002,15 @@ CREATE TRIGGER santa_msgs_gone AFTER DELETE ON santa_people BEGIN
       UPDATE santa_chats SET until = 0 WHERE event_id = OLD.event_id;
       DELETE FROM santa_msgs WHERE event_id = OLD.event_id AND NOT EXISTS (SELECT 1 FROM santa_msgs r
         WHERE r.event_id = santa_msgs.event_id AND r.giver_id = santa_msgs.giver_id AND r.to_id = santa_msgs.to_id AND r.text IS NULL);
+    END;
+CREATE TRIGGER schedule_revision_delete AFTER DELETE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = OLD.user_id;
+    END;
+CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = NEW.user_id;
+    END;
+CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
     END;
 CREATE TRIGGER kri_consents_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM kri_consents WHERE user_id = OLD.user_id;

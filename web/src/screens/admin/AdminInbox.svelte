@@ -121,7 +121,7 @@
     // the thing itself never comes back: asked first, as every destructive staff tap is
     if (remove && noWayBack(r) && !(await sheets.ask({ ...(r.target === 'tgc' ? { title: sw('adm.tgcDownAsk'), text: sw('adm.tgcDownText') } : { title: sw('adm.takeDownAsk') }), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
-    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined, r.target === 'fpost' ? r.text : undefined));
+    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined, r.target === 'fpost' ? r.text : undefined, r.photoRevision));
   }
   // a report's two answers, [label, action]: take it down, or leave it (a Telegram comment already out: confirm or restore)
   type Act = [string, () => void];
@@ -288,7 +288,7 @@
   {:else if it.kind === 'fpost'}
     {@const p = it.data as ChannelModPost}
     {@const hide = () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false))}
-    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} org={p.org} />
     {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
@@ -309,9 +309,9 @@
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
     {#if r.own}<i class="meta">{t('fc.ownPost')}</i>
-    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
+    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true, false, r.body)))}
     {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
-    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}
+    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true, false, r.body)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'chat'}
     {@const c = it.data}
     <!-- the link itself, so a look tells a real chat from a stray one -->

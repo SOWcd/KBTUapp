@@ -4,7 +4,7 @@ moderator's queue at the author's deletion, a comment's id and time, a post's id
 from __future__ import annotations
 
 from kbtu import logic, outbox
-from kbtu.logic import fchannel_answers as answers, fchannel_hot as hot, fchannel_replies
+from kbtu.logic import fchannel_answers as answers, fchannel_replies
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_hot import T, comment, queued, tick, world
 
@@ -93,19 +93,6 @@ def test_an_anonymous_questions_author_may_be_invited_to_answer(env, monkeypatch
     assert set(got) == {a, c_}
     tg = con.execute("SELECT tg_id FROM users WHERE id = ?", (a,)).fetchone()[0]
     assert answers.render(con, got[a] | {"tg_id": tg, "lang": "en"})[2] == "fp_1"
-
-
-def test_masked_comments_do_not_make_a_regular(env, monkeypatch):
-    con, ids, _ = world(env, monkeypatch)
-    g = ids[-1]
-    masked(con, 1, g, T - 2 * 86400)
-    span = (T - hot.FRESH - hot.REGULAR, T - hot.FRESH) * 2
-
-    def regular():
-        return con.execute(f"SELECT {hot._REGULAR} FROM users u WHERE u.id = ?", (*span, g)).fetchone()[0]
-    assert regular() == 0
-    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL")
-    assert regular() == 1
 
 
 def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monkeypatch):

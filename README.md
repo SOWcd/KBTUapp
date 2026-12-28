@@ -97,6 +97,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 
 ## Feature switches
 
+- `ENABLE_SPRING_BUILDER=1`: the spring timetable builder API and shared whole-group catalogue; **off by default**.
+  No screen or menu yet. Enable only after the policy clause and in-feature consent screen are approved.
+  API, import dry run, retention, solver limits and rollback boundary: [Spring builder handoff](docs/spring-builder.md).
 - `FORUM=1`: the find-people forum for the app's staff (`founder`: the creator alone).
 - `BOARD=1`: the assistant, sign-up questions, the map's flaws for every student; `BOARD=staff`: admins and
   moderators only. Its old in-app forum is off for good.
@@ -118,6 +121,15 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `forum_streak` in `meta`: off unless `flame` or `medal` (`python -m kbtu.admin forum-streak flame|medal|off`). A flame
+  with the number of days in a row by a name in the Forum and on the profile, from 2 days on: a day counts (Almaty) with
+  a signed post or comment still up, one missed day in seven breaks nothing. Masked words count nowhere, not even on
+  their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
+- `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
+  `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
+  week, around the hour of their last visit; a fifth of students gets none, to compare. It replaces the hot-post notice,
+  the AI also names each new post's topic (as with `FORUM_TAGS`), and an author, signed or anonymous, hears of answers,
+  reactions and a moderator's decision 2 to 12 minutes later, at random. Switch it off before going back to an image without it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.

@@ -5,16 +5,17 @@
   // A picture that fails (offline) leaves the frame as if there were none.
   // In a Today card (HeroCard): `whole` the picture entire at its own shape, floating in the frame (a poster is never
   // cut); `frost` the picture as a backdrop, blurred and dimmed once when drawn (a filter on a still picture, never a
-  // live backdrop filter); `depth` it drifts against the swipe and the page's scroll (the browser's scroll timelines).
-  let { src, alt, ratio = 'wide', scrim = 'none', monogram = '', round = 'lg', position, lazy = false, whole = false, frost = false, depth = false }: {
+  // live backdrop filter); `print` the picture entire as a print lying on its card: a box of the picture's own shape
+  // (the card's --shape), as large as the frame lets it; `depth` it drifts against the swipe and the page's scroll (the browser's scroll timelines).
+  let { src, alt, ratio = 'wide', scrim = 'none', monogram = '', round = 'lg', position, lazy = false, whole = false, print = false, frost = false, depth = false }: {
     src?: string; alt: string; ratio?: 'hero' | 'wide' | 'compact' | 'header' | 'fill'; scrim?: 'none' | 'bottom' | 'top';
-    monogram?: string; round?: 'none' | 'xs' | 'sm' | 'lg'; position?: string; lazy?: boolean; whole?: boolean; frost?: boolean; depth?: boolean;
+    monogram?: string; round?: 'none' | 'xs' | 'sm' | 'lg'; position?: string; lazy?: boolean; whole?: boolean; print?: boolean; frost?: boolean; depth?: boolean;
   } = $props();
   let loaded = $state(false), failed = $state<string>();
   const pic = $derived(src && failed !== src ? src : undefined);
 </script>
 
-<div class="cover ra-{ratio} r-{round}" class:whole class:frost class:depth class:wait={pic && !loaded && !frost}>
+<div class="cover ra-{ratio} r-{round}" class:whole class:print class:frost class:depth class:wait={pic && !loaded && !frost}>
   {#if pic}
     <img src={pic} {alt} class:loaded style:--pos={position || undefined} onload={() => (loaded = true)} onerror={() => (failed = src)} decoding="async" loading={lazy ? 'lazy' : undefined} />
   {:else if monogram}
@@ -53,6 +54,16 @@
   .whole img { inset: var(--space-3); margin: auto; width: auto; height: calc(100% - 2 * var(--space-3)); max-width: calc(100% - 2 * var(--space-3));
     object-fit: contain; border-radius: var(--radius-sm); box-shadow: var(--shadow-float); }
   .whole.wait::before { content: none; }
+  /* a print: inset from the card's top and sides, centred, the nested radius, the one shadow. Its box is the picture's
+     (container units; without them the picture is fitted into the room) */
+  .print, .print.wait { background: none; overflow: visible; container-type: size; }
+  .print::after, .print.wait::before { content: none; }
+  .print img { inset: var(--space-3) var(--space-3) 0; margin: auto; width: auto; height: calc(100% - var(--space-3)); max-width: calc(100% - 2 * var(--space-3));
+    object-fit: contain; border-radius: var(--radius-sm); box-shadow: var(--shadow-float); }
+  @supports (width: 1cqw) {
+    .print img { max-width: none; width: min(100cqw - 2 * var(--space-3), (100cqh - var(--space-3)) * var(--shape, 0.75));
+      height: min((100cqw - 2 * var(--space-3)) / var(--shape, 0.75), 100cqh - var(--space-3)); }
+  }
   /* a cropped picture that drifts is a little wider than its frame */
   .depth:not(.whole) img { inset: 0 calc(-1 * var(--space-4)); width: calc(100% + 2 * var(--space-4)); max-width: none; }
   @supports (animation-timeline: view()) {

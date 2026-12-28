@@ -96,6 +96,27 @@ def test_failed_backup_leaves_no_daily_marker(env, con, monkeypatch):
     assert marker() and list((Path(cfg.db_path).resolve().parent / "backups").glob("kbtu-*.db"))
 
 
+def test_backup_reclaims_an_interrupted_upload_before_vacuum(env, con, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400)  # 05:00 Almaty
+    monkeypatch.setattr(chores, "_backup_retry", 0.0)
+    monkeypatch.setattr(chores.offsite, "ready", lambda: False)
+    home = Path(cfg.db_path).resolve().parent
+    (home / ".offsite.lock").touch()
+    leftover = home / "offsite-ab12_xyz.age"
+    leftover.write_bytes(b"interrupted archive")
+
+    class Full:
+        def execute(self, sql, *args):
+            if sql.startswith("VACUUM") and leftover.exists():
+                raise sqlite3.OperationalError("database or disk is full")
+            return con.execute(sql, *args)
+
+    chores.backup_day(cfg, Full())
+    assert not leftover.exists()
+    assert list((home / "backups").glob("kbtu-*.db"))
+
+
 def test_offsite_unset_tells_the_creator_once(env, con, monkeypatch):
     _, cfg = env
     monkeypatch.setattr(chores.time, "time", lambda: 20000 * 86400)  # 05:00 Almaty

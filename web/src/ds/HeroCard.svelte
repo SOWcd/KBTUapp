@@ -7,35 +7,44 @@
   import Icon, { type IconName } from './Icon.svelte';
 
   // A Today card (DESIGN.md §10.8): the screen's one big thing. Three looks for the owner to pick from (lib/ux.ts):
-  //   fit    the poster whole, floating over its own frosted copy; the words on a glass plate under it (the default)
+  //   fit    the card is the picture's own colour as light (pale in the light theme, deep in the dark one); the poster
+  //          lies on it whole, a print with its shadow, nothing cut and nothing over it; the words under it in the
+  //          page's ink (the default). A wide poster (`shape` 1.2 and up) makes its card as short as it is
   //   bleed  the poster edge to edge; the words on a glass island over its foot
   //   stage  the poster whole on a plain surface in the page's theme, the words under it: no glass
-  // No picture: the item's own colour as one calm field with its 3D mark standing large. The words: when, the title,
+  // No picture: the item's own colour and its 3D mark standing large. The words: when, the title,
   // then a lockup under a hairline (whose it is, where, the one action). A badge at the top says what is mine.
   // The glass is paint over a picture blurred once (Cover's frost): no live backdrop filter in a list that scrolls.
-  // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines.
-  let { src, thumb, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
-    src?: string; thumb?: string; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
+  // `shape`: the poster's own width over its height: a wide poster's room takes that shape, so it stands with no empty
+  // bands and the card ends under its words.
+  // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines. A title too long
+  // for two lines of the big type (a Kazakh one easily is) goes a step smaller too, on three.
+  const LENGTHY = 40;
+  let { src, thumb, shape, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
+    src?: string; thumb?: string; shape?: number; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
     long?: boolean; meta?: string; sub?: string; face?: { name: string; src?: string }; icon?: IconName;
     onclick?: (e: MouseEvent) => void; onpointerdown?: (e: PointerEvent) => void; action?: Snippet;
   } = $props();
+  const wide = $derived(!!src && look === 'fit' && (shape ?? 0) >= 1.2);
 </script>
 
 <!-- a div, not an article: the forum's own posts are the articles, and a card repeats one's words -->
-<div class="hc {look}" class:long class:pic={!!src} data-theme={look === 'stage' ? undefined : 'dark'} style:--c={color}>
+<div class="hc {look}" class:long class:lengthy={!long && title.length > LENGTHY} class:pic={!!src} class:wide class:shaped={!!src && !!shape && look === 'stage'} style:--shape={shape} data-theme={look === 'bleed' ? 'dark' : undefined} style:--c={color}>
   <div class="back" class:drawn={!src}>
-    {#if src && look === 'fit'}<Cover src={thumb ?? src} alt="" ratio="fill" round="none" {lazy} frost />
-    {:else if src && look === 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} depth />{/if}
+    {#if src && look === 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} depth />{/if}
   </div>
   <button type="button" class="hit" aria-label={title} {onclick} {onpointerdown}></button>
   <div class="top">
-    {#if src && look !== 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {lazy} whole depth />
+    {#if src && look === 'fit'}<Cover {src} alt="" ratio="fill" round="none" {lazy} print />
+    {:else if src && look === 'stage'}<Cover {src} alt="" ratio="fill" round="none" {lazy} whole depth />
     {:else if !src}<span class="mark"><Emoji name={emoji ?? 'sparkles_3d'} size={168} /></span>{/if}
-    {#if badge}<span class="flag"><Badge variant="on-media" label={badge} /></span>{/if}
+    {#if badge && look !== 'fit'}<span class="flag"><Badge variant="on-media" label={badge} /></span>{/if}
   </div>
   <div class="words">
     {#if src && look === 'bleed'}<span class="lens"><Cover src={thumb ?? src} alt="" ratio="fill" round="none" position="bottom" {lazy} frost /></span>{/if}
-    {#if eyebrow}<span class="eye">{eyebrow}</span>{/if}
+    <!-- fit: what is mine stands beside the date, never on the poster -->
+    {#if badge && look === 'fit'}<span class="row">{#if eyebrow}<span class="eye">{eyebrow}</span>{/if}<span class="tag"><Badge label={badge} /></span></span>
+    {:else if eyebrow}<span class="eye">{eyebrow}</span>{/if}
     <span class="title">{title}</span>
     {#if meta || action}
       <div class="lock">
@@ -60,6 +69,11 @@
   .hit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   /* the poster's room: what the words leave */
   .top { position: relative; flex: 1; min-height: 0; display: flex; pointer-events: none; }
+  /* a poster of a known shape: the room inside its padding has the poster's shape at full width (it shrinks under the
+     card's cap), the picture's frame reaches back over the padding so its own inset lands on that box */
+  .shaped { aspect-ratio: auto; }
+  .shaped .top { flex: 1 1 auto; box-sizing: content-box; padding: var(--space-3); aspect-ratio: var(--shape); }
+  .shaped .top :global(.cover) { flex: 1; height: auto; margin: calc(-1 * var(--space-3)); }
   .flag { position: absolute; z-index: var(--z-base); top: var(--space-5); left: var(--space-5); display: flex; }
   /* the mark fills the room the words leave, so it never runs under them */
   .mark { position: relative; flex: 1; margin: var(--space-6) var(--space-8) var(--space-1); }
@@ -72,16 +86,30 @@
   /* the plate is its own layer over the card's button (taps fall through it; its action takes its own) */
   .lens { position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); overflow: hidden; border-radius: inherit; }
   .lens::after { content: ''; position: absolute; inset: 0; background: var(--glass-plate-bg); } /* the plate's light, over its lens */
+  /* fit: no plate and no scrim. The card's ground is the picture's colour under the page's own veil, the poster a
+     print in the room the words leave; a wide poster's room has its shape, so the card ends under its words */
+  .fit { color: var(--color-text-1); }
+  .fit .back { background: var(--tone-veil), var(--c, var(--color-surface-2)); }
+  .fit .words { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); border: 0; background: none; box-shadow: none; }
+  .fit .top :global(.cover) { flex: 1; height: auto; }
+  .wide { aspect-ratio: auto; }
+  .wide .top { flex: 1 1 auto; aspect-ratio: var(--shape); }
+  /* enlarged text: the badge goes under the date whole, never cut */
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+  .row .eye { flex: none; max-width: 100%; margin-right: auto; }
+  /* the badge is taller than the line: it hangs over it, so the words are as tall with it as without */
+  .tag { display: flex; margin: calc(-1 * var(--space-0-5)) 0; }
   /* stage: no glass, the page's own surface and ink; a drawn card keeps its colour in the poster's room */
   .stage { color: var(--color-text-1); }
   .stage .words { margin: 0; background: none; border: 0; box-shadow: none; padding-top: var(--space-1); }
   .stage .drawn { background: var(--color-surface-1); }
   .stage:not(.pic) .top { margin: var(--space-3); border-radius: var(--radius-sm); background: var(--scrim-field), var(--c, var(--color-surface-2)); }
-  .stage .eye, .stage .sub { color: var(--color-text-2); }
+  .stage .eye, .stage .sub, .fit .eye, .fit .sub { color: var(--color-text-2); }
   .eye { font: var(--type-caption-strong); color: var(--color-on-media-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .title { font: var(--type-hero); letter-spacing: var(--tracking-display); text-wrap: balance; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .long .title { font: var(--type-title-2); text-wrap: pretty; -webkit-line-clamp: 4; line-clamp: 4; }
+  .lengthy .title { font: var(--type-title-2); text-wrap: pretty; -webkit-line-clamp: 3; line-clamp: 3; }
   .lock { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-s); margin-top: var(--space-2); padding-top: var(--space-3);
     border-top: var(--hairline) solid var(--color-separator); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -1,10 +1,10 @@
 <script lang="ts" module>
-  import type { ChannelPollDraft, Id } from '../../lib/api';
+  import type { ChannelPollDraft, Id, OrgRef } from '../../lib/api';
   import type { Shot } from './shared.svelte';
   export type { Shot };
   /** What the field hands over: the words, who signs them, the photos already on the server, a poll, or an answer for
-   *  the post's author alone. */
-  export type Message = { body: string; anon: boolean; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
+   *  the post's author alone. org: signed as my club. */
+  export type Message = { body: string; anon: boolean; org?: OrgRef | null; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
 </script>
 
 <script lang="ts">
@@ -28,17 +28,20 @@
   import X from '@lucide/svelte/icons/x';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from '../../ui/Avatar.svelte';
+  import Chip from '../../ui/Chip.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import { api, type ForumWhy } from '../../lib/api';
   import { shrink } from '../../lib/photoFile';
   import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
-  import { HIDDEN } from '../../lib/forumRules';
   import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
+  const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
   let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
@@ -84,27 +87,42 @@
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
 
-  const anon = $derived(as ? as === 'mask' : own ?? (veil || who.anon));
+  // a leader may write as their club: chosen by a tap each time a field opens, seen on the face, never remembered on the
+  // phone. A club and a mask are never both: either one switched on lets go of the other
+  // Words begun as a club stay the club's even if it is no longer mine to speak for: the server refuses them then, they
+  // never go out under my own name unsaid. An answer for the author alone is a person's: the club waits till the lock is off
+  let picked = $state<OrgRef | null>(untrack(() => (own ? null : init?.org ?? kept?.org ?? under?.org ?? null)));
+  const club = $derived(secret ? null : picked);
+  const clubs = $derived.by(() => {
+    const mine = !edit && !review ? session.clubs : [];
+    return !edit && picked && !mine.some((x) => x.id === picked!.id) ? [...mine, picked] : mine;
+  });
+  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil || who.anon));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
   // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function speak(o: OrgRef | null) {
+    if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
+    haptic.select(); picked = o;
+    if (!o && anon) turn();
+  }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
   const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80)
     || new Set(options.map((o) => o.toLowerCase())).size !== options.length));
   const PHOTOS_MAX = edit ? edit.ids.length : 4; // an edit replaces photos one for one
-  const MAX = $derived(poll ? 300 : shots.length ? 900 : 1000); // under photos: a caption
+  const MAX = $derived(poll ? 300 : shots.length || edit?.comment?.photo ? 900 : 1000); // under photos: a caption
   const busy = $derived(shots.some((s) => s.id == null));
-  const blank = $derived(!text.trim() && !shots.length);
+  const blank = $derived(!text.trim() && !shots.length && !edit?.comment?.photo);
   // what holds Send, the first said on a tap: too long, empty, a photo still on its way, an edit that changes
   // nothing. What the words may say is the server's alone (its switch, fchannel_free): a refusal comes back with them
   const hold = $derived<Key | null>(text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : secret && shots.length ? 'fc.privatePhoto' // only words given back can join the two: never sent with the photos dropped unsaid
     : mode === 'answer' ? null
-    : !text.trim() ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
+    : !text.trim() && !edit?.comment?.photo ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
     : edit && text.trim() === edit.was && shots.every((s, i) => s.id === edit.ids[i]) ? 'fc.editSame' : null);
   const ready = $derived(!blank && !hold && !held && !needs);
@@ -120,7 +138,7 @@
     ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll } : null); });
+  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll, org: picked } : null); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -139,6 +157,7 @@
   export function giveBack(m: Message, reason: string): void {
     const typed = !!text.trim() || shots.length > 0 || !!poll || secret;
     own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
+    picked = own ? null : m.org ?? (typed ? picked : null);
     text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason || null; base = text;
     if (m.poll && !poll && shots.length === 0) poll = { options: [...m.poll.options, ''].slice(0, OPTIONS_MAX), days: m.poll.days };
     haptic.error();
@@ -203,7 +222,7 @@
   function send() {
     if (blank) return;
     if (hold || held || needs) { haptic.error(); tapped = hold ? { key: hold, text, n: shots.length } : null; missed = !hold && !held; return; } // stays in place and says why
-    const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
+    const m: Message = { body: text.trim(), anon, org: club, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
     if (!lent) own = undefined; // the next one follows the phone's choice again
@@ -229,6 +248,13 @@
         {#if secret}<p>{t('fplus.privateHint')}</p>{/if}
       </div>
     {/if}
+    {#if clubs.length && !secret}
+      <div class="from" class:chosen={!!club} role="group" aria-label={t('forumb.from')}>
+        <Chip selected={!club && !anon} onclick={() => speak(null)}>{t('cm.asMe')}</Chip>
+        {#each clubs as o (o.id)}<Chip selected={club?.id === o.id} onclick={() => speak(o)}><OrgLogo org={o} size={18} />{o.name}</Chip>{/each}
+      </div>
+      {#if club}<div class="says" role="status"><p>{t('forumb.clubNote')}</p></div>{/if}
+    {/if}
 
     {@render top?.()}
     <div class="row">
@@ -236,14 +262,14 @@
       <div class="col">
         {#if mode === 'post'}
           <span class="head">
-            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
+            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : club?.name ?? me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
             {#if pollAsk}<button class="ask" onclick={ask}><Vote size={15} aria-hidden="true" />{t('forumb.pollAsk')}</button>{/if}
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
         <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
-                  aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
-                  placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
+                  aria-label={mode === 'post' ? t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
+                  placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>
     </div>
 
@@ -274,7 +300,7 @@
     {/if}
 
     <!-- under a mask: the honest line about it, and who can ever learn the author a tap deeper, in full -->
-    {#if mode === 'post' && anon}
+    {#if mode === 'post' && anon && !edit?.comment}
       <div class="masked" bind:this={note}>
         <p>{t('fc.anonHidden')} <button class="link" aria-expanded={about} onclick={tell}>{t('fc.about')}</button></p>
         {#if about}<p>{t('fc.asAnon')}{#if revealed != null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
@@ -289,7 +315,7 @@
 
 {#snippet coin()}
   <span class="coin">
-    <span class="side"><Avatar person={me()} size={mode === 'post' ? 40 : 34} tappable={false} eager /></span>
+    <span class="side">{#if club}<OrgLogo org={club} size={mode === 'post' ? 40 : 34} />{:else}<Avatar person={me()} size={mode === 'post' ? 40 : 34} tappable={false} eager />{/if}</span>
     <span class="side back"><VenetianMask size={mode === 'post' ? 22 : 19} strokeWidth={1.8} /></span>
   </span>
 {/snippet}
@@ -314,7 +340,7 @@
     </button>
   {/if}
   <!-- never disabled once there is something to send: held, a tap says why -->
-  <button class="send" class:ready aria-label={t(mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
+  <button class="send" class:ready aria-label={t(edit?.comment ? 'common.save' : mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
 {/snippet}
 
 <style>
@@ -413,6 +439,11 @@
   .chips button { position: relative; flex: none; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
   .chips button::after { content: ''; position: absolute; inset: -6px 0; }
   .chips button.on { background: var(--text); color: var(--bg); }
+
+  /* whose name goes under the words: over a post's always, over an answer's once the field is in use */
+  .from { flex: none; display: flex; gap: var(--s-2); padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
+  .from::-webkit-scrollbar { display: none; }
+  .answer:not(:focus-within) .from:not(.chosen) { display: none; }
 
   .poll, .thumbs { flex: none; }
   .thumbs { display: flex; gap: var(--s-2); padding: 0 var(--s-1); }

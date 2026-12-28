@@ -19,7 +19,7 @@
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadNews, eventTeamChunk } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, eventTeamChunk } from './lib/state/data.svelte';
   import { loadCredits } from './lib/state/lists';
   import { loadSupport, loadInbox } from './lib/state/staffData';
   import { loadGallery } from './lib/state/gallery';
@@ -149,7 +149,8 @@
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
-  const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
+  // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
+  const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -222,6 +223,10 @@
   idle(() => visit(dayNo(nowTs()))); // and for the one-time help ask (lib/helpus: this phone's days, kept on it), after the first paint
 
   const { visibility, online } = keepLaunchCopy(() => booted);
+  let ratingOwner = $state<string | null>(null);
+  $effect(() => {
+    if (session.verified && ratingOwner && recovery.scope() !== ratingOwner) data.cachedRatings = [];
+  });
 
   // The API and cache already translate the first load. Walk the reactive stores only when the language changes.
   let localizedLang = untrack(() => i18n.lang);
@@ -246,26 +251,35 @@
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
   // (and after signing in later: a returning student may bring one)
   let booted = $state(false), wasStudent = false;
-  // the launch's Afisha load answered (loadAfisha never rejects); set in onMount below
+  // The launch's Afisha load answered (loadAfisha never rejects); set in onMount below.
   let afishaDone!: () => void;
   const afishaIn = new Promise<void>((r) => (afishaDone = r));
   $effect(() => {
     const st = !!session.me?.student;
-    if (st !== wasStudent) untrack(() => void loadNews(true));
+    if ((!session.boardKnown || !session.me?.memberships.length) && data.news?.casts.length) data.news = { ...data.news, casts: [] };
+    if (!st && wasStudent) data.news = null; // loadMine reads the new student's news
     if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });
-  // The launch copy draws immediately. Private preloads need the memberships and role from /me.
+  // Private preloads need fresh /me and the first screen, never its unrelated timetable or past-list requests.
   const student = $derived(session.boardKnown && session.me?.student && !session.banned && !session.revoked ? session.me.id : null);
+  let mineFor: number | null = null, mineAt = 0;
   $effect(() => {
     const uid = student;
-    if (uid === null) return;
-    void afishaIn.then(() => idle(() => {
-      if (student !== uid) return;
+    if (uid === null) { mineFor = null; mineAt = 0; return; }
+    if (mineFor === uid) return;
+    mineAt ||= Date.now();
+    let cancelled = false;
+    const load = () => {
+      if (cancelled || student !== uid || mineFor === uid) return;
+      mineFor = uid;
       loadMine();
       void loadInbox(true);
-    }));
+    };
+    if (data.eventsReady) idle(load);
+    const timer = setTimeout(load, Math.max(0, mineAt + 5000 - Date.now()));
+    return () => { cancelled = true; clearTimeout(timer); };
   });
   // A role change can revoke posting while the same student still has the Gallery open.
   const galleryViewer = $derived(student !== null && !session.me?.student?.manual ? `${student}:${session.me?.role}` : null);
@@ -301,11 +315,14 @@
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
       localize(snap); // translate the plain cache before assigning it to reactive state
+      if (snap.news && (!session.boardKnown || !session.me?.memberships.length)) snap.news.casts = [];
       if (inTelegram) {
         session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.off = snap.me?.off ?? []; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
       }
       data.events = snap.events; data.orgs = snap.orgs; data.schedule = weekNow(snap.schedule, nowTs()); data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
-      data.scheduleReady = !!data.schedule.length; data.postsReady = !!snap.posts.length;
+      data.scheduleReady = snap.scheduleReady ?? !!data.schedule.length; data.postsReady = !!snap.posts.length;
+      data.cachedRatings = snap.ratings ?? [];
+      ratingOwner = recovery.scope() ?? recovery.peek(tg.user?.id);
       // The photos can draw immediately. Add needs the current posting permission from loadGallery.
       data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
@@ -320,7 +337,7 @@
       }
     };
     const account = inTelegram ? loadMe(false, true).then(() => { void again(); if (unsure) return answered; }) : Promise.resolve();
-    const afisha = loadAfisha();
+    const afisha = loadAfisha(inTelegram ? account : undefined);
     void afisha.then(afishaDone);
     // The event sheet warmed once the lists are in, in an idle moment: asked with them, its ~60 files (~60 KB) and their
     // eager compile (vite.config compileHints) held the first screen back on a slow phone and network (e2e/android.spec.ts)
@@ -425,8 +442,8 @@
     <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
+    <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

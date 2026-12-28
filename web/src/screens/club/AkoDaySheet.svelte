@@ -144,7 +144,7 @@
   .lb { padding: 0 var(--s-4); color: var(--text-3); font: 450 var(--fs-sub)/1.2 var(--font-text); }
   .n { font-variant-numeric: tabular-nums; }
   /* Field's box for the native date and time inputs (Field has no such types) */
-  .box { display: block; width: 100%; min-width: 0; height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
+  .box { display: block; width: 100%; min-width: 0; height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--field); box-shadow: var(--field-rim); color: var(--text);
     font: 450 var(--fs-row)/1.35 var(--font-text); letter-spacing: -0.012em; font-variant-numeric: tabular-nums; text-align: left;
     -webkit-appearance: none; appearance: none; transition: box-shadow var(--t-fast); }
   .box::-webkit-date-and-time-value { text-align: left; }

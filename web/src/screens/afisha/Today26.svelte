@@ -3,8 +3,8 @@
   // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
   // day's cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
   // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
-  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster shows whole, its words on
-  // glass (three looks to pick from, lib/ux.ts `hero`). A card with no picture is drawn from its colour and its 3D mark. No
+  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster lies on it whole, its words under
+  // the picture (three looks to pick from, lib/ux.ts `hero`). A card with no picture is its colour and its 3D mark. No
   // header of its own and no next-class row (owner, Dec 10): the bar above has the search and the places. Everything it
   // shows is the app's own data.
   // shortcut: the days' list under it is List.svelte's as it ships. If this look wins, the list moves onto ds/ too and
@@ -19,7 +19,7 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
-  import { soon, time, multiDay, daySpan } from '../../lib/time';
+  import { dayNo, soon, time, multiDay, daySpan } from '../../lib/time';
   import { myFinals } from '../../lib/classes';
   import { onAndroid } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
@@ -39,10 +39,10 @@
   // List.svelte's own shapes
   type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
   type Look = { item: { cover: Media | null; emoji: string; color: null }; color: string; title: string; lead: string; line: string; by: string; room: string | null; open: () => void };
-  type Pic = { url: string; thumb: string; focus?: [number, number] | null };
+  type Pic = { url: string; thumb: string; w?: number; h?: number; focus?: [number, number] | null };
   type Props = {
     searching: boolean; cards: Card[]; now: number;
-    /** the events ahead or on, soonest first; my tickets but the lead's */
+    /** the events ahead or on, soonest first; my week's tickets but the lead's */
     events: EventCard[]; tickets: EventCard[]; askSched: boolean;
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
     canGo: (e: EventCard) => boolean; tap: (c: Card) => void;
@@ -64,11 +64,11 @@
     const back = backOf(c), pic = back.pic;
     if ('e' in c) {
       const e = c.e, mine = e.my?.status === 'going';
-      return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
+      return { c, e, pic, emoji: e.emoji, color: (pic && e.cover?.color) || back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
         // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are.
-        // Never out of the frosted copy behind it, wider than the card; with no picture of its own, out of the card
-        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.top img, .top .emoji') ?? card); } };
+        // With no picture of its own, out of the card
+        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.back img, .top img, .top .emoji') ?? card); } };
     }
     const x = look(c), f = 'f' in c ? c.f : null;
     // a forum post: the person's words are the card, its warmth under them; never whose they are
@@ -88,11 +88,15 @@
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   // my finals, one tap, in their days only (after week 15 to the last exam)
   const finals = $derived(myFinals(now));
-  const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
+  // my ticket's own row only when it is needed: the day before, the day and while it runs. Earlier, "Events" below holds
+  // it with the rest (owner, Dec 28: one event stood three times in a row, here, in "Soon" and in "Events")
+  const near = $derived(tickets.filter((e) => dayNo(e.startsAt) <= dayNo(now) + 1));
+  const more = $derived(events.filter((e) => e.id !== leadId && !near.includes(e)));
+  const live = $derived(more.filter((e) => e.startsAt <= now).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
   const soonLook = variant('soon');
-  const ahead = $derived(events.filter((e) => e.startsAt > now && e.id !== leadId).slice(0, 8));
+  const ahead = $derived(more.filter((e) => e.startsAt > now).slice(0, 8));
 
 </script>
 
@@ -125,7 +129,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
               long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
               onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
               action={m.e ? (acts(m.e) ? action : undefined) : action} />
@@ -137,7 +141,7 @@
 
     <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
          that asks), my finals in their days, my ticket -->
-    {#if tickets.length || askSched || finals}
+    {#if near.length || askSched || finals}
       <div class="mine">
         <ListGroup>
           {#if askSched}
@@ -146,7 +150,7 @@
           {#if finals}
             <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={openFinals} />
           {/if}
-          {#if tickets[0]}{@const e = tickets[0]}
+          {#if near[0]}{@const e = near[0]}
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
         </ListGroup>
@@ -162,38 +166,30 @@
       </ListGroup>
     {/if}
 
-    {#if ahead.length}
+    <!-- one or two: none, "Events" right below opens with the same ones -->
+    {#if ahead.length > 2}
       <h2>{t('studio.upcoming')}</h2>
-      {#if ahead.length > 2}
-        <!-- 160: the card's side (--card-compact-w) -->
-        <div class="rail">
-          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
-            {#if soonLook === 'clean'}
-              <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
-                <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
-                  <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
-                <b>{e.title}</b>
-                <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
-              </button>
-            {:else}
-              <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
-            {/if}
-          {/each}
-        </div>
-      {:else}
-        <!-- one or two: rows, a rail of one card read as a hole -->
-        <ListGroup>
-          {#each ahead as e (e.id)}
-            <ListRow thumb={rowThumb(e)} title={e.title} subtitle={[cap(when(e)), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
-          {/each}
-        </ListGroup>
-      {/if}
+      <!-- 160: the card's side (--card-compact-w) -->
+      <div class="rail">
+        {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
+          {#if soonLook === 'clean'}
+            <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
+              <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
+                <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
+              <b>{e.title}</b>
+              <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
+            </button>
+          {:else}
+            <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+          {/if}
+        {/each}
+      </div>
     {/if}
 
-    {#if tickets.length > 1}
+    {#if near.length > 1}
       <h2>{t('list.yours')}</h2>
       <ListGroup>
-        {#each tickets.slice(1) as e (e.id)}
+        {#each near.slice(1) as e (e.id)}
           <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
         {/each}
       </ListGroup>
@@ -215,6 +211,10 @@
   /* min-width: a flex item never shrinks below its one-line words unless told */
   .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
   .slot:only-child { flex-basis: 100%; }
+  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it and
+     never stretch it: their own height counts for nothing (their width is the flex basis above) */
+  .slot + .slot { contain: size; }
+  .slot + .slot :global(.hc) { aspect-ratio: auto; max-height: none; }
   .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
   .dots i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-fill-2); transition: background var(--dur-fast) var(--ease-out); }

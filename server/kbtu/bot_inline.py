@@ -48,9 +48,9 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
             title, text, button = texts.share_invite("jm", lang, club=o["name"], until=texts.when(o["expires_at"], lang).split(",")[0])
             out.append(article(f"jm-{o['id']}", title, text, button, f"join_{o['id']}_{o['token']}"))
         # my own live forum posts, signed ones only: the one who sends an inline card shows in the chat, so an anonymous
-        # post here would tell whose it is
+        # post here, or one I wrote as my club, would tell whose it is
         if cfg.enable_forum:
-            for p in rows(con, """SELECT id, body FROM fchan_posts WHERE user_id = ? AND anon = 0 AND status = 'live' AND tg_msg > 0
+            for p in rows(con, """SELECT id, body FROM fchan_posts WHERE user_id = ? AND anon = 0 AND org_id IS NULL AND status = 'live' AND tg_msg > 0
                     ORDER BY id DESC LIMIT ?""", me["id"], INLINE_POSTS):
                 title, text, button, desc = texts.share_post(lang, p["body"])
                 out.append(article(f"fp-{p['id']}", title, text, button, f"fp_{p['id']}", **({"description": desc} if desc else {})))

@@ -128,7 +128,7 @@ BADGE_OF = {c: b for b, vs in BADGES.items() for c in vs}
 GRANTABLE = ("bugs", "dmp", "creator_laugh", "creator_found", "init26", "init26f", "init26p", "supporter", "club_founder")  # the manual ones; "First 500" is given at verification
 ADDS_UP = ("bugs", "dmp")  # one grant is +1, not "held": Bug hunter per bug, Attendance per meeting (a day, _grant)
 CREATOR_ONLY = ("creator_laugh", "creator_found", "supporter")
-QUIET = ("activist", "ideas", "coder", "streak")  # no bot card: the app's unlock moment only
+QUIET = ("activist", "ideas", "coder", "streak", "forum")  # no bot card: the app's unlock moment only
 CREDITED = ("ideas", "coder")  # counted from People of the app's lines: to others only with that list's yes (credits.named) or showcased
 PRIVATE = ("supporter", "sponsor")  # who gave money: no bot card, no rarity, in no admin list but the creator's, on a profile only if showcased
 ONE_BY_ONE = ("supporter", "club_founder")  # never by a card scan, a link, a shown QR or a check-in session: Fuel is for Stars, a founder names the club
@@ -156,13 +156,15 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
         if code == "activist" and not own:
             # A public upgrade after the 24-hour wait could identify the writer of an anonymous post.
             continue
+        if code == fchannel_streak.MEDAL and fchannel_streak.mode(con) != "medal":
+            continue
         have = lambda level: sum(n for (c, lv), n in at_level.items() if c == code and lv >= level) / total  # noqa: E731
         count = (reached[code]["level"] if code in reached else 0) if code == "sponsor" else mine[code]
         if code in CREDITED and not credited and code not in shown:
             count = 0  # to others as to anyone without it: a "no" to being named leaves nothing tying the lines to me
         level = sum(n <= count for n in needs)
-        if code == "streak" and code in reached and reached[code]["level"] > level:
-            # an earned flame stays: the live count drops when a past week's public event is published or unpublished
+        if code in ("streak", fchannel_streak.MEDAL) and code in reached and reached[code]["level"] > level:
+            # an earned flame stays: the live count drops when a past week's public event is published or unpublished, a post deleted
             level = min(reached[code]["level"], len(needs))
             count = max(count, needs[level - 1])
         item = {"code": code, "emoji": emoji, "secret": secret, "count": count, "level": level,
@@ -216,6 +218,6 @@ def _fold(out: list[dict], badges: dict[str, float]) -> list[dict]:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, credits, donations  # noqa: E402
+from . import core, credits, donations, fchannel_streak  # noqa: E402
 from .evextras import _ask_rating  # noqa: E402
 from .seats import notify  # noqa: E402

@@ -1,16 +1,15 @@
 <script lang="ts">
   // A person's lines in "Made together": what shipped, in our words, each under a quiet label of its kind.
-  //   under  the kind the block's own label already names (the idea's author under "Idea"): such lines go without theirs
-  import type { CreditItem, CreditKind } from '../lib/api';
+  import type { CreditItem } from '../lib/api';
   import { lineOf } from '../lib/credits';
   import { t } from '../lib/i18n/index.svelte';
 
-  let { items, under }: { items: CreditItem[]; under?: CreditKind } = $props();
+  let { items }: { items: CreditItem[] } = $props();
 </script>
 
 <span class="ln" role="list">
   {#each items as i, n (n)}
-    <span class="li" role="listitem">{#if i.kind !== under}<span class="k">{t(`cr.kind.${i.kind}`)}</span>{/if}<span>{lineOf(i)}</span></span>
+    <span class="li" role="listitem"><span class="k">{t(`cr.kind.${i.kind}`)}</span><span>{lineOf(i)}</span></span>
   {/each}
 </span>
 

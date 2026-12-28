@@ -24,7 +24,7 @@
     const SX = new Float32Array(n), SY = new Float32Array(n), R = new Float32Array(n), B = new Uint8Array(n);
     const PULL = new Float32Array(n), FAT = new Float32Array(n), BEAT = new Float32Array(n); // each point's own pace, size and beat
     for (let i = 0; i < n; i++) { PULL[i] = 0.035 + 0.05 * noise(i, 7); FAT[i] = 0.75 + 0.5 * noise(i, 9); BEAT[i] = noise(i, 8) * 40; }
-    let live = n, slow = 0, w = 0, h = 0, k = 1, ball = true, turn = 0, since = 0, last = 0, raf = 0, odd = false, ink = '', inkAt = -9, word: string | null = null;
+    let away = false, live = n, slow = 0, w = 0, h = 0, k = 1, ball = true, turn = 0, since = 0, last = 0, raf = 0, odd = false, ink = '', inkAt = -9, word: string | null = null;
 
     function size() {
       k = Math.min(devicePixelRatio || 1, 2); // the DPR capped at 2
@@ -79,6 +79,7 @@
 
     const frame = (ms: number) => {
       raf = requestAnimationFrame(frame);
+      if (away) { last = 0; return; }
       const dt = Math.min(0.05, (ms - (last || ms)) / 1000), f = dt * 60; // f: this frame in 60 Hz frames
       last = ms;
       since += dt;
@@ -105,8 +106,10 @@
     aim = (to) => { if (to !== word) target(to); };
     const fit = new ResizeObserver(() => { if (Math.round(c.clientWidth * k) !== w || Math.round(c.clientHeight * k) !== h) { size(); target(word); } });
     fit.observe(c);
+    const see = new IntersectionObserver(([e]) => (away = !e.isIntersecting)); // scrolled out of sight (a card in a sheet): nothing is drawn
+    see.observe(c);
     if (!still) raf = requestAnimationFrame(frame);
-    return () => { aim = null; fit.disconnect(); cancelAnimationFrame(raf); };
+    return () => { aim = null; fit.disconnect(); see.disconnect(); cancelAnimationFrame(raf); };
   });
   $effect(() => { const to = text; aim?.(to); });
 </script>

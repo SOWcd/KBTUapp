@@ -68,7 +68,6 @@
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
   .venv/bin/python -m kbtu.admin stats-week                             the last 7 whole days against the 7 before: what moved
-  .venv/bin/python -m kbtu.admin stats-hot                              FORUM_GROW: the 10% holdout against the notified, notice counts
                                 most, each funnel's biggest drop, the slowest screens, errors, the newest features' use
   .venv/bin/python -m kbtu.admin stats-layout [days]                    the phones' layout (default 7 days, today included): per
                                 platform and Telegram version, safe-area insets, env(), the nav's bottom gap, by px bucket
@@ -100,15 +99,24 @@
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
+  .venv/bin/python -m kbtu.admin newcomer-notices <@who> | on | off   the one day-two notice to a newcomer who has not come back:
+                                <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
                                 repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
                                 about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
                                 person in distress
-  .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
-                                card to that one person now (the owner's preview); on (after the owner's yes) every Friday
-                                at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin bday [on | off]   the birthday card, off by default (logic/bday.py): the card, its signing and
+                                the greetings in the chats that asked; alone: on or off, and how many chats greet
+  .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
+                                posts; off by default: no new ones, the ones out stay
+  .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
+                                comment in the Forum (never masked words); medal: its medal too; off (the default)
+  .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
+                                by default: on (after the owner's yes) one post worth joining to four students in five, in
+                                place of the hot post, and authors hear 2 to 12 minutes late; off drops what waits.
+                                stats: four weeks, both groups, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
   .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group
@@ -211,6 +219,9 @@
   .venv/bin/python -m kbtu.admin claim new <code> --until YYYY-MM-DD   a link many open for an award (the volunteers'
                                 init26 in their chat): each signed-in student gets it once, at once, until that day ends
                                 (Almaty); prints the t.me link. claim close <token>: it stops now
+  .venv/bin/python -m kbtu.admin invite-link "<name>"   an invite link of its own for a contact, a channel or a poster:
+                                prints its t.me link (the same name again: the same link); who came by each link and what
+                                they did, in whole fives counted each night (a new link shows from the next one): Admin -> Statistics
   .venv/bin/python -m kbtu.admin meeting new "<title>" "<YYYY-MM-DD HH:MM>" <minutes> "<place>" "<description>"   a DMP leaders meeting
                                 (Heads and up of every club; Almaty time), published as DMP by the creator, which invites them at once; prints its id
   .venv/bin/python -m kbtu.admin meeting call <event id> [--test|--send]   "in an hour" (bot meet_call) to the club boards it invites (never ordinary
@@ -245,15 +256,11 @@
                                 starting balance; nothing else is computed. The same file twice adds nothing
   .venv/bin/python -m kbtu.admin vol autolink       the import's records linked to the club's members by their current Telegram username and verified name
   .venv/bin/python -m kbtu.admin vol batches | vol undo <batch>   the imports; one undone (records used since stay)
-  .venv/bin/python -m kbtu.admin appeals grant|revoke <@username | telegram id>   SG's queue of appeals (logic/appeals.py):
-                                a right of its own, never a club role; at once, in the audit log
-  .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id> --reason "<why>"   the author (an anonymous one's too): the creator alone,
                                 the reason required, audited (counted in the app's "revealed" number)
   .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
                                 @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
                                 The reason is kept for good: the kind of violation, never a person's name
-  .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
                                 mirrored into its members (CHAT_SYNC=1; the bot an admin there): main = the membership, dept =
@@ -279,6 +286,7 @@ the audit log. Prints Telegram names only, never the KBTU profile."""
 from __future__ import annotations
 
 import hmac
+import json
 import sys
 
 from . import (
@@ -324,6 +332,10 @@ def main(args: list[str]) -> None:
     mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
+    if cmd == "spring":
+        from . import admin_spring
+        print(json.dumps(admin_spring.run(con, cfg, args), ensure_ascii=False))
+        return
     if cmd == "mc":
         if args != ["mc", "whitelist"]:
             sys.exit("usage: admin mc whitelist")
@@ -348,9 +360,9 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-digest", "question", "recap", "reveal", "join"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "newcomer-notices", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
         admin_messages.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("credit", "team", "donation", "claim"):
+    elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
     elif cmd in (
         "orgs", "org", "office", "ako", "ako-review", "ako-preview", "auto-publish", "org-logo", "logos-trim",
@@ -360,7 +372,7 @@ def main(args: list[str]) -> None:
         admin_orgs.run(con, cfg, args, gz, __doc__)
     elif cmd in (
         "docs-qa", "form", "mapflaws", "mapflaws-done", "ai-health", "places", "stats", "achstats",
-        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage", "stats-hot",
+        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage",
     ):
         admin_maintenance.run(con, cfg, args, gz, __doc__)
     elif cmd == "redelete":

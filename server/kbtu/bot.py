@@ -142,10 +142,10 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
             return await http.post(url, data={k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in b.items()}, files=files)
         return await http.post(url, json=b)
     r = await post(fancy)
-    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", why := str(r.json().get("description")), re.I):
+    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", str(r.json().get("description")), re.I):
         r = await post(body)
         if r.status_code == 200:  # it was the emoji: the pack goes off (broken HTML fails plain too and leaves it on)
-            log.warning("emoji pack refused: %s", why[:200])
+            log.warning("emoji pack refused")  # Telegram's error may quote the message
             _custom_re = None
     return r
 
@@ -322,7 +322,7 @@ async def _drain() -> None:
 
 
 async def _wind_down(calm: list[asyncio.Task], rest: list[asyncio.Task]) -> None:
-    """A child of run()'s group: at stop(), the ears and the postman end their update or message by themselves (until the
+    """A child of run()'s group: at stop(), the ears, the postman and the birthday greetings end their update or message by themselves (until the
     deadline); the loops that start over anyway (videos, translations, the mirror, the chat sync) are cancelled."""
     await _stop.wait()
     for t in rest:
@@ -408,6 +408,7 @@ async def run(cfg: Config) -> None:
 
 
 async def _lead(cfg: Config) -> None:
+    from . import bday_send  # it imports this module
     from .bot_ears import _ears  # here: they import this module
     from .bot_jobs import _chat_sync, _commands, _translator, _userbot, _videos
     from .logic import fchannel_plus
@@ -432,7 +433,7 @@ async def _lead(cfg: Config) -> None:
                 while not _stopping():
                     try:
                         async with asyncio.TaskGroup() as tg:
-                            calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http))]
+                            calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http)), tg.create_task(bday_send.run(cfg, http))]
                             rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg),
                                                                     *([_chat_sync(cfg, http)] if cfg.chat_sync else []))]
                             if cfg.forum_plus and cfg.forum_channel:

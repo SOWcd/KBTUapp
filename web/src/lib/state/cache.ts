@@ -2,10 +2,11 @@
 import type { AlbumPhoto, GalleryAlbum, ClassItem, EventCard, Friends, Me, Org, PersonCard, Post, TeamMember } from '../api';
 import { CONSENT_VERSION } from '../legal';
 import { tg } from '../tg';
+import type { RatingCard } from './data.svelte';
 import { DRAFT_AGE, recovery } from './recovery';
 
 interface Snapshot { me: Me | null; policy?: string /* the version in force when it was kept */; events: EventCard[]; orgs: Org[]; schedule: ClassItem[]; posts: Post[]; castings?: Post[]; friends?: Friends | null; myCard?: PersonCard | null; news?: { casts: Post[]; posts: Post[] } | null;
-  gallery?: AlbumPhoto[]; galleryAlbums?: GalleryAlbum[]; studio?: Record<number, EventCard[]>; team?: Record<number, TeamMember[]> }
+  scheduleReady?: boolean; ratings?: RatingCard[]; gallery?: AlbumPhoto[]; galleryAlbums?: GalleryAlbum[]; studio?: Record<number, EventCard[]>; team?: Record<number, TeamMember[]> }
 const KEY = 'snapshot';
 
 // Upload files and blob URLs live only for this launch; unfinished tiles cannot be retried after reopening.

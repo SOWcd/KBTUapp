@@ -75,8 +75,7 @@
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
   // ctx: opened from a card's "Ask AI" (an event, a club); another card, or none, starts a fresh conversation
-  let { overlay, ctx, focus = false, keyboard, opener }: { overlay: Overlay; ctx?: AskCtx; focus?: boolean; keyboard?: HTMLInputElement | null; opener?: HTMLElement | null } = $props();
-  // focus (a fresh one): the keyboard comes up with it, App's stand-in held it from the tap; a conversation to read: down
+  let { overlay, ctx, opener }: { overlay: Overlay; ctx?: AskCtx; opener?: HTMLElement | null } = $props();
   const chat = untrack(() => conversation(ctx));
   $effect(() => holdConversation(chat));
   // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
@@ -94,7 +93,6 @@
   }
   const first = $derived((session.me?.student?.firstName || session.me?.tg.firstName || '').trim());
   const hello = $derived(t('as.hello', { name: '\n' }).split('\n')); // the words round the name: it is set in its own weight
-  untrack(() => { if (keyboard?.value) chat.draft = keyboard.value; });
   // the keyboard as this screen's layout knows it, held while it closes: the keyboard goes down in the frame Back is
   // pressed (ui/Sheet), and the welcome must not grow back to its tall self under the closing drop
   let kbWas = 0;
@@ -359,10 +357,7 @@
     else if (me.student.manual) sheets.login();
     else compose();
   }
-  // opening with the keyboard: the plain rise. The iris holds the sheet in place while the keyboard resizes it under
-  // the circle, and the whole opening stutters on a phone; dropped here before Sheet takes it
-  // svelte-ignore state_referenced_locally
-  if (focus || calm()) takeIris(); // calm: the quiet fade (ui/drop.ts)
+  if (calm()) takeIris(); // calm: the quiet fade (ui/drop.ts); dropped here before Sheet takes it
   // optimistic: the tap shows at once; a failed call quietly takes it back
   // the first 👎 asks whether its words may be sent; closed without an answer: only counted, asked again next time
   async function vote(m: Turn, v: 'up' | 'down') {
@@ -491,7 +486,7 @@
           <IconButton kind="glass" size="s" icon={ArrowDown} label={t('as.down')} onclick={() => toEnd()} />
         </div>
       {/if}
-      <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft, true)} glass unsent {focus}>
+      <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft, true)} glass unsent>
         {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} expanded={info} controls="kri-note" onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
         {#snippet tools()}
           {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}

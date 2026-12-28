@@ -101,4 +101,5 @@ test('a post about distress and an ask for help are never prompted', async ({ op
   await heart(p, 3);
   await expect(p.locator('[data-post="3"] .rx')).toHaveAttribute('aria-pressed', 'true');
   await expect(p.locator('.say')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'wait' }); // a feed read still on its way fails when the page closes
 });

@@ -17,12 +17,16 @@ unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
 reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, sent at once, the same AI look after, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
-taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
+taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A post or a comment written as a club (`fchannel_club.py`, `admin forum clubs`, off by default; whoever may write that club's posts) is signed with the club's name from our
+records, never with who wrote it: that stays on the row, for the club's team and the owner in the app. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
 table, same AI look after, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
 the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
-id never leaves the server, as an anonymous post's), the author deletes it, a deleted account's go out of the group. The
+id never leaves the server, as an anonymous post's). The author can edit the words or caption after the same AI check
+(a refused edit keeps the old words), and the bot edits its message in place under
+its current signature (a renamed person or club signs with the new name; a mask keeps its nick). The author can
+delete it, and a deleted account's named comments go out of the group. The
 owner, Dec 15: "Comments can be left both in the Telegram channel and inside the app; a comment left inside the app is
 simply posted by the bot under the same post in the Telegram channel." (The other way is no bot send: a comment written in
 the group is kept with its author's Telegram display name for the app's thread, `fchannel.commented`, shown to verified
@@ -45,6 +49,9 @@ own `/start ako_…` link) names the program from the org's catalogue (`i18n/ako
 one URL button: the interview's Microsoft Teams link the org's managers set, accepted only on Microsoft's hosts
 (`ako._meet`). No applicant's or manager's words.
 
+Smart Forum notices (`fch_pick_*`, `logic/fchannel_notices.py`, off until `admin forum-notices on`) are fixed templates with one
+field, the post's topic from a fixed list (`texts.FCH_TOPICS`): never its words, a name, a mask or a number.
+
 Private forum answers (`FORUM_PLUS`, `logic/fchannel_plus.py`) are app-only, visible only to the post author and
 writer. They never enter the bot's public replies, staff queues or AI. Their notification reuses `fch_comments` without
 any answer text. The guarantee's helper invitation uses `fch_plus_answer` (post id only); its assistant answer also stays
@@ -55,6 +62,10 @@ to three events by the titles the app's admin published, read from a public page
 
 An important post's notice and its one reminder (`important_news`, `important_last`, `logic/newsfeed.py`, `IMPORTANT_NEWS`, off until
 the owner approves the texts) name the club and the post's title, as `important` and `broadcast` do, to the club's followers only.
+
+The birthday greeting in a chat that asked for it (`kbtu/bday_send.py`, `logic/bday.py`, off until `admin bday on`) is a fixed
+template with the KBTU names (`core.short_name`, never a nick) of people who allowed that very chat, and one button; the ready
+wishes on a card are the app's own and stay in the app. No user's words.
 
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.

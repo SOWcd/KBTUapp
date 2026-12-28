@@ -39,8 +39,8 @@ const tap = (key: Key): Pick<Clip, 'move' | 'at'> => ({
   at: async (page, i) => { if (i === HOLD / STEP) await page.mouse.up(); },
 });
 const scroller = (page: P) => page.locator('section.tab.on .page.scroll').first();
-// into the middle of the list, as far as it goes
-const deep = async (page: P) => { await scroller(page).evaluate((el) => { el.scrollTop = 700; }); await rest(page, 400); };
+// into the middle of the list, short of its end: a rating asked for above goes meanwhile, and the end would come up with it
+const deep = async (page: P) => { await scroller(page).evaluate((el) => { el.scrollTop = 600; }); await rest(page, 400); };
 const mid = async (page: P, key: Key) => { const b = (await tab(page, key).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
 
 const CLIPS: Clip[] = [

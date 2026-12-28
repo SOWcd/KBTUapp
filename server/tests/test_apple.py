@@ -65,6 +65,8 @@ def test_apple_makes_an_account_once(phone):
     assert apple_in(c).status_code == 204
     me = c.get("/api/me", headers=WEB).json()
     assert me["logins"] == {"telegram": False, "apple": True}
+    saved = c.patch("/api/me", headers=WRITE, json={"theme": "dark"}).json()
+    assert saved["settings"]["theme"] == "dark" and saved["logins"] == me["logins"]
     with db.connect(cfg.db_path) as con:
         tg, dm = con.execute("SELECT tg_id, can_dm FROM users WHERE id = ?", (me["id"],)).fetchone()
         assert apple.SYNTH < tg < 2**53 and dm == 0  # no Telegram behind it: the bot never writes

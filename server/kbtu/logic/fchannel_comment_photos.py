@@ -58,10 +58,14 @@ def input_for(body, clean) -> tuple[list[str], str]:
         raise ApiError("bad_input", "photos")
     if len(keys) != len(set(keys)):
         raise ApiError("bad_input", "photos")
-    text = "" if keys and body.get("body") in (None, "") else clean(body.get("body"), short=bool(keys))
-    if keys and len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > CAPTION_MAX:
+    return keys, text_for(body.get("body"), bool(keys), clean)
+
+
+def text_for(raw, photo: bool, clean) -> str:
+    text = "" if photo and raw in (None, "") else clean(raw, short=photo)
+    if photo and len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > CAPTION_MAX:
         raise ApiError("bad_input", "long")
-    return keys, text
+    return text
 
 
 def valid_key(key) -> bool:
@@ -106,7 +110,7 @@ def readable(con, v, path: str, chat: int) -> bool:
     """The picture to whom the thread shows its comment (fchannel_replies.thread: not one removed in Telegram, nor
     from someone they blocked), its author, and the moderators."""
     free = lambda u, masked: f"({masked} OR {core.NOT_BLOCKED.format(u=u)})"  # noqa: E731
-    post = free("p.user_id", "p.anon = 1")
+    post = free("p.user_id", "p.anon = 1 OR p.org_id IS NOT NULL")
     mod = v.role in ("admin", "moderator")
     return bool(one(con, f"""SELECT 1 FROM fchan_comment_photos f
         LEFT JOIN fchan_replies r ON r.id = f.reply_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
@@ -115,7 +119,7 @@ def readable(con, v, path: str, chat: int) -> bool:
         WHERE f.path = ? AND (
             r.id IS NOT NULL AND r.status != 'gone' AND p.status != 'gone' AND (
                 r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live' AND p.tg_msg > 0
-                    AND {free("s.user_id", "s.user_id IS NULL OR s.anon = 1")} AND {post}
+                    AND {free("s.user_id", "s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL")} AND {post}
                 OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND (r.status IN ('held', 'live') OR {HID_SQL})
                 OR ?
             )

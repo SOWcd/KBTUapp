@@ -97,6 +97,7 @@ export type ChannelOrder = 'new';
 export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'life'] as const;
 export type ForumTag = (typeof FORUM_TAGS)[number];
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
+export type ChannelTranslations = Record<string, { source: string; text: string }>;
 export interface ChannelVisit { seen: number; latest: number }
 /** What changed since `seq` (GET /api/live, server live.py): forum cards, ids no longer in my feed, ids by topic (fc a post's
  *  comments, ce/cp an event's and a news post's; 0: a list as a whole, ev the events, po the news). reset: too far behind,
@@ -105,7 +106,9 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
-  person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
+  person: PersonRef | null /* a signed post's author; never on an anonymous one, nor a club's */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
+  /** signed as a club (sign: its name); by: who of its team wrote it, to that team and the owner alone */
+  org?: OrgRef | null; by?: PersonRef; ours?: boolean /* I may write as that club: edit it if I wrote it, delete it whoever did */
   /** the newest commenters, three at most, for students only (a guest: []): a face, no id, no name (name: one letter, the
    *  photo's fallback); a masked one: no photo and no letter, never whose */
   faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
@@ -119,6 +122,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
   /** an ask for help: up until `until` (then out of the feed), how many said "I'm coming", whether I did; who: to
    *  its author alone */
   help?: ChannelHelp
+  lang?: Lang | null;
   /** the app's reactions (the server always sends them; optional until the chips replace hearts) and a poll's side */
   picks?: ChannelReactions['picks']; pick?: ChannelReactions['pick']; poll?: ChannelPoll
   /** my held or hidden post (to me alone): why: what the AI hid it for, I sent it to a moderator, anonymous with photos, or the AI's own words (kept: a reload keeps them) */
@@ -127,7 +131,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
 export type ForumHarm = 'threat' | 'sexual' | 'private';
 /** The moderators' list: held posts and the ones the AI hid (why), noted ones (up, note: what the AI doubts) and this week's live ones. An anonymous
  *  post's author is null for everyone; the owner's reveal is separate and audited. */
-export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
+export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; org?: OrgRef | null /* a club's (author: its writer, to its team and the owner alone) */; undo?: boolean
   /** an edit of a live post waiting for a moderator (body, photos: the new ones; was: the live words) */
   edit?: { id: Id; was: string } };
 /** removed: taken down by a moderator this week; undo: its channel message still up (the first minute), Undo keeps it */
@@ -140,10 +144,10 @@ export interface ChannelReply { id: Id; body: string; comment: number | null; st
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
-export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null } | { gone: true };
+export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null; org?: OrgRef } | { gone: true };
 /** What a comment written in Telegram holds besides words (server tgc_photos.KINDS) */
 export type CommentKind = 'photo' | 'sticker' | 'gif' | 'round' | 'video' | 'voice' | 'audio' | 'file';
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
+export interface ChannelComment { id: Id; body: string; edited?: boolean; lang?: Lang | null; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; org?: OrgRef | null /* signed as a club */; by?: PersonRef /* who wrote it, to that club's team and the owner alone */; ours?: boolean /* I may delete that club's */; flame?: number /* as a post's */; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -170,8 +174,9 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
   msMonths?: Record<string, number>; msCutoff?: string | null;
-  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
-  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
+  /** invite links, the best first: a student's own (person) or one the owner named (name); of those who signed in by it, how many
+   *  did each thing. As of last night, in whole fives, null under five; signed null: all of them are (server daily.links_night) */
+  links?: { id: Id; name: string | null; person: PersonRef | null; opens: number | null; signed: number | null; back: number | null; week: number | null; events: number | null; clubs: number | null; forum: number | null }[] }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */
@@ -200,9 +205,10 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   // a Telegram comment (tgc): removed on the reports and the AI (confirm or restore), the AI's word, each reporter as
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
+  photoRevision?: string | null;
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
   was?: string | null /* fpost: its words when reported, if edited since */
-  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */; org?: OrgRef | null /* or a club's */
   note?: string | null /* comment: the check's doubt (forum's words, whyLine), reported or not; removed: held out of sight */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
@@ -330,8 +336,7 @@ export interface Settings {
   nNewEvents: boolean;
   nOutside: boolean;            // events outside KBTU: the one that starts off
   nForumComments: boolean;
-  nForumDigest: boolean;        // the Forum's Friday message (counts only)
-  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
+  nForumHot: boolean;           // a post worth joining, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
@@ -380,12 +385,13 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews' | 'translate';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
   birthdayNotify?: boolean;
+  bday?: { offer: boolean; today: boolean }; // the birthday card, absent while its switch is off: may it be offered, is mine open today
   id: Id;
   tg: { id: number; username: string | null; firstName: string; lastName: string };
   avatar: string | null;        // what everyone sees: my own photo, or Telegram's
@@ -404,6 +410,7 @@ export interface Me {
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
   forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
+  forumClubs?: OrgRef[]; // GET /api/me only: the clubs I may write as in the Forum; absent: none
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
@@ -432,7 +439,7 @@ export interface Me {
   wallet?: string;              // my badge as an Apple Wallet pass (server/kbtu/wallet.py): its link; absent: off
   oversee: boolean;             // DMP staff: the registry in Studio with DMP picked
   checkin?: MyCheckin | null;   // my running check-in: the capsule
-  appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
+  appeals?: true; // an old appeal of mine to the Student Government is still kept
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
   recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
@@ -683,7 +690,7 @@ export type AppStage = 'new' | 'maybe' | 'next' | 'yes' | 'no';
 export interface Round { id: Id; title: string; picks: number; closesAt: Ts; resultsBy: Ts | null; open: boolean; status: 'open' | 'closed' | 'done';
   nextText: string; interviews: boolean /* slots or a next-steps text: the student's steps show the audition */;
   departments: (RoundDepartment & { name: string; color: string })[]; questions: (RoundQuestion & { id: Id })[];
-  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean;
+  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean; canBook?: boolean;
     slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null } | null;
   team?: boolean; counts?: Partial<Record<AppStage, number>>; declineText?: string; groupLink?: string | null /* the team, and me once accepted */ }
 /** One application as the casting team sees it: the profile, picks and answers, the team's votes, and what only the app knows. */
@@ -918,7 +925,7 @@ export interface BadgeHolder { person: PersonRef; username: string | null; has: 
 /** an award link (Admin → Awards): `max` people (null: no cap) until `until`; who used it, each undoable */
 /** Admin → Awards → Show QR: the screen's current code (startapp param), seconds to the next, how many got it there */
 export interface BadgeQr { token: string; code: GrantItem['code']; param: string; next: number; until: Ts; got: number }
-export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; people: GrantItem[] }
+export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; used: number; people: GrantItem[] }
 export interface BadgeSession { id: Id; title: string; at: Ts; done: number }
 export interface Badge { eventId: Id; title: string; org: OrgRef; emoji: string; color: string; at: Ts }
 export interface Awards { achievements: Achievement[]; badges: Badge[] }
@@ -941,7 +948,20 @@ export interface AutoEvent { id: Id; org: OrgRef | null; title: string; startsAt
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
 export interface Inbox { items: InboxItem[]; done: DoneRow[]; flaws?: number; santa?: number; penpal?: number; voices?: number } // santa: open Secret Santa chat reports (their own row); voices: unread lines and offers to the creator
 
+/** The birthday card (server logic/bday.py). A signature its owner sees; wish: 1..5, a ready one (lib/i18n/bday w1..w5). */
+export interface BdaySign { id?: Id; name: string; photo: string | null; wish: number }
+/** A card someone else may sign: day, a day number (lib/time dayNo), only on that day; wish: my own signature; never who else signed. */
+export interface BdayCard { id: Id; userId: Id; name: string; photo: string | null; day: number | null; me: boolean; wish: number | null }
+/** A chat that greets and has me in it. big: Mondays for the week; grew: my yes was for its other size. */
+export interface BdayChat { id: number; title: string; big: boolean; yes: boolean; grew: boolean }
+/** My date (MM-DD, no year) and its separate yeses; later: this year's card is over; card: today's or the last one; signed: my
+ *  signatures on others' cards, mine to take off. */
+export interface BdayMine { date: string | null; friends: boolean; offer: boolean; later: boolean; chats: BdayChat[]; card: { day: number; today: boolean; signs: BdaySign[] } | null;
+  signed: (BdaySign & { card: Id })[] }
+export interface BdayRun { id: number; title: string; on: boolean }
+
 export interface PersonCard extends PersonRef {
+  bday?: BdayCard; // a friend's birthday today, if they let friends know: a card to sign
   forum?: Pick<ForumMe, 'skills' | 'open'>;              // their skills and "open to projects", for those who see the forum
   no: number | null;            // the card number (as Me.no)
   course: number | null;
@@ -949,6 +969,7 @@ export interface PersonCard extends PersonRef {
   school: string | null;
   city?: string | null;         // from the club's roster, unless they hid it
   bio: string;
+  flame?: number;               // days in a row in the Forum under their own name (as a post's flame)
   attended: number;
   clubs: (Omit<Membership, 'role'> & { role: OrgRole | null /* only to the club's own team */ })[];
   past: { org: OrgRef; role: OrgRole | null; since: Ts; until: Ts }[]; // where they were before, by itself (org_history); role as above
@@ -1051,19 +1072,15 @@ export interface VolPerson extends VolRow {
   edits?: VolEdit[];
 }
 interface VolMeet { session: Id; title: string; at: Ts; ended: Ts | null; team: boolean; expected: number; marked: number; held: boolean; unresolved: number }
-/** an appeal to the Student Government (server logic/appeals.py): new Received, work In progress, closed Closed (with an answer);
+/** a question to the help desk, or an old appeal to the Student Government (server logic/appeals.py): new Received, work In progress, closed Closed (with an answer);
  *  overdue: no answer by `due` (5 working days), whatever the status since */
 export type AppealTopic = 'study' | 'dorm' | 'food' | 'campus' | 'events' | 'money' | 'other';
 export type AppealStatus = 'new' | 'work' | 'closed';
 export interface Appeal { id: Id; topic: AppealTopic | null; text: string; anon: boolean; status: AppealStatus; answer: string | null;
   at: Ts; due: Ts; answeredAt: Ts | null; closedAt: Ts | null; overdue: boolean;
-  author?: string | null }      // SG's view of a named one: the short name only; an anonymous one never has it
-/** "Solved by your appeals" (server appeals.solved): SG's two general lines, never an appeal's words; month YYYY-MM;
- *  id: SG's people only (to delete) */
-export interface Solved { id?: Id; raised: string; changed: string; topic: AppealTopic | null; month: string }
-export interface SgQueue { items: Appeal[]; // a row: text is its first line only and no answer (server appeals._queue_row); the whole from the detail
+  author?: string | null }      // the desk's view of a named one: the short name only; an anonymous one never has it
+export interface HelpQueue { items: Appeal[]; // a row: text is its first line only and no answer (server appeals._queue_row); the whole from the detail
   months: { month: string; total: number; topics: Partial<Record<AppealTopic, number>> }[] }
-export interface AppealHelp { tips: string[]; care?: boolean; help?: string } // help: the helplines (signs of self-harm)
 export interface VolLedger { edit: boolean; people: VolRow[]; meets: VolMeet[]; access: PersonRef[] }
 
 // the subjects' cards (server logic/subjects.py): one per subject name (its codes), "looking for people to study it with"
@@ -1213,5 +1230,7 @@ export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { i
 export interface McApplication { nickname: string; discord: string; code: string }
 export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
 export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** A graduate the club's team let in by nick; `by`: who added them, null once that account is deleted */
+export interface McGraduate { id: Id; nickname: string; code: string; by: string | null }
 /** The game server's whitelist token: `token` only in the answer that made it, shown once */
 export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

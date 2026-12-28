@@ -195,14 +195,14 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 <script defer src="https://telegram.org/js/telegram-web-app.js?59"></script>
 <script>
 // The first data is asked for with the page, not after the bundle has downloaded and run (Fast 3G: the calls began at
-// 3.5 s, then shared the line with the sheets' chunks). The calls the app makes first (loadMe, loadAfisha, loadChats),
-// signed with the launch's initData read as telegram-web-app.js reads it (outside Telegram, the session cookie); api/client.ts takes each answer once, early,
-// and only for that same initData. Nothing else is read or sent.
+// 3.5 s, then shared the line with the sheets' chunks). The calls the app makes first (loadMe, loadAfisha),
+// signed with the launch's initData read as telegram-web-app.js reads it (outside Telegram, the session cookie);
+// api/client.ts takes each answer once, early, and only for that same launch or browser session mark.
 (function () {
   if (/^\/(show|screen)\/?$/.test(location.pathname) || /^\/ako(\/|$)/.test(location.pathname) || !window.fetch) return;
   var params = new URLSearchParams(location.hash.slice(1)), saved = {};
   try { saved = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}') || {}; } catch (e) {}
-  var d = params.get('tgWebAppData') || saved.tgWebAppData || '', kind;
+  var d = params.get('tgWebAppData') || saved.tgWebAppData || '', kind, web;
   if (d) {
     // Match api.me(true), including tg.kind: an unqualified /me was never consumed and fetched the whole account twice.
     var platform = params.get('tgWebAppPlatform') || saved.tgWebAppPlatform || 'unknown';
@@ -210,7 +210,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
   } else {
     // a browser or the home-screen app, with its session cookie (X-KBTU as api/client.ts sends it): only where the app
     // has opened before (App's kb-open), so a first visit to the sign-in page asks for nothing; tg.kind from the browser
-    try { if (!localStorage.getItem('kb-open')) return; } catch (e) { return; }
+    try { if (!localStorage.getItem('kb-open')) return; web = localStorage.getItem('kb-web-session-change'); } catch (e) { return; }
     var ua = navigator.userAgent;
     kind = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : 'web';
     // the Google Play app asks with &app=play (lib/tg.ts inPlayApp): without it here its early /me went unused
@@ -218,7 +218,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
       || (localStorage.getItem('twa') && matchMedia('(display-mode: standalone)').matches))) kind += '&app=play'; } catch (e) {}
   }
   var head = d ? { Authorization: 'tma ' + d } : { 'X-KBTU': '1' }, r = {};
-  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/chats'].forEach(function (p) {
+  ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all'].concat(d ? ['/chats'] : []).forEach(function (p) {
     // Remember backgrounding before the bundle can adopt this request (api/client.ts).
     var request = { hidden: document.hidden };
     var changed = function () { request.hidden = request.hidden || document.hidden; };
@@ -226,10 +226,12 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
     document.addEventListener('visibilitychange', changed);
     request.promise = fetch('/api' + p, { headers: head,
       signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(100000) : undefined });
-    request.promise.then(done, done); // a failure is the app's to see, when it takes the answer
+    // A cookie may have changed while /me failed; signed launches keep their successful companion answers.
+    var failed = function () { if (!d && p.indexOf('/me?') === 0) Object.keys(r).forEach(function (k) { if (k !== p) delete r[k]; }); };
+    request.promise.then(function (res) { done(); if (!res.ok) failed(); }, function () { done(); failed(); });
     r[p] = request;
   });
-  window.__kbFirst = { auth: d, at: Date.now(), r: r };
+  window.__kbFirst = { auth: d, web: web, at: Date.now(), r: r };
 })();
 </script>
 <script>

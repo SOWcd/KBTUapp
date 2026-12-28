@@ -7,6 +7,7 @@ import secrets
 from array import array
 from heapq import merge
 
+from .. import ai
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
@@ -46,7 +47,7 @@ def _feed_comments(con, ids) -> dict:
     now = core.now()
     return {r["post_id"]: r for r in rows(con, """SELECT c.post_id, MAX(c.msg_id) AS newest,
         COUNT(DISTINCT c.user_id) AS people, SUM(c.at > ?) AS busy,
-        COUNT(DISTINCT CASE WHEN c.at > ? AND (p.anon = 1 OR c.user_id != p.user_id) THEN c.user_id END) AS talked
+        COUNT(DISTINCT CASE WHEN c.at > ? AND (p.anon = 1 OR p.org_id IS NOT NULL OR c.user_id != p.user_id) THEN c.user_id END) AS talked
         FROM fchan_comments c JOIN fchan_posts p ON p.id = c.post_id
         WHERE c.gone = 0 AND c.post_id IN (SELECT value FROM json_each(?)) GROUP BY c.post_id""",
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
@@ -71,7 +72,7 @@ def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:
     if not ids:
         return []
     return rows(con, f"""SELECT p.*, j.key AS feed_index FROM json_each(?) j CROSS JOIN fchan_posts p ON p.id = j.value
-        WHERE {_FEED_VISIBLE} AND (p.anon = 1 OR {NOT_BLOCKED.format(u="p.user_id")}) ORDER BY j.key LIMIT ?""",
+        WHERE {_FEED_VISIBLE} AND (p.anon = 1 OR p.org_id IS NOT NULL OR {NOT_BLOCKED.format(u="p.user_id")}) ORDER BY j.key LIMIT ?""",
                 json.dumps(list(ids)), core.now(), v.id, v.id, limit)
 
 
@@ -155,8 +156,10 @@ def feed_cards(con, v: Viewer, ids: list[int], *, plus: bool = False) -> list[di
 
 
 def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
-    ids = {p["user_id"] for p in ps if not p["anon"] and p["topic"] != "team"}  # the team's question: nobody's card
+    ids = {p["user_id"] for p in ps if not p["anon"] and not p["org_id"] and p["topic"] != "team"}  # the team's question: nobody's card
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    clubs = club.voices(con, v, {(p["org_id"], p["user_id"]) for p in ps})
+    flame = fchannel_streak.flames(con, v, ids)
     # people for students alone (a guest: none). An anonymous post's too, by the same rule: an author who comments there
     # from Telegram stands as any commenter, as in the thread (left out, their absence would tell)
     faces = _faces(con, v.id, [p["id"] for p in ps if p["comments"]]) if v.student else {}
@@ -171,11 +174,12 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     out = []
     for p in ps:
         heart, discussion = hearts.get(p["id"]), comments.get(p["id"])
-        a = None if p["anon"] else who.get(p["user_id"])  # an anonymous row never reads its author's person
+        a = None if p["anon"] or p["org_id"] else who.get(p["user_id"])  # an anonymous row never reads its author's person
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
-             "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
+             "lang": ai.forum_lang(p["body"]) if p["id"] in live else None,
+             "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None, **({"flame": flame[a["id"]]} if a and a["id"] in flame else {}), **clubs.get((p["org_id"], p["user_id"]), {}),
              "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
@@ -249,6 +253,7 @@ def mark_seen(con, v: Viewer, msg: int) -> None:
         if not one(con, "SELECT 1 FROM fchan_posts WHERE status = 'live' AND tg_msg = ?", msg):
             raise ApiError("not_found")
         con.execute("UPDATE users SET forum_seen_msg = MAX(forum_seen_msg, ?) WHERE id = ?", (msg, v.id))
+        fchannel_notices.opened(con, v.id)
 
 
 def _review(p) -> dict:
@@ -280,20 +285,24 @@ def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
         return {}
     these = json.dumps(ids)
     got = rows(con, f"""WITH said AS (
-            SELECT post_id, user_id AS uid, NULL AS a, NULL AS n, msg_id AS msg FROM fchan_comments
+            SELECT post_id, user_id AS uid, NULL AS a, NULL AS n, NULL AS org, msg_id AS msg FROM fchan_comments
                 WHERE post_id IN (SELECT value FROM json_each(?)) AND gone = 0 AND photo_hidden = 0 AND at >= ?
-            UNION ALL SELECT r.post_id, CASE WHEN s.anon = 0 THEN s.user_id END, CASE WHEN s.anon = 1 THEN s.nick_a END,
-                CASE WHEN s.anon = 1 THEN s.nick_n END, r.tg_msg FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
+            UNION ALL SELECT r.post_id, CASE WHEN s.anon = 0 AND s.org_id IS NULL THEN s.user_id END, CASE WHEN s.anon = 1 THEN s.nick_a END,
+                CASE WHEN s.anon = 1 THEN s.nick_n END, s.org_id, r.tg_msg FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
                 WHERE r.post_id IN (SELECT value FROM json_each(?)) AND r.status = 'live' AND r.tg_msg > 0)
-        SELECT f.post_id, f.uid, {PERSON_COLS} FROM (SELECT post_id, uid, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY MAX(msg) DESC) AS place
+        SELECT f.post_id, f.uid, f.org, {PERSON_COLS} FROM (SELECT post_id, uid, org, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY MAX(msg) DESC) AS place
             FROM said WHERE uid IS NULL OR {NOT_BLOCKED.format(u='said.uid')}
             AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = said.uid AND u.banned_at IS NULL
                 AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))
-            GROUP BY post_id, uid, a, n) f
+            GROUP BY post_id, uid, a, n, org) f
         LEFT JOIN users u ON u.id = f.uid LEFT JOIN students s ON s.user_id = u.id WHERE f.place <= ? ORDER BY f.post_id, f.place""",
                these, core.now() - fchannel.TG_KEEP * 86400, these, uid, CONSENT, CONSENT, fchannel.FACES)
     out: dict[int, list[dict]] = {}
+    logos = {o: x["org"] for (o, _), x in club.voices(con, Viewer(0, "user", False), {(r["org"], 0) for r in got}).items()}
     for r in got:
+        if org := logos.get(r["org"]):  # a club's answer: its picture, as the thread shows it
+            out.setdefault(r["post_id"], []).append({"avatar": org["logo"], "name": org["name"][:1].upper(), "birthdayToday": False})
+            continue
         # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter); a mask: none
         out.setdefault(r["post_id"], []).append({"avatar": None, "name": "", "birthdayToday": False} if r["uid"] is None else
             {"avatar": avatar_of(r), "name": (shown_name(r) or "?")[:1].upper(), "birthdayToday": core.birthday_today(r["birth_date"])})
@@ -307,7 +316,8 @@ def _top(raw: str | None) -> list[dict]:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import core, fchannel_notices, fchannel_streak  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402

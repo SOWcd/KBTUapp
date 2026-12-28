@@ -78,9 +78,9 @@ jobs:
           cache: pip
           cache-dependency-path: server/requirements*.txt
       # cached .debs: the apt mirror sometimes takes minutes
-      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82  # v2.0.4
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899  # v2.1.0
         with:
-          packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz
+          packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz jq
       - run: pip install --require-hashes -r server/requirements-dev.txt
       - run: python -m pytest -q -n auto --durations=20 -o faulthandler_timeout=300  # the slowest tests in the log; a hung one prints its stack
         working-directory: server
@@ -146,7 +146,7 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
+               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login hero-shape",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine (three at a time: with four one took 60 of its 90 s); recordings and paces run in real time, one at a time
                '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
@@ -187,6 +187,14 @@ jobs:
         with:
           name: forum-comment-photo-${{ strategy.job-index }}
           path: web/e2e/results/forum-photos
+          retention-days: 14
+          if-no-files-found: ignore
+      # the KBTU SMP sign-in button (e2e/mc-signin-snap.spec.ts), for a person to look at
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mc-signin-${{ strategy.job-index }}
+          path: web/e2e/results/mc-signin
           retention-days: 14
           if-no-files-found: ignore
       # the KBTU SMP sheet's states in both themes (e2e/mc-smp.spec.ts), for a person to look at

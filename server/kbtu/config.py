@@ -38,10 +38,10 @@ class Config:
     tgc_chat: int = 0
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
-    forum_grow: bool = False    # FORUM_GROW=1: hot notices by weekly cadence, win-back, the digest, a 10% holdout; off until the owner's yes
     forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
     forum_tags: bool = False    # FORUM_TAGS=1: a topic asked of the AI (ai.TAG_PROMPT), a filter row in the feed; off: the owner picked a feed with no filters
     forum_mc: bool = False      # FORUM_MC=1: the students' Minecraft server's place in the Forum (builds with their coordinates); off until the owner's yes
+    enable_translate: bool = False  # ENABLE_TRANSLATE=1: translate live Forum posts and public comments
     forum_channel: int = 0
     # MS_AGE_CUTOFF=MM-DD (e.g. 06-01): free 1st-year seats only for a Microsoft account made on or after that day of
     # the academic year's first calendar year (logic/core_people.py first_year_free); empty: the date is only recorded
@@ -67,9 +67,7 @@ class Config:
     donate_recipient: str = field(default="", repr=False)
     # VOLUNTEERS=<club slug>: that club's volunteers ledger (logic/vol.py); empty: off
     volunteers: str = ""
-    # APPEALS=1: appeals to the Student Government for everyone (logic/appeals.py); staff: admins, moderators and SG's people
-    appeals: str = ""
-    # ASK=1: KRI's "Ask a person", the help desk of appeals for everyone (logic/appeals.py); staff: admins, moderators and its people
+    # ASK=1: KRI's "Ask a person", the help desk for everyone (logic/appeals.py); staff: admins, moderators and its people
     ask: str = ""
     # GALLERY=1: everyone posts to the Gallery (logic/gallery.py: KBTU's own photos beside the albums); staff: admins and moderators
     gallery: str = ""
@@ -137,6 +135,7 @@ class Config:
     enable_kri: bool = True
     enable_forum: bool = True
     enable_kbtu_signin: bool = True
+    enable_spring_builder: bool = False  # ENABLE_SPRING_BUILDER=1; policy approval before enabling
     # ENABLE_PENPAL=1: the anonymous New Year pen pal (logic/penpal.py), its routes and its row; off by default
     enable_penpal: bool = False
     # ENABLE_CHESS_TOURNAMENTS=1: Chess Larpers tournaments (logic/chess_tournament.py), their routes, links and lobby row; off by default
@@ -153,8 +152,8 @@ class Config:
 
     def __post_init__(self) -> None:
         if not self.enable_forum:
-            for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_grow", False), ("forum_tags", False), ("forum_mc", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("subjects_file", "")):
+            for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_mc", False), ("forum_channel", 0),
+                              ("tgc_chat", 0)):
                 object.__setattr__(self, name, off)
 
 
@@ -238,12 +237,12 @@ def load() -> Config:
         background=env.get("BACKGROUND", "1") != "0",  # 0: no postman (tools/loadtest.py)
         **{f: s(f.upper()) != "0" for f in ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum",
                                             "enable_kbtu_signin")},
-        # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, APPEALS=staff, ...
+        # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, ASK=staff, ...
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news")},
-        **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_spring_builder", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news")},
+        **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},
         **{f"wallet_{k}": s(f"WALLET_PASS_{k.upper()}") for k in ("cert", "key", "type_id")},
@@ -252,7 +251,7 @@ def load() -> Config:
         tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         forum_plus=s("FORUM_PLUS") == "1",
-        forum_grow=s("FORUM_GROW") == "1",
+        enable_translate=s("ENABLE_TRANSLATE") == "1",
         forum_tags=s("FORUM_TAGS") == "1",
         forum_mc=s("FORUM_MC") == "1",
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),

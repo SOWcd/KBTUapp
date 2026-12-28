@@ -23,8 +23,7 @@
   import MessageSquareHeart from '@lucide/svelte/icons/message-square-heart';
   import { untrack, type Component, type Snippet } from 'svelte';
   import { api, staffEvents, type AdminOrg, type EventCard, type OrgRef, type StaffRow } from '../../lib/api';
-  import { hit } from '../../lib/clubs';
-  import { hit as match } from '../../lib/search';
+  import { clubHit as hit, hit as match } from '../../lib/search';
   import { CATALOG, manualMedal, manualTitle, type Manual } from '../../lib/awards';
   import { adminOrgs, byRecent, loadAdminOrgs, orgLine } from '../../lib/state/adminOrgs.svelte';
   import { data, eventById } from '../../lib/state/data.svelte';

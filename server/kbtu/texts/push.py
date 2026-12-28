@@ -7,7 +7,7 @@ buttons, group lines, keyboards, the forum channel's own words)."""
 NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
-    chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
+    chess_invite chess_started chess_finished birthday bday_card research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
@@ -167,10 +167,13 @@ RU = {
     "probation_passed": ("Испытательный срок пройден", "{org}: ты полноправный участник!"),
     "removal_ask": ("Просьба убрать участника", "{by}: {name} из {org}{ban}"),
     "fch_reply_answer": ("Новый ответ", "На твой анонимный ответ в комментариях."),
-    "forum_week": ("Неделя на форуме", "Новых постов: {posts}"),
-    "forum_week_polls": ("Неделя на форуме", "Новых постов: {posts}, открытых опросов: {polls}"),
-    "forum_week_only_polls": ("Опросы на форуме", "Открытых опросов: {polls}"),
-    "fch_hot_digest": "Горячо на форуме",
+    "fch_pick_talk1": "Стоит заглянуть",
+    "fch_pick_talk2": "Стоит заглянуть",
+    "fch_pick_poll1": "Стоит заглянуть",
+    "fch_pick_poll2": "Стоит заглянуть",
+    "fch_pick_ask1": "Стоит заглянуть",
+    "fch_pick_ask2": "Стоит заглянуть",
+    "newcomer_day2": "Афиша на неделю",
     "fch_hot": "Горячо на форуме",
     "fch_reactions": "Реакции на твой пост",
     "fch_reply_gone": ("Ответ не отправлен", "Комментарий, на который ты отвечал(а), удалён."),
@@ -336,10 +339,13 @@ KK = {
     "probation_passed": ("Сынақтан өттің", "{org}: сен толыққанды мүшесің!"),
     "removal_ask": ("Мүшені шығару өтініші", "{by}: {name}, {org}{ban}"),
     "fch_reply_answer": ("Жаңа жауап", "Пікірлердегі анонимді жауабыңа."),
-    "forum_week": ("Форумдағы апта", "Жаңа посттар: {posts}"),
-    "forum_week_polls": ("Форумдағы апта", "Жаңа посттар: {posts}, ашық сауалнамалар: {polls}"),
-    "forum_week_only_polls": ("Форумдағы сауалнамалар", "Ашық сауалнамалар: {polls}"),
-    "fch_hot_digest": "Форумда қызу талқылау",
+    "fch_pick_talk1": "Қосылуға тұрарлық",
+    "fch_pick_talk2": "Қосылуға тұрарлық",
+    "fch_pick_poll1": "Қосылуға тұрарлық",
+    "fch_pick_poll2": "Қосылуға тұрарлық",
+    "fch_pick_ask1": "Қосылуға тұрарлық",
+    "fch_pick_ask2": "Қосылуға тұрарлық",
+    "newcomer_day2": "Апталық Афиша",
     "fch_hot": "Форумда қызу талқылау",
     "fch_reactions": "Постыңа реакциялар",
     "fch_reply_gone": ("Жауап жіберілмеді", "Сен жауап берген пікір өшірілген."),
@@ -505,10 +511,13 @@ EN = {
     "probation_passed": ("Probation passed", "{org}: you're a full member!"),
     "removal_ask": ("Removal request", "{by}: {name} from {org}{ban}"),
     "fch_reply_answer": ("New reply", "To your anonymous reply in the comments."),
-    "forum_week": ("Week on the forum", "New posts: {posts}"),
-    "forum_week_polls": ("Week on the forum", "New posts: {posts}, open polls: {polls}"),
-    "forum_week_only_polls": ("Forum polls", "Open polls: {polls}"),
-    "fch_hot_digest": "Hot on the forum",
+    "fch_pick_talk1": "Worth joining",
+    "fch_pick_talk2": "Worth joining",
+    "fch_pick_poll1": "Worth joining",
+    "fch_pick_poll2": "Worth joining",
+    "fch_pick_ask1": "Worth joining",
+    "fch_pick_ask2": "Worth joining",
+    "newcomer_day2": "The week ahead",
     "fch_hot": "Hot on the forum",
     "fch_reactions": "Reactions to your post",
     "fch_reply_gone": ("Reply not sent", "The comment you replied to was deleted."),

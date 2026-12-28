@@ -41,7 +41,7 @@ def mod_queue(con, v: Viewer) -> dict:
     held = rows(con, f"SELECT * FROM fchan_posts WHERE {WAITING} ORDER BY {_POST_AT}, id", core.now() - CHECK_OVER)
     noted = rows(con, f"SELECT * FROM fchan_posts WHERE {NOTED} ORDER BY {_POST_AT}, id", core.now() - CHECK_OVER)
     # (a banned author's signed ones that never went out are nowhere to be taken down from: to_send holds them)
-    live = rows(con, f"SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? AND (tg_msg > 0 OR anon = 1 OR user_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) ORDER BY {_POST_AT} DESC, id DESC LIMIT 50",
+    live = rows(con, f"SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? AND (tg_msg > 0 OR anon = 1 OR org_id IS NOT NULL OR user_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) ORDER BY {_POST_AT} DESC, id DESC LIMIT 50",
                 core.now() - MOD_RECENT)
     # removed by a moderator this week (by the take-down's audit line, newest first): the way back for a wrong call
     removed = rows(con, """SELECT p.*, MAX(a.at) AS gone_at FROM fchan_posts p
@@ -49,12 +49,13 @@ def mod_queue(con, v: Viewer) -> dict:
                            WHERE p.status = 'hidden' AND p.why = 'moderator' GROUP BY p.id HAVING gone_at > ?
                            ORDER BY gone_at DESC LIMIT 50""", core.now() - MOD_RECENT)
     every = held + noted + live + removed
-    ids = {p["user_id"] for p in every if not p["anon"] and p["topic"] != "team"}
+    ids = {p["user_id"] for p in every if not p["anon"] and not p["org_id"] and p["topic"] != "team"}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v)
+    clubs = club.voices(con, v, {(p["org_id"], p["user_id"]) for p in every})
     pics = _photos(con, {p["id"] for p in every})
     polls = _poll_texts(con, [p["id"] for p in every])
-    shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "note": p["note"], "appeal": p["appealed_at"] is not None, "aiWhy": p["ai_reason"], "author": None if p["anon"] else people.get(p["user_id"])}  # noqa: E731
+    shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "note": p["note"], "appeal": p["appealed_at"] is not None, "aiWhy": p["ai_reason"], **club.moderated(clubs, p, people.get(p["user_id"]))}  # noqa: E731
     return {"held": [shape(p) for p in held], "noted": [shape(p) for p in noted], "live": [shape(p) for p in live],
             "removed": [shape(p) | {"undo": _pending(con, p["tg_msg"])} for p in removed], "replies": reply_mod_queue(con, v),
             "edits": edit_mod_queue(con, v)}
@@ -94,7 +95,7 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen
             # (the note stays: an Undo must not make unread words look read)
             con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         if not ok and p["status"] != "live":  # it waited for this word: its author hears, after the undo minute (outbox.py checks it still is)
-            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW)
+            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW + fchannel_notices.wait(con))
         log_action(con, v.id, "fchan_hide" if not ok else "fchan_keep" if p["status"] == "live" else "fchan_release", f"fchan:{pid}",
                    _before(p) if not ok else "{}")
 
@@ -246,15 +247,18 @@ def _mod_reply(con, v: Viewer, rid: int, where: str):
     return r
 
 
-def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False) -> None:
+def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False, seen: object = None) -> None:
     """A held reply goes out or is removed; one the AI hid comes back or stays off; a live one: ok clears its reports and
     the AI's note (kept), else it
     is taken down (out of the group after the undo minute). A lost send (may be in the group already, the bot can't
-    tell) goes out again only on the moderator's explicit again=True, after looking at the comments. Audited."""
+    tell) goes out again only on the moderator's explicit again=True, after looking at the comments. seen: the words
+    the card showed; edited since, a yes is refused, as mod_decide's. Audited."""
     if not isinstance(ok, bool):
         raise ApiError("bad_input")
     with tx(con):
         r = _mod_reply(con, v, rid, f"(r.status IN ('held', 'live') OR r.status = 'hidden' AND (r.why = 'reports' OR r.why IN {HARM_SQL}))")
+        if ok and isinstance(seen, str) and seen != reply_body(r):
+            raise ApiError("conflict", "edited")
         if ok and r["status"] == "hidden":
             return reply_mod_restore(con, v, rid)
         if ok and r["status"] == "held" and r["why"] == "lost" and again is not True:
@@ -272,7 +276,8 @@ def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False
             else:
                 _drop(con, r, "moderator", "hidden", UNDO_WINDOW)
             act = "fchan_reply_hide"
-        log_action(con, v.id, act, f"fchanr:{rid}", _before(r) if not ok else "{}")
+        # a Keep names the version it read: a photo comment edited later loses its protection (_report_reply)
+        log_action(con, v.id, act, f"fchanr:{rid}", _before(r) if not ok else json.dumps({"rev": r["edit_rev"]}) if r["edit_rev"] else "{}")
 
 
 def reply_mod_restore(con, v: Viewer, rid: int) -> None:
@@ -294,9 +299,10 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import core, fchannel_comment_photos as comment_photos, fchannel_notices  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _expired  # noqa: E402
 from .fchannel_question import question_past  # noqa: E402

@@ -40,7 +40,8 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
   production still writes is dropped a release after the last use, so a rollback keeps working.
 - **A rollback stops at #1389.** An older image takes an 18+ guest's age for a check-in, and one from before #1378 that
   starts on a restored copy marks called-off deletions as done without reading them: the account is then deleted. Restore a
-  copy only under #1378 or newer.
+  copy only under #1378 or newer. Once clubs have written in the Forum (`admin forum clubs on`), an image without
+  `fchannel_club.py` shows each such post under its writer's name: no rollback past it.
 - A new nightly cleanup goes in `logic/daily.py::stats_day`. A per-day cap counts the table's own rows in the last
   86400 s inside `db.tx` and raises `ApiError("rate_limited", ...)`.
 - A client's build: `BRAND=<id> npm run build` reads `web/brands/<id>/brand.json` (name, mark, accent; `lib/brand.ts`);
@@ -56,7 +57,7 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 
 - **Personal data** never in the repo, logs or screenshots. One consent version for everyone (`CONSENT` in
   `logic/account/consents.py`). A new data category: the policy says so first, and the feature asks its own consent inside
-  itself (like `appeals.CONSENT`), never a suffix on the version. No feature switch changes the policy or consent.
+  itself (like `appeals.ASK_CONSENT`), never a suffix on the version. No feature switch changes the policy or consent.
 - **The bot** sends templates with a button into the app, never a user's words; the exceptions are in
   `server/kbtu/BOT_WORDS.md`: read it before touching the bot, outbox, forum channel or video-reply code.
 - **Bot texts**: open with an emoji, a few lines; a new or changed one, above all a broadcast, goes to the owner as a

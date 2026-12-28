@@ -3,7 +3,7 @@ import { botUrl } from './links';
 import { api, type Chat } from './api';
 import { session } from './state/session.svelte';
 import { sheets } from './state/sheets';
-import { i18n } from './i18n/index.svelte';
+import { i18n, type Lang } from './i18n/index.svelte';
 import { openLink, haptic, tgTry } from './tg';
 
 export async function openChat(c: Chat): Promise<void> {
@@ -23,7 +23,11 @@ export function suggestChat(): void {
 export const pickInTelegram = (): void => { haptic.tap(); openLink(`${botUrl}?start=chat`); setTimeout(() => tgTry((w) => w.close()), 300); };
 
 /** 8400 → "8.4K", in the app's language (Russian and Kazakh write it their way). */
-export const compact = (n: number): string => new Intl.NumberFormat(i18n.lang === 'kk' ? 'kk-KZ' : i18n.lang === 'en' ? 'en-US' : 'ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const compactFormats: Partial<Record<Lang, Intl.NumberFormat>> = {};
+export function compact(n: number): string {
+  const lang = i18n.lang;
+  return (compactFormats[lang] ??= new Intl.NumberFormat(lang === 'kk' ? 'kk-KZ' : lang === 'en' ? 'en-US' : 'ru-RU', { notation: 'compact', maximumFractionDigits: 1 })).format(n);
+}
 
 /** The KBTU App's chats as one Telegram folder: Telegram offers to add it. A row on the app's own page. */
 export const APP_FOLDER = 'https://t.me/addlist/VtFWmJ1lMboxZjli';
