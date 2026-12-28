@@ -72,8 +72,10 @@ async function record(page: Page) {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries() as unknown as { startTime: number; value: number; hadRecentInput: boolean;
           sources?: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] }[]) {
-          if (!e.hadRecentInput) rec.shifts.push({ at: e.startTime, value: e.value,
-            what: (e.sources ?? []).map((s) => `${name(s.node)} ${box(s.previousRect)} -> ${box(s.currentRect)}`) });
+          // (the capsule grows on purpose 2.5 s in, into the room Telegram's own button gives up: not an answer landing)
+          const what = (e.sources ?? []).filter((s) => !(s.node instanceof Element && s.node.matches('.cap')))
+            .map((s) => `${name(s.node)} ${box(s.previousRect)} -> ${box(s.currentRect)}`);
+          if (!e.hadRecentInput && (what.length || !e.sources?.length)) rec.shifts.push({ at: e.startTime, value: e.value, what });
         }
       }).observe({ type: 'layout-shift', buffered: true });
     } catch { /* not Chromium: nothing recorded, the test says so */ }
@@ -145,6 +147,24 @@ for (const copy of [false, true]) {
     await expect.poll(() => hero(page)).toEqual({ ...before, cards: 2 });
   });
 }
+
+// (a shift within half a second of a tap is the tap's own answer and is not recorded: what is left came in late)
+test('the first open of every other tab: nothing comes in after the tap has been answered', async ({ page, open }) => {
+  await record(page);
+  const seen = await wire(page, {});
+  await page.bringToFront();
+  await open('Ali', { platform: 'ios' });
+  await moved(page, seen);
+  const tabs = page.locator('nav').getByRole('button'), late: Record<string, Shift[]> = {};
+  for (let i = 1; i < await tabs.count(); i++) {
+    const from = await page.evaluate(() => performance.now());
+    await tabs.nth(i).click();
+    await page.waitForTimeout(1500);
+    const here = (await launch(page)).shifts.filter((s) => s.at > from && s.value > 0);
+    if (here.length) late[(await tabs.nth(i).textContent()) ?? String(i)] = here;
+  }
+  expect(late).toEqual({});
+});
 
 test('an event called off since the last copy leaves the hero', async ({ page, open }) => {
   await record(page);

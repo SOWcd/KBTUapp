@@ -25,6 +25,7 @@ export const ui = $state({
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
+  up: false,               // the first screen is shown: the opening screen has let go of it (App); the Afisha's cards hold from here
   acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });
 acted.fn = () => (ui.acted = true);
