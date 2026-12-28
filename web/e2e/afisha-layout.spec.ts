@@ -198,17 +198,6 @@ test('Hero keeps its picks, fills upcoming covers up to eight and lights only th
   });
   const titles = page.locator('.t26 .heroes .title');
   const reload = async () => {
-    // Warm the launch copy with this event count and the club news first. A response arriving after the
-    // carousel is shown must not add cards; one-event-once.spec.ts checks that separate arrival case.
-    await page.reload();
-    await page.bringToFront();
-    await expect.poll(() => page.evaluate((count) => {
-      const key = Object.keys(localStorage).find((k) => k.endsWith('snapshot'));
-      if (!key) return false;
-      const snapshot = JSON.parse(localStorage.getItem(key)!).value;
-      return snapshot.events.filter((e: { title: string }) => e.title.startsWith('Hero cap ')).length === count + 4
-        && snapshot.news?.posts.some((p: { title: string }) => p.title === 'Club news');
-    }, count)).toBe(true);
     await page.evaluate(() => localStorage.removeItem('kbtu.hero'));
     await page.reload();
     await page.bringToFront();

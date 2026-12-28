@@ -95,7 +95,7 @@ export type Phone = {
 
 /** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone); 'offers': the
  *  awards marked seen, the full app's offers kept */
-export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop'; now?: number };
+export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop' };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -137,8 +137,7 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
     };
   });
   if (cpu(info)) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu(info)! });
-  const now = opts.now ?? clock(info);
-  if (now) await page.clock.install({ time: now * 1000 }); // runs on from there; a test may fast-forward it
+  if (clock(info)) await page.clock.install({ time: clock(info)! * 1000 }); // runs on from there; a test may fast-forward it
   page.on('console', (m) => { if (m.type() === 'error') faults.errors.push(`console: ${m.text()}`); });
   // WebKit rejects the leaving page's fetches and chunk loads when a reload or link replaces it ("... due to access
   // control checks"); that page is gone, nobody sees them

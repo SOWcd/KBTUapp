@@ -101,7 +101,7 @@ describe('the start chunk', () => {
     for (const name of start) {
       const f = files.get(name);
       if (f?.type !== 'chunk') throw new Error(`${name} is not in the build`);
-      expect(Object.keys(f.modules).filter((id) => /\/screens\/afisha\/(?:Today26\.svelte|ListHero\.svelte|todayEvents\.ts)$/.test(id))).toEqual([]);
+      expect(Object.keys(f.modules).filter((id) => /\/screens\/afisha\/Today26\.svelte$/.test(id))).toEqual([]);
       gz += await gzipped(f.code);
     }
     console.log(`start JS: ${start.length} files, ${gz} B gzip (limit ${MAX_START_GZIP})`);

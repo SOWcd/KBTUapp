@@ -19,7 +19,7 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
-  import { soon, time, multiDay, daySpan } from '../../lib/time';
+  import { dayNo, soon, time, multiDay, daySpan } from '../../lib/time';
   import { myFinals } from '../../lib/classes';
   import { onAndroid } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
@@ -28,7 +28,6 @@
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
   import { variant } from '../../lib/variant';
-  import { remainingEvents } from './todayEvents';
   import Badge from '../../ds/Badge.svelte';
   import Cover from '../../ds/Cover.svelte';
   import Button from '../../ds/Button.svelte';
@@ -43,16 +42,14 @@
   type Pic = { url: string; thumb: string; w?: number; h?: number; focus?: [number, number] | null };
   type Props = {
     searching: boolean; cards: Card[]; now: number;
-    /** The complete dated list, not only its first rendered days. */
-    days: { items: { key: string; e?: EventCard }[] }[];
-    /** The events ahead or on, soonest first; my nearby tickets absent from every Today card. */
+    /** the events ahead or on, soonest first; my week's tickets but the lead's */
     events: EventCard[]; tickets: EventCard[]; askSched: boolean;
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
     canGo: (e: EventCard) => boolean; tap: (c: Card) => void;
     /** the card in view changed (a show counts for it alone) */
     seen: (i: number) => void; head: Snippet; circles: Snippet;
   };
-  let { searching, cards, now, days, events, tickets, askSched, look, backOf, canGo, tap, seen, head, circles }: Props = $props();
+  let { searching, cards, now, events, tickets, askSched, look, backOf, canGo, tap, seen, head, circles }: Props = $props();
 
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // a line's first letter ("tomorrow · 18:30" leads its card)
   const when = (e: EventCard) => `${soon(e.startsAt, now)} · ${multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}`;
@@ -79,6 +76,7 @@
       meta: f ? String(f.hearts + f.reactions.reduce((n, r) => n + r.n, 0)) : x.by, sub: '', face: undefined, icon: f ? 'heart' as const : undefined,
       room: x.room, read: !x.room, open: () => x.open() };
   }));
+  const leadId = $derived(views[0]?.e?.id ?? null);
   let at = $state(0); // the card in view (the dots)
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
@@ -90,12 +88,15 @@
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   // my finals, one tap, in their days only (after week 15 to the last exam)
   const finals = $derived(myFinals(now));
-  const remaining = $derived(remainingEvents(events, days, cards, tickets));
-  const live = $derived(remaining.filter((e) => e.startsAt <= now).slice(0, 3));
+  // my ticket's own row only when it is needed: the day before, the day and while it runs. Earlier, "Events" below holds
+  // it with the rest (owner, Dec 28: one event stood three times in a row, here, in "Soon" and in "Events")
+  const near = $derived(tickets.filter((e) => dayNo(e.startsAt) <= dayNo(now) + 1));
+  const more = $derived(events.filter((e) => e.id !== leadId && !near.includes(e)));
+  const live = $derived(more.filter((e) => e.startsAt <= now).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
   const soonLook = variant('soon');
-  const ahead = $derived(remaining.filter((e) => e.startsAt > now).slice(0, 8));
+  const ahead = $derived(more.filter((e) => e.startsAt > now).slice(0, 8));
 
 </script>
 
@@ -140,7 +141,7 @@
 
     <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
          that asks), my finals in their days, my ticket -->
-    {#if tickets.length || askSched || finals}
+    {#if near.length || askSched || finals}
       <div class="mine">
         <ListGroup>
           {#if askSched}
@@ -149,7 +150,7 @@
           {#if finals}
             <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={openFinals} />
           {/if}
-          {#if tickets[0]}{@const e = tickets[0]}
+          {#if near[0]}{@const e = near[0]}
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
         </ListGroup>
@@ -165,38 +166,30 @@
       </ListGroup>
     {/if}
 
-    {#if ahead.length}
+    <!-- one or two: none, "Events" right below opens with the same ones -->
+    {#if ahead.length > 2}
       <h2>{t('studio.upcoming')}</h2>
-      {#if ahead.length > 2}
-        <!-- 160: the card's side (--card-compact-w) -->
-        <div class="rail">
-          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
-            {#if soonLook === 'clean'}
-              <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
-                <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
-                  <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
-                <b>{e.title}</b>
-                <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
-              </button>
-            {:else}
-              <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
-            {/if}
-          {/each}
-        </div>
-      {:else}
-        <!-- one or two: rows, a rail of one card read as a hole -->
-        <ListGroup>
-          {#each ahead as e (e.id)}
-            <ListRow thumb={rowThumb(e)} title={e.title} subtitle={[cap(when(e)), where(e)].filter(Boolean).join(' · ')} chevron onclick={() => sheets.event(e.id)} />
-          {/each}
-        </ListGroup>
-      {/if}
+      <!-- 160: the card's side (--card-compact-w) -->
+      <div class="rail">
+        {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
+          {#if soonLook === 'clean'}
+            <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
+              <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
+                <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
+              <b>{e.title}</b>
+              <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
+            </button>
+          {:else}
+            <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+          {/if}
+        {/each}
+      </div>
     {/if}
 
-    {#if tickets.length > 1}
+    {#if near.length > 1}
       <h2>{t('list.yours')}</h2>
       <ListGroup>
-        {#each tickets.slice(1) as e (e.id)}
+        {#each near.slice(1) as e (e.id)}
           <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
         {/each}
       </ListGroup>

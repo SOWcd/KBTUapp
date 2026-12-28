@@ -15,7 +15,6 @@ import { floorOf } from '../../lib/map';
 import { shortOf } from '../../lib/short';
 import { inner, onTeam } from '../../lib/perms';
 import { coverFor } from '../../lib/photo';
-import { ux } from '../../lib/ux';
 
 export type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
 export type Look = { item: { cover: Media | null; emoji: string; color: null }; color: string; title: string; lead: string; line: string; by: string; room: string | null; open: () => void };
@@ -28,12 +27,7 @@ type Source = {
 // Getters retain List's reactive clock and collections without snapshots or extra scans.
 export function createListHero(source: Source) {
   const now = $derived(source.now), today = $derived(source.today);
-  // Today is for today and tomorrow (Almaty calendar days), including events still running. Later events keep
-  // their full dated row. The optional older looks retain their own selection.
-  const near = (e: EventCard) => dayNo(e.startsAt) <= today + 1;
-  const going = $derived(ux === '26' ? source.going.filter(near) : source.going);
-  const coming = $derived(ux === '26' ? source.coming.filter(near) : source.coming);
-  const shown = $derived(ux === '26' ? coming : source.shown);
+  const going = $derived(source.going), coming = $derived(source.coming), shown = $derived(source.shown);
   const left = $derived(source.left), searching = $derived(source.searching);
   // the hero, personal (owner, Nov 25; lib/hero.ts ranks): from what the app already holds, each kind in its own order:
   // my ticket, where friends go, my clubs' and follows' events, their newest news, the forum's hottest post of the day,
@@ -58,9 +52,8 @@ export function createListHero(source: Source) {
   // the first card is the moment's (lib/hero.ts lead): my ticket starting soon, else today's biggest, else the week's most
   // popular. It follows the 30 s clock and the store, so it changes through the day on its own (crossfaded in the markup)
   const top = $derived.by((): Card | null => { const x = leadHero(shown, now, heroStale(was, today)); return x && { key: 'e' + x.e.id, kind: x.kind, e: x.e }; });
-  // Today keeps every selected card once events are held, including the cache: a late news/feed response must not trade an event's
-  // place in the carousel for a new row in Events. Older looks keep only the cards seen this visit.
-  // Their kinds are spent too: a kept forum post never gets a second one beside it.
+  // the cards seen this visit keep their places: the forum's feed landing later never swaps one under the finger
+  // (and their kinds are spent: a kept forum post never gets a second one beside it)
   let held = $state({ d: 0, keys: [] as string[] });
   const cards = $derived.by(() => {
     const no = heroStale(was, today);
@@ -68,9 +61,6 @@ export function createListHero(source: Source) {
       && 'e' + e.id !== no).map((e) => ({ key: 'e' + e.id, kind: 'next', e }));
     const lead = top ? [top] : [], taken = (x: Card) => lead.some((y) => y.key === x.key);
     const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k) ?? extra.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
-    // Even one extra card narrows a singleton and adds dots, moving everything below it. Keep membership;
-    // the clock may still replace the lead with the ticket needed now.
-    if (ux === '26' && held.d === today) return [...lead, ...keep].slice(0, 8);
     const picks = [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)]
       .slice(0, Math.max(3, lead.length + keep.length));
     const used = new Set(picks.map((x) => x.key));
@@ -83,27 +73,21 @@ export function createListHero(source: Source) {
   $effect(() => { if (searching) at = 0; });
   $effect(() => {
     const i = atCard, c = cards[i];
-    if (!(data.eventsReady || ux === '26' && data.events.length) || searching || ui.tab !== 'afisha') return;
+    if (!c || !data.eventsReady || searching || ui.tab !== 'afisha') return;
     untrack(() => {
       // the lead isn't held (the clock moves it): a new one never shifts the swiped-to cards under the finger
       const from = top ? 1 : 0;
-      const until = ux === '26' ? cards.length : i + 1;
-      const keys = cards.slice(from, until).map((x) => x.key);
-      if (held.d !== today || (ux === '26' ? held.keys.join() !== keys.join() : held.keys.length < keys.length)) held = { d: today, keys };
-      if (c && heroShown(mem, c, today, i === 0)) { count(`hero.show.${c.kind}`); saveHero(mem); }
+      if (held.d !== today || held.keys.length < i + 1 - from) held = { d: today, keys: cards.slice(from, i + 1).map((x) => x.key) };
+      if (heroShown(mem, c, today, i === 0)) { count(`hero.show.${c.kind}`); saveHero(mem); }
     });
   });
   function tap(c: Card) {
     if (heroTapped(mem, c, today)) count(`hero.tap.${c.kind}`);
     saveHero(mem);
   }
-  // A ticket in any Today card already has its button, even when swiped to: no extra ticket row for it.
+  // my soonest ticket as the hero: "Your events" below holds the rest; another card leads: all of them
   const leadEv = $derived(cards[0] && 'e' in cards[0] && cards[0].e.my?.status === 'going' ? cards[0].e.id : null);
-  const cardIds = $derived(new Set(cards.flatMap((c) => 'e' in c ? [c.e.id] : [])));
-  const rest = $derived(going.filter((e) => ux === '26' ? !cardIds.has(e.id) : e.id !== leadEv));
-  // The dated list follows membership alone: a clock tick or news refresh must not rebuild every day's rows.
-  const placedIds = $derived(ux === '26' ? [...cardIds, ...rest.map((e) => e.id)].sort((a, b) => a - b).join() : '');
-  const placed = $derived(new Set(placedIds ? placedIds.split(',').map(Number) : []));
+  const rest = $derived(going.filter((e) => e.id !== leadEv));
   // a card that isn't an event, in the hero's own markup: its picture or a 3D mark on the accent, a title, one line
   function look(c: Exclude<Card, { e: EventCard }>): Look {
     const when = (ts: number) => (dayNo(ts) === today ? time(ts) : dayMonth(ts));
@@ -134,7 +118,7 @@ export function createListHero(source: Source) {
     && !e.externalUrl && !e.guestHost && !e.guestList && !inner(e) && !e.santa && !(e.seats != null && e.taken >= e.seats) && !onTeam(e, session.me?.memberships);
   return {
     get cards() { return cards; }, get atCard() { return atCard; },
-    get leadEv() { return leadEv; }, get rest() { return rest; }, get placed() { return placed; },
+    get leadEv() { return leadEv; }, get rest() { return rest; },
     seen: (i: number) => { at = i; }, look, backOf, canGo, tap,
   };
 }

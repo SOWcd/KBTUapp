@@ -1,5 +1,6 @@
 <script lang="ts">
   // A day is one card, one timeline: events and the optional timetable's classes by start time.
+  import ListHero from './ListHero.svelte';
   import ListRating from './ListRating.svelte';
   import ListRows from './ListRows.svelte';
   import { createListDays } from './listDays.svelte';
@@ -81,7 +82,7 @@
 
   const featured = $derived(data.posts.find((p) => p.featured));
   const shown = $derived(data.events.filter((e) => e.status !== 'cancelled'));
-  const timeline = createListDays(() => now, () => hero.placed);
+  const timeline = createListDays(() => now);
   const showClasses = $derived(timeline.showClasses), classWeek = $derived(timeline.classWeek);
   const filtering = $derived(timeline.filtering), days = $derived(timeline.days), shownDays = $derived(timeline.shownDays);
   const galleryAt = $derived(timeline.galleryAt), castIn = $derived(timeline.castIn);
@@ -234,7 +235,7 @@
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
-      <m.default {searching} {cards} {now} {days} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
+      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
         seen={hero.seen} head={intro} {circles} />
     {/await}
   {:else if fresh}
@@ -279,10 +280,7 @@
   {/if}
 
   {#if cards.length && !fresh}
-    <!-- The old look is optional; its card's code belongs with that look, outside the start bundle. -->
-    {#await import('./ListHero.svelte') then m}
-      <m.default {cards} {now} atCard={hero.atCard} {look} {backOf} {canGo} {tap} seen={hero.seen} {status} />
-    {/await}
+    <ListHero {cards} {now} atCard={hero.atCard} {look} {backOf} {canGo} {tap} seen={hero.seen} {status} />
   {/if}
 
   <ListRating {now} />
