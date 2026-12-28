@@ -10,8 +10,7 @@
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
-  import { onMount, untrack } from 'svelte';
-  import { flip } from 'svelte/animate';
+  import { onMount, tick, untrack } from 'svelte';
   import { fly } from 'svelte/transition';
   import type { Org, OrgCategory, Post } from '../../lib/api';
   import { api } from '../../lib/api';
@@ -45,6 +44,7 @@
   import SearchField from '../../ui/SearchField.svelte';
   import Section from '../../ui/Section.svelte';
   import { calm } from '../../ui/fold';
+  import { motion } from '../../ui/motion';
   import ClubBadges from './ClubBadges.svelte';
   import { hand, rank, type Dealt } from './deal';
 
@@ -100,8 +100,18 @@
   const castAt = $derived(new Map(castings.map((p) => [p.org.id, p])));
   const ranked = $derived(rank(data.orgs, new Set(likes), new Set(no), data.events, now, new Set(castAt.keys())));
   const dealt = $derived(hand(ranked, turn));
-  const like = (c: OrgCategory) => { likes = likes.includes(c) ? likes.filter((x) => x !== c) : [...likes, c]; keep('kbtu.cla.likes', likes); turn = 0; haptic.select(); };
-  const pass = (o: Org) => { no = [...no, o.id]; keep('kbtu.cla.no', no); };
+  // the cards that stay go to their new places (Svelte's animate: does the same, but its code lands in the start bundle)
+  let deck = $state<HTMLElement>();
+  async function glide() {
+    const was = new Map([...(deck?.children ?? [])].map((c) => [c, (c as HTMLElement).offsetTop]));
+    await tick();
+    if (!still) for (const [c, top] of was) {
+      const dy = top - (c as HTMLElement).offsetTop;
+      if (c.isConnected && dy) c.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 320, easing: motion().easeSpring });
+    }
+  }
+  const like = (c: OrgCategory) => { likes = likes.includes(c) ? likes.filter((x) => x !== c) : [...likes, c]; keep('kbtu.cla.likes', likes); turn = 0; haptic.select(); void glide(); };
+  const pass = (o: Org) => { no = [...no, o.id]; keep('kbtu.cla.no', no); void glide(); };
   const again = () => { no = []; keep('kbtu.cla.no', no); turn = 0; };
   const story = (p: Post) => sheets.stories([{ org: p.org, items: [{ post: p }], unread: false, cast: false }], 0);
   const casting = (p: Post) => [t('casting.offline'), castingStatus(p.casting!), p.casting!.place].filter(Boolean).join(' · ');
@@ -204,12 +214,12 @@
         {:else if !data.orgs.length}
           <EmptyState title={cw('cla.none')} action={{ label: t('create.button'), onclick: newClub }} />
         {:else if dealt.length}
-          <ol class="hand">
+          <ol class="hand" bind:this={deck}>
             {#each dealt as d, i (d.o.id)}
               {@const o = d.o}
               {@const cast = d.why === 'cast' ? castAt.get(o.id) : undefined}
               {@const kind = i ? 'neutral' : 'primary'}
-              <li class="deal" animate:flip={{ duration: still ? 0 : 320 }} in:fly={arrive(i)}>
+              <li class="deal" in:fly={arrive(i)}>
                 <button class="open" onpointerdown={(ev) => touchAhead(ev, () => prefetchClub(o.id))} onclick={(ev) => { riseFrom(ev.currentTarget.parentElement); void sheets.club(o.id); }}>
                   <span class="who">
                     <OrgLogo org={o} size={52} />
