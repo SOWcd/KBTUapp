@@ -11,6 +11,7 @@ import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
 import forumWords from '../src/lib/i18n/forumb.ru';
 import { RU_SPOTS } from '../src/lib/i18n/spots';
+import { cases as onceCases, seedOnce, SMP } from './oneEventOnce';
 
 const ru = { ...main, ...clubWords };
 
@@ -91,6 +92,24 @@ const ali = async (open: (who: 'Ali') => Promise<Phone>) => settled(await open('
 test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
+
+// Review-only phone pictures: the exact single-event repro, two events, and the day of the event. They can also
+// run against the base build to make the left side of the before/after sheet; assertions live in one-event-once.spec.
+for (const scenario of onceCases.filter((c) => c.name !== 'tomorrow')) {
+  for (const width of [375, 320]) test.describe(`one event once pictures: ${scenario.name} ${width}`, () => {
+    test.use({ qaArgs: ['--now', String(scenario.now)], viewport: { width, height: 812 } });
+    test('Afisha placement', async ({ open, page, qa }, info) => {
+      await seedOnce(qa, page, scenario);
+      const p = await open('Ali', { platform: 'ios', now: scenario.now });
+      await page.bringToFront();
+      await expect(page.locator('.tab.home .page').getByText(SMP, { exact: true }).first()).toBeVisible();
+      await expect(page.locator('.t26')).toBeAttached();
+      await page.clock.fastForward(5000);
+      await p.look(`one event once ${scenario.name} ${width}`);
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/one-event-once-${scenario.name}-${width}-${info.project.name}.png`, animations: 'disabled' });
+    });
+  });
+}
 
 // the day's cards page sideways: the forum's warmest post of the day, swiped to
 test('Afisha, the forum card', async ({ open }) => {
@@ -925,7 +944,7 @@ for (const v of ['poster', 'clean'] as const) {
   test(`Soon, look ${v}`, async ({ open }, info) => {
     const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
     const head = p.page.getByRole('heading', { name: tr('studio.upcoming'), exact: true });
-    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await expect(head, 'all held events already have a Today card or a dated row').toHaveCount(0);
     await p.page.clock.fastForward(5000);
     await looked(p, `soon-${v}`, info);
   });

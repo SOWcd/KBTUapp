@@ -28,6 +28,7 @@
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
   import { variant } from '../../lib/variant';
+  import { remainingEvents } from './todayEvents';
   import Badge from '../../ds/Badge.svelte';
   import Cover from '../../ds/Cover.svelte';
   import Button from '../../ds/Button.svelte';
@@ -42,14 +43,16 @@
   type Pic = { url: string; thumb: string; w?: number; h?: number; focus?: [number, number] | null };
   type Props = {
     searching: boolean; cards: Card[]; now: number;
-    /** the events ahead or on, soonest first; my tickets but the lead's */
+    /** The complete dated list, not only its first rendered days. */
+    days: { items: { key: string; e?: EventCard }[] }[];
+    /** The events ahead or on, soonest first; my nearby tickets absent from every Today card. */
     events: EventCard[]; tickets: EventCard[]; askSched: boolean;
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
     canGo: (e: EventCard) => boolean; tap: (c: Card) => void;
     /** the card in view changed (a show counts for it alone) */
     seen: (i: number) => void; head: Snippet; circles: Snippet;
   };
-  let { searching, cards, now, events, tickets, askSched, look, backOf, canGo, tap, seen, head, circles }: Props = $props();
+  let { searching, cards, now, days, events, tickets, askSched, look, backOf, canGo, tap, seen, head, circles }: Props = $props();
 
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // a line's first letter ("tomorrow · 18:30" leads its card)
   const when = (e: EventCard) => `${soon(e.startsAt, now)} · ${multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)}`;
@@ -76,7 +79,6 @@
       meta: f ? String(f.hearts + f.reactions.reduce((n, r) => n + r.n, 0)) : x.by, sub: '', face: undefined, icon: f ? 'heart' as const : undefined,
       room: x.room, read: !x.room, open: () => x.open() };
   }));
-  const leadId = $derived(views[0]?.e?.id ?? null);
   let at = $state(0); // the card in view (the dots)
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
@@ -88,11 +90,12 @@
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   // my finals, one tap, in their days only (after week 15 to the last exam)
   const finals = $derived(myFinals(now));
-  const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
+  const remaining = $derived(remainingEvents(events, days, cards, tickets));
+  const live = $derived(remaining.filter((e) => e.startsAt <= now).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
   const soonLook = variant('soon');
-  const ahead = $derived(events.filter((e) => e.startsAt > now && e.id !== leadId).slice(0, 8));
+  const ahead = $derived(remaining.filter((e) => e.startsAt > now).slice(0, 8));
 
 </script>
 
