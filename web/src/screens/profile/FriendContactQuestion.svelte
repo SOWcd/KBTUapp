@@ -35,5 +35,5 @@
 
 <style>
   .question { margin: 0; padding: var(--s-4) var(--s-4) var(--s-1); font: var(--type-body); }
-  .answers { display: flex; gap: var(--s-2); padding: var(--s-3); }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); padding: var(--s-3); }
 </style>

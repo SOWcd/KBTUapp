@@ -60,6 +60,7 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
     const question = bota.page.getByRole('dialog', { name: s('cap.person') });
     await expect(question.getByRole('button', { name: s('inv.toButton'), exact: true })).toBeVisible();
     await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeVisible();
+    for (const key of ['fr.writeYes', 'fr.writeNo'] as const) await expect(question.getByRole('button', { name: s(key), exact: true })).toBeInViewport({ ratio: 1 });
     await save(bota, 'question');
     await question.getByRole('button', { name: s('fr.writeYes'), exact: true }).click();
     await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeHidden();
