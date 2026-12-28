@@ -115,7 +115,7 @@ it.each(['account-failed', 'different-account', 'guest', 'school', 'role'])('dis
   const student = { ...me.student!, school: 'SITE', course: 2 };
   session.me = null; session.boardKnown = false; tg.initData = 'signed-launch';
   chats.mockResolvedValueOnce({ all: [{ id: 91 }], forYou: [], student: { school: 'SITE', course: 2 },
-    ...(change === 'role' ? { pending: [] } : {}) } as Chats);
+    ...(change === 'role' ? { pending: [] } : {}) } as unknown as Chats);
   try {
     const loading = loadChats(false, account.promise);
     expect(chats).toHaveBeenCalledOnce();
