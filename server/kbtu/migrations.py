@@ -1420,9 +1420,9 @@ MIGRATIONS: list[tuple[int, str]] = [
       official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
       hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
     ) STRICT;
-    CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, id);
-    CREATE INDEX spring_options_page ON spring_options (term, hidden, id);
-    CREATE INDEX spring_options_author ON spring_options (author_id, created_at);
+    CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, official DESC, id);
+    CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
+    CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
     CREATE TABLE spring_reports (
       option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1436,6 +1436,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       subjects TEXT NOT NULL CHECK (json_valid(subjects)),
       main TEXT NOT NULL CHECK (json_valid(main)),
       spare TEXT NOT NULL CHECK (json_valid(spare)),
+      revision INTEGER NOT NULL DEFAULT 1,
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, term)
     ) STRICT, WITHOUT ROWID;
@@ -1445,7 +1446,6 @@ MIGRATIONS: list[tuple[int, str]] = [
       at INTEGER NOT NULL
     ) STRICT;
     ALTER TABLE schedule_classes ADD COLUMN exact_end INTEGER NOT NULL DEFAULT 0;
-    CREATE INDEX schedule_classes_term ON schedule_classes (user_id, term);
     """),
 ]
 

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import admin_spring, app, config, logic, portal
 from kbtu.logic import spring
+from helpers import delete_now
 from test_core import BOT, env, login, set_clock, tma  # noqa: F401
 
 TERM = '2027-spring'
@@ -20,13 +21,13 @@ TERM = '2027-spring'
 
 def option(code='MATH101', group='A', *, day=1, begins='09:00', ends='10:00'):
     return {'term': TERM, 'code': code, 'subject': 'Imaginary Algebra', 'group': group, 'consent': spring.CONSENT,
-            'meetings': [{'weekday': day, 'begins': begins, 'ends': ends, 'kind': 'lecture', 'room': '305', 'teacher': 'Teacher Example'}]}
+            'meetings': [{'weekday': day, 'begins': begins, 'ends': ends, 'kind': 'lecture', 'room': '305'}]}
 
 
 @pytest.fixture
 def enabled(env, monkeypatch):
     _, cfg = env
-    set_clock(monkeypatch, lambda: int(dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc).timestamp()))
+    set_clock(monkeypatch, lambda: int(dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc).timestamp()))
     path = Path(cfg.db_path).with_name('subjects.json')
     path.write_text(json.dumps({'subjects': [{'id': code, 'codes': [code], 'names': {'en': title}}
                                            for code, title in [('MATH101', 'Catalogue Algebra'), ('CS101', 'Catalogue Computing')]]}))
@@ -40,14 +41,15 @@ def add(c, payload=None, user=10):
 
 
 def save(c, ids, *, subjects=None, spare=None, user=10):
+    revision = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(user)).json()['revision']
     return c.put('/api/spring/plan', params={'term': TERM}, headers=tma(user),
-                 json={'subjects': subjects or ['MATH101'], 'main': ids, 'spare': spare or [], 'consent': spring.CONSENT})
+                 json={'revision': revision, 'subjects': subjects or ['MATH101'], 'main': ids, 'spare': spare or [], 'consent': spring.CONSENT})
 
 
 def test_add_duplicate_group_and_no_author(enabled, con):
     c, _ = enabled
-    first = login(c, 10, 'ali')
-    login(c, 20, 'bob')
+    first = login(c, 10, 'student10')
+    login(c, 20, 'student20')
     body = option()
     body['meetings'].append({**body['meetings'][0], 'kind': 'practice', 'weekday': 3})
     r = add(c, body)
@@ -57,19 +59,18 @@ def test_add_duplicate_group_and_no_author(enabled, con):
     again = copy.deepcopy(body)
     again.update(code='math101', group=' a ', subject='Alternate wording')
     again['meetings'].reverse()
-    again['meetings'][0]['teacher'] = 'teacher example'
     duplicate = add(c, again, 20).json()
     assert duplicate == {'created': False, 'option': got['option']}
     assert con.execute('SELECT author_id FROM spring_options').fetchone()[0] == first['id']
     listed = c.get('/api/spring/options', params={'term': TERM}, headers=tma(20)).json()
     assert listed == {'options': [got['option']], 'next': None}
-    assert set(got['option']) == {'id', 'term', 'code', 'subject', 'group', 'meetings'}
+    assert set(got['option']) == {'id', 'term', 'code', 'subject', 'group', 'meetings', 'official'}
     assert c.get('/api/spring/options', params={'term': TERM, 'code': 'OTHER'}, headers=tma(20)).json()['options'] == []
 
 
 def test_wrong_distinct_people_hide_and_cannot_repost(enabled, con):
     c, _ = enabled
-    for tg, name in [(10, 'ali'), (20, 'bob'), (30, 'cat'), (40, 'dan')]:
+    for tg, name in [(10, 'student10'), (20, 'student20'), (30, 'student30'), (40, 'student40')]:
         login(c, tg, name)
     oid = add(c).json()['option']['id']
     def report(tg):
@@ -86,8 +87,8 @@ def test_wrong_distinct_people_hide_and_cannot_repost(enabled, con):
 
 def test_caps_rolling_day_and_idempotency(enabled, con, monkeypatch):
     c, _ = enabled
-    login(c, 10, 'ali')
-    login(c, 20, 'bob')
+    login(c, 10, 'student10')
+    login(c, 20, 'student20')
     monkeypatch.setattr(spring, 'ADD_DAY', 2)
     monkeypatch.setattr(spring, 'REPORT_DAY', 1)
     a, b = add(c).json()['option']['id'], add(c, option(group='B', day=2)).json()['option']['id']
@@ -116,7 +117,7 @@ def test_off_absent_before_auth_or_body(env):
 def test_guest_manual_student_and_consent(enabled, con):
     c, _ = enabled
     assert add(c).json()['error'] == 'need_student'
-    me = login(c, 10, 'ali')
+    me = login(c, 10, 'student10')
     body = option()
     del body['consent']
     assert add(c, body).json() == {'error': 'forbidden', 'message': 'spring_consent'}
@@ -134,28 +135,26 @@ def test_guest_manual_student_and_consent(enabled, con):
 ])
 def test_bad_fields(enabled, change):
     c, _ = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     assert add(c, option() | change).status_code == 400
 
 
 @pytest.mark.parametrize('change', [
     {'weekday': True}, {'weekday': 7}, {'begins': '24:00'}, {'ends': '09:00'}, {'kind': 'seminar'},
-    {'room': 'x' * 41}, {'teacher': 'x' * 101}, {'teacher': 'teacher@example.test'}, {'teacher': 'example.com'}, {'teacher': 't.me'}, {'teacher': 'https://example.test'},
-    {'teacher': '+77000000000'}, {'teacher': 'Teacher\u200bExample'}, {'teacher': None},
+    {'room': 'x' * 41}, {'teacher': 'Official instructor'}, {'teacher': ''}, {'teacher': None},
 ])
 def test_bad_meeting_fields(enabled, change):
     c, _ = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     body = option()
     body['meetings'][0].update(change)
     assert add(c, body).status_code == 400
 
 
-def test_plan_main_spare_private_whole_groups_and_apply(enabled, con, monkeypatch):
+def test_plan_main_spare_private_whole_groups_and_apply(enabled, con):
     c, _ = enabled
-    uid = login(c, 10, 'ali')['id']
-    login(c, 20, 'bob')
-    fall = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
+    uid = login(c, 10, 'student10')['id']
+    login(c, 20, 'student20')
     body = option()
     body['meetings'].append({**body['meetings'][0], 'kind': 'practice', 'weekday': 3})
     a = add(c, body).json()['option']['id']
@@ -166,23 +165,14 @@ def test_plan_main_spare_private_whole_groups_and_apply(enabled, con, monkeypatc
     assert response.json()['spare'] == [spare, b]
     assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()['main'] == []
     apply = lambda body: c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': response.json()['review'], **body})
-    assert apply({}).json() == {'applied': True, 'term': TERM, 'classes': 3}
-    assert [tuple(r) for r in con.execute("SELECT * FROM schedule_classes WHERE user_id = ? AND term = '2026-fall'", (uid,))] == fall
-    assert c.get('/api/me/schedule', headers=tma(10)).json()[0]['subject'] == 'Calculus'
     conflict = apply({})
-    assert conflict.status_code == 409 and conflict.json()['message'] == 'replace_spring'
+    assert conflict.status_code == 409 and conflict.json()['message'] == 'replace_week'
     token = conflict.json()['replace']
-    con.execute("UPDATE schedule_classes SET room = '306' WHERE user_id = ? AND term = ?", (uid, TERM))
+    con.execute("UPDATE schedule_classes SET room = '306' WHERE user_id = ?", (uid,))
     assert apply({'replace': token}).status_code == 409
     state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
-    assert apply({'replace': state['replace']}).status_code == 200
-    assert con.execute('SELECT COUNT(*) FROM schedule_classes WHERE user_id = ? AND term = ?', (uid, TERM)).fetchone()[0] == 3
-    # An explicitly selected fall update must replace fall and preserve the prepared spring rows.
-    result = logic.save_schedule(con, uid, [portal.Lesson(1, '08:00', '09:00', 'Fall update', 'lecture', '101', None)], term='2026-fall', pick=True)
-    assert not result.get('old')
-    assert con.execute("SELECT subject FROM schedule_classes WHERE user_id = ? AND term = '2026-fall'", (uid,)).fetchone()[0] == 'Fall update'
-    assert con.execute('SELECT COUNT(*) FROM schedule_classes WHERE user_id = ? AND term = ?', (uid, TERM)).fetchone()[0] == 3
-    set_clock(monkeypatch, lambda: int(dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc).timestamp()))
+    assert apply({'replace': state['replace']}).json() == {'applied': True, 'term': TERM, 'classes': 3}
+    assert con.execute('SELECT COUNT(*) FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()[0] == 3
     week = c.get('/api/me/schedule', headers=tma(10)).json()
     assert len(week) == 3 and {x['term'] for x in week} == {TERM}
     assert next(x for x in week if x['weekday'] == 1 and x['begins'] == '09:00')['ends'] == '10:00'
@@ -190,7 +180,7 @@ def test_plan_main_spare_private_whole_groups_and_apply(enabled, con, monkeypatc
 
 def test_plan_rejects_clashes_missing_groups_and_hidden_apply(enabled, con):
     c, _ = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     a = add(c).json()['option']['id']
     b = add(c, option('CS101')).json()['option']['id']
     r = save(c, [a, b], subjects=['MATH101', 'CS101'])
@@ -207,8 +197,8 @@ def test_plan_rejects_clashes_missing_groups_and_hidden_apply(enabled, con):
 
 def test_account_export_erasure_and_retention(enabled, con, monkeypatch):
     c, _ = enabled
-    uid = login(c, 10, 'ali')['id']
-    other = login(c, 20, 'bob')['id']
+    uid = login(c, 10, 'student10')['id']
+    other = login(c, 20, 'student20')['id']
     a = add(c).json()['option']['id']
     b = add(c, option('CS101', day=2), 20).json()['option']['id']
     assert save(c, [a]).status_code == 200
@@ -233,7 +223,7 @@ def test_account_export_erasure_and_retention(enabled, con, monkeypatch):
 
 def test_official_import_dry_run_atomic_and_same_table(enabled, con, tmp_path):
     c, cfg = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     path = tmp_path / 'official.json'
     body = option()
     body.pop('consent')
@@ -255,15 +245,15 @@ def test_official_import_dry_run_atomic_and_same_table(enabled, con, tmp_path):
 
 def test_apply_requires_the_main_plan_that_was_reviewed(enabled, con):
     c, _ = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     a = add(c).json()['option']['id']
     b = add(c, option(group='B', day=2)).json()['option']['id']
     first = save(c, [a]).json()
     second = save(c, [b]).json()
     response = c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': first['review']})
     assert response.status_code == 409 and response.json()['message'] == 'review_plan'
-    assert not con.execute('SELECT 1 FROM schedule_classes WHERE term = ?', (TERM,)).fetchone()
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': second['review']}).status_code == 200
+    assert con.execute('SELECT subject FROM schedule_classes').fetchone()[0] == 'Calculus'
+    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': second['review'], 'replace': second['replace']}).status_code == 200
 
 
 def test_switch_requires_exact_opt_in(monkeypatch):
@@ -282,7 +272,7 @@ def test_duplicate_has_one_row_under_competing_connections(enabled, con):
     from concurrent.futures import ThreadPoolExecutor
     from kbtu import db
     c, cfg = enabled
-    users = [login(c, tg, name)['id'] for tg, name in [(10, 'ali'), (20, 'bob')]]
+    users = [login(c, tg, name)['id'] for tg, name in [(10, 'student10'), (20, 'student20')]]
     def submit(uid):
         connection = db.connect(cfg.db_path)
         try:
@@ -298,35 +288,20 @@ def test_duplicate_has_one_row_under_competing_connections(enabled, con):
 
 def test_empty_selection_and_plan_bounds(enabled):
     c, _ = enabled
-    login(c, 10, 'ali')
+    login(c, 10, 'student10')
     for subjects, main, spare in [(['A'] * 9, [], []), (['A', 'A'], [], []), (['A'], [True], []), ([], [], [1])]:
         r = c.put('/api/spring/plan', params={'term': TERM}, headers=tma(10),
-                  json={'subjects': subjects, 'main': main, 'spare': spare, 'consent': spring.CONSENT})
+                  json={'subjects': subjects, 'main': main, 'spare': spare, 'consent': spring.CONSENT, 'revision': 0})
         assert r.status_code in (400, 409)
     assert c.put('/api/spring/plan', params={'term': TERM}, headers=tma(10),
-                 json={'subjects': [], 'main': [], 'spare': [], 'consent': spring.CONSENT}).status_code == 200
+                 json={'subjects': [], 'main': [], 'spare': [], 'consent': spring.CONSENT, 'revision': 0}).status_code == 200
     assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={}).json()['message'] == 'main'
-
-
-def test_undated_fall_page_matches_its_term_beside_spring(enabled, con, monkeypatch):
-    c, _ = enabled
-    uid = login(c, 10, 'ali')['id']
-    fall = [portal.Lesson(1, '09:00', '09:50', 'Calculus', 'lecture', '305', None, 'MATH101')]
-    oid = add(c, option(day=3)).json()['option']['id']
-    saved = save(c, [oid]).json()
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': saved['review']}).status_code == 200
-    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ? AND term = ?', (uid, TERM))]
-    set_clock(monkeypatch, lambda: int(dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc).timestamp()))
-    of, other = logic.week_terms(con, uid, [], fall)
-    assert of == '2026-fall'
-    logic.save_schedule(con, uid, fall, term=of, other=other)
-    assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ? AND term = ?', (uid, TERM))] == before
 
 
 def test_apply_rejects_past_term_without_writes(enabled, con, monkeypatch):
     from kbtu.logic.account import schedules
     c, _ = enabled
-    uid = login(c, 10, 'ali')['id']
+    uid = login(c, 10, 'student10')['id']
     oid = add(c).json()['option']['id']
     plan = save(c, [oid]).json()
     before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
@@ -334,26 +309,6 @@ def test_apply_rejects_past_term_without_writes(enabled, con, monkeypatch):
     r = c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': plan['review']})
     assert r.status_code == 409 and r.json()['message'] == 'term'
     assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))] == before
-
-
-@pytest.mark.parametrize('dates', [[], ['2026-12-28'], ['2027-01-11']])
-def test_changed_autumn_page_in_january_preserves_both_terms_with_switch_off(enabled, con, monkeypatch, dates):
-    c, cfg = enabled
-    uid = login(c, 10, 'student')['id']
-    oid = add(c, option(day=3)).json()['option']['id']
-    state = save(c, [oid]).json()
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review']}).status_code == 200
-    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes ORDER BY id')]
-    set_clock(monkeypatch, lambda: int(dt.datetime(2027, 1, 2, tzinfo=dt.timezone.utc).timestamp()))
-    changed = [portal.Lesson(1, '09:00', '09:50', 'Calculus', 'lecture', '306', None, 'MATH101')]
-    with TestClient(app.create(dataclasses.replace(cfg, enable_spring_builder=False))) as off:
-        assert off.get('/api/spring/plan', headers=tma(10)).status_code == 404
-        term, other = logic.week_terms(con, uid, dates, changed)
-        assert other is not None
-        assert logic.save_schedule(con, uid, changed, term=term, other=other) == {'old': True}
-        assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes ORDER BY id')] == before
-        assert not logic.save_schedule(con, uid, changed, term='2026-fall', other=TERM, pick=True).get('old')
-        assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE term = ?', (TERM,))] == [r for r in before if r[-2] == TERM]
 
 
 def test_legacy_match_never_overrides_dated_spring_page(env, con, monkeypatch):
@@ -367,25 +322,6 @@ def test_legacy_match_never_overrides_dated_spring_page(env, con, monkeypatch):
     assert {r[0] for r in con.execute('SELECT term FROM schedule_classes WHERE user_id = ?', (uid,))} == {TERM}
 
 
-@pytest.mark.parametrize('other', [None, '2026-fall'])
-def test_upload_rechecks_both_terms_under_write_lock(enabled, con, monkeypatch, other):
-    from contextlib import contextmanager
-    from kbtu.logic.account import schedules
-    c, _ = enabled
-    uid = login(c, 10, 'student')['id']
-    set_clock(monkeypatch, lambda: int(dt.datetime(2027, 1, 2, tzinfo=dt.timezone.utc).timestamp()))
-    real_tx = schedules.tx
-    @contextmanager
-    def concurrent_save(connection):
-        connection.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, term, exact_end) VALUES (?, 3, '11:00', '12:00', 'Prepared', ?, 1)", (uid, TERM))
-        with real_tx(connection):
-            yield
-    monkeypatch.setattr(schedules, 'tx', concurrent_save)
-    changed = [portal.Lesson(1, '09:00', '09:50', 'Calculus', 'lecture', '306', None)]
-    assert schedules.save_schedule(con, uid, changed, term=TERM, other=other) == {'old': True}
-    assert {(r['term'], r['room']) for r in con.execute('SELECT * FROM schedule_classes')} == {('2026-fall', '305'), (TERM, None)}
-
-
 def test_legacy_destination_requires_confirmation_and_is_replaced(enabled, con, monkeypatch):
     c, _ = enabled
     uid = login(c, 10, 'student')['id']
@@ -396,7 +332,7 @@ def test_legacy_destination_requires_confirmation_and_is_replaced(enabled, con, 
     state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
     assert state['replace']
     apply = lambda token: c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review'], 'replace': token})
-    assert apply(None).json()['message'] == 'replace_spring'
+    assert apply(None).json()['message'] == 'replace_week'
     con.execute("UPDATE schedule_classes SET room = '307' WHERE user_id = ?", (uid,))
     assert apply(state['replace']).status_code == 409
     state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
@@ -415,22 +351,21 @@ def test_official_corrects_wording_keeps_plan_and_survives_author_deletion(enabl
     oid = add(c, body).json()['option']['id']
     assert save(c, [oid], user=20).status_code == 200
     before = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()
-    official = option(group='OFFICIAL')
-    official['group'] = 'G-1'
-    official['meetings'][0].update(room='401', teacher='University Teacher')
+    official = option()
+    official['meetings'][0].update(room='401', teacher='Official instructor')
     result = spring.import_official(con, [official], dry_run=False, subjects_file=cfg.subjects_file)
     assert result['update'] == 1 and result['create'] == 0
     row = con.execute('SELECT * FROM spring_options WHERE id = ?', (oid,)).fetchone()
-    assert row['official'] == 1 and row['author_id'] is None
-    assert add(c, option(group='G-1', day=5), user=20).json()['option']['id'] == oid
-    assert row['subject'] == 'Catalogue Algebra' and row['group_name'] == 'G-1'
+    assert row['official'] == 1 and row['author_id'] == author
+    assert add(c, option(day=5), user=20).json()['option']['id'] == oid
+    assert row['subject'] == 'Catalogue Algebra' and row['group_name'] == 'A'
     assert json.loads(row['meetings'])[0]['room'] == '401'
     logic.account.delete_me(con, logic.Viewer(author, 'user', True))
     state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()
     assert state['main'] == [oid] and state['invalid'] == [] and state['review'] != before['review']
     assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': before['review']}).json()['message'] == 'review_plan'
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': state['review']}).status_code == 200
-    assert add(c, body, user=20).json()['option']['group'] == 'G-1'
+    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': state['review'], 'replace': state['replace']}).status_code == 200
+    assert add(c, body, user=20).json()['option']['group'] == 'A'
 
 
 def test_reports_spare_official_and_cli_restores_student_entries(enabled, con):
@@ -457,7 +392,7 @@ def test_reports_spare_official_and_cli_restores_student_entries(enabled, con):
     assert con.execute('SELECT COUNT(*) FROM spring_reports').fetchone()[0] == 6
 
 
-@pytest.mark.parametrize('field,value', [('group', '@contact'), ('group', 'bad words here'), ('room', 'example.com'), ('room', '+77000000000')])
+@pytest.mark.parametrize('field,value', [('group', '@contact'), ('group', 'bad words here'), ('group', '123456-78901'), ('group', '123456-7'), ('room', 'example.com'), ('room', '+77000000000')])
 def test_public_labels_are_short_strict(enabled, field, value):
     c, _ = enabled
     login(c, 10, 'student')
@@ -492,7 +427,7 @@ def test_timetable_switch_blocks_destination_and_apply(enabled, con):
 
 
 @pytest.mark.parametrize('startup', [False, True])
-def test_overdue_erasure_before_export_or_startup_with_switch_off(enabled, con, monkeypatch, startup):
+def test_export_is_read_only_and_startup_erases_overdue_with_switch_off(enabled, con, monkeypatch, startup):
     c, cfg = enabled
     uid = login(c, 10, 'student')['id']
     login(c, 20, 'reader')
@@ -506,7 +441,8 @@ def test_overdue_erasure_before_export_or_startup_with_switch_off(enabled, con, 
     exported = admin_spring.run(con, cfg, ['spring', 'export', str(uid)])
     assert exported['options'] == exported['reports'] == exported['plans'] == []
     assert exported['consent']['version'] == spring.CONSENT
-    assert con.execute('SELECT COUNT(*) FROM spring_reports').fetchone()[0] == 0
+    assert con.execute('SELECT COUNT(*) FROM spring_reports').fetchone()[0] == (0 if startup else 1)
+    assert con.execute('SELECT COUNT(*) FROM spring_plans').fetchone()[0] == (0 if startup else 1)
 
 
 @pytest.mark.parametrize('write', ['add', 'report', 'plan', 'apply'])
@@ -520,7 +456,7 @@ def test_stale_verification_cannot_write_or_record_consent(enabled, con, write):
     operations = {
         'add': lambda: spring.add_option(con, stale, option(), subjects_file=cfg.subjects_file),
         'report': lambda: spring.wrong(con, stale, oid, {'consent': spring.CONSENT}),
-        'plan': lambda: spring.save_plan(con, stale, TERM, {'subjects': ['MATH101'], 'main': [oid], 'spare': [], 'consent': spring.CONSENT}),
+        'plan': lambda: spring.save_plan(con, stale, TERM, {'subjects': ['MATH101'], 'main': [oid], 'spare': [], 'consent': spring.CONSENT, 'revision': 0}),
         'apply': lambda: spring.apply(con, stale, TERM, {'consent': spring.CONSENT}),
     }
     with pytest.raises(logic.ApiError, match='need_student'):
@@ -571,14 +507,19 @@ def test_first_personal_plan_write_deletes_and_replays_with_switch_off(enabled, 
     c, cfg = enabled
     uid = login(c, 10, 'student')['id']
     assert c.put('/api/spring/plan', params={'term': TERM}, headers=tma(10),
-                 json={'subjects': [], 'main': [], 'spare': [], 'consent': spring.CONSENT}).status_code == 200
+                 json={'subjects': [], 'main': [], 'spare': [], 'consent': spring.CONSENT, 'revision': 0}).status_code == 200
     assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 0
+    created = con.execute('SELECT created_at FROM users WHERE id = ?', (uid,)).fetchone()[0]
     snapshot = Path(cfg.db_path).with_name('before-delete.db')  # beside deletions.log, as a restore puts it
     con.execute('VACUUM INTO ?', (str(snapshot),))
     off_cfg = dataclasses.replace(cfg, enable_spring_builder=False)
     with TestClient(app.create(off_cfg)) as off:
         assert off.get('/api/spring/export', headers=tma(10)).status_code == 404
-        logic.account.delete_me(con, logic.Viewer(uid, 'user', True))
+        delete_now(off, off_cfg, tma(10))
+        from kbtu.logic.account.journal import _deletion_hash, written_at
+        journal = Path(cfg.db_path).with_name('deletions.log')
+        key = _deletion_hash(journal.with_suffix('.salt').read_text().strip(), f'user:{uid}:{created}')
+        assert key in journal.read_text() and written_at(con, f'user:{uid}:{created}') > 0
         assert spring.export_account(con, uid) == {'options': [], 'reports': [], 'plans': [], 'consent': None}
     # Startup on a pre-deletion copy must replay that deletion even though nothing was ever applied.
     app.create(dataclasses.replace(off_cfg, db_path=str(snapshot)))
@@ -606,19 +547,6 @@ def test_import_refuses_to_merge_different_official_groups(enabled, con):
     assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()['main'] == [ids[1]]
 
 
-def test_import_joins_student_variants_and_keeps_both_saved_selections(enabled, con):
-    c, cfg = enabled
-    login(c, 10, 'student')
-    a = add(c).json()['option']['id']
-    b = add(c, option(day=2)).json()['option']['id']
-    assert save(c, [a], spare=[b]).status_code == 200
-    spring.import_official(con, [option(day=2)], dry_run=False, subjects_file=cfg.subjects_file)
-    state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
-    assert state['main'] == state['spare'] == [a] and state['invalid'] == []
-    assert state['options'][0]['meetings'][0]['weekday'] == 2
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review']}).status_code == 200
-
-
 def test_catalogue_filtered_and_unfiltered_paging(enabled, con):
     c, cfg = enabled
     login(c, 10, 'student')
@@ -634,59 +562,166 @@ def test_catalogue_filtered_and_unfiltered_paging(enabled, con):
     assert c.get('/api/spring/options', params={'term': TERM, 'code': 'MISSING'}, headers=tma(10)).json()['options'] == []
 
 
-@pytest.mark.parametrize('no_calendar', [False, True])
-def test_undated_page_with_two_terms_stays_ambiguous_without_adjacent_calendar(enabled, con, monkeypatch, no_calendar):
-    from kbtu.logic import assistant_campus
+
+
+@pytest.mark.parametrize('school,student_id,starts', [('SITE', '24B000001', '2027-01-08'), ('ISE', '24B000001', '2027-01-04'), ('ISE', '24M000001', '2027-01-11')])
+def test_apply_waits_for_own_term_and_replaces_legacy_week(enabled, con, monkeypatch, school, student_id, starts):
     c, _ = enabled
+    before_day = dt.date.fromisoformat(starts) - dt.timedelta(days=1)
+    clock = lambda day: int(dt.datetime.combine(day, dt.time(), dt.timezone.utc).timestamp()) - logic.core.TZ
+    set_clock(monkeypatch, lambda: clock(before_day))
     uid = login(c, 10, 'student')['id']
-    oid = add(c, option(day=3)).json()['option']['id']
+    con.execute('UPDATE students SET school = ?, student_id = ? WHERE user_id = ?', (school, student_id, uid))
+    con.execute('UPDATE schedule_classes SET term = NULL WHERE user_id = ?', (uid,))
+    oid = add(c).json()['option']['id']
     state = save(c, [oid]).json()
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review']}).status_code == 200
-    set_clock(monkeypatch, lambda: int(dt.datetime(2026, 11, 20, tzinfo=dt.timezone.utc).timestamp()))
-    if no_calendar:
-        monkeypatch.setattr(assistant_campus, 'my_terms', lambda s: [])
-    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes ORDER BY id')]
-    changed = [portal.Lesson(3, '09:00', '10:00', 'Catalogue Algebra', 'lecture', '306', None, 'MATH101')]
-    term, other = logic.week_terms(con, uid, [], changed)
-    assert other is not None
-    assert logic.save_schedule(con, uid, changed, term=term, other=other) == {'old': True}
-    assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes ORDER BY id')] == before
+    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
+    apply = lambda: c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review'], 'replace': state['replace']})
+    assert apply().json() == {'error': 'spring_not_started', 'message': '', 'from': starts}
+    assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json() == state
+    assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))] == before
+    set_clock(monkeypatch, lambda: clock(dt.date.fromisoformat(starts)))
+    assert apply().status_code == 200
+    assert [(r['term'], r['subject']) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))] == [(TERM, 'Catalogue Algebra')]
 
 
-def test_official_batch_slot_claims_win_over_student_labels(enabled, con):
+@pytest.mark.parametrize('switch', [False, True])
+def test_stale_bot_correction_cannot_remove_builder_week(enabled, con, monkeypatch, switch):
+    import asyncio
+    from types import SimpleNamespace
+    from kbtu import bot_dm
+    c, cfg = enabled
+    uid = login(c, 10, 'student')['id']
+    # Same place and instructor as the old course, but a different course title must start clean.
+    old_title = '\u0421\u0442\u0430\u0440\u044b\u0439'
+    con.execute("UPDATE schedule_classes SET subject = ?, names = ?, teacher = 'Official instructor' WHERE user_id = ?", (old_title, json.dumps({'ru': old_title}), uid))
+    official = option(ends='09:50')
+    official['meetings'][0]['teacher'] = 'Official instructor'
+    spring.import_official(con, [official], dry_run=False, subjects_file=cfg.subjects_file)
+    oid = con.execute('SELECT id FROM spring_options').fetchone()[0]
+    state = save(c, [oid]).json()
+    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review'], 'replace': state['replace']}).status_code == 200
+    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
+    assert con.execute('SELECT names FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()[0] is None
+    lessons = [portal.Lesson(1, '09:00', '09:50', 'Old course', 'lecture', '305', None)]
+    page = SimpleNamespace(name='', sid=None, lang='en', lessons=lessons, dates=lambda today: ['2026-11-02'])
+    monkeypatch.setattr(portal, 'page_html', lambda data: '')
+    monkeypatch.setattr(portal, 'parse', lambda html: page)
+    monkeypatch.setattr(portal, 'same_person', lambda *args: True)
+    monkeypatch.setattr(bot_dm, '_bot_room', lambda *args: True)
+    sent = []
+    class Http:
+        async def get(self, *args, **kwargs):
+            return SimpleNamespace(content=b'', json=lambda: {'result': {'file_path': 'F'}})
+    async def answer(cfg, http, body, *args):
+        sent.append(body)
+    async def quiet(*args, **kwargs):
+        return None
+    monkeypatch.setattr(bot_dm, '_tg', quiet)
+    monkeypatch.setattr(bot_dm, '_answer', answer)
+    file = {'message_id': 7, 'from': {'id': 10}, 'chat': {'id': 10, 'type': 'private'}, 'document': {'file_id': 'F', 'file_name': 'page.html'}}
+    asyncio.run(bot_dm._tapped(dataclasses.replace(cfg, enable_spring_builder=switch), Http(), con,
+                              {'id': 'q', 'from': {'id': 10}, 'data': 'st:2026-fall',
+                               'message': {'message_id': 8, 'chat': file['chat'], 'reply_to_message': file}}))
+    assert sent
+    assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))] == before
+
+
+def test_plan_save_rejects_stale_main_spare_and_subjects(enabled):
+    c, _ = enabled
+    login(c, 10, 'student')
+    a = add(c).json()['option']['id']
+    b = add(c, option(group='B', day=2)).json()['option']['id']
+    first = save(c, [a], spare=[b]).json()
+    newest = save(c, [b], spare=[a]).json()
+    response = c.put('/api/spring/plan', params={'term': TERM}, headers=tma(10),
+                     json={'subjects': [], 'main': [], 'spare': [], 'revision': first['revision']})
+    assert response.status_code == 409 and response.json()['message'] == 'plan_revision'
+    assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json() == newest
+
+
+def test_official_import_preserves_hidden_reports_and_course_quota(enabled, con):
+    c, cfg = enabled
+    uid = login(c, 10, 'student')['id']
+    login(c, 20, 'reader')
+    ids = [add(c, option(group=chr(65 + i), day=i + 1)).json()['option']['id'] for i in range(3)]
+    assert 'teacher' not in json.loads(con.execute('SELECT meetings FROM spring_options WHERE id = ?', (ids[0],)).fetchone()[0])[0]
+    assert c.post(f'/api/spring/options/{ids[0]}/wrong', headers=tma(20), json={'consent': spring.CONSENT}).status_code == 200
+    spring.moderation(con, ids[0], hidden=True)
+    official = option()
+    official['meetings'][0]['teacher'] = 'Official instructor'
+    spring.import_official(con, [official, option(group='B', day=2)], dry_run=False, subjects_file=cfg.subjects_file)
+    r = con.execute('SELECT * FROM spring_options WHERE id = ?', (ids[0],)).fetchone()
+    assert r['hidden'] and r['official'] and r['author_id'] == uid
+    assert con.execute('SELECT COUNT(*) FROM spring_reports').fetchone()[0] == 1
+    assert add(c, option(group='D', day=4)).status_code == 429
+    assert add(c, option('CS101', day=4)).status_code == 200
+    listed = c.get('/api/spring/options', params={'term': TERM}, headers=tma(10)).json()['options']
+    assert [o['official'] for o in listed] == [True, False, False]
+    spring.moderation(con, ids[0], hidden=False)
+    assert add(c).json()['option']['meetings'][0]['teacher'] == 'Official instructor'
+
+
+@pytest.mark.parametrize('variant', ['single_official', 'student_variants', 'different_label'])
+def test_ambiguous_official_file_leaves_ids_and_plans_unchanged(enabled, con, variant):
     c, cfg = enabled
     login(c, 10, 'student')
-    a = add(c, option(group='A')).json()['option']['id']
-    b = add(c, option(group='B', day=2)).json()['option']['id']
-    state = save(c, [a], spare=[b]).json()
-    batch = [option(group='A', day=2), option(group='B')]
-    dry = spring.import_official(con, batch, dry_run=True, subjects_file=cfg.subjects_file)
-    done = spring.import_official(con, batch, dry_run=False, subjects_file=cfg.subjects_file)
-    assert dry | {'dryRun': False} == done
-    after = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
-    assert after['main'] == [a] and after['spare'] == [b] and after['invalid'] == []
-    groups = {o['id']: o for o in after['options']}
-    assert groups[a]['group'] == 'B' and groups[a]['meetings'][0]['weekday'] == 1
-    assert groups[b]['group'] == 'A' and groups[b]['meetings'][0]['weekday'] == 2
-    assert after['review'] != state['review']
+    if variant == 'student_variants':
+        oid = add(c).json()['option']['id']
+        add(c, option(day=2))
+        batch = [option(day=2)]
+    else:
+        spring.import_official(con, [option()], dry_run=False, subjects_file=cfg.subjects_file)
+        oid = con.execute('SELECT id FROM spring_options').fetchone()[0]
+        batch = [option(day=2), option(group='B')] if variant == 'single_official' else [option(group='B')]
+    saved = save(c, [oid]).json()
+    before = [tuple(r) for r in con.execute('SELECT * FROM spring_options ORDER BY id')]
+    for dry in (True, False):
+        with pytest.raises(logic.ApiError, match='bad_input'):
+            spring.import_official(con, batch, dry_run=dry, subjects_file=cfg.subjects_file)
+    assert [tuple(r) for r in con.execute('SELECT * FROM spring_options ORDER BY id')] == before
+    assert c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json() == saved
 
 
-def test_student_variant_cannot_block_official_correction(enabled, con):
+@pytest.mark.parametrize('operation', ['add', 'plan', 'apply', 'import'])
+def test_cutoff_rechecked_after_waiting_for_writer(enabled, con, monkeypatch, operation):
+    from contextlib import contextmanager
     c, cfg = enabled
-    author = login(c, 10, 'author')['id']
-    login(c, 20, 'reader')
-    student = add(c, option(group='B', day=2)).json()['option']['id']
-    spring.import_official(con, [option(group='A')], dry_run=False, subjects_file=cfg.subjects_file)
-    official = con.execute('SELECT id FROM spring_options WHERE official = 1').fetchone()[0]
-    before = save(c, [official], spare=[student], user=20).json()
-    correction = [option(group='A', day=2)]
-    dry = spring.import_official(con, correction, dry_run=True, subjects_file=cfg.subjects_file)
-    done = spring.import_official(con, correction, dry_run=False, subjects_file=cfg.subjects_file)
-    assert dry | {'dryRun': False} == done
-    assert done['update'] == 1 and done['create'] == 0
-    after = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(20)).json()
-    assert after['main'] == after['spare'] == [official] and after['invalid'] == []
-    assert after['review'] != before['review']
-    logic.account.delete_me(con, logic.Viewer(author, 'user', True))
-    assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(20), json={'review': after['review']}).status_code == 200
-    assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 1
+    uid = login(c, 10, 'student')['id']
+    oid = add(c).json()['option']['id']
+    state = save(c, [oid]).json()
+    before = {table: [tuple(r) for r in con.execute(f'SELECT * FROM {table}')] for table in ('spring_options', 'spring_plans', 'spring_consents', 'schedule_classes')}
+    deadline = int(dt.datetime(2027, 7, 15, tzinfo=dt.timezone.utc).timestamp()) - logic.core.TZ
+    set_clock(monkeypatch, lambda: deadline - 1)
+    original = spring.tx
+    @contextmanager
+    def delayed(connection, **kwargs):
+        set_clock(monkeypatch, lambda: deadline)
+        with original(connection, **kwargs):
+            yield
+    monkeypatch.setattr(spring, 'tx', delayed)
+    viewer = logic.Viewer(uid, 'user', True)
+    operations = {
+        'add': lambda: spring.add_option(con, viewer, option(day=2), subjects_file=cfg.subjects_file),
+        'plan': lambda: spring.save_plan(con, viewer, TERM, state),
+        'apply': lambda: spring.apply(con, viewer, TERM, state),
+        'import': lambda: spring.import_official(con, [option(day=2)], dry_run=False, subjects_file=cfg.subjects_file),
+    }
+    with pytest.raises(logic.ApiError, match='bad_input'):
+        operations[operation]()
+    assert {table: [tuple(r) for r in con.execute(f'SELECT * FROM {table}')] for table in before} == before
+
+
+def test_official_id_and_precedence_require_same_kinds(enabled, con):
+    c, cfg = enabled
+    login(c, 10, 'student')
+    lecture, practice = option(), option()
+    practice['meetings'][0]['kind'] = 'practice'
+    spring.import_official(con, [lecture], dry_run=False, subjects_file=cfg.subjects_file)
+    first = add(c).json()['option']['id']
+    saved = save(c, [first]).json()
+    spring.import_official(con, [practice], dry_run=False, subjects_file=cfg.subjects_file)
+    second = add(c, practice).json()['option']['id']
+    assert second != first
+    state = c.get('/api/spring/plan', params={'term': TERM}, headers=tma(10)).json()
+    assert state == saved and state['options'][0]['meetings'][0]['kind'] == 'lecture'

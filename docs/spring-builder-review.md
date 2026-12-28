@@ -1,59 +1,51 @@
-# Spring builder round-two review fixes
+# Spring builder round three
 
-All fourteen findings are real; none is dismissed. Changes continue the existing work on
-`spring-a-server`, PR #1481. Keep the PR on hold and the builder switch off by default.
-No screens, images, published policy, global consent version or TypeScript were changed.
+PR #1481 remains on hold; switch off by default. No screens or published policy changes.
+The second review's findings are addressed below by removal or regression coverage written for CI.
+These are implementation closures, **not claims that tests passed**. Tests below are in
+`server/tests/test_spring.py`, except the existing solver suite.
 
-The table names regression tests written for CI, not results from local execution.
-Unless specified otherwise, tests are in `server/tests/test_spring.py`.
+| Finding | Closure and evidence |
+| --- | --- |
+| H1 — dated bot uploads | Removed two-term storage, selection and automatic refusal. Bot code and ordinary upload inference match `origin/main`; no second destination exists. Existing `test_schedule.py` exercises bot uploads and callbacks. |
+| H2 — stale correction deletes spring | Removed the second timetable. Applied rows' `exact_end` marker also prevents them being mistaken for the portal upload an old correction takes back. `test_stale_bot_correction_cannot_remove_builder_week` exercises the actual callback with switch off/on and identical slots. |
+| H3 — public catalogue abuse | No student teacher field or stored teacher value; only university imports supply it. Group/room labels allow at most six digits. Three new options per course/day; official provenance and ordering. `test_bad_meeting_fields`, `test_public_labels_are_short_strict`, `test_official_import_preserves_hidden_reports_and_course_quota`, `test_catalogue_filtered_and_unfiltered_paging`. Existing solver tests reject >12 options and bound search. |
+| M1 — deletion erases hidden week | Removed the hidden second week. Apply replaces all saved rows; existing deletion again erases exactly the one saved week. `test_plan_main_spare_private_whole_groups_and_apply`. |
+| M2 — legacy term rollover | No parallel spring rows before the student's switch day. Whole-week replacement includes null-term rows. `test_apply_waits_for_own_term_and_replaces_legacy_week` covers the preceding day and midnight for the student's calendar. |
+| M3 — inherited course title | Builder inserts fresh classes with no stored translations and never calls portal `_merge`. `test_stale_bot_correction_cannot_remove_builder_week` also replaces a differently titled Russian class sharing its place/instructor and checks fresh names. |
+| M4 — official ID redirected | IDs survive only for the same term/course/label/kinds; ambiguous existing or in-file claims reject the whole file. `test_ambiguous_official_file_leaves_ids_and_plans_unchanged`, `test_import_refuses_to_merge_different_official_groups`, `test_official_id_and_precedence_require_same_kinds`, `test_import_rejects_conflicting_duplicates_atomically`. |
+| M5 — import resets hiding/quota | Imports preserve hidden status, contribution links, timestamps and report rows. No variant deletion or promotion-driven quota reset. `test_official_import_preserves_hidden_reports_and_course_quota`. |
+| M6 — stale plan overwrites choices | Required expected revision covers every subjects/main/spare save; checked and incremented under the writer lock. `test_plan_save_rejects_stale_main_spare_and_subjects`. |
+| M7 — global export/import writes | Removed export sweep; account-scoped reads omit expired rows. Removed import merging/remapping entirely, so it performs zero plan rewrites rather than repeated passes. `test_export_is_read_only_and_startup_erases_overdue_with_switch_off`; official ID tests keep selections unchanged. |
+| M8 — restoration test lacks journal | Test now calls `helpers.delete_now`, checks the completed-deletion hash in the durable journal, then opens the snapshot while off. `test_first_personal_plan_write_deletes_and_replays_with_switch_off`. |
+| L1 — assistant discards academic titles | Removed the shared text filter and its obsolete test. Assistant brief matches main except exact builder ends; ordinary titles are unchanged. |
+| L2 — assistant misses hidden spring | Removed the state causing this: apply requires the student's current term and creates the only saved week. Assistant term selection matches main. Calendar-gate and whole-week apply tests cover the prerequisite. |
+| L3 — cutoff before writer wait | Contributions, plan saves and apply revalidate inside the write; imports check inside the transaction and before each mutation. `test_cutoff_rechecked_after_waiting_for_writer`. Reports already validate inside their write. |
+| L4 — migration cost | Answered by owner: production has 2,394 rows for 193 students, none without a term. No additional measurement requested. Migration remains 368; the now-unneeded timetable term index is removed. |
 
-| Finding | What changed | Regression test(s) |
-| --- | --- | --- |
-| H1 | With two saved terms, automatic portal uploads refuse without writing, including dated pages. Explicit selection replaces only its destination. Both saved terms are rechecked under the transaction. Single-term import/correction behavior remains. | `test_changed_autumn_page_in_january_preserves_both_terms_with_switch_off` (undated, autumn dates, fresh spring dates); `test_upload_rechecks_both_terms_under_write_lock` (including no alternative term); `test_undated_page_with_two_terms_stays_ambiguous_without_adjacent_calendar` |
-| H2 | Official provenance and precedence; catalogue titles for known codes; descriptive edits cannot clone meeting slots. Imports correct existing IDs, clear authors, unhide, and rewrite merged main/spare references. A student variant cannot block an official correction; the official ID survives. Conflicting official identities reject atomically. | `test_official_corrects_wording_keeps_plan_and_survives_author_deletion`; `test_student_variant_cannot_block_official_correction`; `test_import_joins_student_variants_and_keeps_both_saved_selections`; `test_official_batch_slot_claims_win_over_student_labels`; `test_import_refuses_to_merge_different_official_groups` |
-| H3 | Student codes must exist in the configured subject catalogue; titles come from it. Short strict group/room forms and existing teacher validation constrain public text. Host moderation can hide/restore descriptions. The assistant's existing contact filter removes contacts from timetable fields before brief/allowlist construction. | `test_subject_must_be_known_and_uses_own_catalogue`; `test_public_labels_are_short_strict`; `test_bad_meeting_fields`; `test_reports_spare_official_and_cli_restores_student_entries`; `server/tests/test_assistant_facts.py::test_timetable_text_never_authorizes_assistant_contacts` |
-| H4 | Handoff places rollback boundary at the first personal write, including an empty saved plan/consent. Emergency shutdown keeps this image and disables the switch. New-image deletion and startup replay work while off. | `test_first_personal_plan_write_deletes_and_replays_with_switch_off`; `test_off_absent_before_auth_or_body` |
-| M1 | Null-term legacy rows cannot establish upload provenance; explicit page dates retain precedence. Display/cleanup still assign legacy rows to the current term. | `test_legacy_match_never_overrides_dated_spring_page` |
-| M2 | Replacement hashes and scoped deletion use the same destination-week selector, including legacy rows displayed in that term. | `test_legacy_destination_requires_confirmation_and_is_replaced` |
-| M3 | Reports cannot automatically hide official records. Host CLI provides review, hide and restore while off; saved plans become usable on restoration. | `test_reports_spare_official_and_cli_restores_student_entries` |
-| M4 | Account erasure clears authorship independently; shared descriptions and other students' selections persist until term cleanup. Review hashes exclude author metadata. Proposed policies explain retention and anonymity limits. | `test_account_export_erasure_and_retention`; `test_official_corrects_wording_keeps_plan_and_survives_author_deletion` |
-| M5 | Existing timetable middleware also gates plan reads/writes and apply. | `test_timetable_switch_blocks_destination_and_apply` |
-| M6 | Startup sweeps after deletion replay and before serving, including restored databases and switch-off. Exports and moderation sweep before reading. Term APIs close at the cutoff. Policy describes downtime honestly. | `test_overdue_erasure_before_export_or_startup_with_switch_off`; `test_account_export_erasure_and_retention` |
-| M7 | Existing current-verification and first-post Terms checks are reused. University staff placeholders are excluded. Feature consent errors use `spring_consent`, distinct from ordinary policy consent. | `test_stale_verification_cannot_write_or_record_consent` (all four writes); `test_staff_placeholders_and_first_post_terms`; `test_guest_manual_student_and_consent` |
-| L1 | Migration 368 removes the unnecessary added-column CHECK scan. No timetable rebuild/backfill; only the populated timetable index needs building. Full-database pre-migration backup remains. | `server/tests/test_migrations.py::test_spring_migration_preserves_two_hundred_timetables` (6,000 synthetic rows; functional, not a timing benchmark) |
-| L2 | Filtered/unfiltered catalogue queries are separate, with matching indexes. Private plan saves remain one bounded row without history; no speculative rate-counter mechanism added. | `test_catalogue_filtered_and_unfiltered_paging`; existing `test_empty_selection_and_plan_bounds` |
-| L3 | Duplicate JSON keys and conflicting duplicate identities/labels reject dry-run and write before mutation. Exact duplicates remain idempotent. | `test_import_rejects_conflicting_duplicates_atomically`; `test_official_import_dry_run_atomic_and_same_table` |
+The shared schedules/bot/assistant diff is limited to exact end times and the builder-only correction guard.
+University imports deliberately refuse ambiguous variants rather than merging them; there is no plan remapping
+or quota bookkeeping mechanism. Ordinary student behavior stays on main's path.
 
-## Migration and policy
+Policy proposals in English, Russian and Kazakh are under half their previous length by both characters and words.
+They match university-only teacher input, private links, operator access, erasure, read-only export and retention.
+They remain proposals; publication and the future consent screen are still required before enabling.
 
-For roughly 200 people's timetables, the populated-table work is an index over class rows:
-30 rows each would mean about 6,000 entries. This is illustrative, not a production row count.
-Four new tables start empty. Removing the added-column CHECK avoids its validation scan;
-there is no destructive rebuild. The existing whole-database backup may dominate time and disk.
-Production timing, available disk space and the 120-second startup grace margin remain unmeasured.
-
-`schema.current.sql` was regenerated from the frozen baseline and all migrations using SQLite
-and the same sqlite_master ordering as `tools/schema_dump.py`. The normal script could not
-load because the local Python lacks `httpx`; a standard-library-only generation supplied the artifact.
-No tests, type checks or builds were executed.
-
-Proposed clauses and in-feature consent in `server/kbtu/i18n/proposals/spring.{en,ru,kk}.html`
-cover the actual eligible audience, shared descriptions, private links, operators, moderation,
-author-link erasure, retained anonymous descriptions, July cleanup/startup restoration and assistant use.
-These files are proposals only; the published policy is unchanged. Approval and publication,
-and the future in-feature consent screen, remain prerequisites to enabling.
+Schema was regenerated from the baseline and migration SQL using the standard library and the generator's ordering.
+The normal `schema_dump.py` path could not load because this machine lacks `httpx`. This generated the schema only;
+no tests, type checks or builds ran.
 
 ## Review and unchecked work
 
-An adversarial second-agent static review required by AGENTS.md identified two remaining edges:
-a student blocking an official correction, and a second saved term appearing after an inference
-with no alternative term. Both were corrected with regression coverage as listed above. Final static re-review found no
-further blocking defect in the reviewed paths; this is not a substitute for CI.
+The required second-agent static privacy review found a same-label/different-kind official lookup mismatch;
+the lookup now uses the import's kind-aware identity and has regression coverage. Final static review found
+no further blocking defect after fixing the callback stub and translation regression setup.
 
-No local tests, type checks, builds, phone checks, screenshots or performance benchmarks ran.
-CI results for these edits are unavailable because the edits could not be committed or pushed.
-Git staging failed: the shared worktree metadata is read-only (`index.lock`). Fetch also failed
-on read-only `FETCH_HEAD`; a read-only remote lookup failed because GitHub DNS was unavailable.
-All edits remain in the requested folder and branch. No replacement checkout or PR was created.
-Local `origin/main` is `edd9cafa5` and ends at migration 367, so 368 is retained provisionally.
-Confirm the remote migration number and run/read CI before removing the PR's hold.
+Not checked locally: tests, type checks, builds, phone behavior, screenshots, solver frame time or production timing.
+No pictures changed. Live PR/CI access failed: the GitHub connector is not connected and the CLI cannot reach
+api.github.com. Git staging failed because shared worktree metadata is read-only (`index.lock`). All edits remain
+in the requested folder on `spring-a-server`; nothing was committed or pushed. Local `origin/main` remains
+`edd9cafa5` (migration 367); the live remote base and CI were not verified. Do not remove the PR's hold.
+
+The diff against local `origin/main` is smaller than the reviewed 1,960 additions / 31 deletions.
+The remaining shared schedule and assistant changes are shown directly by the user's requested diff command.

@@ -1958,6 +1958,7 @@ CREATE TABLE spring_plans (
       subjects TEXT NOT NULL CHECK (json_valid(subjects)),
       main TEXT NOT NULL CHECK (json_valid(main)),
       spare TEXT NOT NULL CHECK (json_valid(spare)),
+      revision INTEGER NOT NULL DEFAULT 1,
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, term)
     ) STRICT, WITHOUT ROWID;
@@ -2636,13 +2637,12 @@ CREATE INDEX santa_people_user ON santa_people (user_id);
 CREATE INDEX santa_sends_by_user ON santa_sends (user_id, at);
 CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
-CREATE INDEX schedule_classes_term ON schedule_classes (user_id, term);
 CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
-CREATE INDEX spring_options_author ON spring_options (author_id, created_at);
-CREATE INDEX spring_options_page ON spring_options (term, hidden, id);
-CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, id);
+CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
+CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
+CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, official DESC, id);
 CREATE INDEX spring_reports_user ON spring_reports (user_id, created_at);
 CREATE INDEX students_by_email ON students(lower(email));
 CREATE INDEX students_by_verified ON students(verified_at);

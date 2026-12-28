@@ -12,13 +12,12 @@ import json
 import re
 import unicodedata
 
-from .. import portal
 from ..db import tx
 from . import apple, core, subjects
 from .core import ApiError, Viewer, one, rows
 
 CONSENT = "spring1"
-ADD_DAY, REPORT_DAY, HIDE_AT = 24, 40, 3
+ADD_DAY, REPORT_DAY, HIDE_AT = 3, 40, 3
 MAX_SUBJECTS, MAX_MEETINGS = 8, 6
 
 
@@ -45,7 +44,7 @@ def _code(value) -> str:
 def term_name(value) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"20[0-9]{2}-spring", value):
         raise ApiError("bad_input", "term")
-    # Open from November before the term through July 14; startup, export and nightly sweeps erase overdue data.
+    # Open from November before the term through July 14; startup and nightly sweeps erase overdue data.
     today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date()
     year = int(value[:4])
     if not dt.date(year - 1, 11, 1) <= today < dt.date(year, 7, 15):
@@ -81,7 +80,7 @@ def clash(a: dict, b: dict) -> bool:
 def _label(value, *, room: bool = False) -> str:
     value = _text(value, 12, empty=room).upper()
     pattern = r"(?:[A-Z]?[0-9]{1,4}[A-Z]?(?:-[A-Z0-9]{1,4})?|ONLINE)?" if room else r"[A-Z0-9]{1,6}(?:[-/][A-Z0-9]{1,5})?"
-    if not re.fullmatch(pattern, value):
+    if not re.fullmatch(pattern, value) or sum(c.isdigit() for c in value) > 6:
         raise ApiError("bad_input", "room" if room else "group")
     return value
 
@@ -95,7 +94,7 @@ def _subject_names(path: str) -> dict[str, str]:
             for item in catalogue.values() for code in item["codes"]}
 
 
-def validate(body: dict) -> dict:
+def validate(body: dict, *, official: bool = False) -> dict:
     term, code = term_name(body.get("term")), _code(body.get("code"))
     subject, group = _text(body.get("subject"), 120), _label(body.get("group"))
     meetings = body.get("meetings")
@@ -103,7 +102,7 @@ def validate(body: dict) -> dict:
         raise ApiError("bad_input", "meetings")
     clean = []
     for m in meetings:
-        if not isinstance(m, dict) or set(m) != {"weekday", "begins", "ends", "kind", "room", "teacher"}:
+        if not isinstance(m, dict) or set(m) != ({"weekday", "begins", "ends", "kind", "room"} | ({"teacher"} if official and "teacher" in m else set())):
             raise ApiError("bad_input", "meeting")
         day, kind = m["weekday"], m["kind"]
         if type(day) is not int or not 1 <= day <= 6 or kind not in ("lecture", "practice", "lab"):
@@ -111,12 +110,9 @@ def validate(body: dict) -> dict:
         begins, ends = _time(m["begins"]), _time(m["ends"])
         if begins >= ends:
             raise ApiError("bad_input", "time")
-        teacher, room = _text(m["teacher"], 100, empty=True), _label(m["room"], room=True)
-        if teacher and (not any(c.isalpha() for c in teacher) or any(not (c.isalpha() or c in " .'-\u2019") for c in teacher)):
-            raise ApiError("bad_input", "teacher_name")
-        if any("." in token and not re.fullmatch(r"(?:[^\W\d_]\.)+", token) for token in teacher.split()):
-            raise ApiError("bad_input", "teacher_name")  # periods belong to initials, never domains or handles
-        item = dict(weekday=day, begins=begins, ends=ends, kind=kind, room=room, teacher=teacher)
+        item = dict(weekday=day, begins=begins, ends=ends, kind=kind, room=_label(m["room"], room=True))
+        if official and "teacher" in m:
+            item["teacher"] = _text(m["teacher"], 100, empty=True)
         if any(clash(item, x) for x in clean):
             raise ApiError("bad_input", "group_clash")
         clean.append(item)
@@ -132,7 +128,7 @@ def _identity(value: dict) -> str:
 
 def _shape(row) -> dict:
     return {"id": row["id"], "term": row["term"], "code": row["code"], "subject": row["subject"],
-            "group": row["group_name"], "meetings": json.loads(row["meetings"])}
+            "group": row["group_name"], "official": bool(row["official"]), "meetings": json.loads(row["meetings"])}
 
 
 def _insert(con, value: dict, author: int | None) -> tuple[int, bool]:
@@ -150,18 +146,20 @@ def add_option(con, v: Viewer, body: dict, *, subjects_file: str = "") -> dict:
     name = _subject_names(subjects_file).get(value["code"])
     with tx(con):
         _agree(con, v, body)
+        term_name(value["term"])
         apple.need_terms(con, v)
         if name is None:
             raise ApiError("bad_input", "unknown_code")
         value["subject"] = name
-        old = one(con, """SELECT * FROM spring_options WHERE identity = ?
-            OR (official = 1 AND term = ? AND code = ? AND group_name = ?) ORDER BY official DESC, id LIMIT 1""",
-                  _identity(value), value["term"], value["code"], value["group"])
+        candidates = rows(con, """SELECT * FROM spring_options WHERE identity = ?
+            OR (official = 1 AND term = ? AND code = ? AND group_name = ?) ORDER BY official DESC, id""",
+                          _identity(value), value["term"], value["code"], value["group"])
+        old = next((r for r in candidates if r["identity"] == _identity(value) or _group(_shape(r)) == _group(value)), None)
         if old:
             if old["hidden"]:
                 raise ApiError("conflict", "hidden")
             return {"option": _shape(old), "created": False}
-        if one(con, "SELECT COUNT(*) FROM spring_options WHERE author_id = ? AND created_at > ?", v.id, core.now() - 86400)[0] >= ADD_DAY:
+        if one(con, "SELECT COUNT(*) FROM spring_options WHERE author_id = ? AND code = ? AND created_at > ?", v.id, value["code"], core.now() - 86400)[0] >= ADD_DAY:
             raise ApiError("rate_limited", "spring_add")
         oid, _ = _insert(con, value, v.id)
         return {"option": _shape(one(con, "SELECT * FROM spring_options WHERE id = ?", oid)), "created": True}
@@ -173,8 +171,13 @@ def catalogue(con, v: Viewer, term, code: str = "", after: int = 0) -> dict:
     if type(after) is not int or not 0 <= after <= 2**53 - 1:
         raise ApiError("bad_input", "after")
     code = _code(code) if code else ""
-    found = (rows(con, "SELECT * FROM spring_options WHERE term = ? AND hidden = 0 AND code = ? AND id > ? ORDER BY id LIMIT 101", term, code, after)
-             if code else rows(con, "SELECT * FROM spring_options WHERE term = ? AND hidden = 0 AND id > ? ORDER BY id LIMIT 101", term, after))
+    cursor = one(con, "SELECT official FROM spring_options WHERE id = ? AND term = ?", after, term) if after else None
+    if after and not cursor:
+        raise ApiError("bad_input", "after")
+    rank = cursor["official"] if cursor else 1
+    where, args = (" AND code = ?", [code]) if code else ("", [])
+    found = rows(con, f"""SELECT * FROM spring_options WHERE term = ? AND hidden = 0{where}
+        AND (official < ? OR (official = ? AND id > ?)) ORDER BY official DESC, id LIMIT 101""", term, *args, rank, rank, after)
     return {"options": [_shape(r) for r in found[:100]], "next": found[99]["id"] if len(found) > 100 else None}
 
 
@@ -231,19 +234,25 @@ def save_plan(con, v: Viewer, term, body: dict) -> dict:
     if len(set(subjects)) != len(subjects):
         raise ApiError("bad_input", "subjects")
     main, spare = _ids(body.get("main")), _ids(body.get("spare"))
+    revision = body.get("revision")
+    if type(revision) is not int or revision < 0:
+        raise ApiError("bad_input", "revision")
     with tx(con):
         _agree(con, v, body)
+        term_name(term)
+        current = one(con, "SELECT revision FROM spring_plans WHERE user_id = ? AND term = ?", v.id, term)
+        if revision != (current["revision"] if current else 0):
+            raise ApiError("conflict", "plan_revision")
         _chosen(con, term, subjects, main)
         _chosen(con, term, subjects, spare)
         con.execute("""INSERT INTO spring_plans (user_id, term, subjects, main, spare, updated_at) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (user_id, term) DO UPDATE SET subjects = excluded.subjects, main = excluded.main,
-                spare = excluded.spare, updated_at = excluded.updated_at""", (v.id, term, _json(subjects), _json(main), _json(spare), core.now()))
+                spare = excluded.spare, updated_at = excluded.updated_at, revision = spring_plans.revision + 1""", (v.id, term, _json(subjects), _json(main), _json(spare), core.now()))
         return plan(con, v, term)
 
 
-def _replacement(con, uid: int, term: str) -> str | None:
-    from .account.schedules import term_week
-    saved = [dict(r) for r in term_week(con, uid, term)]
+def _replacement(con, uid: int) -> str | None:
+    saved = [dict(r) for r in rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY id", uid)]
     return hashlib.sha256(_json(saved).encode()).hexdigest() if saved else None
 
 
@@ -261,31 +270,41 @@ def plan(con, v: Viewer, term) -> dict:
         ids = set(got["main"] + got["spare"])
         options = [_shape(x) for x in rows(con, f"SELECT * FROM spring_options WHERE hidden = 0 AND id IN ({','.join('?' for _ in ids)})", *ids)] if ids else []
         return {"term": term, **got, "options": options, "invalid": sorted(ids - {o["id"] for o in options}),
-                "review": _review(term, got["subjects"], got["main"], options),
-                "replace": _replacement(con, v.id, term), "consent": bool(one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT))}
+                "revision": r["revision"] if r else 0, "review": _review(term, got["subjects"], got["main"], options),
+                "replace": _replacement(con, v.id), "consent": bool(one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT))}
 
 
 def apply(con, v: Viewer, term, body: dict) -> dict:
-    from .account.schedules import save_schedule
+    from .account.schedules import my_term
+    from .assistant_campus import my_terms
     term = term_name(term)
     replacement = body.get("replace")
     if replacement is not None and (not isinstance(replacement, str) or not re.fullmatch(r"[0-9a-f]{64}", replacement)):
         raise ApiError("bad_input", "replace")
     with tx(con):
         _agree(con, v, body)
+        term_name(term)
+        if my_term(con, v.id) != term:
+            student = one(con, "SELECT student_id, school FROM students WHERE user_id = ?", v.id)
+            starts = next((begins for name, begins, *_ in my_terms(student) if name == term), None)
+            today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date().isoformat()
+            if starts and today < starts:
+                raise ApiError("spring_not_started", extra={"from": starts})
+            raise ApiError("conflict", "term")
         p = one(con, "SELECT * FROM spring_plans WHERE user_id = ? AND term = ?", v.id, term)
         if not p or not json.loads(p["main"]):
             raise ApiError("bad_input", "main")
         options = _chosen(con, term, json.loads(p["subjects"]), json.loads(p["main"]))
         if body.get("review") != _review(term, json.loads(p["subjects"]), json.loads(p["main"]), options):
             raise ApiError("conflict", "review_plan")
-        actual = _replacement(con, v.id, term)
+        actual = _replacement(con, v.id)
         if replacement != actual:
-            raise ApiError("conflict", "replace_spring", {"replace": actual})
-        lessons = [portal.Lesson(**m, subject=o["subject"], code=o["code"]) for o in options for m in o["meetings"]]
-        result = save_schedule(con, v.id, lessons, term=term, scoped=True)
-        if not result or result.get("old"):
-            raise ApiError("conflict", "term")
+            raise ApiError("conflict", "replace_week", {"replace": actual})
+        lessons = [(v.id, m["weekday"], m["begins"], m["ends"], o["subject"], o["code"], m["kind"], m["room"], m.get("teacher"), term)
+                   for o in options for m in o["meetings"]]
+        con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
+        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, term, exact_end)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", lessons)
         return {"applied": True, "term": term, "classes": len(lessons)}
 
 
@@ -293,27 +312,31 @@ def export_account(con, uid: int) -> dict:
     """All four tables for the account export, also callable by an operator while the feature is off.
     No author/reporter identifiers, identities or other students' reports are included.
     """
-    sweep(con)  # overdue data is unavailable even after a failed nightly sweep
+    today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date().isoformat()
     with tx(con, write=False):
         return {"options": [_shape(r) | {"hidden": bool(r["hidden"]), "createdAt": r["created_at"]}
-                            for r in rows(con, "SELECT * FROM spring_options WHERE author_id = ?", uid)],
-                "reports": [dict(r) for r in rows(con, "SELECT option_id, created_at FROM spring_reports WHERE user_id = ?", uid)],
-                "plans": [{"term": r["term"], **{k: json.loads(r[k]) for k in ("subjects", "main", "spare")}, "updatedAt": r["updated_at"]}
-                          for r in rows(con, "SELECT * FROM spring_plans WHERE user_id = ?", uid)],
+                            for r in rows(con, "SELECT * FROM spring_options WHERE author_id = ? AND substr(term, 1, 4) || '-07-15' > ?", uid, today)],
+                "reports": [dict(r) for r in rows(con, """SELECT r.option_id, r.created_at FROM spring_reports r JOIN spring_options o ON o.id = r.option_id
+                    WHERE r.user_id = ? AND substr(o.term, 1, 4) || '-07-15' > ?""", uid, today)],
+                "plans": [{"term": r["term"], **{k: json.loads(r[k]) for k in ("subjects", "main", "spare")}, "revision": r["revision"], "updatedAt": r["updated_at"]}
+                          for r in rows(con, "SELECT * FROM spring_plans WHERE user_id = ? AND substr(term, 1, 4) || '-07-15' > ?", uid, today)],
                 "consent": dict(r) if (r := one(con, "SELECT version, at FROM spring_consents WHERE user_id = ?", uid)) else None}
 
 
+def _group(value: dict) -> tuple:
+    return value["term"], value["code"], value["group"], tuple(sorted({m["kind"] for m in value["meetings"]}))
+
+
 def import_official(con, document, *, dry_run: bool, subjects_file: str = "") -> dict:
-    """Validate the whole university file, then promote/correct groups without breaking saved IDs."""
+    """Keep an ID only for the same course, label and kinds. Ambiguity rejects the whole file; no plan remapping."""
     if not isinstance(document, list) or not 1 <= len(document) <= 5000:
         raise ApiError("bad_input", "file")
     values, labels = {}, {}
     for item in document:
         if not isinstance(item, dict):
             raise ApiError("bad_input", "file")
-        value = validate(item)
-        identity = _identity(value)
-        label = (value["term"], value["code"], value["group"])
+        value = validate(item, official=True)
+        identity, label = _identity(value), _group(value)
         if identity in values and values[identity] != value or label in labels and labels[label] != value:
             raise ApiError("bad_input", "conflicting_groups")
         values[identity] = labels[label] = value
@@ -322,35 +345,24 @@ def import_official(con, document, *, dry_run: bool, subjects_file: str = "") ->
     with tx(con, write=not dry_run):
         prepared = []
         for identity, value in values.items():
+            term_name(value["term"])
             value = {**value, "subject": names.get(value["code"], value["subject"])}
-            matches = rows(con, "SELECT * FROM spring_options WHERE identity = ? OR (term = ? AND code = ? AND group_name = ?) ORDER BY official DESC, id",
-                           identity, value["term"], value["code"], value["group"])
-            if sum(r["official"] for r in matches) > 1:
-                raise ApiError("bad_input", "conflicting_groups")  # never silently move a selection between official groups
-            # A student label cannot steal slots that another entry in this authoritative batch claims.
-            matches = [r for r in matches if r["identity"] == identity or r["identity"] not in values]
-            prepared.append((identity, value, matches))
+            candidates = rows(con, "SELECT * FROM spring_options WHERE identity = ? OR (term = ? AND code = ? AND group_name = ?)",
+                              identity, value["term"], value["code"], value["group"])
+            matches = [r for r in candidates if _group(_shape(r)) == _group(value)]
+            if len(matches) > 1 or any(r["identity"] == identity and _group(_shape(r)) != _group(value) for r in candidates):
+                raise ApiError("bad_input", "conflicting_groups")
+            prepared.append((identity, value, matches[0]["id"] if matches else None))
             create += not matches
             update += bool(matches)
-        if dry_run:
-            return {"dryRun": True, "read": len(document), "create": create, "update": update, "duplicate": len(document) - len(values)}
-        for identity, value, matches in prepared:
-            if matches:
-                oid = matches[0]["id"]
-                removed = {r["id"] for r in matches[1:]}
-                # A corrected group can join earlier variants; rewrite both saved selections before retiring IDs.
-                if removed:
-                    for p in rows(con, "SELECT * FROM spring_plans WHERE term = ?", value["term"]):
-                        lists = [[oid if x in removed else x for x in json.loads(p[k])] for k in ("main", "spare")]
-                        con.execute("UPDATE spring_plans SET main = ?, spare = ? WHERE user_id = ? AND term = ?",
-                                    (_json(lists[0]), _json(lists[1]), p["user_id"], p["term"]))
-                    con.executemany("DELETE FROM spring_options WHERE id = ?", [(x,) for x in removed])
-                con.execute("""UPDATE spring_options SET subject = ?, group_name = ?, meetings = ?, identity = ?,
-                    official = 1, author_id = NULL, hidden = 0 WHERE id = ?""",
-                            (value["subject"], value["group"], _json(value["meetings"]), identity, oid))
-            else:
-                oid, _ = _insert(con, value, None)
-                con.execute("UPDATE spring_options SET official = 1 WHERE id = ?", (oid,))
+        if not dry_run:
+            for identity, value, oid in prepared:
+                term_name(value["term"])
+                if oid is None:
+                    oid, _ = _insert(con, value, None)
+                # Keep moderation, attribution, reports and quotas; only account erasure clears attribution.
+                con.execute("""UPDATE spring_options SET subject = ?, meetings = ?, identity = ?, official = 1 WHERE id = ?""",
+                            (value["subject"], _json(value["meetings"]), identity, oid))
     return {"dryRun": dry_run, "read": len(document), "create": create, "update": update, "duplicate": len(document) - len(values)}
 
 

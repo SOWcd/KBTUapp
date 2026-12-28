@@ -52,18 +52,11 @@ def forget_past_weeks(con) -> None:
 
 
 def my_week(con, uid: int) -> tuple[str, list]:
-    """The current term's week first, otherwise the nearest future week; never mix two terms.
-    Legacy rows with no term belong to the current term. The builder may keep a future week beside this one."""
+    """My saved week and the term it is for: this one, or the next, sent early. A past term's is none. A student has one week
+    at a time, so the previous image (it knows no terms) reads and replaces exactly it; one that image wrote has no term: this one."""
     term, saved = my_term(con, uid), rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins, id", uid)
-    available = {c["term"] or term for c in saved if _rank(c["term"] or term) >= _rank(term)}
-    of = term if term in available else min(available, key=_rank) if available else term
-    return of, [c for c in saved if (c["term"] or term) == of]
-
-
-def term_week(con, uid: int, term: str) -> list:
-    """The destination, including legacy rows only when displayed as this term."""
-    return rows(con, """SELECT * FROM schedule_classes WHERE user_id = ?
-        AND (term = ? OR term IS NULL AND ? = ?) ORDER BY weekday, begins, id""", uid, term, term, my_term(con, uid))
+    of = saved[0]["term"] or term if saved else term
+    return (of, saved) if _rank(of) >= _rank(term) else (term, [])
 
 
 def _slots(week) -> set:
@@ -79,23 +72,10 @@ def week_terms(con, uid: int, dates: list[str], lessons: list) -> tuple[str, str
     terms, today = my_terms(one(con, "SELECT student_id, school FROM students WHERE user_id = ?", uid)), _day(core.now())
     told = next((name for name, _, a, b in terms if any(a <= d <= b for d in dates)), None)
     saved = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ?", uid)
-    page = _slots(vars(x) for x in lessons if x.weekday < 7)
-    grouped: dict[str, list] = {}
-    for c in saved:
-        if c["term"] is not None:
-            grouped.setdefault(c["term"], []).append(c)
-    matches = [name for name, classes in grouped.items() if _slots(classes) == page]
-    of = matches[0] if len(matches) == 1 else None
-    current_term = my_term(con, uid)
-    saved_terms = {c["term"] or current_term for c in saved}
-    if len(saved_terms) > 1 and of and told and told != of:
-        return of, told  # a resent other term's page under fresh dates needs a choice
+    of = saved[0]["term"] if saved and _slots(saved) == _slots(vars(x) for x in lessons if x.weekday < 7) else None
     if told and not (of and _rank(of) < _rank(told)):
-        alternative = next((name for name in sorted(saved_terms, key=_rank) if name != told), None)
-        return told, alternative if len(saved_terms) > 1 else None
+        return told, None
     term = of or max(my_term(con, uid), f"{today[:4]}-spring", key=_rank)
-    if len(saved_terms) > 1:
-        return term, next(name for name in sorted(saved_terms, key=_rank) if name != term)
     i = next((i for i, x in enumerate(terms) if x[0] == term), None)
     if i is None:
         return term, None
@@ -186,7 +166,7 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
 
 
 def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None, term: str | None = None,
-                  other: str | None = None, pick: bool = False, scoped: bool = False) -> dict | None:
+                  other: str | None = None, pick: bool = False) -> dict | None:
     """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
     replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
     page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
@@ -196,30 +176,17 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     with that term's rows alone; {"old": True} and nothing saved when that term is over or a later one's week is here.
     `other`: the page may be for this term instead; an earlier one, and the page shares under half of the saved week: old too,
     so a guess never replaces a good week. `pick`: the student named the term; the week this very page made under the other
-    one is taken back only while there is one saved term. With two, an ambiguous upload is refused and an
-    explicit choice replaces only its destination. `scoped`: the builder replaces this term alone and preserves its exact end times."""
-    if scoped and term is None:
-        raise ValueError("a scoped save needs a term")
+    one is taken back."""
     term = term or my_term(con, uid)
     lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
     page = _slots(map(vars, lessons))
 
-    def snapshot():
-        return rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins, id", uid)
-
-    saved = snapshot()
-
-    def multiple() -> bool:
-        current_term = my_term(con, uid)
-        return len({c["term"] or current_term for c in saved}) > 1
-
     def match() -> tuple[list, bool, tuple | None]:
         """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
-        of, week = (term, term_week(con, uid, term)) if scoped or multiple() else my_week(con, uid)
-        same = _slots(week) == page
-        if multiple() and not scoped and not pick:
-            return week, same, None  # two saved terms always need a choice, including after concurrent writes
-        if _rank(term) < _rank(my_term(con, uid) if scoped or multiple() or pick and same else of):
+        of, week = my_week(con, uid)
+        # A builder week is never the portal upload a correction button can take back.
+        same = not any(c["exact_end"] for c in week) and _slots(week) == page
+        if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
             return week, same, None
         res = _merge(week if of == term or pick and same else [], lessons, lang)
         doubt = other and not pick and not same and _rank(other) < _rank(term)
@@ -230,21 +197,16 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
             return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
-        current = snapshot()
-        if current != saved:  # recheck both terms, including a newly saved second week, under the write lock
-            saved = current
+        if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
             week, same, res = match()
-        if res or pick and same and not multiple():
-            if scoped or multiple():
-                con.executemany("DELETE FROM schedule_classes WHERE id = ?", [(c["id"],) for c in week])
-            else:
-                con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+        if res or pick and same:
+            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
         if not res:
             return {"old": True}
         got, new, names = res
-        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, names, term, exact_end)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [(uid, x["weekday"], x["begins"], x["ends"], x["subject"], x.get("code"), x["kind"],
-                                                         x["room"], x["teacher"], json.dumps(n, ensure_ascii=False) if n else None, term, int(scoped))
+        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, names, term)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [(uid, x["weekday"], x["begins"], x["ends"], x["subject"], x.get("code"), x["kind"],
+                                                         x["room"], x["teacher"], json.dumps(n, ensure_ascii=False) if n else None, term)
                                                         for x, n in zip(new, names)])
     return got
 

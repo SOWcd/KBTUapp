@@ -5,7 +5,7 @@ export type SpringMeeting = {
   ends: string;
   kind: 'lecture' | 'practice' | 'lab';
   room: string;
-  teacher: string;
+  teacher?: string;
 };
 export type SpringOption = {
   id: number;
@@ -13,6 +13,7 @@ export type SpringOption = {
   code: string;
   subject: string;
   group: string;
+  official: boolean;
   meetings: SpringMeeting[];
 };
 export type SpringPlan = {
@@ -22,10 +23,11 @@ export type SpringPlan = {
   spare: number[];
   options: SpringOption[];
   invalid: number[];
+  revision: number;
   review: string;
   replace: string | null;
   consent: boolean;
 };
-export type SpringOptionInput = Omit<SpringOption, 'id'> & { consent?: 'spring1' };
-export type SpringPlanInput = Pick<SpringPlan, 'subjects' | 'main' | 'spare'> & { consent?: 'spring1' };
+export type SpringOptionInput = Omit<SpringOption, 'id' | 'official' | 'meetings'> & { meetings: Omit<SpringMeeting, 'teacher'>[]; consent?: 'spring1' };
+export type SpringPlanInput = Pick<SpringPlan, 'subjects' | 'main' | 'spare' | 'revision'> & { consent?: 'spring1' };
 export type SpringApplyInput = Pick<SpringPlan, 'review' | 'replace'> & { consent?: 'spring1' };

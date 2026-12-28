@@ -28,7 +28,6 @@ def test_spring_migration_preserves_two_hundred_timetables():
         after = con.execute('SELECT * FROM schedule_classes ORDER BY id').fetchall()
         assert len(after) == 6000 and [r[:-1] for r in after] == before
         assert {r[-1] for r in after} == {0}
-        assert con.execute("SELECT 1 FROM sqlite_master WHERE name = 'schedule_classes_term'").fetchone()
         assert not con.execute('PRAGMA foreign_key_check').fetchall()
     finally:
         con.close()
