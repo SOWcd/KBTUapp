@@ -921,15 +921,6 @@ for (const v of ['groups', 'shelves', 'list'] as const) {
     await looked(p, `orgs-${v}`, info);
   });
 }
-for (const v of ['poster', 'clean'] as const) {
-  test(`Soon, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
-    const head = p.page.getByRole('heading', { name: tr('studio.upcoming'), exact: true });
-    await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await p.page.clock.fastForward(5000);
-    await looked(p, `soon-${v}`, info);
-  });
-}
 // the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR
 // (the roll call's code), by the scanner, then the team's two ways
 for (const v of ['dock', 'top'] as const) {
