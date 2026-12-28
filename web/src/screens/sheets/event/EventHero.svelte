@@ -72,8 +72,8 @@
     <!-- the place, said once: where it leads somewhere it is the way there, the pill a class's room has -->
     {#if found}
       {@const f = found}
-      <span class="where to"><Button kind="secondary" size="s" onclick={() => ('url' in f ? openLink(f.url) : sheets.map(e.place))}>
-        {#snippet icon()}{#if 'url' in f}<TwoGisMark size={16} />{:else}<MapIcon size={16} />{/if}{/snippet}
+      <span class="where to"><Button kind="secondary" size="s" onclick={() => (f.url ? openLink(f.url) : sheets.map(e.place))}>
+        {#snippet icon()}{#if f.url}<TwoGisMark size={16} />{:else}<MapIcon size={16} />{/if}{/snippet}
         {e.place.trim() ? placeOf(e.place) : t('event.route')}{#if f.kind === 'room' && !campusPlace(e.place)}{' · '}{f.floor ? t('route.floor', { n: f.floor }) : t('route.basement')}{/if}</Button></span>
     {:else if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if !e.place.trim()}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
     {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
