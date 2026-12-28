@@ -89,7 +89,7 @@
 <div class="layer {scope}" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass" class:tiles class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+  <div class="menu glass" class:tiles class:glass-calm={tiles} class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
     {#if tiles}<span class="tone-base" aria-hidden="true"></span>{/if}
     {#each [actions, red] as group, g (g)}
       {#if !tiles && g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
@@ -125,9 +125,9 @@
   .ic { flex: none; display: inline-flex; }
   .sep { height: 0.5px; margin: 6px 12px; background: var(--separator); }
   /* tiles: the app's own menu (ui/StandaloneBar's shelf), its sizes: a round quiet disc with the icon, its name under it */
-  .menu.tiles { min-width: 0; padding: var(--s-2); border-radius: var(--r-xl); display: grid; grid-template-columns: repeat(2, minmax(86px, auto)); gap: var(--s-1); }
+  .menu.tiles { min-width: 0; padding: var(--s-2); border-radius: var(--r-xl); display: grid; grid-template-columns: repeat(2, minmax(94px, auto)); gap: var(--s-1); }
   .tiles > .tile:nth-child(even):last-child { grid-column: 1 / -1; justify-self: center; } /* an odd count: the last under the middle, as the shelf's (after the body's span) */
-  .tile { min-width: 86px; min-height: 76px; padding-top: var(--s-2); display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: 6px; border-radius: var(--r-l);
+  .tile { min-width: 94px; min-height: 76px; padding: var(--s-2) var(--s-1) 0; /* a long name stands 12 px inside the glass, as the shelf's */ display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: 6px; border-radius: var(--r-l);
     color: var(--text); }
   .tile:active, .tile:disabled { opacity: 1; transform: none; }
   .tile:focus-visible { outline: none; }

@@ -254,8 +254,11 @@
                  3:1 over a pure white or black photo), so the colours behind still come through. Its only light is
                  in its top corner (--glass-wash): a sheen over the whole body turned it grey in the dark and milky
                  in the light.
-                 The tile menu (big glyphs, one word each: glanced at, at a menu's size) is the same glass with a
-                 thinner body, --glass-clear: the one the owner approved (Dec 23, again Dec 24: "as clear as it was").
+        calm     the tile menu, wherever it opens (the web bar's shelf, a screen's tiles, the app's menu in
+                 Telegram): thick's recipe on a ground of its own, --glass-calm under --glass-filter-calm. The
+                 densest body short of solid and almost no added saturation, so it is one calm ground over a bright
+                 poster, a dark photo and an empty page: the thin body took a poster's colours and smeared them
+                 under the words (owner, Dec 27). Words hold 4.5:1 over pure white and pure black.
         Both wear the same rim, inner light and lift (--glass-rim-*, --glass-edge-*, --glass-bevel*): a body that
         catches light so it is seen on pure black, a thick lit edge with the light leaving at the foot.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
@@ -264,7 +267,8 @@
   --glass-filter: blur(6px) saturate(180%) brightness(0.7);
   --glass-ink-shade: rgba(0, 0, 0, 0.5);
   --glass-thick: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.47 + 0.49 * var(--solid)));
-  --glass-clear: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.28 + 0.68 * var(--solid))); /* measured on the approved pictures: the body it really had */
+  --glass-calm: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.74 + 0.22 * var(--solid)));
+  --glass-filter-calm: blur(20px) saturate(120%) brightness(0.6); /* a white poster comes out near the body's own grey */
   --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* with the thick body, white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
   --glass-rim-w: 1.5px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
@@ -340,7 +344,8 @@
      under it comes out as pale frosted glass, never mid grey */
   --glass-regular: rgb(255 255 255 / calc(0.3 + 0.67 * var(--solid)));
   --glass-thick: rgb(255 255 255 / calc(0.6 + 0.37 * var(--solid)));
-  --glass-clear: rgb(255 255 255 / calc(0.46 + 0.51 * var(--solid)));
+  --glass-calm: rgb(255 255 255 / calc(0.84 + 0.13 * var(--solid)));
+  --glass-filter-calm: blur(20px) saturate(120%) brightness(1.08); /* the dark's wide blur: here the colours behind are meant to melt */
   --glass-filter: blur(6px) saturate(190%) brightness(1.08);
   --glass-ink-shade: rgba(255, 255, 255, 0.75);
   --glass-filter-thick: blur(12px) saturate(190%) brightness(1.12); /* a shorter blur than the dark's: on white a wide one washed every colour behind into milk */

@@ -71,12 +71,13 @@ Control heights: `--ctl-l` 50, `--ctl-m` 44, `--ctl-s` 36 (with a 44 px hit area
 toast and button changes with it. Nothing else declares a backdrop filter or a `--glass-*` value: `lib/design.test.ts`
 ("one glass") fails a surface that brings its own.
 
-Two strengths, which differ only in how much they hide. Both wear the same rim, inner light and lift.
+Two strengths, which differ only in how much they hide, and the tile menu's calm ground. All wear the same rim, inner light and lift.
 
 | Strength | For | Why | How |
 |---|---|---|---|
 | **regular** | What is glanced at, a glyph or a word or two: the tab bar, the top capsule and pills, a sheet's island, floating buttons, toasts, the composer, the map's dock and floors | A short blur and a thin body: a photo stays a photo behind it, so the bar is seen to float. Its words hold by their own soft shade (`--glass-ink-shade`), not by a slab | `class="glass glass-pill"` |
-| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides about half: as clear as its words allow (main text 4.5:1 over a pure white or black photo), so the colours behind still come through. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light. The tile menu (big glyphs, one word each) is the same glass with a thinner body, `--glass-clear`: the one the owner approved ("as clear as it was") | `class="glass"`; over a photo add `theme-dark` |
+| **thick** | What is read, several lines: a context menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides about half: as clear as its words allow (main text 4.5:1 over a pure white or black photo), so the colours behind still come through. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light. | `class="glass"`; over a photo add `theme-dark` |
+| **calm** | The tile menu, wherever it opens: the web bar's shelf, a screen's tiles (`ui/Menu`), the app's menu in Telegram (`ui/AssistPanel`) | Thick's recipe on the densest body short of solid, the filter adding almost no colour: one calm ground over a bright poster, a dark photo and an empty page. The thin body it had took a poster's colours and smeared them under the words (owner, Dec 27: "look how terrible it all looks"). Words 4.5:1 over pure white and black; a name stands 12 px inside the glass in every language | `class="glass glass-calm"` |
 
 | Also | How |
 |---|---|

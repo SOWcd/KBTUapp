@@ -40,3 +40,18 @@ test('each place of the menu opens and Back closes it', async ({ open }) => {
     });
   }
 });
+
+// the web bar's tile menu in each language: every name whole and 12 px inside the glass (the anthem's, in Kazakh, is
+// the longest: it used to reach into the tiles' gap, 4 px from the edge)
+for (const lang of ['ru', 'kk', 'en'] as const) test(`the tile menu's names stand inside its glass: ${lang}`, async ({ open, page }) => {
+  await page.addInitScript((l) => { try { localStorage.setItem('kb-lang', l); } catch { /* storage blocked */ } }, lang);
+  await settled(await open('Ali', { platform: 'tdesktop' }));
+  await page.locator('header button.more').click();
+  const worst = () => page.evaluate(() => {
+    const g = document.querySelector('header .shelf.open')?.getBoundingClientRect();
+    const names = [...document.querySelectorAll<HTMLElement>('header .grid .lb')];
+    if (!g || !names.length || names.some((l) => l.scrollWidth > l.clientWidth)) return -1; // closed, or a name cut short
+    return Math.min(...names.map((l) => { const r = l.getBoundingClientRect(); return Math.min(r.left - g.left, g.right - r.right); }));
+  });
+  await expect.poll(worst).toBeGreaterThanOrEqual(11.5); // once its spring has settled
+});
