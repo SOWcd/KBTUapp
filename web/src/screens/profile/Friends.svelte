@@ -238,7 +238,7 @@
         </section>
       {:else if !f.incoming.length}
         <div class="empty">
-          <EmptyState icon={UsersRound} title={t('fr.emptyTitle')} text={t('fr.emptyText')} action={{ label: t('fr.invite'), onclick: () => sheets.addFriend('share') }} />
+          <EmptyState icon={UsersRound} text={t('fr.emptyText')} action={{ label: t('fr.invite'), onclick: () => sheets.addFriend('share') }} />
           <Button kind="secondary" size="m" onclick={() => sheets.addFriend()}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('fr.showQr')}</Button>
         </div>
       {:else}

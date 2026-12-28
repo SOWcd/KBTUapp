@@ -117,7 +117,7 @@
   {:else if data.galleryState === 'failed'}
     <EmptyState onretry={() => loadGallery(true)} />
   {:else}
-    <EmptyState icon={Images} title={t('gallery.none')} text={t(data.galleryPost ? 'gallery.first' : 'gallery.note')} />
+    <EmptyState icon={Images} text={t(data.galleryPost ? 'gallery.none' : 'gallery.note')} />
   {/if}
 {/snippet}
 
