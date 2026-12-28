@@ -535,7 +535,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
-    fc: [(id, question) => lazy(chunks.person, { id: Number(id), question: Number(question) }, 'sheet.person', `fc:${question}`), true, /^(\d+)_(\d+)$/], // the bot's "X wants to write to you"
+    fc: [(id, question) => lazy(chunks.person, { id: Number(id), question: Number(question) }, 'sheet.person', question), true, /^(\d+)_(\d+)$/], // the bot's "X wants to write to you"; its key is a string, never a person's (a number)
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
     // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it
