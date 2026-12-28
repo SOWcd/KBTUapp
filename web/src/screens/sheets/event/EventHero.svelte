@@ -12,11 +12,13 @@
   import VideoCall from '@lucide/svelte/icons/video';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapIcon from '@lucide/svelte/icons/map';
+  import Button from '../../../ui/Button.svelte';
   import IconButton from '../../../ui/IconButton.svelte';
   import Poster from '../../../ui/Poster.svelte';
   import { calm } from '../../../ui/fold';
   import Tag from '../../../ui/Tag.svelte';
   import OrgTag from '../../../ui/OrgTag.svelte';
+  import TwoGisMark from '../../../ui/TwoGisMark.svelte';
   import HeroArt from '../../afisha/HeroArt.svelte';
   import type { EventCard, EventFull, Id, Media } from '../../../lib/api';
   import { ui } from '../../../lib/state/ui.svelte';
@@ -28,11 +30,13 @@
   import { coverFor, focusPos } from '../../../lib/photo';
   import { shortOf } from '../../../lib/short';
   import { service } from '../../../lib/clubs';
+  import { campusPlace } from '../../../lib/campusPlace';
+  import { openLink } from '../../../lib/tg';
   import type { eventPlace } from '../../../lib/map';
 
-  // route: the kind of place; view: pictures in the photo viewer
-  let { id, e, preview, route, view, share }: { id: Id; e: EventCard; preview: boolean;
-    route?: NonNullable<ReturnType<typeof eventPlace>>['kind']; view: (list: Media[], i: number) => void; share: () => void } = $props();
+  // found: where the place leads, our map or 2GIS (null: nowhere, it is words); view: pictures in the photo viewer
+  let { id, e, preview, found, view, share }: { id: Id; e: EventCard; preview: boolean;
+    found: ReturnType<typeof eventPlace>; view: (list: Media[], i: number) => void; share: () => void } = $props();
 
   const cancelled = $derived(e.status === 'cancelled');
   const look = $derived(preview ? 'card' : eventLook);
@@ -65,8 +69,13 @@
     <h2 class="ttl">{#each title as w, i (i)}{#if i % 2}<span class="one">{w}</span>{:else}{w}{/if}{/each}</h2>
     {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
     <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
-    <!-- words only (the slab takes no taps): the row below is the way there -->
-    {#if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if route === 'room'}<MapIcon size={14} strokeWidth={1.75} />{:else if route || !e.place.trim()}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
+    <!-- the place, said once: where it leads somewhere it is the way there, the pill a class's room has -->
+    {#if found}
+      {@const f = found}
+      <span class="where to"><Button kind="secondary" size="s" onclick={() => ('url' in f ? openLink(f.url) : sheets.map(e.place))}>
+        {#snippet icon()}{#if 'url' in f}<TwoGisMark size={16} />{:else}<MapIcon size={16} />{/if}{/snippet}
+        {e.place.trim() ? placeOf(e.place) : t('event.route')}{#if f.kind === 'room' && !campusPlace(e.place)}{' · '}{f.floor ? t('route.floor', { n: f.floor }) : t('route.basement')}{/if}</Button></span>
+    {:else if e.place.trim() || e.online || (!e.santa && !e.placeUrl)}<p class="where">{#if e.online}<VideoCall size={14} strokeWidth={1.75} />{:else if !e.place.trim()}<MapPin size={14} strokeWidth={1.75} />{/if}<span>{placeOf(e.place, e.online)}</span></p>{/if}
     {#if e.guestHost}<p class="where">{t('event.with', { host: e.guestHost })} · {t('event.notKbtu')}</p>{/if}
   </div>
 {/snippet}
@@ -155,14 +164,17 @@
   .when::first-letter { text-transform: uppercase; }
   .where { min-width: 0; display: flex; align-items: center; gap: 5px; font: 500 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); }
   .where :global(svg) { flex: none; }
+  .to { align-self: flex-start; margin-top: var(--s-2); pointer-events: auto; } /* the slab lets taps through to the photos: not this one */
+  .to :global(.btn) { max-width: 100%; text-shadow: none; }
+  .to :global(.lbl) { white-space: normal; text-align: start; overflow-wrap: anywhere; } /* an address wraps, never cut */
 
   /* ticket: the picture runs to the sheet's sides and its top edge (Sheet's `bleed`), the grip on it */
   .l-ticket { margin: 0 calc((var(--gutter) - var(--gap, 0px)) * -1) var(--s-4); }
   .l-ticket .top { top: 24px; }
   /* poster: the whole picture, never cropped, as wide as the column; a tall one is narrower, so that a title of two or
      three lines, the time and the place still stand on the first screen above the bar's button: --tall is what the
-     screen leaves it (303 px: the grip, the gaps, the words and the button). No picture: a short field with the mark */
-  .l-poster { --tall: max(200px, calc(100vh - max(var(--top), 48px) - var(--safe-bottom) - 303px));
+     screen leaves it (327 px: the grip, the gaps, the words, the place's pill and the button). No picture: a short field with the mark */
+  .l-poster { --tall: max(200px, calc(100vh - max(var(--top), 48px) - var(--safe-bottom) - 327px));
     width: min(100%, calc(var(--tall) * var(--ar, 16 / 9))); aspect-ratio: var(--ar, 16 / 9); min-height: 0; margin: 0 auto var(--s-4); padding-top: 0;
     border-radius: var(--r-s); } /* small: a rounder corner cuts the poster's first letters */
   .l-poster .shade { background: none; }
