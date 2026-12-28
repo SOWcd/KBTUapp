@@ -48,6 +48,7 @@
   import SearchField from '../../ui/SearchField.svelte';
   import { ux } from '../../lib/ux';
   import GalleryCard from './GalleryCard.svelte';
+  import Today26 from './Today26.svelte';
   import Filter, { type FilterGroup } from '../../ui/Filter.svelte';
   import ListRow from '../../ds/ListRow.svelte';
   import { afishaFilter, filterEvents, choices, pick, clearFilter } from '../../lib/state/afisha.svelte';
@@ -234,10 +235,9 @@
 <div class="page scroll" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
-    {#await import('./Today26.svelte') then m}
-      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
-        seen={hero.seen} head={intro} {circles} />
-    {/await}
+    <!-- part of this screen's own code, never a chunk of its own: the list under it was drawn first and then pushed down a screen -->
+    <Today26 {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
+      seen={hero.seen} head={intro} {circles} />
   {:else if fresh}
     {@const v = fresh}
     {#await import('./First.svelte') then m}
