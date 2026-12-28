@@ -186,7 +186,7 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         return Response(media.poster_jpg(f"#{c}", emoji), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @api.get("/media/{path:path}")
-    def media_file(path: str, request: Request, k: str = ""):
+    def media_file(path: str, request: Request, k: str = "", download: bool = False):
         f = (photos / path).resolve()
         if not f.is_file() or photos not in f.parents or (photos / "forum-comments") in f.parents:
             raise ApiError("not_found")
@@ -195,9 +195,16 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             raise ApiError("not_found")
         rel = held.bare(path)
         with pool.conn() as con:
+            if download and (f.suffix != ".jpg" or not logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'event_photo'", rel)):
+                raise ApiError("not_found")
             out = held.held(con, rel)
         if out and not held.lent(rel, k):  # never cached: an Undo brings it back
             return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        if download:
+            # The same file and access check as viewing it; Telegram Web also needs the attachment and CORS headers.
+            return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, no-store",
+                                "Content-Disposition": 'attachment; filename="kbtu-photo.jpg"',
+                                "Access-Control-Allow-Origin": "https://web.telegram.org"})
         play = ", no-transform" if f.suffix == ".mp4" else ""  # as in file() above: an iPhone plays a video only with Range answered
         if out or request.url.query or any(h in request.headers for h in KEYED):
             return FileResponse(f, headers={"Cache-Control": "private, no-store" + play})

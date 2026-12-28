@@ -165,7 +165,7 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
-test('a photo open: the report flag opens the report sheet directly', async ({ open }) => {
+test('a photo open in old Telegram: no Save, the report flag opens the report sheet directly', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
@@ -186,6 +186,7 @@ test('a photo open: the report flag opens the report sheet directly', async ({ o
     await expect(p.page.locator('html')).toHaveAttribute('data-theme', theme);
     await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
     const report = pill(p, 'cm.report');
+    await expect(p.page.getByRole('button', { name: tr('common.save'), exact: true })).toHaveCount(0);
     await expect(report).toBeVisible();
     await expect(report.locator('.lucide-flag')).toHaveCount(1);
     await expect(report).not.toHaveAttribute('aria-haspopup');

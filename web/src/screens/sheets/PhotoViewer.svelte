@@ -5,7 +5,7 @@
   // enough it closes into its square, else springs back); pinch or a double tap zooms at the fingers, a zoomed photo
   // pans with a rubber edge. A tap hides and shows the chrome: "3 / 12" in the capsule, the bottom panel of thumbnails (a
   // finger along it scrubs, a tap jumps) and under it one glass island: the event and who added it and when at its left, the
-  // photo's actions at its right: report (another's: gone for me at once, the admin decides) and
+  // photo's actions at its right: save, report (another's: gone for me at once, the admin decides) and
   // delete (mine, or any for the club's Head+): in the web app they are under the top-right pill's ⋯ (Overlay.action),
   // inside Telegram they are the island's. Telegram's Back (or the app's own Back) or the pull down leaves. A person's lone photo
   // opens here too: a tap closes it. Every move is transform and opacity (clip-path in the flight).
@@ -13,6 +13,7 @@
   import Images from '@lucide/svelte/icons/images';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Flag from '@lucide/svelte/icons/flag';
+  import Download from '@lucide/svelte/icons/download';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { onMount, tick, untrack } from 'svelte';
   import { menuAction } from '../../ui/menu';
@@ -24,12 +25,14 @@
   import { sheets } from '../../lib/state/sheets';
   import { data } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, inTelegram } from '../../lib/tg';
+  import { canSavePhoto, photoDownloadUrl, preparePhoto, savePhoto } from '../../lib/photoSave';
   import { glass } from '../../ui/glass';
 
-  let { overlay, photos, start = 0, onremove, ongone, from }: {
+  let { overlay, photos, start = 0, onremove, ongone, from, savePhotos = false }: {
     overlay: Overlay; photos: AlbumPhoto[]; start?: number; onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>; ongone?: (p: AlbumPhoto) => void;
     from?: Element | ((p: AlbumPhoto) => Element | null | undefined);
+    savePhotos?: boolean; // Gallery and event albums opt in; portraits, posters and moderation previews do not.
   } = $props();
 
   // the viewer's own copy from the start (the first slide is in the DOM for the flight); remove and report change it
@@ -340,8 +343,32 @@
     await tick();
     if (!overlay.closing) strip.scrollLeft = at * strip.clientWidth;
   });
-  // Report another's photo or remove one I can manage: the island's buttons or the top pill's actions.
+  // Only the selected photo's file stays in memory. A swipe or Back cancels preparation and discards late answers.
+  const saveUrl = $derived(savePhotos && canSavePhoto() && list[at] && !list[at].pending && !list[at].failed ? photoDownloadUrl(list[at].url) : null);
+  let ready = $state<{ url: string; file: File } | null>(null), saveFailed = $state(false), retrySave = $state(0);
+  $effect(() => {
+    const url = saveUrl;
+    void retrySave;
+    ready = null; saveFailed = false;
+    if (!url || inTelegram || overlay.closing) return;
+    const abort = new AbortController();
+    void preparePhoto(url, abort.signal).then((file) => {
+      if (!abort.signal.aborted) ready = { url, file };
+    }).catch(() => { if (!abort.signal.aborted) saveFailed = true; });
+    return () => abort.abort();
+  });
+  const saveDisabled = $derived(!inTelegram && ready?.url !== saveUrl && !saveFailed);
+  const save = singleAction(async () => {
+    const url = saveUrl;
+    if (!url || overlay.closing) return;
+    if (saveFailed) { retrySave++; say(t('common.error'), 'warning_3d'); return; }
+    if (saveDisabled) return;
+    try { await savePhoto(url, ready?.url === url ? ready.file : null); }
+    catch { say(t('common.error'), 'warning_3d'); }
+  });
+  // Save the photo, report another's, or remove one I can manage: the island's buttons or the top pill's actions.
   const moreActs = $derived(list[at] ? [
+    ...(saveUrl ? [{ label: t('common.save'), icon: Download, get disabled() { return saveDisabled; }, onselect: save }] : []),
     ...(!list[at].mine ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
     ...(onremove && list[at].canDelete ? [{ label: t(data.galleryPost ? 'gallery.delete' : 'album.remove'), icon: Trash, destructive: true, onselect: remove }] : []),
   ] : []);
@@ -419,10 +446,10 @@
             {#if p.by || p.at}<p class="ellipsis">{#if p.by && p.uid}{@const uid = p.uid}<button class="who" onclick={() => sheets.person(uid)}>{p.by}</button>{:else if p.by}{p.by}{/if}{#if p.by && p.at}{' · '}{/if}{#if p.at}{when(p.at)}{/if}</p>{/if}
           </div>
         {/if}
-        <!-- with the side pills, report and delete are the top pill's (above) -->
+        <!-- with the side pills, save, report and delete are the top pill's (above) -->
         {#each tools as act (act.label)}
           {@const Icon = act.icon}
-          <button class="tool" class:danger={'destructive' in act} aria-label={act.label} onclick={act.onselect}><Icon size={22} strokeWidth={1.9} /></button>
+          <button class="tool" class:danger={'destructive' in act} disabled={'disabled' in act && act.disabled} aria-label={act.label} onclick={act.onselect}><Icon size={22} strokeWidth={1.9} /></button>
         {/each}
       </div>
     {/if}

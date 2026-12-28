@@ -69,7 +69,7 @@
   }
   // deleted: the viewer goes on with what is left of the list it was opened on
   const remover = (left: () => AlbumPhoto[]) => (data.galleryPost ? async (p: AlbumPhoto) => ((await deleteGallery(p)) ? left() : null) : undefined);
-  const open = (p: AlbumPhoto) => { if (!p.pending && !p.failed) sheets.photos(shown, shown.indexOf(p), remover(() => shown), galleryGone, cell); };
+  const open = (p: AlbumPhoto) => { if (!p.pending && !p.failed) sheets.photos(shown, shown.indexOf(p), remover(() => shown), galleryGone, cell, true); };
   // a place's album: live, what I add or delete shows there as it happens
   function openPlace(key: Place | 'none') {
     const list = () => sites.find((s) => s.key === key)?.photos ?? [];
