@@ -34,10 +34,15 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   await question.getByRole('button', { name: s('fr.writeYes'), exact: true }).click();
   await expect.poll(async () => (await bota.api<{ contactRequests: unknown[] }>('/api/friends')).contactRequests).toEqual([]);
 
-  // Authentication refreshes the owner's handle. The tap reads the latest server value, never the profile's cache.
-  qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
+  // Close Bota's page before simulating a handle change. Her signed launch omits the username, so requests can clear it.
+  await bota.page.close();
   await ali.page.bringToFront();
-  await waiting().click();
+  qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
+  const [contact] = await Promise.all([
+    ali.page.waitForResponse(r => r.url() === `${qa.url}/api/friends/3/contact` && r.request().method() === 'POST'),
+    waiting().click(),
+  ]);
+  expect(await contact.json()).toEqual({ state: 'ready', username: 'bota_current_example' });
   await expect.poll(links).toEqual(['/bota_current_example']);
   await expect(write()).toBeVisible();
   expect(await ali.page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('bota_current_example');
