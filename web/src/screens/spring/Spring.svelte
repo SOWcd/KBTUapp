@@ -156,7 +156,8 @@
 </Pane>
 
 <style>
-  .spring { display: flex; flex-direction: column; gap: var(--gap-group); }
+  /* a computer's window: a column a week reads in, not a stretched one */
+  .spring { display: flex; flex-direction: column; gap: var(--gap-group); width: 100%; max-width: 40rem; margin-inline: auto; }
   .slips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .slip { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; min-height: 96px; padding: var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--card-rim);
     text-align: left; color: var(--text); transition: transform var(--t-spring) var(--ease-bounce); }
