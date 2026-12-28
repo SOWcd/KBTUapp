@@ -87,7 +87,7 @@ test('the weeks that fit, a subject\'s groups, a group added, choosing subjects'
   await expect(sheet(page, 'Calculus II')).toBeVisible();
   await shot(p, 'groups', theme(info));
   await sheet(page, 'Calculus II').getByRole('button', { name: w('addGroup') }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: w('addOk'), exact: true })).toBeVisible();
   await shot(p, 'new-group', theme(info));
   await p.back.press();
   await p.back.press();
