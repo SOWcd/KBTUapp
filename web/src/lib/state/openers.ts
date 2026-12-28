@@ -153,8 +153,9 @@ export const openers = {
   receipt: (receipt: AttendeeReceipt, name: string, ondone?: () => void) => lazy(() => import('../../screens/club/ReceiptSheet.svelte'), { receipt, name, ondone }), // the organizer's look at one receipt
   /** an album full screen, from photo `start`; `onremove` takes one out and answers with what is left */
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
-  photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
-    lazy(chunks.photos, { photos, start, onremove, ongone, from }),
+  //   savePhotos: only Gallery and event albums opt in; a portrait or poster never offers Save
+  photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined), savePhotos = false) =>
+    lazy(chunks.photos, { photos, start, onremove, ongone, from, savePhotos }),
   /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change); `about` opens its event */
   album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string, about?: () => void) =>
     lazy(chunks.album, { list, onremove, ongone, add, adding, title, about }),
