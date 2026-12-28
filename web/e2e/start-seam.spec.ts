@@ -162,9 +162,11 @@ test('an event called off since the last copy leaves the hero', async ({ page, o
   await expect(page.locator('.tab.home .t26')).toBeVisible();
 });
 
+// a film of every run in this file (it may only be asked for at the top of a file); the films below are the ones kept
+test.use({ video: { mode: 'on', size: { width: 375, height: 812 } } });
+
 // ---- the films: a browser's session (the home-screen app's way in, with the opening screen), slow answers
 test.describe('film', () => {
-  test.use({ video: { mode: 'on', size: { width: 375, height: 812 } } });
   // system: the phone's own theme when it is not the app's (the launch picture is the phone's: black, then a light app)
   for (const system of [undefined, 'dark'] as const) {
     test(`a cold start with slow answers${system ? `, the phone ${system} and the app light` : ''}`, async ({ page, qa }, info) => {
