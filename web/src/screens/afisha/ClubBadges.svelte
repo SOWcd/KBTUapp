@@ -120,5 +120,6 @@
     font: 600 var(--fs-sub)/1.3 var(--font-text); font-variant-numeric: tabular-nums; animation: come var(--t-base) var(--ease) backwards; }
   .now.ask { background: white; color: black; }
   .now > span { min-width: 0; }
+  :global(.pane) > .badge .now { animation: none; } /* the copy that grows into Studio has its line from the first frame */
   @keyframes come { from { opacity: 0; } }
 </style>
