@@ -5,20 +5,25 @@
   // Telegram's is the only Back button). Its large title fits its line
   // (34 down to 24); the capsule shows the live status or nothing until that title scrolls away, then the title.
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
-  import { takeIris, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
+  import { takeIris, takeRise, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { removeOverlay, close, hideChrome, type Overlay } from '../lib/state/ui.svelte';
   import { fitTitle, largeTitle } from './title';
   import { unsent } from './guard';
   import { phoneSwipes } from '../lib/tg';
   import { wrapTab } from './tabWrap';
+  import { calm } from './fold';
+  import { motion as tokens } from './motion';
+  import { tapped, way, curve, type Start } from './rise';
 
   //   capsuleTitle: the short screen name when the body title is a person, club or other long heading
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
+  //   grows: it comes out of the card that was tapped (lib/state/sheets riseFrom: my club's badge) and goes back into it:
+  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
-  let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; glow?: boolean; children: Snippet } = $props();
+  let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; glow?: boolean; children: Snippet } = $props();
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
 
   let el: HTMLDivElement;
@@ -36,7 +41,8 @@
     for (let n = el.previousElementSibling; n; n = n.previousElementSibling) {
       if (n.matches('.sheet, .pane, section.tab.on, [data-page]')) { under = n; break; }
     }
-    if (!iris) under?.classList.add('pane-host', 'pane-under'); // (the door comes out of its button over a page that stays put)
+    // (the door comes out of its button, and what grows out of its card, over a page that stays put: that is the way back)
+    if (!iris && !grown) under?.classList.add('pane-host', 'pane-under');
   }
   function undrift() {
     const u = under;
@@ -46,13 +52,43 @@
     setTimeout(() => { if (!u.classList.contains('pane-under')) u.classList.remove('pane-host'); }, 460);
   }
 
+  // the growth: the pane's box runs from the card's to the screen's and back, its content whole inside it, and over them
+  // the card (a still copy, gone at rest). `at`: how open it is at a moment (0 the card, 1 the page)
+  const card = untrack(() => (grows ? takeRise()?.el : null));
+  const ease = curve(tokens().easeSpring);
+  let seed: Start | null = null, grown: Animation[] | null = null;
+  let copy: HTMLElement | null = null;
+  function grow(g: Start, at: (u: number) => number, stay = false): Animation {
+    const kids = [...el.children] as HTMLElement[], src = card as HTMLElement, w = src.offsetWidth, h = src.offsetHeight, top = el.scrollTop;
+    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: 1 }));
+    const last = frames[0].length - 1, mix = (a: number, b: number, o: number) => a + (b - a) * o;
+    // the copy keeps the card's shape at the pane's width, whatever the pane's own stretch
+    const over = frames[0].map((_, i) => { const o = at(i / last), k = mix(g.w, g.pw, o); return { transform: `scale(${g.pw / w}, ${(k / w) / (mix(g.h, g.ph, o) / g.ph)})`, opacity: Math.max(0, 1 - o * 1.7) }; });
+    copy = src.cloneNode(true) as HTMLElement;
+    copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+    Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
+    el.append(copy);
+    const all = [el, ...kids, copy];
+    el.classList.add('growing');
+    grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(i === all.length - 1 ? over : frames[i], { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
+    return grown[0];
+  }
+  function rest() {
+    for (const a of grown ?? []) a.cancel();
+    copy?.remove(); copy = null;
+    el.classList.remove('growing');
+    for (const n of [el, ...el.children] as HTMLElement[]) n.style.transformOrigin = '';
+  }
+
   onMount(() => {
     overlay.quiet = true; // its own title is in view at first
     chrome = hideChrome(false, true);
+    if (card && !iris && !calm()) seed = tapped(el, card);
+    const opening = seed && grow(seed, ease);
     drift();
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
-    lift = iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE });
-    lift.finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
+    lift = opening ?? (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }));
+    lift.finished.then(() => { if (gone) return; if (opening) rest(); under?.classList.add('pane-buried'); }, () => {});
     el.addEventListener('focusin', guard.focusin);
     // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
     const from = document.activeElement as HTMLElement | null, wrap = (e: KeyboardEvent) => wrapTab(e, el);
@@ -62,9 +98,17 @@
   });
   function leave() {
     if (gone) return;
-    gone = true; undrift();
+    gone = true;
     chrome(true); // one movement: the bar comes back in this frame (the door's button is in its place to fold into)
-    if (iris && dx) lift?.cancel(); // a swipe while it opens: the door's ripple stops with it
+    // back into the card it came out of, from wherever it stands; the card gone or off the screen, or a swipe: off to the right
+    if (seed && !dx && !calm()) {
+      const g = grown![0], was = g.playState === 'running' ? ease(Number(g.currentTime) / tokens().spring) : 1;
+      rest();
+      const into = tapped(el, card!) ?? (was < 1 ? seed : null);
+      if (into) { undrift(); grow(into, (u) => was * (1 - ease(u)), true).onfinish = () => removeOverlay(overlay.id); return; }
+    }
+    undrift();
+    if (dx) { lift?.cancel(); rest(); } // a swipe while it opens: the door's ripple, or the growth, stops with it
     // (a swipe goes on the way the finger took it)
     const a = iris && !dx ? irisShut(el, iris) : el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
@@ -103,6 +147,7 @@
     box-shadow: -18px 0 40px -16px rgba(0, 0, 0, 0.45); touch-action: pan-y; }
   :global(:root[data-web]) .pane { bottom: 0; height: auto; }
   .pane:focus { outline: none; }
+  .pane:global(.growing) { overflow: hidden; box-shadow: none; }
   /* the scroll edge: content fades out under the capsule instead of running into it. A strip of the page's own colour
      held at the top (no net height), not a mask on the pane: a masked pane was clear up there, and the page under it
      (drifted left, dimmed) read through beside the capsule. Sticky offsets count from inside the pane's padding. */

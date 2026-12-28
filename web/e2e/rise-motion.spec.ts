@@ -67,7 +67,7 @@ const pull = ({ page }: Stage) => page.evaluate(() => {
 // ---- a club ----
 const tab = (page: Page) => page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('page.clubs')}`) });
 const row = (page: Page) => page.locator('.tab.on .row .rt').nth(2);
-async function clubs({ page }: Stage) { await tab(page).click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
+async function clubs({ page }: Stage) { await tab(page).click(); await page.getByRole('button', { name: new RegExp(`^${s('clubs.allN').split('{')[0]}\\d`) }).click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
 const club = ({ page }: Stage) => row(page).click();
 async function inClub(st: Stage) { await clubs(st); await club(st); await expect(st.page.getByRole('dialog').last().locator('.more')).toBeAttached(); await rest(st.page, 1400); }
 

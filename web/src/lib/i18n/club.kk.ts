@@ -279,6 +279,17 @@ const kk: ClubDict = {
   'qual.askYes': "Көрсету",
   'qual.askNo': "Көрсетпеу",
   'qual.share': "Өтінім берген клубтарға көрсету",
+  'cla.forYou': "Сен үшін",
+  'cla.more': "Тағы үшеу",
+  'cla.no': "Маған емес",
+  'cla.going': "Сен олардың іс-шарасына барасың",
+  'cla.over': "Клубтардың бәрі осы",
+  'cla.again': "Басынан",
+  'cla.none': "Клубтар әзірше жоқ",
+  'cla.likes': "Саған не қызық",
+  'cla.friend': "{name} осында",
+  'cla.friends': "{name} және тағы {n} адам осында",
+  'cla.apps': { one: "{n} жаңа өтінім", other: "{n} жаңа өтінім" },
 };
 
 export default kk;

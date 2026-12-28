@@ -135,6 +135,8 @@ opacity catches up fast, and they leave quicker than they came.
   hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
   computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
   itself; it gets no flight of its own.
+- **A badge that opens** (`ui/Pane grows`): my club's badge on the Clubs tab is the rise for a pushed page: the badge itself
+  widens over Studio and gives way to it, the tab under it holds still, and Back folds Studio into the same badge.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
@@ -216,7 +218,7 @@ moves onto `ui/` when it is redone, after which `ds/` is deleted.
 
 ## Appendix B: the owner's verdicts
 Quotes and **(owner)** items are his own words; keep them in every design.
-- **Anchors he likes:** the lanyard badges (Profile, recruiting cards on Clubs; a club with a badge always shows its REAL
+- **Anchors he likes:** the lanyard badges (Profile, my clubs on top of Clubs; a club with a badge always shows its REAL
   badge art, never a generated background); the Afisha hero (words on the cover itself, no inner box); the top-right
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); the tile menu behind the four-dots button and the map's opening, as they are; pure black dark theme; 3D objects with iridescence kept inside the object; the

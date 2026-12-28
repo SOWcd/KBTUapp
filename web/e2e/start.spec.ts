@@ -195,7 +195,7 @@ for (const retry of ['while open', 'on return', 'deep link'] as const) test(`Clu
       await clubs.click();
     }
     if (retry === 'deep link') await expect(page.getByRole('dialog').getByText('Example directory chat', { exact: true })).toBeVisible();
-    else await expect(page.locator('.tab.on .duo button').filter({ has: page.getByText(ru['chats.sheet'], { exact: true }) })).toBeVisible();
+    else await expect(page.locator('.tab.on button').filter({ has: page.getByText(ru['chats.sheet'], { exact: true }) })).toBeVisible();
     expect(calls).toBe(retry === 'on return' ? 3 : 2);
   } finally { release(); }
 });

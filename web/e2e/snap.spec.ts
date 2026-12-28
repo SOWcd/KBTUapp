@@ -411,11 +411,14 @@ test('a club', async ({ open }) => {
   await shot(p, 'club', sheet);
 });
 
+/** the Clubs tab's list opened: every club by name (closed until its row is tapped) */
+const everyClub = (page: Page) => page.getByRole('button', { name: new RegExp(`^${tr('clubs.allN').split('{')[0]}\\d`) }).click();
 // a club with a lanyard of its own, from Clubs: its badge is the cover
 test('a club on its own badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await p.page.getByRole('button', { name: 'KBTU Cybersport', exact: true }).first().click();
+  await everyClub(p.page);
+  await p.page.locator('.tab.on .row .rt', { hasText: 'KBTU Cybersport' }).click();
   const sheet = p.page.getByRole('dialog').last();
   await expect(sheet.locator('.more')).toBeAttached(); // its page is in
   await shot(p, 'club-badge', sheet);
@@ -450,6 +453,7 @@ test('Clubs, every club in its list', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
   // the card's top clear of the capsule (its scroll margin)
+  await everyClub(p.page);
   const list = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) }).locator('xpath=ancestor::section[1]');
   await shot(p, 'clubs-list', undefined, false, () => scrolled(list, 'top'));
 });
@@ -457,14 +461,14 @@ test('Clubs, every club in its list', async ({ open }) => {
 test('Clubs, its end', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('create.button'), exact: true }).evaluate((el) => el.closest('.scroll')!.scrollTo(0, 1e6)); // the quiet clubs and the two tiles
+  await p.page.getByRole('button', { name: tr('create.button'), exact: true }).evaluate((el) => el.closest('.scroll')!.scrollTo(0, 1e6)); // the list's row, the chats, News, a new club
   await shot(p, 'clubs-end');
 });
 
 test('Clubs, with my own', async ({ open }) => {
   const p = await settled(await open('Dana'));
   await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-  await expect(p.page.getByRole('heading', { name: tr('clubs.mineTitle') })).toBeVisible();
+  await expect(p.page.getByRole('group', { name: tr('clubs.mineTitle') })).toBeVisible();
   await shot(p, 'clubs-mine');
 });
 
@@ -905,20 +909,6 @@ for (const v of ['sheet', 'menu', 'words'] as const) {
     await expect(p.page.locator('[aria-pressed="true"], .fb.on').first()).toBeVisible();
     await p.page.clock.fastForward(1000);
     await looked(p, `filter-${v}-picked`, info);
-  });
-}
-// the Clubs' directory in its three looks (screens/afisha/Clubs.svelte), and the "Soon" rail's two (Today26)
-for (const v of ['groups', 'shelves', 'list'] as const) {
-  test(`Clubs, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=orgs:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
-    const head = p.page.getByRole('heading', { name: new RegExp(`^${tr('clubs.allClubs')}`) });
-    await expect(head).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await looked(p, `orgs-${v}-top`, info);
-    await head.evaluate((el) => el.closest('section')!.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await p.page.clock.fastForward(1000);
-    await looked(p, `orgs-${v}`, info);
   });
 }
 // the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR

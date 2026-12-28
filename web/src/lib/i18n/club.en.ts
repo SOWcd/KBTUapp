@@ -279,6 +279,17 @@ const en: ClubDict = {
   'qual.askYes': "Show",
   'qual.askNo': "Don't show",
   'qual.share': "Show to clubs I apply to",
+  'cla.forYou': "For you",
+  'cla.more': "Three more",
+  'cla.no': "Not for me",
+  'cla.going': "You're going to their event",
+  'cla.over': "That's every club",
+  'cla.again': "Start over",
+  'cla.none': "No clubs yet",
+  'cla.likes': "What you're into",
+  'cla.friend': "{name} is in it",
+  'cla.friends': "{name} and {n} more are in it",
+  'cla.apps': { one: "{n} new application", other: "{n} new applications" },
 };
 
 export default en;

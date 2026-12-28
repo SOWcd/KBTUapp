@@ -80,7 +80,7 @@ const TABS: { tab: keyof typeof ru; shows: (lang: Lang) => string | RegExp }[] =
   { tab: 'tab.afisha', shows: () => 'Open Mic: stand-up and music' },
   { tab: 'tab.forum', shows: () => 'Who wants to team up for the hackathon' },
   // qa's one club is below the size bar (logic/clubs.py orgs: `small`, kept for search): the tab's own rows instead
-  { tab: 'page.clubs', shows: (lang) => s(lang, 'clubs.schoolsOffices') },
+  { tab: 'page.clubs', shows: (lang) => s(lang, 'clubs.allClubs') },
   { tab: 'tab.profile', shows: (lang) => s(lang, 'me.settings') },
 ];
 

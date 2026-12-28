@@ -63,7 +63,7 @@ const round: Clip['seed'] = async (qa, request) => {
 };
 // a club's row in the Clubs tab's list
 const row = (page: Page) => page.locator('.tab.on .row .rt').nth(2);
-async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
+async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); await page.getByRole('button', { name: new RegExp(`^${s('clubs.allN').split('{')[0]}\\d`) }).click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
 const club = ({ page }: Stage) => row(page).click();
 async function clubbed(st: Stage) { await clubs(st); await club(st); await expect(top(st.page).locator('.more')).toBeAttached(); await rest(st.page, 1400); } // its page is in
 // the club with a round open, from one of its events on the Afisha
