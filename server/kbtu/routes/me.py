@@ -54,7 +54,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
-                                   **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
+                                   **({"subjects": True} if cfg.enable_forum and v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
                                    # the birthday card (logic/bday.py): absent, the switch is off
                                    **({"bday": x} if not demo and (x := logic.bday.summary(con, v)) else {}),

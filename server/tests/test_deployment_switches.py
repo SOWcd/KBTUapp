@@ -35,7 +35,8 @@ def test_config_defaults_and_env_overrides(monkeypatch):
             off = config.load()
             assert [key for key in SWITCHES if not getattr(off, key)] == [name]
             if name == "enable_forum":
-                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.subjects_file)
+                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat)
+                assert off.subjects_file == cfg.subjects_file
 
 
 def test_forum_group_default_and_legacy_env(monkeypatch):

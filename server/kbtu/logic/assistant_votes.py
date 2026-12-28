@@ -32,6 +32,12 @@ def _sign(*parts: object) -> str:
     return hmac.new(KEY, "|".join(map(str, parts)).encode(), hashlib.sha256).hexdigest()[:24]
 
 
+def _week_stamp(con, uid: int, nonce: str) -> str:
+    """An answer-specific stamp of the timetable generation; no class data or reusable account token."""
+    r = one(con, "SELECT schedule_revision FROM users WHERE id = ?", uid)
+    return _sign("week", nonce, uid, r[0]) if r else ""
+
+
 def _mark(body: dict) -> tuple[str, int, str]:
     """A mark we signed, today's or yesterday's: (topic, day, nonce); else bad_input."""
     m = body.get("mark")
@@ -59,9 +65,17 @@ def vote(con, v: Viewer, body: dict) -> dict:
         raise ApiError("bad_input")
     q, a, pair = body.get("q"), body.get("a"), body.get("pair")
     q = redact(q) if isinstance(q, str) else q  # as the answer signed it (assistant.prompt)
-    if kind == "down" and not (isinstance(q, str) and isinstance(a, str) and isinstance(pair, str)
-                               and hmac.compare_digest(pair, _sign("pair", nonce, _one_line(q), a))):
-        raise ApiError("bad_input")
+    stamp = ""
+    if kind == "down":
+        if not (isinstance(q, str) and isinstance(a, str) and isinstance(pair, str)):
+            raise ApiError("bad_input")
+        if "." in pair:
+            stamp, signature = pair.split(".", 1)
+            expected = _sign("pair", nonce, stamp, _one_line(q), a)
+        else:  # Older answers can still be rated, but their timetable generation is unknown.
+            signature, expected = pair, _sign("pair", nonce, _one_line(q), a)
+        if not hmac.compare_digest(signature, expected):
+            raise ApiError("bad_input")
     send = body.get("send")
     if send is not None and (not isinstance(send, bool) or body.get("consent") != DISLIKE_YES):
         raise ApiError("bad_input")
@@ -75,7 +89,8 @@ def vote(con, v: Viewer, body: dict) -> dict:
         con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, ?, ?)", (day, kind, topic))
         if kind == "down" and send is not None:
             con.execute("INSERT OR REPLACE INTO kri_dislike (user_id, version, send, at) VALUES (?, ?, ?, ?)", (v.id, DISLIKE_YES, send, day * 86400))  # the day only: a second would point at the words stored with it
-        sent = kind == "down" and dislike_choice(con, v.id) is True and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
+        sent = kind == "down" and bool(stamp) and hmac.compare_digest(stamp, _week_stamp(con, v.id, nonce)) \
+            and dislike_choice(con, v.id) is True and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
         if sent:
             con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
                         (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", redact(a)))[:1200]))

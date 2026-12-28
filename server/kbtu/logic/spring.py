@@ -59,7 +59,10 @@ def need_student(con, v: Viewer) -> None:
 
 
 def _agree(con, v: Viewer, body: dict) -> None:
+    from .account.consents import accepted
     need_student(con, v)
+    if not accepted(con, v.id):
+        raise ApiError("forbidden", "consent")
     if one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT):
         return
     if body.get("consent") != CONSENT:
@@ -131,8 +134,9 @@ def _shape(row) -> dict:
             "group": row["group_name"], "official": bool(row["official"]), "meetings": json.loads(row["meetings"])}
 
 
-def _insert(con, value: dict, author: int | None) -> tuple[int, bool]:
-    identity = _identity(value)
+def _insert(con, value: dict, author: int | None, *, official: bool = False) -> tuple[int, bool]:
+    # Separate official identities: a student's slot claim must never reserve a university group.
+    identity = ("official:" if official else "") + _identity(value)
     if old := one(con, "SELECT id FROM spring_options WHERE identity = ?", identity):
         return old["id"], False  # even hidden rows: reposting cannot undo reports
     cur = con.execute("""INSERT INTO spring_options (term, code, subject, group_name, meetings, identity, author_id, created_at)
@@ -151,10 +155,11 @@ def add_option(con, v: Viewer, body: dict, *, subjects_file: str = "") -> dict:
         if name is None:
             raise ApiError("bad_input", "unknown_code")
         value["subject"] = name
-        candidates = rows(con, """SELECT * FROM spring_options WHERE identity = ?
+        identity = _identity(value)
+        candidates = rows(con, """SELECT * FROM spring_options WHERE identity IN (?, ?)
             OR (official = 1 AND term = ? AND code = ? AND group_name = ?) ORDER BY official DESC, id""",
-                          _identity(value), value["term"], value["code"], value["group"])
-        old = next((r for r in candidates if r["identity"] == _identity(value) or _group(_shape(r)) == _group(value)), None)
+                          identity, "official:" + identity, value["term"], value["code"], value["group"])
+        old = next((r for r in candidates if r["identity"] in (identity, "official:" + identity) or _group(_shape(r)) == _group(value)), None)
         if old:
             if old["hidden"]:
                 raise ApiError("conflict", "hidden")
@@ -196,8 +201,8 @@ def wrong(con, v: Viewer, oid: int, body: dict) -> dict:
             raise ApiError("not_found")
         if one(con, "SELECT COUNT(*) FROM spring_reports WHERE user_id = ? AND created_at > ?", v.id, core.now() - 86400)[0] >= REPORT_DAY:
             raise ApiError("rate_limited", "spring_wrong")
-        con.execute("INSERT INTO spring_reports (option_id, user_id, created_at) VALUES (?, ?, ?)", (oid, v.id, core.now()))
-        hidden = not r["official"] and one(con, "SELECT COUNT(*) FROM spring_reports WHERE option_id = ?", oid)[0] >= HIDE_AT
+        con.execute("INSERT INTO spring_reports (option_id, user_id, created_at, epoch) VALUES (?, ?, ?, ?)", (oid, v.id, core.now(), r["report_epoch"]))
+        hidden = not r["official"] and one(con, "SELECT COUNT(*) FROM spring_reports WHERE option_id = ? AND epoch = ?", oid, r["report_epoch"])[0] >= HIDE_AT
         if hidden:
             con.execute("UPDATE spring_options SET hidden = 1 WHERE id = ?", (oid,))
         return {"reported": True, "hidden": hidden}
@@ -303,8 +308,9 @@ def apply(con, v: Viewer, term, body: dict) -> dict:
         lessons = [(v.id, m["weekday"], m["begins"], m["ends"], o["subject"], o["code"], m["kind"], m["room"], m.get("teacher"), term)
                    for o in options for m in o["meetings"]]
         con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
-        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, term, exact_end)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", lessons)
+        applied_at = core.now()
+        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, term, exact_end, applied_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""", [(*lesson, applied_at) for lesson in lessons])
         return {"applied": True, "term": term, "classes": len(lessons)}
 
 
@@ -328,9 +334,10 @@ def _group(value: dict) -> tuple:
 
 
 def import_official(con, document, *, dry_run: bool, subjects_file: str = "") -> dict:
-    """Keep an ID only for the same course, label and kinds. Ambiguity rejects the whole file; no plan remapping."""
+    """Only official records can conflict; student rows and their saved references stay untouched."""
     if not isinstance(document, list) or not 1 <= len(document) <= 5000:
         raise ApiError("bad_input", "file")
+    from .fchannel import _linky
     values, labels = {}, {}
     for item in document:
         if not isinstance(item, dict):
@@ -347,19 +354,24 @@ def import_official(con, document, *, dry_run: bool, subjects_file: str = "") ->
         for identity, value in values.items():
             term_name(value["term"])
             value = {**value, "subject": names.get(value["code"], value["subject"])}
-            candidates = rows(con, "SELECT * FROM spring_options WHERE identity = ? OR (term = ? AND code = ? AND group_name = ?)",
-                              identity, value["term"], value["code"], value["group"])
+            # Bare Node.js is a technology name; keep checking it inside URLs and domains.
+            title = re.sub(r"(?i)(?<![\w./@-])node\.js(?![\w./-])", "NodeJS", value["subject"])
+            if "@" in title or _linky(title) or re.search(r"\d(?:[\s().-]*\d){9,}", title):
+                raise ApiError("bad_input", f"subject: {value['subject']}")
+            candidates = rows(con, """SELECT * FROM spring_options WHERE official = 1
+                AND (identity IN (?, ?) OR (term = ? AND code = ? AND group_name = ?))""",
+                              identity, "official:" + identity, value["term"], value["code"], value["group"])
             matches = [r for r in candidates if _group(_shape(r)) == _group(value)]
-            if len(matches) > 1 or any(r["identity"] == identity and _group(_shape(r)) != _group(value) for r in candidates):
+            if len(matches) > 1 or any(_identity(_shape(r)) == identity and _group(_shape(r)) != _group(value) for r in candidates):
                 raise ApiError("bad_input", "conflicting_groups")
-            prepared.append((identity, value, matches[0]["id"] if matches else None))
+            prepared.append(("official:" + identity, value, matches[0]["id"] if matches else None))
             create += not matches
             update += bool(matches)
         if not dry_run:
             for identity, value, oid in prepared:
                 term_name(value["term"])
                 if oid is None:
-                    oid, _ = _insert(con, value, None)
+                    oid, _ = _insert(con, value, None, official=True)
                 # Keep moderation, attribution, reports and quotas; only account erasure clears attribution.
                 con.execute("""UPDATE spring_options SET subject = ?, meetings = ?, identity = ?, official = 1 WHERE id = ?""",
                             (value["subject"], _json(value["meetings"]), identity, oid))
@@ -371,7 +383,7 @@ def moderation(con, oid: int | None = None, *, hidden: bool = False) -> dict:
     sweep(con)
     with tx(con):
         if oid is not None:
-            if not con.execute("UPDATE spring_options SET hidden = ? WHERE id = ?", (int(hidden), oid)).rowcount:
+            if not con.execute("UPDATE spring_options SET hidden = ?, report_epoch = report_epoch + ? WHERE id = ?", (int(hidden), int(not hidden), oid)).rowcount:
                 raise ApiError("not_found")
             return {"id": oid, "hidden": hidden}
         return {"options": [_shape(r) | {"hidden": bool(r["hidden"]), "official": bool(r["official"]), "reports": r["reports"]}
