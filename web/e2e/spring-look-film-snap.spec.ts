@@ -27,10 +27,17 @@ test('from the first use to a main week', async ({ page, open }, info) => {
     await page.waitForTimeout(450);
   }
   await p.back.press();
-  await expect(page.locator('.tile').first()).toBeVisible();
-  await page.waitForTimeout(1300);
-  for (const i of [1, 2, 3]) { await page.locator('.tile').nth(i).click(); await page.waitForTimeout(800); }
-  await page.getByRole('button', { name: w('keepMain'), exact: true }).click();
+  await expect(page.locator('.wk').first()).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.locator('.wk').nth(1).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(900);
+  await page.locator('.wk').nth(1).click();
+  const week = page.getByRole('dialog', { name: w('capWeek'), exact: true });
+  await expect(week).toBeVisible();
+  await page.waitForTimeout(1600);
+  await week.getByRole('button', { name: w('keepMain'), exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.locator('.spring').evaluate((el) => el.closest('.pane')?.scrollTo({ top: 0, behavior: 'smooth' }));
   await page.waitForTimeout(1800);
   const video = page.video();
   await page.close();

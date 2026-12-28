@@ -2,7 +2,7 @@
 // stored, no server call of its own). Review pictures only (e2e/results/ux/spring: looked at, never compared, never
 // committed), at 375 px in both themes (the snap-* projects), in Russian: each state the screen has. Kazakh, the longest
 // of the three, at 320 and 430 px, and a computer's window. Every picture's lowest text contrast is measured and kept
-// beside it (contrast-*.json). The keyboard: a week is flipped and kept with Tab's own keys.
+// beside it (contrast-*.json). The keyboard: a week is opened and kept with Tab's own keys.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect, type Phone, type Who, type OpenOpts } from './fixtures';
@@ -78,7 +78,7 @@ test('loading', async ({ page, open }, info) => {
 
 test('the weeks that fit, a subject\'s groups, a group added, choosing subjects', async ({ page, open }, info) => {
   const p = await at(page, open, 'some');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, 'weeks', theme(info));
   await page.getByRole('button', { name: /Calculus II/ }).first().click();
   await expect(sheet(page, 'capGroups')).toBeVisible();
@@ -102,33 +102,35 @@ test('no week fits, and why', async ({ page, open }, info) => {
 
 test('a main and a spare; by the keyboard too', async ({ page, open }, info) => {
   const p = await at(page, open, 'kept');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, 'kept', theme(info));
-  // the third week of the tape, opened and kept as the spare with the keyboard alone
-  await page.locator('.tile').nth(2).focus();
+  // a week that fits, opened and kept as the spare with the keyboard alone
+  await page.locator('.wk').first().focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.tile').nth(2)).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: w('keepSpare'), exact: true }).focus();
+  await expect(sheet(page, 'capWeek')).toBeVisible();
+  await shot(p, 'week', theme(info));
+  await sheet(page, 'capWeek').getByRole('button', { name: w('keepSpare'), exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.tile').nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await shot(p, 'spare', theme(info));
 });
 
 test('my own day: the main week replaces mine only after a yes', async ({ page, open }, info) => {
   const p = await at(page, open, 'day');
-  await page.getByRole('button', { name: w('apply'), exact: true }).click();
+  await page.locator('.slip.ink').click();
+  await sheet(page, 'capWeek').getByRole('button', { name: w('apply'), exact: true }).click();
   await expect(page.getByText(w('applyAsk'), { exact: true })).toBeVisible();
   await shot(p, 'replace', theme(info));
 });
 
 test('a group gone', async ({ page, open }, info) => {
   const p = await at(page, open, 'gone');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, 'gone', theme(info));
 });
 test('eight subjects at once', async ({ page, open }, info) => {
   const p = await at(page, open, 'eight');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, 'eight', theme(info));
 });
 
@@ -141,7 +143,7 @@ test('the shared week as a friend sees it', async ({ page, open }, info) => {
 for (const [width, height] of [[320, 568], [430, 932]]) test(`Kazakh at ${width}: a kept week, no week, a subject's groups`, async ({ page, open }, info) => {
   await page.setViewportSize({ width, height });
   const p = await at(page, open, 'kept', 'kk');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, `kk-${width}-kept`, theme(info));
   await page.getByRole('button', { name: /Algorithms/ }).first().click();
   await expect(sheet(page, 'capGroups', 'kk')).toBeVisible();
@@ -157,6 +159,6 @@ test('Kazakh at 320: no week fits', async ({ page, open }, info) => {
 test('a computer\'s window', async ({ page, open }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const p = await at(page, open, 'kept');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.slip').first()).toBeVisible();
   await shot(p, 'computer', theme(info));
 });

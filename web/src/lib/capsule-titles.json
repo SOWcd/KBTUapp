@@ -118,6 +118,7 @@
     "screens/spring/Groups.svelte": [{"title": "sw('capGroups')", "icon": "Users"}],
     "screens/spring/Pick.svelte": [{"title": "sw('capSubjects')", "icon": "BookOpen"}],
     "screens/spring/Spring.svelte": [{"title": "sw('cap')", "icon": "CalendarDays"}],
+    "screens/spring/Week.svelte": [{"title": "sw('capWeek')", "icon": "CalendarDays"}],
     "screens/sheets/AcademicSheet.svelte": [{"title": "t('acad.title')", "icon": "GraduationCap"}],
     "screens/sheets/AlbumGrid.svelte": [{"title": "t('album.title')", "icon": "Images"}],
     "screens/sheets/AnswersSheet.svelte": [{"title": "t('cap.questions')", "icon": "MessageCircleQuestion"}],
