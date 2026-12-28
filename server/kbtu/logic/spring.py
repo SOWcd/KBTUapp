@@ -354,8 +354,10 @@ def import_official(con, document, *, dry_run: bool, subjects_file: str = "") ->
         for identity, value in values.items():
             term_name(value["term"])
             value = {**value, "subject": names.get(value["code"], value["subject"])}
-            if "@" in value["subject"] or _linky(value["subject"]):
-                raise ApiError("bad_input", "subject")
+            # Bare Node.js is a technology name; keep checking it inside URLs and domains.
+            title = re.sub(r"(?i)(?<![\w./@-])node\.js(?![\w./-])", "NodeJS", value["subject"])
+            if "@" in title or _linky(title) or re.search(r"\d(?:[\s().-]*\d){9,}", title):
+                raise ApiError("bad_input", f"subject: {value['subject']}")
             candidates = rows(con, """SELECT * FROM spring_options WHERE official = 1
                 AND (identity IN (?, ?) OR (term = ? AND code = ? AND group_name = ?))""",
                               identity, "official:" + identity, value["term"], value["code"], value["group"])

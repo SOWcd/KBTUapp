@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import datetime as dt
 import json
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -10,10 +11,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app, bot_dm, logic, portal, texts
+from kbtu import admin_spring, app, bot_dm, logic, portal, texts
 from kbtu.logic import assistant, assistant_quota, assistant_votes, spring
 from kbtu.logic.account import consents, schedules
-from test_core import env, tma  # noqa: F401
+from test_core import env, set_clock, tma  # noqa: F401
 from test_spring import TERM, add, enabled, login, option, save  # noqa: F401
 
 
@@ -98,6 +99,25 @@ def test_bot_correction_respects_apply_time(enabled, con, monkeypatch, switch, a
         assert after != before
         row = con.execute('SELECT subject, exact_end FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()
         assert tuple(row) == ('New course', 0)
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_old_correction_keeps_builder_week_after_term_rollover(enabled, con, monkeypatch, legacy):
+    c, _ = enabled
+    at = lambda day: int(dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc).timestamp())
+    set_clock(monkeypatch, lambda: at('2027-05-21'))
+    uid = login(c, 10, 'student10')['id']
+    applied(c)
+    if legacy:
+        con.execute('UPDATE schedule_classes SET applied_at = NULL WHERE user_id = ?', (uid,))
+    before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
+    set_clock(monkeypatch, lambda: at('2027-06-07'))
+    assert schedules.my_week(con, uid) == ('2027-summer', [])
+    lessons = [portal.Lesson(2, '11:00', '12:00', 'New course', 'lecture', '401', None)]
+    result = schedules.save_schedule(con, uid, lessons, 'en', term='2027-summer',
+                                     pick=True, pick_at=at('2027-05-20'))
+    assert result == {'old': True}
+    assert [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))] == before
 
 
 @pytest.mark.parametrize('builder,old_end,page_end,moved', [
@@ -192,7 +212,8 @@ def test_feedback_never_keeps_text_from_replaced_week(enabled, con, change):
 
 
 @pytest.mark.parametrize('title', ['Contact @sample', 'Write sample@example.edu', 'example.edu', 'example.dev',
-                                  'https://example.test/course', 'example\u3002edu', 'example[.]com', '+7 (700) 000-00-00', '\uff20sample'])
+                                  'https://example.test/course', 'example\u3002edu', 'example[.]com', '+7 (700) 000-00-00', '\uff20sample',
+                                  'Contact (700) 000-00-00', 'Node.js (700) 000-00-00', 'https://node.js', 'node.js.example.com'])
 def test_official_unknown_title_refuses_contacts_atomically(enabled, con, title):
     _, cfg = enabled
     bad = option('UNKNOWN') | {'subject': title}
@@ -202,11 +223,41 @@ def test_official_unknown_title_refuses_contacts_atomically(enabled, con, title)
         assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 0
 
 
-@pytest.mark.parametrize('title', ['University Algebra II', 'Physics 2026-2027'])
+@pytest.mark.parametrize('title', ['University Algebra II', 'Physics 2026-2027', 'Web Development with Node.js'])
 def test_official_unknown_title_keeps_university_title(enabled, con, title):
     _, cfg = enabled
     spring.import_official(con, [option('UNKNOWN') | {'subject': title}], dry_run=False, subjects_file=cfg.subjects_file)
     assert con.execute('SELECT subject FROM spring_options').fetchone()[0] == title
+
+
+def test_official_import_error_names_rejected_title(enabled, con, tmp_path):
+    _, cfg = enabled
+    title = 'Contact (700) 000-00-00'
+    path = tmp_path / 'official.json'
+    path.write_text(json.dumps([option(), option('UNKNOWN') | {'subject': title}]))
+    for mode in ('--dry-run', '--write'):
+        with pytest.raises(SystemExit) as caught:
+            admin_spring.run(con, cfg, ['spring', 'import', str(path), mode])
+        assert str(caught.value) == f'Invalid spring file: subject: {title}'
+        assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('banned', [False, True])
+def test_account_erasure_resets_timetable_counter_on_kept_row(enabled, con, banned):
+    c, _ = enabled
+    uid = login(c, 10, 'student10')['id']
+    applied(c)
+    other = login(c, 20, 'student20')['id']
+    other_revision = con.execute('SELECT schedule_revision FROM users WHERE id = ?', (other,)).fetchone()[0]
+    assert con.execute('SELECT schedule_revision FROM users WHERE id = ?', (uid,)).fetchone()[0] > 0
+    if banned:
+        con.execute('UPDATE users SET banned_at = ? WHERE id = ?', (logic.core.now(), uid))
+    logic.account.delete_me(con, logic.Viewer(uid, 'user', True))
+    row = con.execute('SELECT tg_id, schedule_revision FROM users WHERE id = ?', (uid,)).fetchone()
+    assert row is not None and row['schedule_revision'] == 0
+    assert row['tg_id'] == 10 if banned else row['tg_id'] < 0
+    assert con.execute('SELECT COUNT(*) FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()[0] == 0
+    assert con.execute('SELECT schedule_revision FROM users WHERE id = ?', (other,)).fetchone()[0] == other_revision
 
 
 def test_forum_off_keeps_builder_catalogue_but_hides_subject_cards(enabled):

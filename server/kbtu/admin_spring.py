@@ -46,5 +46,5 @@ def run(con, cfg, args: list[str]) -> dict:
         document = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
         return spring.import_official(con, document, dry_run=not write, subjects_file=cfg.subjects_file)
     except (OSError, ValueError, RecursionError, ApiError) as exc:
-        # Never echo input, paths, teacher names or JSON parser excerpts into an operator log.
+        # Validation names a rejected course title; never echo the file, paths, teachers or parser excerpts.
         raise SystemExit("Invalid spring file" + (f": {exc.message}" if isinstance(exc, ApiError) else "")) from None

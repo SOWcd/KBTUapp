@@ -184,8 +184,6 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     def match() -> tuple[list, bool, tuple | None]:
         """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
         of, week = my_week(con, uid)
-        if pick and any(c["exact_end"] and (c["applied_at"] is None or pick_at <= c["applied_at"]) for c in week):
-            return week, False, None
         # A builder week is never the portal upload a correction button can take back.
         same = not any(c["exact_end"] for c in week) and _slots(week) == page
         if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
@@ -199,6 +197,10 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
             return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
+        # A past builder week is hidden by my_week but still stored until retention removes it.
+        if pick and one(con, """SELECT 1 FROM schedule_classes WHERE user_id = ? AND exact_end = 1
+                AND (applied_at IS NULL OR applied_at >= ?) LIMIT 1""", uid, pick_at):
+            return {"old": True}
         if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
             week, same, res = match()
         if res or pick and same:
