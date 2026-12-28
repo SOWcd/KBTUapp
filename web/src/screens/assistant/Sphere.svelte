@@ -3,7 +3,8 @@
   // of points, the inner one turning the other way, seen in perspective: the near ones bigger and brighter, a slow
   // wave running through the surface, each point twinkling on its own beat. Small it is the sign that thinks; large
   // (the welcome's centre) it is also a ball of glass: one light from the upper left stays where it is while the grains
-  // pass under it, the rim catches a little of it. Canvas 2D, at most 1400 dots a frame, large never more than every other frame.
+  // pass under it, the rim catches a little of it. Canvas 2D, at most 1400 dots a frame (large: 1200, the far
+  // small ones as squares, never more than every other frame).
   //   size    the box, CSS px (fit: the picture's size, the box is its parent's)
   //   energy  0 at rest, 1 thinking: it turns faster and the wave deepens
   //   hold    nothing to draw for now (covered by another sheet, the screen closing): it stands as it was
@@ -17,24 +18,26 @@
   let cv = $state<HTMLCanvasElement>();
   // where it is in its turn and its own time: kept through a hold, so it goes on from where it stood
   let turn = untrack(() => pose[2]), at = 8, e = untrack(() => energy);
+  let paint: ((fresh?: boolean) => void) | undefined, made = $state(0);
 
   $effect(() => {
     const c = cv, g = c?.getContext('2d');
     if (!c || !g) return;
     const px = Math.round(size * Math.min(devicePixelRatio || 1, 2)), k = px / size; // the DPR capped at 2
     c.width = c.height = px;
-    const n = Math.round(Math.min(1400, Math.max(120, size * 6))), big = size >= 128;
+    const big = size >= 128, n = big ? 1200 : Math.round(Math.min(1400, Math.max(120, size * 6)));
     // a Fibonacci sphere: every fourth point on the inner shell
     const Y = new Float32Array(n), RAD = new Float32Array(n), TH = new Float32Array(n), PH = new Float32Array(n);
     for (let i = 0; i < n; i++) { Y[i] = 1 - (2 * (i + 0.5)) / n; RAD[i] = Math.sqrt(1 - Y[i] * Y[i]); TH[i] = i * 2.39996; PH[i] = ((i * 0.618034) % 1) * 6.2832; }
     const X = new Float32Array(n), Z = new Float32Array(n), R = new Float32Array(n), B = new Uint8Array(n);
     const ct = Math.cos(pose[0]), st = Math.sin(pose[0]), cr = Math.cos(pose[1]), sr = Math.sin(pose[1]);
     const dot = (0.45 + size / 400) * k, LEVELS = big ? 8 : 6, half = px / 2, rim = 0.8 * half; // the outline, as the eye's distance draws it
-    let last = 0, raf = 0, odd = false, ink = '', inkAt = -9, glass: CanvasGradient;
+    const fine = big ? 0.7 * k : 0; // under this a dot is a square: no one sees its corners, and it costs a fraction
+    let ink = '', inkAt = -9, glass: CanvasGradient;
 
-    function draw() {
+    function draw(fresh = false) {
       // the colour is the theme's: read now and then, not every frame
-      if (at - inkAt > 1) {
+      if (fresh || at - inkAt > 1) {
         inkAt = at;
         const now = getComputedStyle(c!).color;
         if (big && now !== ink) {
@@ -63,13 +66,25 @@
       for (let b = 0; b < LEVELS; b++) { // one path per brightness
         g!.globalAlpha = (b + 0.6) / LEVELS;
         g!.beginPath();
-        for (let i = 0; i < n; i++) if (B[i] === b) { g!.moveTo(X[i] + R[i], Z[i]); g!.arc(X[i], Z[i], R[i], 0, 6.2832); }
+        for (let i = 0; i < n; i++) if (B[i] === b) {
+          if (R[i] < fine) g!.rect(X[i] - R[i], Z[i] - R[i], 2 * R[i], 2 * R[i]);
+          else { g!.moveTo(X[i] + R[i], Z[i]); g!.arc(X[i], Z[i], R[i], 0, 6.2832); }
+        }
         g!.fill();
       }
     }
 
     draw();
-    if (hold || power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    paint = draw; made = untrack(() => made) + 1;
+  });
+
+  // its motion apart from its making: a hold stops the frames and nothing else, the picture stays on the canvas
+  $effect(() => {
+    if (!made || !paint || hold) return;
+    const big = size >= 128, draw = paint;
+    draw(true); // back from under a sheet: the theme may be another
+    if (power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let last = 0, raf = 0, odd = false;
     const frame = (ms: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (ms - (last || ms)) / 1000);

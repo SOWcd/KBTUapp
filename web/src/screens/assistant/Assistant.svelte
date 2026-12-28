@@ -221,6 +221,9 @@
     return { duration: move.duration };
   }
   const pose = nextPose(); // one for the whole opening, its Back included
+  // it comes out of the button standing still (the drop moves it; nothing is drawn meanwhile) and starts to turn in its place
+  let landed = $state(false);
+  $effect(() => { const t = setTimeout(() => { landed = true; }, 400); return () => clearTimeout(t); });
   /** my message leaves the bar: it rises from over the field to its place (measured a frame on, the welcome out of the flow) */
   const rise = (el: HTMLElement) => {
     const frame = requestAnimationFrame(() => {
@@ -406,7 +409,7 @@
       <div class="exhibit ds" class:writing={left ? left.writing : kb > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
-            <Sphere size={256} fit {pose} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={covered || overlay.closing || !!left} />
+            <Sphere size={256} fit {pose} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={!landed || covered || overlay.closing || !!left} />
           </div>
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>

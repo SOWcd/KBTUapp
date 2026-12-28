@@ -3,8 +3,8 @@
 // leaving the welcome, Back.
 //  - film: every 40 ms of the page's own time one picture (e2e/film.ts), e2e/results/motion/assistant/<project>/<clip>/NN.png;
 //    WebKit in both themes. `calm`: the welcome under reduced motion, one picture.
-//  - pace: Chromium, the CPU 4x slower, in real time: the frames the page made against a 60 Hz screen's and the work
-//    of its own frame callbacks (the figure's drawing), ms a frame (a KRI line in the log, and assistant/pace.txt).
+//  - pace: Chromium, the CPU 4x slower, in real time: the frames the page made against a 60 Hz screen's (a KRI line
+//    in the log, and assistant/pace.txt).
 // One worker: a busy machine drops frames. Only where ASSISTANT_MOTION is set (its own workflow).
 import { test, expect, settled, type Phone } from './fixtures';
 import { held } from './film';
@@ -51,22 +51,13 @@ test('film calm: the welcome', async ({ open, page }, info) => {
   await p.page.screenshot({ path: `${OUT}/${info.project.name}/calm.png`, scale: 'css' });
 });
 
-// real time, the CPU 4x slower: the frames made, and what the page's own frame callbacks cost
+// real time, the CPU 4x slower: the frames made
 for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: ${clip.name}`, async ({ open, page }, info) => {
   test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
   test.setTimeout(240_000);
-  await page.addInitScript(() => {
-    const w = window as unknown as { __work: number[] }, raf = window.requestAnimationFrame.bind(window);
-    w.__work = [];
-    window.requestAnimationFrame = (f) => raf((now) => { const a = performance.now(); f(now); w.__work.push(performance.now() - a); });
-  });
   const p = await settled(await open('Ali'));
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.bringToFront();
   await clip.ready?.(p);
-  await page.evaluate(() => { (window as unknown as { __work: number[] }).__work.length = 0; });
-  const gaps = await during(page, () => clip.move(p), clip.ms ?? 700);
-  const work = (await page.evaluate(() => (window as unknown as { __work: number[] }).__work)).filter((ms) => ms > 0.05).sort((a, b) => a - b); // the callbacks that drew (their script; the painting itself shows in the gaps)
-  const at = (q: number) => Math.round((work[Math.min(work.length - 1, Math.floor(q * work.length))] ?? 0) * 100) / 100;
-  console.log(`KRI ${JSON.stringify({ clip: clip.name, run, ...gaps, draws: work.length, drawMs: at(0.5), drawP95: at(0.95), drawMax: at(1) })}`);
+  console.log(`KRI ${JSON.stringify({ clip: clip.name, run, ...(await during(page, () => clip.move(p), clip.ms ?? 700)) })}`);
 });
