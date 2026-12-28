@@ -27,14 +27,14 @@
   var sys = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.boot = t === 'light' || t === 'dark' ? t : sys;
   // The phone's theme is not the app's: what stood before this page (the home-screen app's launch picture, the native
-  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. The boot screen then starts on
-  // the phone's ground and floods into the app's from the emblem (the CSS's data-from).
-  var light = document.documentElement.dataset.boot === 'light', mixed = sys !== document.documentElement.dataset.boot;
-  if (mixed) document.documentElement.dataset.from = sys;
-  // the status bar's colour: this theme's ground, whichever the system's is (after the flood when it starts on the phone's)
-  var bar = function (c) { var m = document.querySelectorAll('meta[name="theme-color"]'); for (var i = 0; i < m.length; i++) m[i].content = c; };
-  var c = light ? '#F2F2F7' : '#000000';
-  if (mixed) { bar(light ? '#000000' : '#F2F2F7'); setTimeout(function () { bar(c); }, 450); } else bar(c);
+  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. That picture then lies over the
+  // boot screen and fades out (the CSS's data-from).
+  var light = document.documentElement.dataset.boot === 'light';
+  if (sys !== document.documentElement.dataset.boot) document.documentElement.dataset.from = sys;
+  // the status bar's colour: this theme's ground, whichever the system's is, before the first paint: iOS ignores a later
+  // change of content (lib/tg.ts paint)
+  var m = document.querySelectorAll('meta[name="theme-color"]');
+  for (var i = 0; i < m.length; i++) m[i].content = light ? '#F2F2F7' : '#000000';
   // The home-screen app's status bar: always the default strip in theme-color (the ground above), never
   // black-translucent. iOS 26 with black-translucent puts the window at the screen's top but keeps it a status bar
   // shorter (measured Dec 2, web_ios_standalone: screen.height - innerHeight 49-64 px, #app fills the window), so a black
@@ -139,7 +139,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-flood{from{transform:scale(0)}}
+@keyframes kb-off{from{opacity:1}}
+@keyframes kb-late{0%,50%{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
    column dims and clears a beat after its neighbour, ~0.5 s of the 3.9 s round */
@@ -148,18 +149,19 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    the lights fade into that ground before the top edge, so the bar and the page are one surface. */
 #boot:after{content:'';position:absolute;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 160px);background:linear-gradient(#000000 12%,rgba(0,0,0,.62) 40%,rgba(0,0,0,.2) 72%,rgba(0,0,0,0))}
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
-/* The phone's theme is not the app's (data-from, the script above): the ground starts as the phone's, the one the launch
-   picture left, and the app's floods out from the emblem, a soft-edged disc grown by transform alone. The emblem is one
-   copy all the way: light ink blended by difference, so it reads light on the dark ground and dark on the light one and
-   turns as the edge passes it. With less motion the app's ground is there at once. */
-[data-from] #boot{background:#000000}
-[data-from=light] #boot{background:#F2F2F7}
-[data-from] #boot:before{content:'';position:absolute;left:50%;top:45%;width:20vmax;height:20vmax;margin:-10vmax 0 0 -10vmax;background:radial-gradient(closest-side,#F2F2F7 72%,rgba(242,242,247,0));transform:scale(12);animation:kb-flood .6s cubic-bezier(.3,0,.2,1) .2s backwards}
-[data-from=light] #boot:before{background:radial-gradient(closest-side,#000000 72%,rgba(0,0,0,0))}
-@media (orientation:portrait){[data-from] #boot:before{top:var(--kb-em,45%)}}
-[data-from] #boot .em{color:#F4F6FF;mix-blend-mode:difference}
-[data-from] #boot:after{animation:kb-on .3s .5s backwards}
-@media (prefers-reduced-motion:reduce){#boot:before,#boot:after,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
+/* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
+   the same mark in the same place) lies over the boot screen and fades out evenly, by opacity alone, and only then do the
+   legend and the arcs come up. No animation here has a delay (kb-late waits inside its keyframes): WebKit hands an
+   animation to the compositor when its delay is over, so a busy main thread held it back and it arrived in one step.
+   The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
+   under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
+   With less motion the app's ground is there at once. */
+#boot .was{display:none}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .3s linear}
+[data-from=light] #boot .was{color:#0B1433;background:linear-gradient(#F2F2F7,#F2F2F7)}
+[data-from] #boot u{animation:kb-late .7s linear}
+[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late .6s linear}
+@media (prefers-reduced-motion:reduce){#boot .was,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
 <link rel="apple-touch-startup-image" href="/splash/440x956-3x-dark.png?v=3" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -315,5 +317,5 @@ setTimeout(function () { try { new Intl.DateTimeFormat('ru-RU', { weekday: 'long
 })();
 </script>
 </head>
-<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="was"><div class="em"><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
 </html>
