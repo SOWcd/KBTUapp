@@ -1297,6 +1297,115 @@ MIGRATIONS: list[tuple[int, str]] = [
       WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
     CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
       WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;"""),
+    # A translation follows the lifetime of its words, including removals by Telegram moderation and account erasure.
+    (364, """CREATE TABLE fchan_tr (
+      post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('p', 'r', 'c')),
+      id INTEGER NOT NULL,
+      lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      h BLOB NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (kind, id, lang)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX fchan_tr_post ON fchan_tr(post_id);
+    CREATE TABLE tr_uses (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
+    CREATE TRIGGER fchan_tr_post_changed AFTER UPDATE OF body, edit_sync, status, tg_msg, appealed_at ON fchan_posts
+      WHEN NEW.body IS NOT OLD.body OR NEW.edit_sync IS NOT NULL AND NEW.edit_sync IS NOT OLD.edit_sync
+        OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL BEGIN
+      DELETE FROM fchan_tr WHERE post_id = NEW.id AND (kind = 'p' OR NEW.status != 'live'
+        OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL);
+    END;
+    CREATE TRIGGER fchan_tr_reply_changed AFTER UPDATE OF body, status, tg_msg ON fchan_replies
+      WHEN NEW.body IS NOT OLD.body OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = NEW.id;
+    END;
+    CREATE TRIGGER fchan_tr_reply_deleted AFTER DELETE ON fchan_replies BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = OLD.id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_changed AFTER UPDATE OF body, gone, photo_hidden, photo_source ON fchan_comments
+      WHEN NEW.body IS NOT OLD.body OR NEW.gone != 0 OR NEW.photo_hidden != 0 OR NEW.photo_source IS NOT OLD.photo_source BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = NEW.msg_id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
+    END;"""),
+    # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
+    (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
+    # Comment edits keep their revision and the bot's next attempt, with no edit time in the thread's view.
+    (366, """ALTER TABLE fchan_replies ADD COLUMN edit_rev INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_replies ADD COLUMN edit_sync INTEGER;
+    CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;"""),
+    # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
+    # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
+    (367, """CREATE TABLE bday (
+      user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
+      consent    TEXT NOT NULL,
+      at         INTEGER NOT NULL,
+      set_day    INTEGER NOT NULL,
+      friends_at INTEGER
+    ) STRICT;
+    CREATE INDEX bday_md ON bday (md);
+    CREATE TABLE bday_chats (
+      chat_id INTEGER PRIMARY KEY,
+      title   TEXT NOT NULL,
+      lang    TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      on_at   INTEGER,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      org_id  INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      by_user INTEGER REFERENCES users(id) ON DELETE SET NULL
+    ) STRICT;
+    CREATE TABLE bday_yes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      chat_id INTEGER NOT NULL,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      at      INTEGER NOT NULL,
+      wrote   INTEGER,
+      PRIMARY KEY (user_id, chat_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_yes_chat ON bday_yes (chat_id);
+    CREATE TABLE bday_cards (
+      id      INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day     INTEGER NOT NULL,
+      told    INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1)),
+      UNIQUE (user_id, day)
+    ) STRICT;
+    CREATE INDEX bday_cards_day ON bday_cards (day);
+    CREATE TABLE bday_signs (
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wish    INTEGER NOT NULL,
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (card_id, user_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_signs_user ON bday_signs (user_id);
+    CREATE TABLE bday_posts (
+      id         INTEGER PRIMARY KEY,
+      chat_id    INTEGER NOT NULL,
+      day        INTEGER NOT NULL,
+      big        INTEGER NOT NULL CHECK (big IN (0, 1)),
+      lang       TEXT NOT NULL,
+      key        TEXT NOT NULL UNIQUE,
+      message_id INTEGER,
+      redo       INTEGER NOT NULL DEFAULT 0 CHECK (redo IN (0, 1)),
+      UNIQUE (chat_id, day)
+    ) STRICT;
+    CREATE TABLE bday_named (
+      post_id INTEGER NOT NULL REFERENCES bday_posts(id) ON DELETE CASCADE,
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, card_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_named_card ON bday_named (card_id);
+    CREATE TABLE bday_quiet (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      no      INTEGER NOT NULL DEFAULT 0 CHECK (no IN (0, 1)),
+      until   INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

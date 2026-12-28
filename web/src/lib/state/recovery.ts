@@ -4,6 +4,7 @@ import { tg } from '../tg';
 export const ACCOUNT_KEY = 'kb-recovery-account';
 export const DRAFT_AGE = 7 * 24 * 60 * 60_000;
 export const TICKETS_AGE = 30 * 24 * 60 * 60_000; // the offline tickets (lib/offlineTickets.ts): until their events end, a month at most
+export const TICKETS = 'tickets';
 const V = 1;
 
 interface Account { tg: number; user: number; epoch: string }
@@ -51,7 +52,7 @@ export function recoveryStore(storage: () => Storage, now = clock, web = false) 
       else if (key.startsWith(prefix)) {
         if (!scope || !key.startsWith(scope)) { remove(key); continue; }
         if (key === scope + 'student' || key === scope + 'auth' || key === scope + 'snapshot') continue;
-        const ttl = key.endsWith(':kb-again') ? 30 * 60_000 : key.endsWith(':tickets') ? TICKETS_AGE : DRAFT_AGE;
+        const ttl = key.endsWith(':kb-again') ? 30 * 60_000 : key === scope + TICKETS ? TICKETS_AGE : DRAFT_AGE;
         if (!fresh(parse<RecordOf<unknown>>(get(key))?.at ?? NaN, ttl)) remove(key);
       }
     }

@@ -88,7 +88,7 @@ it('names health data and the reviewers in the admissions consent', () => {
 // in the ru, staff and club dictionaries is a slip unless its key is listed here: «вы» meaning two people or a club's
 // team, or a consent and privacy text that waits for the owner's wording.
 const FORMAL_OK = [
-  'as.note', 'aw.showHint', 'co.accepted', 'co.acceptPlain', 'co.hint', 'co.leaveText', 'co.saidYes', 'apl.solved',
+  'as.note', 'aw.showHint', 'co.accepted', 'co.acceptPlain', 'co.hint', 'co.leaveText', 'co.saidYes',
   'fo.blockedSay', 'fr.already', 'fr.emptyText', 'fr.guestText', 'fr.removeText', 'person.blockText',
   'person.friendsSince', 'pp.rules4', 'pymk.askTitle', 'pymk.namesAskText', 'pymk.namesAskTitle', 'pymk.title',
   'ref.alreadyRegistered', 'santa.chatNote', 'santa.chatReportText', 'santa.two', 'sj.sentSay', 'tm.openHint',

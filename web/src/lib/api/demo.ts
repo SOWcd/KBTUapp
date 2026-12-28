@@ -211,6 +211,17 @@ export class Demo {
       if (action === 'edit') { post.body = String(body.body ?? ''); return { id, post: id, state: 'done' }; }
       if (method === 'DELETE' && !action) { this.posts = this.posts.filter(p => p.id !== id); return; }
     }
+    if (/^\/forum-replies\/\d+\/edit$/.test(p) && method === 'POST') {
+      for (const comments of this.comments.values()) {
+        const comment = comments.find((c) => c.id === id && c.mine && !c.tg && !c.private && !c.assistant && c.state === 'sent');
+        if (!comment) continue;
+        comment.body = String(body.body ?? '').trim();
+        comment.edited = true;
+        for (const c of comments) if (c.to && !('gone' in c.to) && !c.to.tg && c.to.id === id) c.to.body = [...comment.body].slice(0, 140).join('');
+        return { body: comment.body, edited: true };
+      }
+      throw new ApiErr('not_found');
+    }
     if (/^\/forum-replies\/\d+$/.test(p) && method === 'DELETE') {
       for (const [post, comments] of this.comments) {
         this.comments.set(post, comments.filter(c => c.id !== id));

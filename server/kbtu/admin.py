@@ -99,12 +99,16 @@
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
+  .venv/bin/python -m kbtu.admin newcomer-notices <@who> | on | off   the one day-two notice to a newcomer who has not come back:
+                                <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
                                 repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
                                 about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
                                 person in distress
+  .venv/bin/python -m kbtu.admin bday [on | off]   the birthday card, off by default (logic/bday.py): the card, its signing and
+                                the greetings in the chats that asked; alone: on or off, and how many chats greet
   .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
                                 posts; off by default: no new ones, the ones out stay
   .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
@@ -252,15 +256,11 @@
                                 starting balance; nothing else is computed. The same file twice adds nothing
   .venv/bin/python -m kbtu.admin vol autolink       the import's records linked to the club's members by their current Telegram username and verified name
   .venv/bin/python -m kbtu.admin vol batches | vol undo <batch>   the imports; one undone (records used since stay)
-  .venv/bin/python -m kbtu.admin appeals grant|revoke <@username | telegram id>   SG's queue of appeals (logic/appeals.py):
-                                a right of its own, never a club role; at once, in the audit log
-  .venv/bin/python -m kbtu.admin appeals list                    who has it
   .venv/bin/python -m kbtu.admin appeals reveal <appeal id> --reason "<why>"   the author (an anonymous one's too): the creator alone,
                                 the reason required, audited (counted in the app's "revealed" number)
   .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
                                 @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
                                 The reason is kept for good: the kind of violation, never a person's name
-  .venv/bin/python -m kbtu.admin appeals funnel [days]           the composer's anonymous counters and the months' topics
   .venv/bin/python -m kbtu.admin help grant|revoke|list [<@username | telegram id>]   the help desk (KRI's questions handed to a person; ASK)
   .venv/bin/python -m kbtu.admin chatsync link <club slug> <chat id> main | dept "<department tag>"   a club's Telegram chat
                                 mirrored into its members (CHAT_SYNC=1; the bot an admin there): main = the membership, dept =
@@ -355,7 +355,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "newcomer-notices", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

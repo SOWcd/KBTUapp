@@ -20,7 +20,7 @@
   import { clubHit } from '../../lib/search';
   import { nameOf } from '../../lib/short';
   import { prefetchClub } from '../../lib/state/cards';
-  import { chatsFor, currentCastings, data, loadChats } from '../../lib/state/data.svelte';
+  import { currentCastings, data, loadChats } from '../../lib/state/data.svelte';
   import { toggleJoin, toggleSub } from '../../lib/state/going';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { riseFrom, sheets } from '../../lib/state/sheets';
@@ -50,7 +50,14 @@
   const kept = <T,>(key: string): T[] => { try { const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const keep = (key: string, v: unknown[]) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* blocked: this visit only */ } };
 
-  $effect(() => { if ((session.me?.id ?? null) !== chatsFor) loadChats(); });
+  $effect(() => {
+    if (!session.boardKnown || ui.tab !== 'club') return;
+    let gone = false, timer: ReturnType<typeof setTimeout>;
+    void loadChats(true).then((c) => {
+      if (!c && !gone) timer = setTimeout(() => { void loadChats(true); }, 1500);
+    });
+    return () => { gone = true; clearTimeout(timer); };
+  });
 
   // the clubs come with the Afisha; the tab built before them asks once itself
   let asked = $state(false), broke = $state(false);
@@ -115,8 +122,9 @@
   const clubs = $derived(data.orgs.filter((o) => !SCHOOLISH.has(o.kind)).sort(byName));
   const schools = $derived(data.orgs.filter((o) => SCHOOLISH.has(o.kind)).sort((a, b) => a.kind.localeCompare(b.kind) || byName(a, b)));
   const outside = (o: Org) => !memberOf.has(o.id) && !o.myRole;
-  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && (o.round ? !o.round.closed : o.recruiting);
-  const recruiting = $derived([...clubs, ...schools].filter(doorOpen).sort((a, b) => (a.round?.closesAt ?? Infinity) - (b.round?.closesAt ?? Infinity) || byName(a, b)));
+  const taking = (o: Org) => outside(o) && (o.round ? !o.round.closed : o.recruiting);
+  const doorOpen = (o: Org) => taking(o) && !waitsDmp(o);
+  const recruiting = $derived([...clubs, ...schools].filter(taking).sort((a, b) => (a.round?.closesAt ?? Infinity) - (b.round?.closesAt ?? Infinity) || byName(a, b)));
   const followed = $derived(clubs.filter((o) => o.subscribed && !memberOf.has(o.id)));
   type Pick = 'all' | 'recruit' | 'follow' | 'schools' | OrgCategory;
   let picked = $state<Pick>('all'), all = $state(false);
@@ -149,10 +157,12 @@
     if (SCHOOLISH.has(o.kind)) return o.abbr && o.abbr !== nameOf(o) ? o.name : '';
     return outside(o) && status(o) || (doorOpen(o) && o.round ? roundDue(o.round.closesAt) : clubSub(o, next));
   }
+  // Apply on a row of the Recruiting list; an application sent there is taken back (or changed) by the same button
+  const apply = (o: Org) => (o.round ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
   const newClub = () => asStudent(() => sheets.createClub(), 'newclub');
 </script>
 
-{#snippet club(o: Org)}
+{#snippet club(o: Org, act = false)}
   <!-- the club's page grows out of its row and goes back into it (ui/rise.ts) -->
   <div class="row">
     <button class="rt" onpointerdown={(ev) => touchAhead(ev, () => prefetchClub(o.id))} onclick={(ev) => { riseFrom(ev.currentTarget.parentElement); void sheets.club(o.id); }}>
@@ -161,8 +171,9 @@
         <b><span class="ellipsis">{nameOf(o)}</span>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</b>
         {#if line(o)}<small class="ellipsis">{line(o)}</small>{/if}
       </span>
-      {#if doorOpen(o) && !status(o)}<span class="door">{t('tag.recruiting')}</span>{/if}
+      {#if doorOpen(o) && !status(o) && !act}<span class="door">{t('tag.recruiting')}</span>{/if}
     </button>
+    {#if act}<Button kind={status(o) ? 'neutral' : 'primary'} size="s" disabled={!o.round && o.myRequest === 'rejected'} onclick={() => apply(o)}>{status(o) || t('join.apply')}</Button>{/if}
   </div>
 {/snippet}
 
@@ -242,7 +253,7 @@
                 <div class="row"><button class="rt" onclick={() => story(p)}><OrgLogo org={p.org} size={44} /><span class="tx"><b><span class="ellipsis">{nameOf(p.org)}</span></b><small class="ellipsis">{casting(p)}</small></span></button></div>
               {/each}
             {/if}
-            {#each rows as o (o.id)}{@render club(o)}{/each}
+            {#each rows as o (o.id)}{@render club(o, filter === 'recruit')}{/each}
           </div>
         {:else if all}
           <div class="card">{#each clubs as o (o.id)}{@render club(o)}{/each}</div>
@@ -305,9 +316,10 @@
   .all .card { margin-top: var(--s-3); }
   .all:has(.card) { margin-bottom: 0; }
   .card { overflow: hidden; }
-  .row { position: relative; }
+  .row { position: relative; display: flex; align-items: center; }
+  .row > :global(.rt + *) { flex: none; margin-right: var(--s-4); }
   .row + .row::before { content: ''; position: absolute; top: 0; left: 72px; right: 0; height: 0.5px; background: var(--separator); }
-  .rt { width: 100%; min-height: 64px; display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-4); text-align: left; color: var(--text); }
+  .rt { flex: 1; min-width: 0; min-height: 64px; display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-4); text-align: left; color: var(--text); }
   .rt:active { background: var(--fill); transform: none; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .tx b { display: flex; align-items: center; gap: var(--s-1); font: 600 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.01em; }

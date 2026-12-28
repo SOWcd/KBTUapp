@@ -2,8 +2,7 @@
   // The Forum tab: the public channel's posts, the newest first, one column under thin lines and nothing else: no
   // filters, no rows of other things. The idea: the Forum has no windows. A post rises out of its own row to become the
   // screen (Thread), and every word is written in one glass field with my face on it (Field): a tap on the face flips
-  // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research, the
-  // Student Government) wait behind the dots by the title, and beside them Telegram's plane opens the Forum's channel
+  // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research) wait behind the dots by the title, and beside them Telegram's plane opens the Forum's channel
   // for those who read it there (no such button for a store reviewer's made-up account, or in a client's build: there
   // is no channel of theirs to open); the search is a pull down, as on every tab.
   // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an
@@ -35,11 +34,11 @@
   import { moment, open, overlays, say, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { loadResearch } from '../../lib/state/data.svelte';
+  import { data, loadResearch } from '../../lib/state/data.svelte';
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
-  import { CHANNEL, gate, keyOf } from './shared.svelte';
+  import { CHANNEL, gate, keyOf, type PostTranslation } from './shared.svelte';
   import { joinAsk } from '../../lib/state/join.svelte';
   import { lazy } from '../../lib/state/openers';
   import { compose } from './Write.svelte';
@@ -117,8 +116,8 @@
 
   // road: asked for by the row's answer button or empty field: the screen is there before the tap ends, so its field
   // can take the focus in that same tap (or a phone won't bring its keyboard up)
-  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad) => {
-    const id = open(Thread, { post, from, road }, 'sheet.comments', `forum:${post.id}`);
+  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad, postTranslation?: PostTranslation) => {
+    const id = open(Thread, { post, from, road, postTranslation }, 'sheet.comments', `forum:${post.id}`);
     if (road) flushSync();
     return id;
   };
@@ -149,13 +148,13 @@
     return () => io.disconnect();
   };
 
-  // the tab's other places: the subjects' and teachers' reviews, study partners, research (the students' voice) and
-  // the other way to speak up (to the Student Government alone)
+  // the tab's other places: the subjects' and teachers' reviews, study partners, research (the students' voice);
+  // and my old appeals to the Student Government, for their author alone (=== true: a copy kept from before has an object here for everyone)
   const places = $derived<MenuItem[]>([
     ...(me?.subjects ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) },
       { label: t('sj.partners'), icon: UsersRound, onselect: () => sheets.subjects() }] : []),
     { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
-    ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
+    ...(me?.appeals === true && data.appeals?.length !== 0 ? [{ label: t('apl.mine'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
   const tg = $derived(me?.demo ? null : CHANNEL);
   const more = $derived(menuAction(places, { label: t('fc.places'), align: 'end' })!);
@@ -203,7 +202,7 @@
   {:else}
     {#each rows as p (keyOf(p))}
       {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
-      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road) => thread(p, row, road)} /></div>
+      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road, translation) => thread(p, row, road, translation)} /></div>
     {/each}
   {/if}
   {#if feed && channel.more}

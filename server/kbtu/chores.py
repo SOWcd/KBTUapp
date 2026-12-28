@@ -257,7 +257,7 @@ def optimize_day(con) -> None:
 def held_day(con) -> None:
     """Once a day, the log: messages that may or may not have gone out, held rather than sent twice (outbox._attempt)."""
     if logic._once(con, "held_day", str((now() + 5 * 3600) // 86400)) and (held := rows(con, """SELECT kind, COUNT(*) FROM bot_outbox
-            WHERE error = 'attempted' AND kind NOT IN ('penpal_invite', 'fch_answer') GROUP BY kind""")):
+            WHERE error = 'attempted' AND kind NOT IN ('penpal_invite', 'fch_answer', 'newcomer_day2') GROUP BY kind""")):
         log.warning("postman: held, maybe unsent: %s", ", ".join(f"{k} {n}" for k, n in held))
 
 

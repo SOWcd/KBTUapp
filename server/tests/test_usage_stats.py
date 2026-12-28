@@ -274,7 +274,6 @@ def test_week_digest(env, con):
     assert w[0].startswith("📊 ") and all(line[:1] in "📊📈🪜🐢💥🆕 " for line in w)
     assert "  ▼ sheet.map 12 (−80%)" in w and "  ▲ sheet.event 200 (+100%)" in w
     assert "  🎟 signup: event 200 → can 160 (80%) → tap 50 (31%) → done 40 (80%) · fail 3 · 🔻can→tap 31%, −49 pts" in w
-    assert "  📮 appeal: —" in w
     slow = w.index("🐢 Slowest (p75, tap → first frame)")
     assert w[slow + 1:slow + 3] == ["  sheet.studio android ≤2s (9, was ≤500ms)", "  sheet.event ios ≤100ms (30)"]
     assert "  api.tab.forum.network 7 (+250%)" in w and w[-1].startswith("🆕 Since Nov 20: share 4 · ")

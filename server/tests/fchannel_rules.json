@@ -1,5 +1,5 @@
 {
-  "_": "A forum post's text rules: what the server refuses (logic/fchannel._clean) and the app flags as you type (web/src/lib/forumRules.ts). [text, kind]: link, mention, phone, signature, or null (passes). Both tests read this file. meaningful: [text, passes] for _meaningful and forumRules.meaningful.",
+  "_": "A forum post's text rules: what the server refuses (logic/fchannel._clean). [text, kind]: link, mention, phone, signature, or null (passes). meaningful: [text, passes] for _meaningful.",
   "cases": [
     ["see kbtu.kz", "link"],
     ["https://x", "link"],

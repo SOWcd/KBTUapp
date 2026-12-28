@@ -1,7 +1,7 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
 import { flushSync, type Component } from 'svelte';
-import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
+import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type BdayCard, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { joinClubChat } from '../clubchat';
 import { t } from '../i18n/index.svelte';
@@ -171,16 +171,14 @@ export const openers = {
   /** a club's report after its event (server evreports.py, REPORTS); org: the co-host's own (the host's without it) */
   eventReport: (id: Id, org?: Id) => lazy(() => import('../../screens/club/EventReport.svelte'), { id, org }, undefined, org == null ? id : `${id}:${org}`),
   /** a club's volunteers ledger (server logic/vol.py): the list (its President and whom she grants), one volunteer (mine: my own) */
-  /** appeals to the Student Government: the composer and my appeals; one of mine; SG's queue and one appeal in it */
-  appeals: () => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), {})),
+  /** my old appeals to the Student Government; one of them */
+  appeals: () => lazy(() => import('../../screens/appeals/MyAppeals.svelte'), {}),
   myAppeal: (id: Id) => lazy(() => import('../../screens/appeals/MyAppeal.svelte'), { id }),
-  sgQueue: () => lazy(() => import('../../screens/appeals/SgQueue.svelte'), {}),
-  sgAppeal: (id: Id) => lazy(() => import('../../screens/appeals/SgAppeal.svelte'), { id }),
   /** the help desk: the composer with KRI's question in it (sent only on the student's tap) and my questions; one of mine; its queue and one question in it */
-  askHuman: (q?: string) => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), { desk: 'help', q })),
+  askHuman: (q?: string) => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), { q })),
   myAsk: (id: Id) => lazy(() => import('../../screens/appeals/MyAppeal.svelte'), { id, desk: 'help' }, undefined, `help:${id}`),
-  helpQueue: () => lazy(() => import('../../screens/appeals/SgQueue.svelte'), { desk: 'help' }),
-  helpAppeal: (id: Id) => lazy(() => import('../../screens/appeals/SgAppeal.svelte'), { id, desk: 'help' }, undefined, `help:${id}`),
+  helpQueue: () => lazy(() => import('../../screens/appeals/HelpQueue.svelte'), {}),
+  helpAppeal: (id: Id) => lazy(() => import('../../screens/appeals/HelpAppeal.svelte'), { id }),
   // vol: these close together when the ledger is no longer mine to see (data.svelte.ts volGone)
   volLedger: () => lazy(() => import('../../screens/club/VolLedger.svelte'), { vol: true }),
   volDoor: (sid: Id, title: string) => lazy(() => import('../../screens/club/VolDoor.svelte'), { sid, title }), // a session's door: who left without checking out, the hand-over link
@@ -198,6 +196,10 @@ export const openers = {
   mc: (team = false) => lazy(() => import('../../screens/sheets/McSmp.svelte'), { team }, undefined, team ? 'mc-team' : 'mc'),
   /** the Minecraft server's place in the Forum: its builds with their coordinates, and the talk under them */
   smp: () => lazy(() => import('../../screens/forum/Smp.svelte'), {}, undefined, 'smp'),
+  /** my birthday card (session.me.bday): the date and its yeses, my card; startapp=bday */
+  bday: () => lazy(() => import('../../screens/bday/Bday.svelte'), {}, undefined, 'bday'),
+  /** signing: behind a chat greeting's button (post, startapp=bd_<key>), or a friend's card from their profile */
+  bdaySign: (props: { post?: string; card?: BdayCard; onsign?: (wish: number | null) => void }) => lazy(() => import('../../screens/bday/Sign.svelte'), props),
   penpal: () => lazy(() => import('../../screens/sheets/Penpal.svelte'), {}, undefined, 'penpal'), // the New Year pen pal: rules, waiting or the chat
   penpalReports: () => lazy(() => import('../../screens/admin/PenpalReports.svelte'), {}), // the staff: reported pen pal chats
   mapFlaws: () => lazy(() => import('../../screens/admin/MapFlaws.svelte'), {}),         // the admin: the map's flaws marked with a long press
@@ -432,6 +434,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.santaHi(org));
   };
   const table: Record<string, Link> = {
+    newcomer: [() => { ui.tab = 'afisha'; }, false, /^(day2|preview)$/],
     join: [(org, token) => app.join(Number(org), token), false, /^(\d+)_([0-9a-f]{24})$/], // a club's invite link
     pres: [(org, token) => app.president(Number(org), token), false, /^(\d+)_([0-9a-f]{24})$/], // a new club's one-time President link (the admin's)
     gl: [(code) => { // the creator's award link (one-time, or many's: admin claim new)
@@ -462,7 +465,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       if (ok && session.me?.student?.ms) say(t('login.msDone'), 'sparkles_3d');
       if (ok || session.me?.msPending || session.me?.msMove) app.msBack(true);
     }), false, /^([\w-]{24})$/] satisfies Link }),
-    // the bot: SG answered this appeal: its own view, the answer on top
+    // the bot's message that SG answered my appeal (sent while it took them): its own view, the answer on top
     apl: [(id) => { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.myAppeal(Number(id)); }],
     // the bot: a person answered my question: its own view, the answer on top
     ask: [(id) => { ui.tab = 'profile'; if (session.me?.ask) sheets.myAsk(Number(id)); }],
@@ -501,6 +504,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
     sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
     rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, false, /^$/], // a shared link: the subjects' reviews
+    bd: [(post) => { if (session.me?.bday) void sheets.bdaySign({ post }); }, true, /^([\w-]{8,40})$/], // the button under a chat's birthday greeting
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
     // (opening adds nobody); my own: nothing

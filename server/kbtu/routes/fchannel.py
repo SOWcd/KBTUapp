@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import ai, db, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
-from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus
+from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus, fchannel_translate
 from .shared import Setup
 
 log = logging.getLogger("kbtu.forum")
@@ -198,6 +198,16 @@ def add(api: APIRouter, s: Setup) -> None:
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
         return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
+    @api.post("/api/forum-posts/{pid}/translate")
+    async def fchan_translate(pid: int, request: Request, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
+        if not cfg.enable_translate:
+            raise ApiError("not_found")
+        to, comments = body.get("to"), body.get("comments", False)
+        if to not in ai.LANGS or type(comments) is not bool:
+            raise ApiError("bad_input", "translate")
+        return await fchannel_translate.translate(cfg, ai_http(), con, v, pid, to, comments, request.app.state.policy,
+                                                  _ai_eu().get("only", s.screen_only))
+
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     def fchan_comment(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
         rid, text = F.comment_reserve(con, v, pid, body)
@@ -222,6 +232,15 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         fchannel_plus.sensitive(con, v, pid, body.get("sensitive"))
 
+    @api.post("/api/forum-replies/{rid}/edit")
+    async def fchan_comment_edit(rid: int, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
+        rev, text, anon = await run_in_threadpool(F.comment_edit_input, con, v, rid, body)
+        verdict = "ok"  # removing a caption leaves no words to screen
+        if text:
+            async with looks:
+                verdict = await ai.screen_reply(cfg, ai_http(), text, con, anon=anon, **_ai_eu())
+        return await run_in_threadpool(F.comment_edit_save, con, v, rid, body, rev, text, verdict)
+
     # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
     # and its AI look (tgc._judge), as a /report in the group
     @api.post("/api/forum-replies/{rid}/report", status_code=204)
@@ -245,7 +264,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-replies/{rid}/mod", status_code=204)
     def fchan_reply_mod(rid: int, con: Con, v: FChan, body: dict = Body(...)):
-        F.reply_mod_decide(con, v, rid, body.get("ok"), body.get("again", False))
+        F.reply_mod_decide(con, v, rid, body.get("ok"), body.get("again", False), body.get("seen"))
 
     @api.post("/api/forum-replies/{rid}/restore", status_code=204)
     def fchan_reply_restore(rid: int, con: Con, v: FChan):

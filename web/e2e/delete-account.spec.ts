@@ -53,7 +53,8 @@ async function friendsOf(dana: Phone) {
 /** the Open Mic club's sheet from Dana's Clubs tab */
 async function clubOf(dana: Phone) {
   await tab(dana, 'page.clubs');
-  // the Popular row opens the club as everyone sees it (the Mine row opens its Studio)
+  // the list's row opens the club as everyone sees it (my badge opens its Studio)
+  await dana.page.getByRole('button', { name: new RegExp(`^${tr('clubs.allN').split('{')[0]}\\d`) }).click();
   await dana.page.getByRole('button', { name: new RegExp(`^Open Mic Club ${tr('clubs.official')}`) }).first().click();
   const club = dialog(dana.page, 'cap.club');
   await expect(club.getByRole('heading', { level: 2, name: /^Open Mic Club/ })).toBeVisible();

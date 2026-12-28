@@ -42,6 +42,7 @@ def settle(cfg: Config, con) -> int:
             logic.notify(con, uid, "delete_soon", f"del:{at}", after=now() + 3600)  # past the hold below and the first round's
         _hold_due(con)
         logic.fchannel.question_restored(con)
+        logic.bday.restored(con)
         # written seconds before the copy: 0 is a send whose answer was lost, a moderator looks at the channel (fchannel_bot.lost)
         posts = con.execute("UPDATE fchan_posts SET tg_msg = 0 WHERE status = 'live' AND tg_msg IS NULL").rowcount
         con.execute("UPDATE fchan_replies SET tg_msg = 0 WHERE status = 'live' AND tg_msg IS NULL AND send_at <= ?", (now(),))

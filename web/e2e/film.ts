@@ -26,6 +26,7 @@ export async function held(page: Page): Promise<(ms: number) => Promise<void>> {
       sweep();
       for (const [a, t] of seen) {
         if (t < 0 || gated.has(a)) continue;
+        if (a.playState === 'idle') { seen.set(a, -1); continue; } // the page cancelled it: a time set on it would bring it back
         const end = Number(a.effect?.getComputedTiming().endTime ?? 0), next = t + ms;
         try { if (next >= end) { seen.set(a, -1); a.finish(); } else { a.currentTime = next; seen.set(a, next); } } catch { seen.set(a, -1); }
       }

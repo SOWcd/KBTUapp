@@ -35,13 +35,13 @@
   import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
-  import { HIDDEN } from '../../lib/forumRules';
   import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
+  const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
   let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
@@ -114,15 +114,15 @@
   const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80)
     || new Set(options.map((o) => o.toLowerCase())).size !== options.length));
   const PHOTOS_MAX = edit ? edit.ids.length : 4; // an edit replaces photos one for one
-  const MAX = $derived(poll ? 300 : shots.length ? 900 : 1000); // under photos: a caption
+  const MAX = $derived(poll ? 300 : shots.length || edit?.comment?.photo ? 900 : 1000); // under photos: a caption
   const busy = $derived(shots.some((s) => s.id == null));
-  const blank = $derived(!text.trim() && !shots.length);
+  const blank = $derived(!text.trim() && !shots.length && !edit?.comment?.photo);
   // what holds Send, the first said on a tap: too long, empty, a photo still on its way, an edit that changes
   // nothing. What the words may say is the server's alone (its switch, fchannel_free): a refusal comes back with them
   const hold = $derived<Key | null>(text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : secret && shots.length ? 'fc.privatePhoto' // only words given back can join the two: never sent with the photos dropped unsaid
     : mode === 'answer' ? null
-    : !text.trim() ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
+    : !text.trim() && !edit?.comment?.photo ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
     : edit && text.trim() === edit.was && shots.every((s, i) => s.id === edit.ids[i]) ? 'fc.editSame' : null);
   const ready = $derived(!blank && !hold && !held && !needs);
@@ -268,7 +268,7 @@
           </span>
         {/if}
         <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
-                  aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
+                  aria-label={mode === 'post' ? t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
                   placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>
     </div>
@@ -300,7 +300,7 @@
     {/if}
 
     <!-- under a mask: the honest line about it, and who can ever learn the author a tap deeper, in full -->
-    {#if mode === 'post' && anon}
+    {#if mode === 'post' && anon && !edit?.comment}
       <div class="masked" bind:this={note}>
         <p>{t('fc.anonHidden')} <button class="link" aria-expanded={about} onclick={tell}>{t('fc.about')}</button></p>
         {#if about}<p>{t('fc.asAnon')}{#if revealed != null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
@@ -340,7 +340,7 @@
     </button>
   {/if}
   <!-- never disabled once there is something to send: held, a tap says why -->
-  <button class="send" class:ready aria-label={t(mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
+  <button class="send" class:ready aria-label={t(edit?.comment ? 'common.save' : mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
 {/snippet}
 
 <style>

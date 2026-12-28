@@ -478,6 +478,8 @@
 
   /* ---- Shadows ---- */
   --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.48);
+  /* a Today card's ground (HeroCard fit): the page's own dark over the picture's colour; text-2 holds 4.5:1 over any colour */
+  --tone-veil: linear-gradient(rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.78));
   --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.40);
 
   /* ---- Shimmer ---- */
@@ -516,6 +518,7 @@
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.70);
 
   --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.14);
+  --tone-veil: linear-gradient(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.82));
   --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.16);
 
   --shimmer-gradient: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.70) 50%, transparent 70%);

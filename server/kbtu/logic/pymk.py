@@ -1,7 +1,7 @@
 """People you may know: clubmates and friends of friends on the Friends page (idea: students, in People of the app).
 
 Opt-in on both sides: a row of `pymk_consents` is the "Suggest me" switch on, with the text it answered (CONSENT,
-its own, as appeals.CONSENT; the policy's People you may know clause). Reciprocal: only someone who can be suggested sees
+its own, as appeals.ASK_CONSENT; the policy's People you may know clause). Reciprocal: only someone who can be suggested sees
 suggestions, so nobody watches without being seen. Off, the row goes and so do my suggestions both ways, at once.
 
 Shared clubs and mutual friends count equally (two points each), with school and year only breaking ties.

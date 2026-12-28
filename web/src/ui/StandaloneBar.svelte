@@ -31,7 +31,9 @@
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
   let trigger: HTMLButtonElement;
-  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
+  // out of the dots' pill, as the map (a tile folds back into its dot: the screen had come out of a dot and the tile popped out whole on Back)
+  const door = () => irisFrom({ currentTarget: trigger } as unknown as MouseEvent);
+  const iris = (page: 'feed' | 'gallery' | 'news') => () => { door(); sheets[page](); };
   // The top screen's action replaces the menu, its icon turning in as the dots fade into the pill; a screen's menu of
   // tiles (the map's) is this same shelf with its tiles, a lit one for a switch that is on.
   const act = $derived(topAction());
@@ -44,8 +46,8 @@
       { icon: Images, label: t('gallery.title'), go: iris('gallery') },
       { icon: Newspaper, label: t('page.news'), go: iris('news') },
       // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
-      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: (e: MouseEvent) => { irisFrom(e); sheets.games(chessPlayer()); } }] : []),
-      { icon: Music, label: t('anthem.title'), go: (e) => { irisFrom(e); count('do.anthem'); sheets.anthem(); } }, // guests too
+      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: () => { door(); sheets.games(chessPlayer()); } }] : []),
+      { icon: Music, label: t('anthem.title'), go: () => { door(); count('do.anthem'); sheets.anthem(); } }, // guests too
     ]);
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());

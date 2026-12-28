@@ -6,6 +6,7 @@
   import Unlink from '@lucide/svelte/icons/unlink';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api, ApiErr, type ChatRoles, type Id, type StudioChat, type SwearRow, type WaitingChat } from '../../lib/api';
+  import { bdayApi } from '../../lib/api/bday';
   import { say, open, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -13,6 +14,7 @@
   import { compact, addBotLink } from '../../lib/chats';
   import { mayViceTeam } from '../../lib/perms';
   import { haptic, openLink } from '../../lib/tg';
+  import { bw } from '../../lib/i18n/bday';
   import Button from '../../ui/Button.svelte';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -161,6 +163,20 @@
       say(miss ? lacks(miss) : t('common.error'), 'warning_3d');
     }
   }
+  // birthday greetings in a group (server logic/bday.py), while the feature is on: which of them greet
+  let greets = $state<Id[] | null>(null);
+  $effect(() => { if (session.me?.bday) bdayApi.orgBday(org).then((l) => (greets = l)).catch(() => {}); });
+  async function greet(c: StudioChat, on: boolean) {
+    const was = greets ?? [];
+    greets = on ? [...was, c.id] : was.filter((x) => x !== c.id);
+    try { greets = await bdayApi.putOrgBday(org, c.id, on); haptic.select(); }
+    catch (e) {
+      greets = was;
+      haptic.error();
+      const why = e instanceof ApiErr ? e.message : '';
+      say(why === 'rights' || why === 'taken' ? bw(why) : t('common.error'), 'warning_3d');
+    }
+  }
   // a group's admins against the club's roles (read-only, asked of Telegram as it opens); a person: their row in Team
   let roles = $state<ChatRoles | null>(null);
   let asked = 0; // the latest group opened: an earlier answer arriving late is dropped
@@ -243,6 +259,12 @@
     <Group caption={t('oc.swear')} footnote={t('oc.swearNote')}>
       {#each groups as c (c.id)}<Row title={c.title} subtitle={c.swear && c.swearMiss.length ? lacks(c.swearMiss) : undefined} accessory="switch" checked={c.swear} onchange={(on) => swear(c, on)} />{/each}
     </Group>
+    {#if greets}
+      {@const on = greets}
+      <Group caption={bw('org')} footnote={bw('runNote')}>
+        {#each groups as c (c.id)}<Row title={c.title} accessory="switch" checked={on.includes(c.id)} onchange={(v) => greet(c, v)} />{/each}
+      </Group>
+    {/if}
     <Group caption={t('oc.roles')} footnote={t('oc.rolesNote')}>
       {#each groups as c (c.id)}<Row title={c.title} accessory="chevron" onclick={() => rolesOf(c)} />{/each}
     </Group>

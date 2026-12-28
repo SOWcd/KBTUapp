@@ -129,7 +129,7 @@ _DEL_GONE = {
     ("chess_search_attempts", "viewer_id"), ("chess_tournament_entries", "user_id"),
     ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
-    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
+    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("bday", "user_id"), ("bday_yes", "user_id"), ("bday_cards", "user_id"), ("bday_signs", "user_id"), ("bday_quiet", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
     ("post_reactions", "user_id"), ("post_reads", "user_id"), ("achievement_grants", "user_id"),
     ("achievement_levels", "user_id"), ("chat_opens", "user_id"), ("chat_waits", "user_id"), ("bot_outbox", "user_id"), ("event_ratings", "user_id"), ("end_asks", "user_id"),
@@ -176,6 +176,7 @@ _DEL_GONE = {
     ("chat_sync_todo", "user_id"), ("chat_sync_ask", "user_id"),  # a chat sync's finding about me, waiting for its sweep's end
     ("club_report_marks", "user_id"), ("report_consents", "user_id"),  # my marks, their comments and my consent; nullable author and editor links are cleared below
     ("event_team_members", "user_id"), ("team_consents", "user_id"),  # my place in an event's team (evteams.py; captaincy passes to who came next), my consent to teams
+    ("tr_uses", "user_id"),  # my Forum translations' day count (fchannel_translate.py)
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
     ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
@@ -432,6 +433,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         santa.gone(con, v.id)  # Secret Santa: my Santa gives to my person instead
         penpal.gone(con, v.id)  # the pen pal: my pair ends as a leave, my words go (reported threads too)
         rooms.gone(con, v.id)  # game rooms I host or play in, whole
+        bday.gone(con, v.id)  # my birthday, its card, and my name in greetings already sent
         fks = _user_fks(con)
         # my appeals to SG, their words and answers with them (their author links go in the loop below)
         con.execute("DELETE FROM appeals WHERE id IN (SELECT appeal_id FROM appeal_authors WHERE user_id = ?)", (v.id,))
@@ -499,7 +501,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
-from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
+from .. import bday, chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
 from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402

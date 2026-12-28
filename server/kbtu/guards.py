@@ -1,4 +1,4 @@
-"""Each area's gate on top of Me: its feature switch (FORUM, BOARD, APPEALS, LIBRARY, ...) and the policy or student
+"""Each area's gate on top of Me: its feature switch (FORUM, BOARD, ASK, LIBRARY, ...) and the policy or student
 check it needs. app.py re-exports them."""
 from __future__ import annotations
 
@@ -139,16 +139,6 @@ def vol_viewer(request: Request, v: Me, con: Con) -> Viewer:
 
 
 VolMe = Annotated[Viewer, Depends(vol_viewer)]
-
-
-def appeals_viewer(request: Request, v: Me, con: Con) -> Viewer:
-    """Appeals to SG (logic/appeals.py): APPEALS=1 everyone, staff the admins, moderators and SG's people; off: not here."""
-    if not logic.appeals.on(con, request.app.state.cfg.appeals, v):
-        raise ApiError("not_found")
-    return v
-
-
-Appeals = Annotated[Viewer, Depends(appeals_viewer)]
 
 
 def ask_viewer(request: Request, v: Me, con: Con) -> Viewer:

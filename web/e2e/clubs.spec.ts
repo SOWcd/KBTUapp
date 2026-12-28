@@ -39,10 +39,11 @@ const ROUND = { title: 'Spring casting', departments: [], questions: [{ kind: 's
 const roundBody = () => ({ ...ROUND, closesAt: Math.floor(Date.now() / 1000) + 7 * 86400 });
 
 for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits for current permissions (${who})`, async ({ page, qa, open }) => {
-  // the first launch's own club reads done before Dana leaves the club: one still in flight would get a 403
-  const clubReads = who === 'Dana' ? ['events', 'members', 'team'].map((x) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/orgs/1/${x}` && r.ok())) : [];
+  // the first launch's own reads done before the rights go: one still in flight would get a 403
+  const reads = (who === 'Dana' ? ['orgs/1/events', 'orgs/1/members', 'orgs/1/team'] : ['admin/inbox', 'admin/notifications'])
+    .map((x) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/${x}` && r.ok()));
   await open(who);
-  await Promise.all(clubReads);
+  await Promise.all(reads);
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('snapshot')))).toBe(true);
   qa.sql(who === 'Dana' ? 'DELETE FROM org_members WHERE org_id = 1 AND user_id = 1' : "UPDATE users SET role = 'user' WHERE id = 3");
 
@@ -50,8 +51,10 @@ for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits fo
   const held = new Promise<void>((r) => { release = r; });
   await page.route((u) => u.pathname === '/api/me', async (route) => { await held; await route.continue(); });
   const attempted: string[] = [];
+  let chats = 0;
   page.on('request', (r) => {
     const path = new URL(r.url()).pathname;
+    if (path === '/api/chats') chats++;
     if (/^\/api\/orgs\/1\/(events|members|team)$/.test(path) || path.startsWith('/api/admin/')) attempted.push(path);
   });
   const publicReads = ['/events', '/events/past', '/orgs', '/me/schedule', '/posts', '/castings', '/chats'];
@@ -63,12 +66,14 @@ for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits fo
     await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
     // Let the launch's deferred callbacks run while /me is still held, including browsers without idle callbacks.
     await page.clock.runFor(4500);
+    expect(chats).toBe(1);
     expect(attempted).toEqual([]);
   } finally {
     const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/credits' && r.ok());
     release();
     await refreshed;
   }
+  expect(chats).toBe(1);
   expect(attempted).toEqual([]);
 });
 

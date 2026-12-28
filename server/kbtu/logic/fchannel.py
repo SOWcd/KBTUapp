@@ -57,8 +57,8 @@ UNDO_WINDOW = 60         # a moderator's take-down leaves the channel after it: 
 # letters and dots fold to ASCII; the ideographic dots count as dots): a scheme, www., a domain (Latin or IDN labels,
 # a Latin TLD or a Cyrillic one Telegram links), an e-mail, @handle, a phone or a card number (+..., a Kazakh 8/7 7xx
 # number; ten digits or more in any spacing: _long_number). ponytail: any "word.letters" counts as a domain ("node.js"
-# too), since Telegram knows every Latin TLD; a TLD list if students trip on it. The app mirrors these as you type
-# (web/src/lib/forumRules.ts); tests/fchannel_rules.json holds the cases both must agree on
+# too), since Telegram knows every Latin TLD; a TLD list if students trip on it. tests/fchannel_rules.json holds
+# the cases
 _CYR_TLD = "\u0440\u0444|\u0440\u0443\u0441|\u043e\u043d\u043b\u0430\u0439\u043d|\u0441\u0430\u0439\u0442|\u043e\u0440\u0433|\u043a\u043e\u043c|\u043c\u043e\u0441\u043a\u0432\u0430|\u049b\u0430\u0437|\u0431\u0435\u043b|\u0443\u043a\u0440|\u0441\u0440\u0431|\u0434\u0435\u0442\u0438"
 LINKY = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://|\bwww\.|\b[^\W_][\w-]*(\.[^\W_][\w-]*)*\.(?:[a-z]{2,}|" + _CYR_TLD + r")\b|@\w{3,}"
                    r"|\+\d[\d\s().-]{7,}\d|\b[78][\s(.-]*\d{3}[\s).-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}\b)")
@@ -201,6 +201,7 @@ from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _po
 from .fchannel_polls import _poll_off, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
 from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_due, edit_synced  # noqa: E402,F401
+from .fchannel_edits import comment_edit_input, comment_edit_save, comment_edits_due, comment_edit_due, comment_edit_synced  # noqa: E402,F401
 from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
