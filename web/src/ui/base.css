@@ -89,6 +89,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       `.glass.glass-pill`  regular: what is glanced at (bars, islands, buttons, toasts). It adds the light spot under
                            the arc (on a large piece it read as a flashlight), its own shade at the foot, the soft
                            shade under its words, and it swells under the finger (--swell).
+      `.glass.glass-calm`  the tile menu's ground: thick's recipe, a denser body and a filter that adds no colour.
       Never glass on glass: a glass piece inside another is a quiet fill on it.
    2. SOLID SURFACE for content: .surface, ui/Card, ui/Group, ui/Sheet.
    3. QUIET FILL for flat controls inside content: --fill, no rim (ui/Button secondary, ui/Chip).
@@ -128,6 +129,11 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
+}
+.glass-calm {
+  background-color: var(--glass-calm);
+  -webkit-backdrop-filter: var(--glass-filter-calm);
+  backdrop-filter: var(--glass-filter-calm);
 }
 .glass-pill {
   background-color: var(--glass-regular);
@@ -212,10 +218,10 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .tone-feed { opacity: 0; }
 /* a bar's body is its .tone-base layer (the tab bar, the capsule, the top bar's pills and the shelf its menu opens
    into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
-   The layer is the glass's own strength: thick's clear body for the tile menu, regular for the bars.
+   The layer is the glass's own strength: the calm body for the tile menu, regular for the bars.
    Under a light sheet the tab bar is solid; bar-solid (Telegram on Android): no live blur, solid */
 .glass.bar-body { background-color: transparent; }
-.glass > .tone-base { background: var(--glass-clear); }
+.glass > .tone-base { background: var(--glass-calm); }
 .glass-pill > .tone-base { background: var(--glass-regular); }
 html[data-theme='light'][data-sheet] .bar-body:not(.top-glass) > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }

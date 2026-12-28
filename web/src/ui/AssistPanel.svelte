@@ -65,7 +65,7 @@
 <div class="layer" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div>
   <i class="room" bind:this={room}></i>
-  <div class="panel glass" class:grid role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden">
+  <div class="panel glass glass-calm" class:grid role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden">
     {#if !grid}
       <button class="app" type="button" role="menuitem" onclick={() => pick(install)}>
         <span class="mark" aria-hidden="true"><KbtuMark size={24} /></span>
@@ -111,7 +111,7 @@
   .panel:not(.grid) > .tiles:has(> :nth-child(7)) > .tile { flex-basis: 25%; }
   .n { position: absolute; top: -4px; right: -8px; }
   .chip { position: relative; }
-  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: max-content; padding: 8px 2px 6px; color: var(--text); }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: max-content; padding: 8px 4px 6px; color: var(--text); } /* a name as wide as its tile still stands 12 px inside the glass */
   .tile:active, .tile:focus-visible { outline: none; transform: none; opacity: 1; }
   .chip { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fill);
     transition: transform var(--t-fast) var(--ease-bounce), background-color var(--t-fast); }
