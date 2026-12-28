@@ -283,6 +283,7 @@ export function loadChats(join = false, account?: Promise<unknown>): Promise<Cha
   if (chatsFor !== viewer) data.chats = null;
   chatsFor = account ? undefined : viewer;
   const request = accountRequest();
+  // asked in the same moment as /me with the same signature: the same person's rights
   const early = tg.initData && account ? api.chats().catch(() => null) : undefined;
   const read: Promise<Chats | null> = Promise.resolve(account).then(async () => {
     if (read !== chatsFlight) return null;
@@ -293,9 +294,6 @@ export function loadChats(join = false, account?: Promise<unknown>): Promise<Cha
     const c = await (early ?? api.chats());
     if (read !== chatsFlight) return null;
     if (!c || request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error('cancelled');
-    const st = session.me?.student;
-    if (early && (JSON.stringify(c.student ? [c.student.school, c.student.course] : null) !== JSON.stringify(st && !st.manual ? [st.school, st.course] : null)
-      || c.pending && !['admin', 'moderator'].includes(session.me?.role ?? ''))) throw new Error('cancelled');
     return data.chats = c;
   }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; })
     .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });

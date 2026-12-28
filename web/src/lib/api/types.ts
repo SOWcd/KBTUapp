@@ -48,7 +48,7 @@ export interface ChatTree { org: OrgRef; groups: number; kept: number; last: Ts 
   depts: { id: Id; name: string; color: string; chats: TreeChat[] }[]; other: TreeChat[]; loose: TreeChat[] }
 export interface SwearRow { person: PersonRef | null; warns: number; mutes: number; stems: string[] }
 export interface Claim { id: Id; org: string; phone?: string; school?: string; course?: number }
-export interface Chats { forYou: Chat[]; all: Chat[]; student?: Pick<StudentProfile, 'school' | 'course'> | null; pending?: (Chat & { at: Ts })[] /* admins and moderators: suggested, waiting */ }
+export interface Chats { forYou: Chat[]; all: Chat[]; pending?: (Chat & { at: Ts })[] /* admins and moderators: suggested, waiting */ }
 
 /** DMP's view of a club member: contacts only of Presidents and Vices. */
 interface DmpPerson { person: PersonRef; fullName: string; studentId: string; course: number | null; school: string | null; username: string | null; email: string | null; phone: string | null }

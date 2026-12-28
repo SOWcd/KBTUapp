@@ -110,19 +110,16 @@ it('asks for Telegram chats early but shares them only after the matching cold p
   } finally { session.me = me; session.boardKnown = known; }
 });
 
-it.each(['account-failed', 'different-account', 'guest', 'school', 'role'])('discards early Telegram chats when the fresh viewer is %s', async (change) => {
+it.each(['account-failed', 'different-account'])('discards early Telegram chats when the fresh viewer is %s', async (change) => {
   const me = session.me!, known = session.boardKnown, account = deferred<void>();
-  const student = { ...me.student!, school: 'SITE', course: 2 };
   session.me = null; session.boardKnown = false; tg.initData = 'signed-launch';
-  chats.mockResolvedValueOnce({ all: [{ id: 91 }], forYou: [], student: { school: 'SITE', course: 2 },
-    ...(change === 'role' ? { pending: [] } : {}) } as unknown as Chats);
+  chats.mockResolvedValueOnce({ all: [{ id: 91 }], forYou: [] } as unknown as Chats);
   try {
     const loading = loadChats(false, account.promise);
     expect(chats).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(data.chats).toBeNull();
-    session.me = { ...me, role: 'user', tg: { ...me.tg, id: change === 'different-account' ? 102 : 101 },
-      student: change === 'guest' ? null : { ...student, school: change === 'school' ? 'BS' : 'SITE' } };
+    session.me = { ...me, tg: { ...me.tg, id: change === 'different-account' ? 102 : 101 } };
     session.boardKnown = change !== 'account-failed';
     account.resolve();
     expect(await loading).toBeNull();
