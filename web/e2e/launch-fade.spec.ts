@@ -19,6 +19,8 @@ for (const load of ['a busy main thread', 'a free main thread']) test(`motion: t
     requestAnimationFrame(boot);
   }, { app, busy: load === 'a busy main thread' });
   const shots: { at: number; jpeg: string }[] = [];
+  await page.goto(qa.url); // a cold browser's first page draws its first frames a sixth of a second apart
+  await page.waitForTimeout(1000);
   // before the page there is the phone's own ground, as under the launch picture
   await page.setContent(`<body style="background:${phone === 'dark' ? '#000000' : '#F2F2F7'}">`);
   await page.screencast.start({ fps: 60, quality: 60, onFrame: ({ data, timestamp }) => { shots.push({ at: timestamp, jpeg: data.toString('base64') }); } });
@@ -45,7 +47,6 @@ for (const load of ['a busy main thread', 'a free main thread']) test(`motion: t
     }
     return out;
   }, shots);
-  console.log(`FRAMES ${film.length}, longest gap ${Math.max(...film.map((f, i) => (i ? f.at - film[i - 1].at : 0)))} ms`);
   const said = JSON.stringify(film.filter((f, i) => f.light !== film[i - 1]?.light).slice(0, 60));
   await info.attach('film.json', { body: said, contentType: 'application/json' });
   console.log(`LAUNCH ${info.project.name}, ${load}: ${said}`);
