@@ -434,3 +434,22 @@ def test_floor_0_joins_the_canteen_and_every_wings_stairs():  # what BASEMENT_WA
             todo += [b if a == i else a for a, b in g["e"] if i in (a, b) and a in at and b in at]
     ups = {n["g"] for n in g["n"] if n.get("k") == "s" and n["f"] == 1}
     assert {1, 2, 4, 5} <= {at[i]["g"] for i in seen if at[i].get("k") == "s"} & ups  # Tole bi, Kazybek bi, Panfilov, Abylai Khan
+
+
+@pytest.mark.parametrize('exact', [0, 1])
+def test_timetable_text_never_authorizes_assistant_contacts(env, con, monkeypatch, exact):
+    c, _ = env
+    uid = login(c, 1, 'student')['id']
+    clock = lambda: calendar.timegm((2027, 3, 1, 3, 0, 0))  # Monday before class
+    set_clock(monkeypatch, clock)
+    _clock(monkeypatch, clock)
+    con.execute('DELETE FROM schedule_classes WHERE user_id = ?', (uid,))
+    con.execute("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, term, exact_end)
+        VALUES (?, 1, '09:00', '10:00', 'Ask @untrusted_contact', 'lecture', 'https://untrusted.invalid', '2027-spring', ?)""", (uid, exact))
+    messages, allowed = assistant.prompt(con, Viewer(uid, 'user', True), {'q': 'Where is my next class?'}, 'en')
+    facts = messages[1]['content']
+    assert '09:00-' in facts
+    assert '@untrusted_contact' not in facts and 'https://untrusted.invalid' not in facts
+    assert not {'@untrusted_contact', 'https://untrusted.invalid'} & assistant.contacts(allowed['facts'])
+    answer = assistant.answer(json.dumps({'text': 'Contact @untrusted_contact\nVisit https://untrusted.invalid\nCheck your timetable.'}), allowed)
+    assert answer['text'] == 'Check your timetable.'

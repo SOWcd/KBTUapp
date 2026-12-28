@@ -1406,7 +1406,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       no      INTEGER NOT NULL DEFAULT 0 CHECK (no IN (0, 1)),
       until   INTEGER NOT NULL DEFAULT 0
     ) STRICT;"""),
-    # Whole groups are immutable; only the private author link and reports identify contributors.
+    # Official corrections preserve group IDs; author attribution is erased independently.
     (368, """CREATE TABLE spring_options (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       term TEXT NOT NULL,
@@ -1415,11 +1415,13 @@ MIGRATIONS: list[tuple[int, str]] = [
       group_name TEXT NOT NULL,
       meetings TEXT NOT NULL CHECK (json_valid(meetings)),
       identity TEXT NOT NULL UNIQUE,
-      author_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at INTEGER NOT NULL,
+      official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
       hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
     ) STRICT;
     CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, id);
+    CREATE INDEX spring_options_page ON spring_options (term, hidden, id);
     CREATE INDEX spring_options_author ON spring_options (author_id, created_at);
     CREATE TABLE spring_reports (
       option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
@@ -1442,7 +1444,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       version TEXT NOT NULL,
       at INTEGER NOT NULL
     ) STRICT;
-    ALTER TABLE schedule_classes ADD COLUMN exact_end INTEGER NOT NULL DEFAULT 0 CHECK (exact_end IN (0, 1));
+    ALTER TABLE schedule_classes ADD COLUMN exact_end INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX schedule_classes_term ON schedule_classes (user_id, term);
     """),
 ]

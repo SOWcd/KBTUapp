@@ -248,6 +248,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         if not cfg.play_demo:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
         logic.replay_deletions(con)
+        from .logic import spring
+        spring.sweep(con)  # expired builder data is erased before serving, including restored copies and switch-off
         if restore.copied(con):
             restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)
@@ -325,7 +327,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     app.state.timings, app.state.stopping = timings.Timings(), False
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
     disabled = tuple(path for enabled, paths in (
-        (cfg.enable_timetable, ("/api/me/schedule",)),
+        (cfg.enable_timetable, ("/api/me/schedule", "/api/spring/plan", "/api/spring/apply")),
         (cfg.enable_spring_builder, ("/api/spring",)),
         (cfg.enable_campus_map, ("/api/map",)),
         (cfg.enable_kri, ("/api/assistant",)),

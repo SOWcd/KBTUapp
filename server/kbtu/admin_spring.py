@@ -8,10 +8,26 @@ from pathlib import Path
 
 from .logic import ApiError, spring
 
-USAGE = "admin spring import FILE [--dry-run|--write] | admin spring export USER_ID"
+USAGE = "admin spring import FILE [--dry-run|--write] | admin spring export USER_ID | admin spring review | admin spring hide|restore OPTION_ID"
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
 
 
 def run(con, cfg, args: list[str]) -> dict:
+    if args == ["spring", "review"]:
+        return spring.moderation(con)
+    if len(args) == 3 and args[1] in ("hide", "restore") and args[2].isascii() and args[2].isdigit():
+        oid = int(args[2])
+        if not 0 < oid <= 2**53 - 1:
+            raise SystemExit(USAGE)
+        return spring.moderation(con, oid, hidden=args[1] == "hide")
     if len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
         uid = int(args[2])
         if not 0 < uid <= 2**53 - 1:
@@ -27,8 +43,8 @@ def run(con, cfg, args: list[str]) -> dict:
             data = stream.read(8 * 1024 * 1024 + 1)
         if len(data) > 8 * 1024 * 1024:
             raise ValueError("size")
-        document = json.loads(data.decode("utf-8"))
-        return spring.import_official(con, document, dry_run=not write)
+        document = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
+        return spring.import_official(con, document, dry_run=not write, subjects_file=cfg.subjects_file)
     except (OSError, ValueError, RecursionError, ApiError) as exc:
         # Never echo input, paths, teacher names or JSON parser excerpts into an operator log.
         raise SystemExit("Invalid spring file" + (f": {exc.message}" if isinstance(exc, ApiError) else "")) from None

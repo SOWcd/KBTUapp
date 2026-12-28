@@ -13,7 +13,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/spring/options")
     def create(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
-        return spring.add_option(con, v, body)
+        return spring.add_option(con, v, body, subjects_file=s.cfg.subjects_file)
 
     @api.post("/api/spring/options/{oid}/wrong")
     def wrong(oid: int, con: Con, v: Me, _: NoStore, body: dict = Body(...)):

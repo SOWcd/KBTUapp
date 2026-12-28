@@ -60,6 +60,12 @@ def my_week(con, uid: int) -> tuple[str, list]:
     return of, [c for c in saved if (c["term"] or term) == of]
 
 
+def term_week(con, uid: int, term: str) -> list:
+    """The destination, including legacy rows only when displayed as this term."""
+    return rows(con, """SELECT * FROM schedule_classes WHERE user_id = ?
+        AND (term = ? OR term IS NULL AND ? = ?) ORDER BY weekday, begins, id""", uid, term, term, my_term(con, uid))
+
+
 def _slots(week) -> set:
     """A week's days, times and rooms, the same in every language of the page ("Online", a room with no number, is a word)."""
     return {(c["weekday"], c["begins"], c["ends"], _room(c) if re.search(r"\d", _room(c)) else "") for c in week}
@@ -75,14 +81,21 @@ def week_terms(con, uid: int, dates: list[str], lessons: list) -> tuple[str, str
     saved = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ?", uid)
     page = _slots(vars(x) for x in lessons if x.weekday < 7)
     grouped: dict[str, list] = {}
-    current_term = my_term(con, uid)
     for c in saved:
-        grouped.setdefault(c["term"] or current_term, []).append(c)
+        if c["term"] is not None:
+            grouped.setdefault(c["term"], []).append(c)
     matches = [name for name, classes in grouped.items() if _slots(classes) == page]
     of = matches[0] if len(matches) == 1 else None
+    current_term = my_term(con, uid)
+    saved_terms = {c["term"] or current_term for c in saved}
+    if len(saved_terms) > 1 and of and told and told != of:
+        return of, told  # a resent other term's page under fresh dates needs a choice
     if told and not (of and _rank(of) < _rank(told)):
-        return told, None
+        alternative = next((name for name in sorted(saved_terms, key=_rank) if name != told), None)
+        return told, alternative if len(saved_terms) > 1 else None
     term = of or max(my_term(con, uid), f"{today[:4]}-spring", key=_rank)
+    if len(saved_terms) > 1:
+        return term, next(name for name in sorted(saved_terms, key=_rank) if name != term)
     i = next((i for i, x in enumerate(terms) if x[0] == term), None)
     if i is None:
         return term, None
@@ -183,18 +196,30 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     with that term's rows alone; {"old": True} and nothing saved when that term is over or a later one's week is here.
     `other`: the page may be for this term instead; an earlier one, and the page shares under half of the saved week: old too,
     so a guess never replaces a good week. `pick`: the student named the term; the week this very page made under the other
-    one is taken back. `scoped`: the builder replaces this term alone and preserves its exact end times."""
+    one is taken back only while there is one saved term. With two, an ambiguous upload is refused and an
+    explicit choice replaces only its destination. `scoped`: the builder replaces this term alone and preserves its exact end times."""
     if scoped and term is None:
         raise ValueError("a scoped save needs a term")
     term = term or my_term(con, uid)
     lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
     page = _slots(map(vars, lessons))
 
+    def snapshot():
+        return rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins, id", uid)
+
+    saved = snapshot()
+
+    def multiple() -> bool:
+        current_term = my_term(con, uid)
+        return len({c["term"] or current_term for c in saved}) > 1
+
     def match() -> tuple[list, bool, tuple | None]:
         """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
-        of, week = (term, rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? AND term = ? ORDER BY weekday, begins, id", uid, term)) if scoped else my_week(con, uid)
+        of, week = (term, term_week(con, uid, term)) if scoped or multiple() else my_week(con, uid)
         same = _slots(week) == page
-        if _rank(term) < _rank(my_term(con, uid) if scoped or pick and same else of):
+        if multiple() and not scoped and not pick:
+            return week, same, None  # two saved terms always need a choice, including after concurrent writes
+        if _rank(term) < _rank(my_term(con, uid) if scoped or multiple() or pick and same else of):
             return week, same, None
         res = _merge(week if of == term or pick and same else [], lessons, lang)
         doubt = other and not pick and not same and _rank(other) < _rank(term)
@@ -205,15 +230,15 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
             return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
-        current = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ? AND term = ? ORDER BY weekday, begins, id", uid, term) if scoped else my_week(con, uid)[1]
-        if current != week:  # another page landed meanwhile: matched again (the caps keep it short)
+        current = snapshot()
+        if current != saved:  # recheck both terms, including a newly saved second week, under the write lock
+            saved = current
             week, same, res = match()
-        if res or pick and same:
-            if scoped:
-                con.execute("DELETE FROM schedule_classes WHERE user_id = ? AND term = ?", (uid, term))
+        if res or pick and same and not multiple():
+            if scoped or multiple():
+                con.executemany("DELETE FROM schedule_classes WHERE id = ?", [(c["id"],) for c in week])
             else:
-                # A portal refresh retains builder weeks of other terms. Its own term replaces either source.
-                con.execute("DELETE FROM schedule_classes WHERE user_id = ? AND (exact_end = 0 OR term = ?)", (uid, term))
+                con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
         if not res:
             return {"old": True}
         got, new, names = res

@@ -131,8 +131,13 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         lines.append(cal)
     rooms: set[str] = set()
     from .account import class_ends, my_week  # a class is 50 minutes of its hour
-    lesson = lambda c: (f"{c['begins']}-{c['ends'] if c['exact_end'] else class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
-                        f"room {c['room'] or 'unknown'}")  # noqa: E731
+    def lesson(c):
+        from .assistant import _answer_text
+        # Timetable fields are untrusted, including applied shared groups. They can never authorize contacts.
+        def clean(value):
+            return _answer_text(value or "", set()) or "unknown"
+        return (f"{c['begins']}-{c['ends'] if c['exact_end'] else class_ends(c['ends'])} {clean(c['subject'])}"
+                f"{' (' + clean(c['kind']) + ')' if c['kind'] else ''}, room {clean(c['room'])}")
     if timetable:
         if _ABOUT["timetable"].search(q):
             step("timetable")
