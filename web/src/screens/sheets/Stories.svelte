@@ -18,7 +18,8 @@
   import { close, removeOverlay, hideChrome, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { session, loadMe } from '../../lib/state/session.svelte';
-  import { cancelCasting, data, loadNews, phrase } from '../../lib/state/data.svelte';
+  import { cancelCasting } from '../../lib/state/castingCancel';
+  import { data, loadNews, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { ago, dayMonth, relDay, time } from '../../lib/time';
   import { inApp } from '../../lib/native';

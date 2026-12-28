@@ -24,7 +24,8 @@
   import NewsVideo from './NewsVideo.svelte';
   import { api, type Post } from '../../lib/api';
   import { areaOn, session, loadMe } from '../../lib/state/session.svelte';
-  import { cancelCasting, data, loadNews, loadPublicPosts, phrase } from '../../lib/state/data.svelte';
+  import { cancelCasting } from '../../lib/state/castingCancel';
+  import { data, loadNews, loadPublicPosts, phrase } from '../../lib/state/data.svelte';
   import { say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

@@ -1097,6 +1097,9 @@ test('nothing under a post swaps in one frame: late answers fade in, mine rises 
   expect(await moves('rest'), 'answers read again come in no second time').toEqual(['opacity+transform']);
 
   // the five: they go on a move of their own, and the counter tapped meanwhile has them back whole
+  // Sending keeps the field focused. Put the keyboard away first: while it is up the talk's first tap only hides it.
+  await thread.getByRole('textbox').blur();
+  await expect(thread).toHaveCSS('--kb', '0px');
   const heart = thread.locator('article.post').getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}: `) }), five = thread.locator('.five');
   await heart.click();
   await expect(five).toBeVisible();

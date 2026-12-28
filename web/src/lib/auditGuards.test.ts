@@ -71,6 +71,9 @@ it('a bad ticket held in front of the camera is asked about once', () => {
 });
 
 it('the kept tickets show whatever stopped the browser entry, but a sign-out', () => {
-  expect(src('WebEntrance.svelte')).toMatch(/kept = next === 'signin' \? \[\] : keptTickets\(\)/);
-  expect(src('WebEntrance.svelte')).toMatch(/if \(entered\) location\.reload\(\); else if \(kept\.length\) \{ dropTickets\(\); kept = \[\]; view = 'signin'; \}/);
+  const entrance = src('WebEntrance.svelte');
+  expect(entrance).toMatch(/import type \{ OfflineTicket \} from '\.\.\/lib\/offlineTickets'/);
+  expect(entrance).toMatch(/if \(next !== 'signin'\) \{\s+const at = signOuts;\s+const read = await import\('\.\.\/lib\/offlineTickets'\)/);
+  expect(entrance).toMatch(/if \(at === signOuts && !session\.revoked && !recovery\.lost\(\)\) kept = tickets; else next = 'signin';/);
+  expect(entrance).toMatch(/signOuts\+\+;\s+recovery\.drop\(TICKETS\);\s+if \(kept\.length\) \{ kept = \[\]; view = 'signin'; \}/);
 });

@@ -30,12 +30,18 @@ export function webSessionChanged(): void {
 }
 
 // the start's first answers, asked for by index.html with the page: each taken once, in the first seconds, and only when
-// signed with the initData this app holds (else the call goes out as usual)
+// signed with the initData or browser session mark this app holds (else the call goes out as usual)
 type FirstCall = { promise: Promise<Response>; hidden: boolean };
-export type First = { auth: string; at: number; r: Record<string, FirstCall | undefined> };
+export type First = { auth: string; web?: string | null; at: number; r: Record<string, FirstCall | undefined> };
 function first(path: string): FirstCall | undefined {
   const f = (window as { __kbFirst?: First }).__kbFirst, p = f?.r[path];
-  if (!f || !p) return undefined;
+  if (!f) return undefined;
+  if (!f.auth) {
+    let same = false;
+    try { same = f.web === localStorage.getItem(WEB_SESSION_CHANGE); } catch { /* unreadable means unverifiable */ }
+    if (!same) { delete (window as { __kbFirst?: First }).__kbFirst; return undefined; }
+  }
+  if (!p) return undefined;
   delete f.r[path];
   return f.auth === tg.initData && Date.now() - f.at < 20_000 ? p : undefined;
 }

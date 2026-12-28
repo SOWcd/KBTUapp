@@ -21,7 +21,7 @@
   import { byRank, canLeave, roleLabel } from '../../lib/perms';
   import { castingState, castingStatus } from '../../lib/posts';
   import { nameOf, shortOf } from '../../lib/short';
-  import { chatsFor, currentCastings, data, loadChats } from '../../lib/state/data.svelte';
+  import { currentCastings, data, loadChats } from '../../lib/state/data.svelte';
   import { leaveClub, toggleJoin } from '../../lib/state/going';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { riseFrom, sheets } from '../../lib/state/sheets';
@@ -47,7 +47,14 @@
 
   let q = $state('');
   const searching = $derived(!!q.trim());
-  $effect(() => { if ((session.me?.id ?? null) !== chatsFor) loadChats(); });
+  $effect(() => {
+    if (!session.boardKnown || ui.tab !== 'club') return;
+    let gone = false, timer: ReturnType<typeof setTimeout>;
+    void loadChats(true).then((c) => {
+      if (!c && !gone) timer = setTimeout(() => { void loadChats(true); }, 1500);
+    });
+    return () => { gone = true; clearTimeout(timer); };
+  });
 
   const SCHOOLISH = new Set(['school', 'office']);
   const clubs = $derived(data.orgs.filter((o) => !SCHOOLISH.has(o.kind)));

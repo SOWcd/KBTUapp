@@ -1,7 +1,7 @@
 <script lang="ts">
   import Star from '@lucide/svelte/icons/star';
   import X from '@lucide/svelte/icons/x';
-  import { data, canAskRating, dismissEventRating, ratingBusy, rateFromPrompt } from '../../lib/state/data.svelte';
+  import { data, canAskRating, dismissEventRating, ratingBusy, promptRatings, rateFromPrompt } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { endOf } from '../../lib/eventTime';
   import { t } from '../../lib/i18n/index.svelte';
@@ -10,21 +10,22 @@
   // Pick one prompt at a time, including events that finish while this tab is still open.
   const ratePrompt = $derived.by(() => {
     if (!session.me?.student) return;
-    const events = new Map([...data.events, ...data.past, ...(data.myPast ?? [])].map((e) => [e.id, e]));
+    const events = new Map([...(data.myPast === null ? data.cachedRatings : []), ...data.events, ...data.past, ...(data.myPast ?? [])].map((e) => [e.id, e]));
     return [...events.values()].filter((e) => canAskRating(e, now)).sort((a, b) => endOf(b) - endOf(a))[0];
   });
 
 </script>
 
-  {#if ratePrompt && !ratingBusy.has(ratePrompt.id)}
+  {#if ratePrompt && promptRatings.get(ratePrompt.id)?.score !== 0}
     {@const e = ratePrompt}
+    {@const tapped = promptRatings.get(e.id)?.score ?? 0}
     <!-- Apple's "Tap to Rate" row on a surface of its own: what it asks and of which event at the left, the five stars
          bare at the right, one tap rates; the x leaves it. Never over anything, never asked twice (canAskRating) -->
-    <div class="rate">
+    <div class="rate" inert={ratingBusy.has(e.id)}>
       <span class="rate-tx"><b>{t('rate.ask')}</b><span class="ellipsis">{e.title}</span></span>
       <span class="rate-stars" role="group" aria-label={t('rate.ask')}>
         {#each [1, 2, 3, 4, 5] as score (score)}
-          <button type="button" aria-label={t('rate.score', { n: score })} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} /></button>
+          <button type="button" aria-label={t('rate.score', { n: score })} aria-pressed={tapped >= score} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} fill={tapped >= score ? 'currentColor' : 'none'} /></button>
         {/each}
       </span>
       <button type="button" class="rate-x" aria-label={t('rate.dismiss')} onclick={() => void dismissEventRating(e.id)}><X size={16} /></button>

@@ -89,7 +89,14 @@ async function sent(st: Stage) { await filled(st); await send(st); await expect(
 // ---- the Gallery ----
 const gallery = ({ page }: Stage) => page.getByRole('button', { name: s('gallery.title'), exact: true }).first().click();
 const home = (page: Page) => page.getByRole('region', { name: s('gallery.title'), exact: true });
-async function inGallery(st: Stage) { await gallery(st); await expect(home(st.page).locator('.shelf button img').first()).toBeVisible(); await rest(st.page, 1600); }
+async function inGallery(st: Stage) {
+  const loaded = st.page.waitForResponse((r) => new URL(r.url()).pathname === '/api/gallery' && r.request().method() === 'GET');
+  await gallery(st);
+  expect((await loaded).ok()).toBe(true);
+  await expect(home(st.page)).toBeVisible();
+  await expect(home(st.page).locator('.shelf button img').first()).toBeVisible();
+  await rest(st.page, 1600);
+}
 const place = ({ page }: Stage) => home(page).locator('.places button').first().click();
 const album = ({ page }: Stage) => home(page).locator('.shelf button').first().click();
 
@@ -133,6 +140,7 @@ async function stage(open: Open, clip: Clip, qa: Qa, request: APIRequestContext)
   await clip.seed?.(qa, request);
   const p = await settled(await open('Ali', { platform: 'ios' }));
   const page = p.page;
+  await page.bringToFront(); // WebKit's layout and opening animations need a visible tab before ready() too
   await rest(page, 2600); // the launch's own work, the chunks fetched in its idle moments
   const st = { p, page };
   await clip.ready?.(st);

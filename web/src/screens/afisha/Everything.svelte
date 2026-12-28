@@ -76,7 +76,7 @@
   });
   const farPeople = $derived(new Set(fresh ? more!.r.people.map((p) => p.person.id) : []));
   const exactPeople = $derived(new Map(fresh ? more!.r.people.filter((p) => p.exactHandle === key).map((p) => [p.person.id, p.exactHandle!]) : []));
-  const news = $derived(once([...data.posts, ...(data.news?.casts ?? []), ...(data.news?.posts ?? [])], (p) => p.id));
+  const news = $derived(once([...data.posts, ...(session.boardKnown && session.me?.memberships.length ? data.news?.casts ?? [] : []), ...(data.news?.posts ?? [])], (p) => p.id));
   const posts = $derived(session.channel ? once([...channelPosts(), ...(more?.r.posts ?? [])], (p) => p.id) : []);
   const farPosts = $derived(new Set(fresh ? more!.r.posts.map((p) => p.id) : []));
   const places = $derived.by((): Place[] => (areaOn('map') ? SPOTS : []).map((s) => {

@@ -24,8 +24,8 @@ vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn
 import { cancelGoing, toggleGoing, declineInvite, paidMeanwhile, refreshHold, rejoinGoing } from './going';
 import { data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, put } from './data.svelte';
 import { ApiErr } from '../api/errors';
-import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
-import { cancelAccountRequests, recovery } from './recovery';
+import { keptTickets, keepTickets } from '../offlineTickets';
+import { cancelAccountRequests, recovery, TICKETS } from './recovery';
 import { say } from './ui.svelte';
 
 const card = (my: EventCard['my'] = null): EventCard => ({
