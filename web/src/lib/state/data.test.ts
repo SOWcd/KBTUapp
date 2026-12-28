@@ -91,7 +91,7 @@ it('keeps fresh club posts when broadcasts fail', async () => {
 it('asks for Telegram chats early but shares them only after the matching cold profile arrives', async () => {
   const me = session.me!, known = session.boardKnown, account = deferred<void>();
   const student = { ...me.student!, school: 'SITE', course: 2 };
-  const result: Chats = { all: [], forYou: [], student: { school: student.school, course: student.course } };
+  const result: Chats = { all: [], forYou: [] };
   session.me = null;
   session.boardKnown = false; tg.initData = 'signed-launch';
   chats.mockResolvedValueOnce(result);
@@ -133,7 +133,7 @@ it.each(['account-failed', 'different-account'])('discards early Telegram chats 
 
 it('asks for the current guest directory only after the launch account settles', async () => {
   const me = session.me!, account = deferred<void>();
-  const publicList: Chats = { all: [], forYou: [], student: null };
+  const publicList: Chats = { all: [], forYou: [] };
   chats.mockResolvedValueOnce(publicList);
   try {
     const launch = loadChats(false, account.promise);
