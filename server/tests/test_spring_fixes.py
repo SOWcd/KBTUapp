@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app, bot_dm, logic, portal, texts
-from kbtu.logic import assistant, assistant_votes, spring
+from kbtu.logic import assistant, assistant_quota, assistant_votes, spring
 from kbtu.logic.account import consents, schedules
 from test_core import env, tma  # noqa: F401
 from test_spring import TERM, add, enabled, login, option, save  # noqa: F401
@@ -153,6 +153,7 @@ def test_restore_starts_new_report_round_without_resetting_quotas(enabled, con, 
 def test_feedback_never_keeps_text_from_replaced_week(enabled, con, change):
     c, cfg = enabled
     c.app.state.cfg = dataclasses.replace(cfg, board='all')
+    assistant_quota._HITS.clear()  # the per-person limit lives in memory: a fresh one per case
     uid = login(c, 10, 'student10')['id']
     v = logic.Viewer(uid, 'user', True)
     question = 'Where is my class and the gym?'
