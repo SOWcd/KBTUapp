@@ -380,9 +380,9 @@
   .top { position: relative; }
   .more { position: absolute; top: 10px; right: 0; z-index: 1; display: flex; }
 
+  .question { margin-top: var(--s-4); }
   /* the friend action: compact pills right under the badge, never a bar. One alone is a centred capsule round its
      label; two share the row's width; on the narrowest phone a pair that doesn't fit stands one over the other */
-  .question { margin-top: var(--s-4); }
   .act { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
   .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); width: 100%; }
   .pills > :global(.btn.m) { flex: 1 1 auto; max-width: 100%; } /* (.m: over Button's own flex: none whatever the order) */
