@@ -13,7 +13,7 @@ for (const [name, day, near] of [['four days before', '2026-12-28', false], ['th
       await page.clock.install({ time: now * 1000 });
       qa.sql(`DELETE FROM registrations WHERE event_id != 2; DELETE FROM events WHERE id != 2; DELETE FROM posts;
         UPDATE events SET title = '${TITLE}', starts_at = ${AT}, ends_at = ${AT + 3 * 3600} WHERE id = 2;`);
-      // yesterday's card, not tapped, steps aside today (lib/hero.ts heroStale): my ticket has its own row then
+      // yesterday's card, not tapped, steps aside today (lib/hero.ts stale): four days before, nothing leads; a near ticket leads anyway
       await page.addInitScript((d) => localStorage.setItem('kbtu.hero', JSON.stringify({ s: {}, t: {}, d, k: 'e2', hit: false, pd: 0, pk: '', phit: false, seen: [], tk: [] })),
         Math.floor((now + 5 * 3600) / 86400) - 1);
       const ali = await open('Ali', { platform: 'ios' });
@@ -25,7 +25,7 @@ for (const [name, day, near] of [['four days before', '2026-12-28', false], ['th
       await expect(home.locator('.t26').getByText(TITLE, { exact: true })).toHaveCount(near ? 1 : 0);
       await expect(home.getByRole('heading', { name: ru['studio.upcoming'], exact: true })).toHaveCount(0);
       if (!near) return;
-      await home.locator('.t26').getByText(TITLE, { exact: true }).click();
+      await home.locator('.t26').getByRole('button', { name: ru['event.ticket'], exact: true }).click();
       await expect(page.getByRole('group', { name: ru['event.ticket'] })).toBeVisible();
     });
   });
