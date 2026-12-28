@@ -16,7 +16,9 @@ for (const [name, day, near] of [['four days before', '2026-12-28', false], ['th
       // yesterday's card, not tapped, steps aside today (lib/hero.ts heroStale): my ticket has its own row then
       await page.addInitScript((d) => localStorage.setItem('kbtu.hero', JSON.stringify({ s: {}, t: {}, d, k: 'e2', hit: false, pd: 0, pk: '', phit: false, seen: [], tk: [] })),
         Math.floor((now + 5 * 3600) / 86400) - 1);
-      await open('Ali', { platform: 'ios' });
+      const ali = await open('Ali', { platform: 'ios' });
+      // a new award may open over the launch: put aside, as the person would
+      await page.addLocatorHandler(page.getByText(ru['unlock.kicker'], { exact: true }).first(), () => ali.back.press());
       const home = page.locator('.tab.home .page');
       await expect(home.locator('.agenda').getByText(TITLE, { exact: true })).toHaveCount(1);
       await expect(home.locator('.t26')).toBeAttached();

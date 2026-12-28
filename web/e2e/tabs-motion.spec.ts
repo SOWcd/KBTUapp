@@ -40,7 +40,8 @@ const tap = (key: Key): Pick<Clip, 'move' | 'at'> => ({
 });
 const scroller = (page: P) => page.locator('section.tab.on .page.scroll').first();
 // into the middle of the list, as far as it goes
-const deep = async (page: P) => { await scroller(page).evaluate((el) => { el.scrollTop = 700; }); await rest(page, 400); };
+// by way of 350, as a finger goes: a day jumped over keeps its placeholder height (List.svelte .day) and moves the place later
+const deep = async (page: P) => { for (const y of [350, 700]) { await scroller(page).evaluate((el, y) => { el.scrollTop = y; }, y); await rest(page, 400); } };
 const mid = async (page: P, key: Key) => { const b = (await tab(page, key).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
 
 const CLIPS: Clip[] = [
