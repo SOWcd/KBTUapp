@@ -203,7 +203,8 @@ export function loadEvents(): Promise<void> {
 }
 export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
   loadChats(false, account);
-  void loadMyPast(account);
+  // (awaited with the rest: the launch's first screen is whole only with the rating question these events may bring)
+  const mine = loadMyPast(account);
   const at = taps, ratedAt = ratingTaps;
   pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
@@ -219,6 +220,7 @@ export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
     api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
+    mine,
   ]);
 }
 
