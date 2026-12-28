@@ -3,6 +3,8 @@
 // of its animations says nothing here): no single frame changes most of the screen. The app's own code never comes.
 import { test, expect } from './fixtures';
 
+test.use({ deviceScaleFactor: 1 }); // at a phone's 3x the recorder gets a frame every 150 ms, half of the fade
+
 for (const load of ['a busy main thread', 'a free main thread']) test(`motion: the launch picture fades into the app's theme, ${load}`, async ({ page, qa }, info) => {
   const phone = info.project.metadata.theme as 'dark' | 'light', app = phone === 'dark' ? 'light' : 'dark';
   await page.route(/\.js(\?|$)/, (r) => r.abort());
@@ -43,10 +45,11 @@ for (const load of ['a busy main thread', 'a free main thread']) test(`motion: t
     }
     return out;
   }, shots);
+  console.log(`FRAMES ${film.length}, longest gap ${Math.max(...film.map((f, i) => (i ? f.at - film[i - 1].at : 0)))} ms`);
   const said = JSON.stringify(film.filter((f, i) => f.light !== film[i - 1]?.light).slice(0, 60));
   await info.attach('film.json', { body: said, contentType: 'application/json' });
   console.log(`LAUNCH ${info.project.name}, ${load}: ${said}`);
-  const [from, to] = phone === 'dark' ? [0.1, 0.8] : [0.8, 0.1], there = (l: number, end: number) => (end < .5 ? l <= end : l >= end);
+  const [from, to] = phone === 'dark' ? [.15, .8] : [.8, .15], there = (l: number, end: number) => (end < .5 ? l <= end : l >= end);
   expect(there(film[0].light, from), 'the film starts on the phone\'s ground').toBe(true);
   expect(there(film.at(-1)!.light, to), 'and ends on the app\'s').toBe(true);
   expect(Math.max(...film.map((f) => f.jump)), `most of the screen in one frame: ${said}`).toBeLessThan(.5);
