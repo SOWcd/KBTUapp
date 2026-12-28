@@ -19,8 +19,8 @@
     {#each recent as e (e.id)}
       <div class="past">
         <EventRow {e} showDate dateLine={relDay(e.startsAt)} />
-        {#if canAskRating(e) && promptRatings.get(e.id)?.score !== 0 && (!ratingBusy.has(e.id) || promptRatings.has(e.id))}
-          <div class="ask"><b>{t('rate.ask')}</b><span class="faces">{#each FACES as f, i (i)}<Button kind="secondary" size="m" full round on={promptRatings.get(e.id)?.score === i + 1} label={t('rate.score', { n: i + 1 })} onclick={() => void rateFromPrompt(e.id, i + 1)}>{#snippet icon()}<Emoji name={f} size={28} />{/snippet}</Button>{/each}</span></div>
+        {#if canAskRating(e) && promptRatings.get(e.id)?.score !== 0}
+          <div class="ask" inert={ratingBusy.has(e.id)}><b>{t('rate.ask')}</b><span class="faces">{#each FACES as f, i (i)}<Button kind="secondary" size="m" full round on={promptRatings.get(e.id)?.score === i + 1} label={t('rate.score', { n: i + 1 })} onclick={() => void rateFromPrompt(e.id, i + 1)}>{#snippet icon()}<Emoji name={f} size={28} />{/snippet}</Button>{/each}</span></div>
         {/if}
       </div>
     {/each}

@@ -16,11 +16,11 @@
 
 </script>
 
-  {#if ratePrompt && promptRatings.get(ratePrompt.id)?.score !== 0 && (!ratingBusy.has(ratePrompt.id) || promptRatings.has(ratePrompt.id))}
+  {#if ratePrompt && promptRatings.get(ratePrompt.id)?.score !== 0}
     {@const e = ratePrompt}
     <!-- Apple's "Tap to Rate" row on a surface of its own: what it asks and of which event at the left, the five stars
          bare at the right, one tap rates; the x leaves it. Never over anything, never asked twice (canAskRating) -->
-    <div class="rate">
+    <div class="rate" inert={ratingBusy.has(e.id)}>
       <span class="rate-tx"><b>{t('rate.ask')}</b><span class="ellipsis">{e.title}</span></span>
       <span class="rate-stars" role="group" aria-label={t('rate.ask')}>
         {#each [1, 2, 3, 4, 5] as score (score)}
