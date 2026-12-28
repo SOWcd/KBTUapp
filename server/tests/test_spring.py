@@ -362,7 +362,7 @@ def test_legacy_match_never_overrides_dated_spring_page(env, con, monkeypatch):
     uid = login(c, 10, 'student')['id']
     con.execute('UPDATE schedule_classes SET term = NULL WHERE user_id = ?', (uid,))
     page = [portal.Lesson(1, '09:00', '09:50', 'Calculus', 'lecture', '305', None, 'MATH101')]
-    assert logic.week_terms(con, uid, ['2027-01-11'], page) == (TERM, None)
+    assert logic.week_terms(con, uid, ['2027-01-18'], page) == (TERM, None)
     assert not logic.save_schedule(con, uid, page, term=TERM).get('old')
     assert {r[0] for r in con.execute('SELECT term FROM schedule_classes WHERE user_id = ?', (uid,))} == {TERM}
 
@@ -566,14 +566,14 @@ def test_import_rejects_conflicting_duplicates_atomically(enabled, con, tmp_path
     assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 0
 
 
-def test_first_personal_plan_write_deletes_and_replays_with_switch_off(enabled, con, tmp_path):
+def test_first_personal_plan_write_deletes_and_replays_with_switch_off(enabled, con):
     from kbtu import db
     c, cfg = enabled
     uid = login(c, 10, 'student')['id']
     assert c.put('/api/spring/plan', params={'term': TERM}, headers=tma(10),
                  json={'subjects': [], 'main': [], 'spare': [], 'consent': spring.CONSENT}).status_code == 200
     assert con.execute('SELECT COUNT(*) FROM spring_options').fetchone()[0] == 0
-    snapshot = tmp_path / 'before-delete.db'
+    snapshot = Path(cfg.db_path).with_name('before-delete.db')  # beside deletions.log, as a restore puts it
     con.execute('VACUUM INTO ?', (str(snapshot),))
     off_cfg = dataclasses.replace(cfg, enable_spring_builder=False)
     with TestClient(app.create(off_cfg)) as off:
