@@ -405,8 +405,7 @@ export const saveEventRating = (id: Id, score: number, comment?: string): Promis
 
 // Keep the last real tap until the attended list can authorize it; zero means dismiss.
 export const promptRatings = new SvelteMap<Id, { score: number }>();
-async function promptRating(id: Id, score: number): Promise<void> {
-  if (ratingBusy.has(id)) return;
+export async function rateFromPrompt(id: Id, score: number): Promise<void> { // the stars are inert while a write is on its way (ratingBusy)
   const tap = { score }, owner = session.me?.id, request = accountRequest();
   promptRatings.set(id, tap);
   score ? haptic.select() : haptic.tap();
@@ -426,8 +425,7 @@ async function promptRating(id: Id, score: number): Promise<void> {
   } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   finally { if (promptRatings.get(id) === tap) promptRatings.delete(id); }
 }
-export const rateFromPrompt = (id: Id, score: number): Promise<void> => promptRating(id, score);
-export const dismissEventRating = (id: Id): Promise<void> => promptRating(id, 0);
+export const dismissEventRating = (id: Id): Promise<void> => rateFromPrompt(id, 0);
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiErr) {

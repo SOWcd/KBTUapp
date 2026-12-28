@@ -18,13 +18,14 @@
 
   {#if ratePrompt && promptRatings.get(ratePrompt.id)?.score !== 0}
     {@const e = ratePrompt}
+    {@const tapped = promptRatings.get(e.id)?.score ?? 0}
     <!-- Apple's "Tap to Rate" row on a surface of its own: what it asks and of which event at the left, the five stars
          bare at the right, one tap rates; the x leaves it. Never over anything, never asked twice (canAskRating) -->
     <div class="rate" inert={ratingBusy.has(e.id)}>
       <span class="rate-tx"><b>{t('rate.ask')}</b><span class="ellipsis">{e.title}</span></span>
       <span class="rate-stars" role="group" aria-label={t('rate.ask')}>
         {#each [1, 2, 3, 4, 5] as score (score)}
-          <button type="button" aria-label={t('rate.score', { n: score })} aria-pressed={(promptRatings.get(e.id)?.score ?? 0) >= score} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} fill={(promptRatings.get(e.id)?.score ?? 0) >= score ? 'currentColor' : 'none'} /></button>
+          <button type="button" aria-label={t('rate.score', { n: score })} aria-pressed={tapped >= score} onclick={() => void rateFromPrompt(e.id, score)}><Star size={22} strokeWidth={1.75} fill={tapped >= score ? 'currentColor' : 'none'} /></button>
         {/each}
       </span>
       <button type="button" class="rate-x" aria-label={t('rate.dismiss')} onclick={() => void dismissEventRating(e.id)}><X size={16} /></button>
