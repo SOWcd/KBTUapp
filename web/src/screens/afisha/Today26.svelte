@@ -136,7 +136,8 @@
           </div>
         {/each}
       </div>
-      {#if views.length > 1}<div class="dots" aria-hidden="true">{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}</div>{/if}
+      <!-- the dots' room is there with one card too: a card that joins later moves nothing under it -->
+      <div class="dots" aria-hidden="true">{#if views.length > 1}{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}{/if}</div>
     {/if}
 
     <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
@@ -205,24 +206,24 @@
   .rail { display: flex; gap: var(--space-3); margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; scroll-padding-left: var(--gutter); scrollbar-width: none; }
   .rail::-webkit-scrollbar, .heroes::-webkit-scrollbar { display: none; }
-  /* the day's cards: one in view, snapped (the browser's own, no script), the next one's edge past the gap: the reason to swipe */
+  /* the day's cards: one in view, snapped (the browser's own, no script). Every card is the page's width, alone or not, so
+     the first one's box never depends on how many there are; the next one's edge shows in the gutter: the reason to swipe */
   .heroes { display: flex; gap: var(--space-2); margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
   /* min-width: a flex item never shrinks below its one-line words unless told */
-  .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
-  .slot:only-child { flex-basis: 100%; }
+  .slot { flex: 0 0 100%; min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
   /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it and
      never stretch it: their own height counts for nothing (their width is the flex basis above) */
   .slot + .slot { contain: size; }
   .slot + .slot :global(.hc) { aspect-ratio: auto; max-height: none; }
   .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
-  .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
+  .dots { display: flex; justify-content: center; gap: var(--space-2); height: var(--space-2); margin-top: var(--space-3); }
   .dots i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-fill-2); transition: background var(--dur-fast) var(--ease-out); }
   .dots i.on { background: var(--color-text-1); }
   /* a computer's window: the cards side by side at a phone's width; up to three share the whole row, and need no dots;
      more scroll, going out softly at the page's edge */
   @media (min-width: 640px) {
-    .slot, .slot:only-child { flex: 1 0 calc(var(--card-compact-w) * 2.25); }
+    .slot { flex: 1 0 calc(var(--card-compact-w) * 2.25); }
     .slot:only-child { flex-grow: 0; }
   }
   @media (min-width: 1024px) {
