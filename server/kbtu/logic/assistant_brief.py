@@ -131,7 +131,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         lines.append(cal)
     rooms: set[str] = set()
     from .account import class_ends, my_week  # a class is 50 minutes of its hour
-    lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
+    lesson = lambda c: (f"{c['begins']}-{c['ends'] if c['exact_end'] else class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
     if timetable:
         if _ABOUT["timetable"].search(q):

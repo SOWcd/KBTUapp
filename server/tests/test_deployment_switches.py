@@ -61,7 +61,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     c, cfg = env
     login(c, 1, "ann")
     cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True,
-                  enable_mc_smp=True, enable_mutual_names=True, important_news=True, enable_translate=True)
+                  enable_mc_smp=True, enable_mutual_names=True, important_news=True, enable_translate=True, enable_spring_builder=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -76,9 +76,9 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
     monkeypatch.setattr(app.docs, "Index", index)
     off = TestClient(app.create(replace(cfg, docs="fts", enable_chess_tournaments=False, enable_mc_smp=False,
-                                        enable_translate=False, **dict.fromkeys(SWITCHES, False))))
+                                        enable_translate=False, enable_spring_builder=False, **dict.fromkeys(SWITCHES, False))))
     # the app hides these areas' tabs and rows by this list
-    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments", "mc", "translate"]
+    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments", "mc", "translate", "springBuilder"]
     for method, path in (
         ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),

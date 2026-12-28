@@ -326,6 +326,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
     disabled = tuple(path for enabled, paths in (
         (cfg.enable_timetable, ("/api/me/schedule",)),
+        (cfg.enable_spring_builder, ("/api/spring",)),
         (cfg.enable_campus_map, ("/api/map",)),
         (cfg.enable_kri, ("/api/assistant",)),
         (cfg.enable_forum, ("/api/forum", "/api/forum-posts", "/api/forum-edits", "/api/forum-replies", "/api/subjects",

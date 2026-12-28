@@ -97,6 +97,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 
 ## Feature switches
 
+- `ENABLE_SPRING_BUILDER=1`: the spring timetable builder API and shared whole-group catalogue; **off by default**.
+  No screen or menu yet. Enable only after the policy clause and in-feature consent screen are approved.
+  API, import dry run, retention, solver limits and rollback boundary: [Spring builder handoff](docs/spring-builder.md).
 - `FORUM=1`: the find-people forum for the app's staff (`founder`: the creator alone).
 - `BOARD=1`: the assistant, sign-up questions, the map's flaws for every student; `BOARD=staff`: admins and
   moderators only. Its old in-app forum is off for good.

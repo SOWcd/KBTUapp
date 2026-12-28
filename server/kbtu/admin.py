@@ -286,6 +286,7 @@ the audit log. Prints Telegram names only, never the KBTU profile."""
 from __future__ import annotations
 
 import hmac
+import json
 import sys
 
 from . import (
@@ -331,6 +332,10 @@ def main(args: list[str]) -> None:
     mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
+    if cmd == "spring":
+        from . import admin_spring
+        print(json.dumps(admin_spring.run(con, cfg, args), ensure_ascii=False))
+        return
     if cmd == "mc":
         if args != ["mc", "whitelist"]:
             sys.exit("usage: admin mc whitelist")

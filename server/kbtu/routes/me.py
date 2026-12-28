@@ -25,7 +25,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
                                  ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
                                  ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news),
-                                 ("translate", cfg.enable_translate)) if not on]
+                                 ("translate", cfg.enable_translate), ("springBuilder", cfg.enable_spring_builder)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
