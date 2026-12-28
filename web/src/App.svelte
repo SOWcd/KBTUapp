@@ -15,7 +15,7 @@
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
-  import { bootOut, bootShow } from './lib/boot';
+  import { bootOut, bootShow, firstScreen } from './lib/boot';
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
@@ -314,6 +314,7 @@
     // the last copy first (the instant re-open), the server's answer replaces it
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
+      copy = true;
       localize(snap); // translate the plain cache before assigning it to reactive state
       if (snap.news && (!session.boardKnown || !session.me?.memberships.length)) snap.news.casts = [];
       if (inTelegram) {
@@ -408,8 +409,14 @@
   });
   // The boot screen goes once what it leads to is drawn: the app, the policy gate over it, or why it waits
   // (after onMount above: that decides `unsure`)
-  let led = false;
-  $effect(() => { if (led || (held && !waiting)) return; led = true; requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
+  // and that is whole: over the last copy at once, else when the launch's own lists are in (lib/boot firstScreen: with a
+  // limit), so no block comes in after the splash has gone
+  let led = false, copy = false;
+  $effect(() => {
+    if (led || (held && !waiting)) return;
+    led = true;
+    void firstScreen(copy ? undefined : afishaIn).then(() => { ui.up = true; bootOut(); });
+  });
   // a computer: the wheel over the empty sides beside the page's column scrolls the page, as on any web page
   function voidWheel(e: WheelEvent) {
     if (overlays.length || !(e.target as Element).matches?.('html, body, #app, .app, .tab')) return;
