@@ -95,7 +95,7 @@ export type Phone = {
 
 /** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone); 'offers': the
  *  awards marked seen, the full app's offers kept */
-export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop' };
+export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop'; version?: string };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -154,7 +154,7 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
 
   const themeParams = JSON.stringify(dark ? { bg_color: '#000000', text_color: '#ffffff' } : { bg_color: '#ffffff', text_color: '#000000' });
   const tgPlatform = opts.platform ?? platform(info);
-  await page.goto(qa.link(who, { tgWebAppThemeParams: themeParams, ...(tgPlatform ? { tgWebAppPlatform: tgPlatform } : {}), ...(opts.path ? { path: opts.path } : {}) }));
+  await page.goto(qa.link(who, { tgWebAppThemeParams: themeParams, ...(tgPlatform ? { tgWebAppPlatform: tgPlatform } : {}), ...(opts.version ? { tgWebAppVersion: opts.version } : {}), ...(opts.path ? { path: opts.path } : {}) }));
   await expect(page.locator('html'), 'the theme Telegram passed').toHaveAttribute('data-theme', theme(info));
   const initData = await page.evaluate(() => (window as unknown as { Telegram: { WebApp: { initData: string } } }).Telegram.WebApp.initData);
 
