@@ -239,8 +239,8 @@
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await today26 then m}
-      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
-        seen={hero.seen} head={intro} {circles} />
+      {#if m}<m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
+        seen={hero.seen} head={intro} {circles} />{/if}
     {/await}
   {:else if fresh}
     {@const v = fresh}
