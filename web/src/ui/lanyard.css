@@ -14,9 +14,14 @@
 .lan-strap::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 9px; pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.2) 35%, rgba(0, 0, 0, 0.1) 60%, rgba(0, 0, 0, 0.6)); }
 
-/* the strap above the length it shows (Hero, the page pulled down): all of it in the shadow the strap's top goes into, no bend */
-.lan-up { --lan-fall: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)); }
-.lan-up::after { content: none; }
+/* A strap that hangs from above the screen (the badge: Hero; its QR: MyQr): ONE piece, always its whole length. --show is
+   what stands between the card and the bar it comes from under; above that it goes on, in the shadow its top goes into,
+   behind the bar and past the screen's top. So a page pulled down past its top (iOS's rubber band) only shows more of
+   the same strap: nothing is switched by the scroll's position (a class set from a scroll listener came frames late on
+   an iPhone: a cut stub with a gap, then a jump). --up outlasts the deepest pull: a rubber band gives at most ~0.36 of
+   the scroller's height. The word keeps its place in the shown part. */
+.lan-strap.lan-long { --up: max(400px, 40vh); top: calc(-1 * (var(--show) + var(--up))); height: calc(var(--show) + var(--up)); padding-top: var(--up);
+  --lan-fall: linear-gradient(180deg, rgba(0, 0, 0, 0.55) var(--up), rgba(0, 0, 0, 0) calc(var(--up) + 0.48 * var(--show))); }
 
 /* the clip: polished steel with the horizon across it, a rivet, its shadow on the card */
 .lan-clip { --m0: rgb(255, 255, 255); --m1: rgb(224, 229, 240); --m2: rgb(136, 146, 168); --m3: rgb(78, 86, 106);

@@ -47,10 +47,14 @@ async function flipped(st: Stage) { await profile(st); await flip(st); await exp
 const lift = ({ page }: Stage) => page.locator('.back .plate').click();
 async function lifted(st: Stage) { await flipped(st); await lift(st); await expect(st.page.locator('.stage .plate .qr > svg')).toBeInViewport(); await rest(st.page, 1200); }
 // the page under a finger pulled down and let go, as iOS's own rubber band moves it: the scroller stays, what is in it goes
-const pull = (page: Page, px: number) => page.locator('.tab.on .scroll').first().evaluate((el, y) => {
+// (the badge's own code is told nothing: its strap needs no signal. The code before that set a class from a scroll
+// listener, on an iPhone about two of these frames late: `late` is that class by hand, for the film of the old code)
+const pull = (page: Page, px: number, late = px) => page.locator('.tab.on .scroll').first().evaluate((el, [y, was]) => {
   for (const c of el.children) (c as HTMLElement).style.translate = y ? `0 ${y}px` : '';
-  el.querySelector('.hang')?.classList.toggle('pulled', y > 0); // a scroll below 0 is the iPhone's alone: its class by hand
-}, px);
+  el.querySelector('.hang')?.classList.toggle('pulled', was > 0);
+}, [px, late]);
+// a pull to the deepest a finger takes it on this screen and the fling back, 0 at both ends
+const DEEP = 290, pulledAt = (i: number) => (i > 0 && i < 16 ? Math.round(DEEP * Math.sin((Math.PI * i) / 16)) : 0);
 const award = ({ page }: Stage) => page.locator('.shelf .row button').first().click();
 async function awarded(st: Stage) { await profile(st); await award(st); await expect(st.page.locator('.stage .pop')).toBeVisible(); await rest(st.page, 2600); }
 
@@ -115,8 +119,8 @@ const CLIPS: Clip[] = [
   { name: 'b2-badge-turned-back', frames: 26, ready: profile, move: flip, at: async (st, i) => { if (i === 5) await back(st); } },
   { name: 'c-pass-open', frames: 20, ready: flipped, move: lift, light: true, chromium: true, quiet: true, pace: true },
   { name: 'd-pass-close', frames: 14, ready: lifted, move: back, light: true, chromium: true, pace: true },
-  { name: 'e-lanyard-pull', frames: 18, ready: profile, move: ({ page }) => pull(page, 4), light: true,
-    at: async ({ page }, i) => { if (i > 0 && i <= 16) await pull(page, Math.round(120 * Math.sin((Math.PI * i) / 16))); } },
+  { name: 'e-lanyard-pull', frames: 20, ready: profile, move: async () => {}, light: true,
+    at: ({ page }, i) => pull(page, pulledAt(i), pulledAt(i - 2)) },
   { name: 'f-award-open', frames: 32, ready: profile, move: award, light: true, chromium: true, quiet: true, pace: true },
   { name: 'g-award-close', frames: 10, ready: awarded, move: back, chromium: true, pace: true },
   { name: 'h-club-open', frames: 16, ready: clubs, move: club, light: true, chromium: true, quiet: true, pace: true },
