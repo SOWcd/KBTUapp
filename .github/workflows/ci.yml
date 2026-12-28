@@ -294,6 +294,14 @@ jobs:
           path: web/e2e/results/gate-seam-*/*.webm
           retention-days: 14
           if-no-files-found: ignore
+      # a cold start with slow answers as videos, both themes, and its times (e2e/start-seam.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=standalone-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: start-seam
+          path: web/e2e/results/start-seam
+          retention-days: 14
+          if-no-files-found: ignore
       # the campus map turned between its three maps, as videos and pictures, both themes (e2e/map-versions.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=standalone-')
         uses: actions/upload-artifact@v7
