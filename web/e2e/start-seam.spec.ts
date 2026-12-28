@@ -123,7 +123,11 @@ for (const copy of [false, true]) {
       await page.bringToFront();
       await open('Ali', { platform: 'ios' });
       if (copy) { await kept(page); await moved(page, seen); seen.clear(); await reload(page); }
-      expect(await moved(page, seen)).toEqual([]);
+      const shifts = await moved(page, seen), l = await launch(page);
+      // (when it fails: the splash's own times and when each read was answered, to tell a late answer from a late draw)
+      const reads = await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/'))
+        .map((e) => `${Math.round(e.startTime)}-${Math.round((e as PerformanceResourceTiming).responseEnd)} ${new URL(e.name).pathname}${new URL(e.name).search}`));
+      expect(shifts, JSON.stringify({ splash: Math.round(l.first), leaves: Math.round(l.out), shown: Math.round(l.shown), reads })).toEqual([]);
     });
   }
 
