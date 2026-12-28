@@ -523,6 +523,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     tc: [(id) => void lazy(chunks.event, { id: Number(id) }, 'sheet.event').then(() => setTeamConsent(true)), true],
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
     // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
+    // the spring builder's look on invented data (screens/spring/Look.svelte): for pictures, linked from nowhere
+    sl: [(state) => lazy(() => import('../../screens/spring/Look.svelte'), { preset: state }), true, /^([a-z]{1,10})$/],
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
