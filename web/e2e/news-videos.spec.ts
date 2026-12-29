@@ -64,7 +64,8 @@ for (const [width, height] of WIDTHS) test(`club videos in News, ${width}`, asyn
   const yt = news.locator('article', { hasText: YT }), tt = news.locator('article', { hasText: TT });
   await expect(yt).toBeVisible();
   await expect(yt.locator('img[src="/nv-yt.svg"]')).toBeVisible();
-  await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => {}))));
+  // a lazy picture below the screen never decodes: 3 s at most, as snap.spec.ts
+  await page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
   // the way out to the network is there
   await expect(yt.getByRole('button', { name: 'YouTube', exact: true })).toBeVisible();
   await shot(page, `${width}-feed`);
