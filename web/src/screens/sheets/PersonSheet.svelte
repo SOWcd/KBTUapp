@@ -323,8 +323,8 @@
       <section class="card">
         <header class="ch"><h2 class="hd">{t('person.awards')}</h2>{#if n}<span class="num cn">{n}</span>{/if}</header>
         {#if n}
-          <!-- one or two stand in a line with their names beside them; the level is on the medal, said again only to a screen reader -->
-          <div class="grid" class:few={n < 3} class:one={n === 1}>
+          <!-- one or two stand with their names beside them, under each other on a 320 phone; the level is on the medal, said again only to a screen reader -->
+          <div class="grid" class:few={n < 3}>
             {#each earned as a (achKey(a))}
               <button class="cell" aria-label={`${achName(a)} ${tierName(a)}`.trim()} onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}</i></button>
             {/each}
@@ -409,8 +409,7 @@
   .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform var(--t-fast) var(--ease); }
   .cell:active { transform: scale(0.94); }
   .cell i { font: 500 var(--fs-micro)/1.2 var(--font-text); font-style: normal; color: var(--text-2); text-align: center; }
-  .few { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
-  .one { grid-template-columns: minmax(0, 1fr); }
+  .few { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: var(--s-3); }
   .few .cell { flex-direction: row; gap: var(--s-3); min-width: 0; }
   .few .cell i { min-width: 0; font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); text-align: start; overflow-wrap: break-word; hyphens: auto; }
   /* no awards: six empty places (the badge's shelf on Profile draws the same ones), each fainter than the last */
