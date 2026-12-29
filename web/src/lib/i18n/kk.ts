@@ -1984,7 +1984,7 @@ const kk: Dict = {
   'fc.deleteReason.recognised': "Танып қоя ма деп қорқамын",
   'fc.deleteReason.other': "Басқа себеп",
   'fc.deleteWhyText': "Ол арнадан да жоғалады. Себебін таңдамауға да болады: біз тек жалпы санды көреміз, жазба мен есім көрінбейді.",
-  'fc.keepDay': "Тағы бір күн жоғарыда қалдыру",
+  'fc.keepDay': "Тағы бір күн жоғарыда",
   'fc.keepUntil': "Жауап болмаса, {until} дейін жоғарыда",
   'clubs.following': "Жазылым",
   'clubs.recruitingNow': "Қабылдау жүріп жатыр",

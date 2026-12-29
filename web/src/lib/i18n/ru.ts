@@ -1987,7 +1987,7 @@ const ru = {
   'fc.deleteReason.recognised': "Боюсь, что узнают",
   'fc.deleteReason.other': "Другое",
   'fc.deleteWhyText': "Он исчезнет и из канала. Причину можно не выбирать: мы видим только общие числа, без поста и имени.",
-  'fc.keepDay': "Оставить наверху ещё на день",
+  'fc.keepDay': "Ещё день наверху",
   'fc.keepUntil': "Наверху до {until}, если никто не ответит",
   'clubs.following': "Подписка",
   'clubs.recruitingNow': "Идёт набор",
