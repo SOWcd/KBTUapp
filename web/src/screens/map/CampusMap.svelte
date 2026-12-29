@@ -5,17 +5,15 @@
   // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom, drag, a double tap zooms in or
   // out. The screen: the floors at the top, one "more" button at the top right (the map's look, "free
   // now", the map's versions), a small search under the thumb (the way out is in it), and nothing else; Back is the app's one.
-  // Three maps, one choice of three in the menu, any to any (switchTo): ours (KBTU App's, the default), Uni-Q's plans
-  // (credited under the map) and our redraw of the 2023
-  // plans (floors 1-5, which nobody updates, so it says so); the one picked is kept on this device for the next visit
-  // (owner, Dec 17). A route opens on ours unless the person picked another for routes in the menu while on one: that
-  // choice is kept apart (owner, Dec 1: the person chooses which map draws the way). Opens on a room's floor ("Aud. 305" → 3),
+  // Three versions of one campus map: ours (the default), Uni-Q's plans and our redraw of the 2023 plans.
+  // Every opening and every route starts on ours; a menu choice lasts for this visit (#1513).
+  // Opens on a room's floor ("Aud. 305" -> 3),
   // rings its number and glides in; a room the plan doesn't number frames its nearest numbers ("somewhere here"), or
   // it says it couldn't find it. MapLibre GL moves and draws it: each floor a pyramid of tiles (lib/mapgl.ts), the room
   // numbers its labels, as many as fit, halls and bigger rooms first. Uni-Q's and the 2023 plans are black on white: the
   // dark look inverts them (hue kept), and a tint over them (.tint) turns their paper into our map's ground.
   // The whole screen is the map's (overlay.bare; Telegram's Back and menu stay). The search
-  // finds a room by number or a hall by name (roomOf) and glides to it. The menu's first tile turns the map only light or dark
+  // finds a room by number or a hall by name (roomOf) and glides to it. The menu's switch turns the map only light or dark
   // for this visit; the app keeps its theme. The panel carries the theme as a class (tokens.css), and the overlay names
   // it (overlay.theme), so the web app's pills over the map and the menu turn in the same frame as the map.
   import { onMount, tick, untrack } from 'svelte';
@@ -23,17 +21,16 @@
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import type { MapOrigin } from '../../lib/state/sheets';
   import { menuAction } from '../../ui/menu';
-  import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
   import Armchair from '@lucide/svelte/icons/armchair';
   import MapIcon from '@lucide/svelte/icons/map';
   import Layers from '@lucide/svelte/icons/layers';
   import History from '@lucide/svelte/icons/history';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, paint } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot, wordKey } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
-  import { FRAMES, HAS, VERS, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
+  import { FRAMES, HAS, VERS, GROUND, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
   import { pinData as pinDataOf, foundData, foundInk, styleSync, makeMap, wireMap, mapErrorOnce } from './mapLayers';
   import { count } from '../../lib/stats';
@@ -114,7 +111,6 @@
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
   let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement, tint: HTMLDivElement, was: HTMLDivElement, shot: HTMLCanvasElement;
   let gone = false;
-  let zoomed = $state(false); // in closer than the whole floor: the plan runs under the dock
 
   // the camera (mapCamera.ts): MapLibre's, the plan's scale 1 when it is as wide as the stage
   let map: GLMap /* none until start() */, ready = $state(false);
@@ -183,20 +179,19 @@
   /** the circle grows from the button, as the app's does; Telegram's bars follow once it has covered the screen */
   function flip(from: Element) {
     const next = look === 'dark' ? 'light' : 'dark';
-    reveal(() => { own = next; overlay.theme = next; }, () => { if (!gone) paintFor(next); }, from);
+    reveal(() => { own = next; overlay.theme = next; }, () => { if (!gone) paintGround(next); }, from);
   }
 
-  // the one button at the top right: the map's other look (named, with its sun or moon), "free now", then the three
-  // maps, the one shown lit. The five stand in one place whatever is shown (a tile that left moved the next one under
-  // the finger); what can't be had now is dimmed: "free now" on the 2023 plan, on the way or with no timetable, a map
-  // without this floor or a floor of the way (the way is drawn on the one picked). Tiles: the app's own
-  // menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
+  // One campus, three preview choices, then independent switches. Both menu hosts keep their glass and motion.
   const canFree = $derived(rooms.available && !rt.route && ver !== 'old');
   const more = $derived(menuAction([
-    { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
-    { label: t('map.freeNow'), icon: Armchair, checked: canFree && rooms.enabled, disabled: !canFree, onselect: rooms.toggle },
-    ...VERS.map((v) => ({ label: t(`map.ver.${v}`), icon: { kbtu: MapIcon, main: Layers, old: History }[v], checked: ver === v, disabled: ![cur, ...routeFloors].every((f) => HAS[v].includes(f)), onselect: () => void switchTo(v) })),
-  ], { align: 'end', look: 'tiles' }));
+    { label: t('map.darkMap'), icon: Moon, toggle: true, checked: look === 'dark', instant: true, onselect: flip },
+    { label: t('map.freeNow'), icon: Armchair, toggle: true, checked: canFree && rooms.enabled, disabled: !canFree, onselect: rooms.toggle },
+    ...VERS.map((v) => ({ label: t(`map.ver.${v}`), icon: { kbtu: MapIcon, main: Layers, old: History }[v],
+      detail: t(({ kbtu: 'map.versionCurrent', main: 'map.versionOriginal', old: 'map.versionArchive' } as const)[v]),
+      preview: { src: overview(look === 'dark', 1, v), invert: look === 'dark' && v !== 'kbtu' },
+      checked: ver === v, disabled: ![cur, ...routeFloors].every((f) => HAS[v].includes(f)), onselect: () => void switchTo(v) })),
+  ], { align: 'end', look: 'tiles', choices: { title: t('map.versionsTitle'), note: t('map.versionsNote'), switchesLabel: t('map.display') } }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? more : undefined; });
 
@@ -376,7 +371,7 @@
       map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: litData() });
     } catch { failed = true; event?.stopPropagation(); mapError(); return; }
     map.getCanvasContainer().append(tint, was, plan); // over the canvas, inside what MapLibre listens on
-    wireMap(map, { first, follow: () => { follow(); zoomed = !out(); }, rest, tap, ready: () => (ready = true), error: mapError });
+    wireMap(map, { first, follow, rest, tap, ready: () => (ready = true), error: mapError });
     map.once('idle', () => (sharp = false));
     follow();
   }
@@ -386,7 +381,7 @@
     if (plain) followHome(); else start();
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMainOn(ver, at.u, at.v), 3.2, true);
-    door.appear(() => { if (!gone) start(); });
+    door.appear(() => { if (!gone) { paintGround(); start(); } });
     panel.focus({ preventScroll: true }); // keyboard and screen readers: into the map (the menu it was picked in is going)
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
@@ -395,8 +390,11 @@
     const clockT = setInterval(rooms.tick, 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
-      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); paintFor(theme.current); };
   });
+
+  // The native header uses the same ground as the plan, after the opening has covered the page.
+  function paintGround(next: Theme = look) { paint(GROUND[next === 'dark' ? 1 : 0]); }
 
   function leave() {
     if (gone) return; gone = true;
@@ -408,7 +406,7 @@
 </script>
 
 <div class="map-shell">
-  <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} class:failed bind:this={panel} tabindex="-1">
+  <div class="panel theme-{look}" style:--map-ground={GROUND[look === 'dark' ? 1 : 0]} class:paper={ver !== 'kbtu'} class:failed bind:this={panel} tabindex="-1">
     <div class="stage" bind:this={stage} role="img" aria-label={title} inert={failed} use:gestures>
       <div class="first" bind:this={first}>{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
@@ -422,7 +420,7 @@
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
     <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
-    <MapDock away={!!(rt.route || rt.pick) || card} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    <MapDock away={!!(rt.route || rt.pick) || card} covered={pad || card || routing} note={ver === 'main' ? t('map.noteMain') : ver === 'old' ? t('map.note') : cur === 0 ? t('map.note0') : ''} onfind={openPad} />
     {#if card}
       <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute} under={pad}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
@@ -440,9 +438,8 @@
   .map-error { position: absolute; inset: 0; display: grid; place-content: center; background: var(--map-ground); }
   .panel.failed > :global(:not(.map-error)) { visibility: hidden; }
   .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
-  .panel { --map-ground: #DCE0EA; position: absolute; inset: 0; background: var(--map-ground); overflow: hidden; } /* the plan's own ground all round */
+  .panel { position: absolute; inset: 0; background: var(--map-ground); overflow: hidden; } /* the plan's own ground all round */
   .panel:focus { outline: none; }
-  .panel.theme-dark { --map-ground: #0A0B10; }
   /* Uni-Q's and the 2023 plans: their paper all round, white, or inverted with the plan in the dark look, and over it all
      (under the marks) the tint that makes it exactly the ground above: one ground on the three maps */
   .panel.paper { background: var(--map-paper); }

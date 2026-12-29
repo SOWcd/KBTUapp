@@ -85,7 +85,7 @@ test('the top row is one material over a tab, a story, comments and a sheet', as
   await one('clear');
 });
 
-// the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
+// the map's own look (its dark-map switch): the side pills over it and the menu turn with it, never a theme behind
 test('the campus map: the pills take the map\'s look', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -93,11 +93,11 @@ test('the campus map: the pills take the map\'s look', async ({ open }) => {
   await p.page.locator('header').getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await pill(p, 'common.more').click();
-  await p.page.getByRole('menuitem', { name: tr('theme.light'), exact: true }).click();
+  await p.page.getByRole('menuitemcheckbox', { name: tr('map.darkMap'), exact: true }).click();
   await expect(p.page.locator('header.theme-light')).toBeVisible();
   await shot(p, 'desktop-map-light');
   await pill(p, 'common.more').click();
-  await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('menuitemcheckbox', { name: tr('map.darkMap'), exact: true })).toHaveAttribute('aria-checked', 'false');
   await shot(p, 'desktop-map-light-menu');
 });
 

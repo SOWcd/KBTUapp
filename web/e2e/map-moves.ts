@@ -10,7 +10,7 @@ export type MapMove = { name: string; ready: (p: Phone) => Promise<void>; move: 
 const floors = (page: Page) => page.getByRole('group', { name: s('map.floors') }).first();
 const type = async (page: Page, room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
 const close = (el: ReturnType<Page['locator']>) => el.getByRole('button', { name: s('common.close'), exact: true });
-const tile = (page: Page, name: string | RegExp) => page.locator('[role^="menuitem"]').filter({ hasText: name }).first();
+const option = (page: Page, name: string, toggle = false) => page.getByRole(toggle ? 'menuitemcheckbox' : 'menuitemradio', { name, exact: true });
 
 /** the map open and drawn */
 export async function toMap({ page }: Phone) {
@@ -29,7 +29,7 @@ async function toRoom(p: Phone, room: string) {
 async function toFrom(p: Phone) { await toRoom(p, '47'); await p.page.getByRole('button', { name: s('map.routeHere') }).click(); await p.page.waitForTimeout(700); await type(p.page, '305'); }
 async function toWays(p: Phone) { await toFrom(p); await p.page.getByRole('button', { name: s('pad.showWays'), exact: true }).click(); await expect(p.page.locator('button.row.best')).toBeVisible(); await p.page.waitForTimeout(700); }
 async function toStep(p: Phone) { await toWays(p); await p.page.locator('button.row.best').click(); await expect(p.page.getByRole('button', { name: s('route.next'), exact: true })).toBeVisible(); await p.page.waitForTimeout(1500); }
-async function toMenu(p: Phone) { await toMap(p); await p.page.locator('.side + .more').getByRole('button', { name: s('common.more'), exact: true }).click(); await expect(tile(p.page, s('map.freeNow'))).toBeVisible(); await p.page.waitForTimeout(700); }
+async function toMenu(p: Phone) { await toMap(p); await p.page.locator('.side + .more').getByRole('button', { name: s('common.more'), exact: true }).click(); await expect(option(p.page, s('map.freeNow'), true)).toBeVisible(); await p.page.waitForTimeout(700); }
 
 export const MOVES: MapMove[] = [
   { name: 'a-open', ready: async ({ page }) => { await expect(await mapItem(page, s('map.open'))).toBeVisible(); await page.waitForTimeout(600); },
@@ -53,6 +53,6 @@ export const MOVES: MapMove[] = [
   { name: 'l-ways-to-step', ready: toWays, move: ({ page }) => page.locator('button.row.best').click() },
   { name: 'm-step-next', ready: toStep, move: ({ page }) => page.getByRole('button', { name: s('route.next'), exact: true }).click() },
   { name: 'n-step-to-ways', ready: toStep, move: ({ page }) => close(page.locator('.card[data-cover]')).click() },
-  { name: 'o-theme', ready: toMenu, move: ({ page }) => tile(page, new RegExp(`${s('theme.light')}|${s('theme.dark')}`)).click() },
-  { name: 'p-version', ready: toMenu, move: ({ page }) => tile(page, s('map.ver.main')).click() },
+  { name: 'o-theme', ready: toMenu, move: ({ page }) => option(page, s('map.darkMap'), true).click() },
+  { name: 'p-version', ready: toMenu, move: ({ page }) => option(page, s('map.ver.main')).click() },
 ];

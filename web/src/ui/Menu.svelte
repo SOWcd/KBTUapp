@@ -12,10 +12,11 @@
   import Badge from './Badge.svelte';
   import { close, removeOverlay, type Overlay } from '../lib/state/ui.svelte';
   import { haptic, onAndroid } from '../lib/tg';
-  import type { MenuItem } from './menu';
+  import ChoiceContent from './MenuChoices.svelte';
+  import type { MenuItem, MenuChoices } from './menu';
 
-  let { overlay, anchor, items, align, look }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end'; look?: 'tiles' } = $props();
-  const tiles = $derived(look === 'tiles');
+  let { overlay, anchor, items, align, look, choices }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end'; look?: 'tiles'; choices?: MenuChoices } = $props();
+  const tiles = $derived(look === 'tiles' && !choices);
   // a menu takes its anchor's own theme (the map's, a dark picture's), not the page's
   const scope = untrack(() => anchor.closest('.theme-light, .theme-dark')?.classList.contains('theme-light') ? 'theme-light' : anchor.closest('.theme-dark') ? 'theme-dark' : '');
 
@@ -48,7 +49,7 @@
       panel.animate([{ transform: 'scale(0.4)' }, { transform: 'scale(1)' }], { duration: m.spring, easing: m.easeBounce });
       panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: m.fast, easing: 'ease-out' });
     }
-    (panel.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
+    (panel.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)'))?.focus({ preventScroll: true });
   });
 
   // back to the anchor, unless something else took the focus meanwhile (a sheet the pick opened)
@@ -75,7 +76,7 @@
   }
 
   function key(e: KeyboardEvent) {
-    const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+    const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')];
     const i = all.indexOf(document.activeElement as HTMLElement);
     const go = (j: number) => { e.preventDefault(); all[(j + all.length) % all.length]?.focus(); };
     if (e.key === 'ArrowDown') go(i + 1);
@@ -89,8 +90,11 @@
 <div class="layer {scope}" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass" class:tiles class:glass-calm={tiles} class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
-    {#if tiles}<span class="tone-base" aria-hidden="true"></span>{/if}
+  <div class="menu glass" class:tiles class:choices={!!choices} class:glass-calm={tiles || !!choices} class:bar-body={tiles || !!choices} class:bar-solid={(tiles || !!choices) && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+    {#if tiles || choices}<span class="tone-base" aria-hidden="true"></span>{/if}
+    {#if choices}
+      <ChoiceContent {...choices} {items} onpick={pick} />
+    {:else}
     {#each [actions, red] as group, g (g)}
       {#if !tiles && g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
       {#each group as it, i (i)}{#if !tiles && it.line && i}<div class="sep" role="separator"></div>{/if}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
@@ -103,6 +107,7 @@
         </button>
       {/each}
     {/each}
+    {/if}
   </div>
 </div>
 
@@ -112,6 +117,7 @@
   .room { position: absolute; top: max(var(--top), var(--head-bottom)); bottom: var(--safe-bottom); left: 0; width: 0; visibility: hidden; pointer-events: none; }
   .menu { position: absolute; min-width: 220px; max-width: min(290px, calc(100% - 20px)); padding: 6px; border-radius: var(--r-l);
     overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .menu.choices { width: min(344px, calc(100% - 20px)); max-width: none; padding: 0; border-radius: var(--r-xl); }
   .menu:focus { outline: none; }
   .it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl-m); padding: 10px 12px; border-radius: calc(var(--r-l) - var(--s-1) * 1.5); /* concentric: the menu's radius less its 6 px of padding */
     font: 450 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; color: var(--text); text-align: left; transition: background-color var(--t-fast); }
