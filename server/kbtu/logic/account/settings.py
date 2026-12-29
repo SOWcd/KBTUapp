@@ -156,6 +156,16 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             sets["birthday_notify"] = int(on)
         # An opt-in in the day's last hour must still reach the next postman round.
         con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")
+    if "friendsWrite" in patch:
+        from .. import friend_contact
+        need_student(v)
+        if type(patch["friendsWrite"]) is not bool or v.staff_org:
+            raise ApiError("bad_input")
+        core.need_current_student(con, v)
+        if patch["friendsWrite"]:  # off works in any session, whatever the switch
+            if not friend_contact.enabled(con):
+                raise ApiError("not_found")
+            friend_contact.require_contact_session(con, v.id)
     for k, col in SETTINGS.items():
         if k not in patch:
             continue

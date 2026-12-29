@@ -61,6 +61,18 @@ def test_latest_sign_in_replaces_move_and_registration(env, con):
     assert move(c, con).status_code == 204
 
 
+def test_a_friends_no_naming_the_new_row_does_not_stop_the_move(env, con):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    login(c, 32, "ben")
+    for asker in (new, old):  # the empty row of the new Telegram, then a student
+        assert c.post("/api/friends/contact/999999999/answer", headers=tma(32), json={"yes": False, "asker": asker}).status_code == 204
+    assert [r[0] for r in con.execute("SELECT asker_id FROM friend_contact_holds")] == [old]
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert c.get("/api/me", headers=tma(31)).json()["id"] == old
+
+
 def test_recovery_revokes_apple_login(phone, con):
     c, _ = phone
     old, new, who = accounts(c, con)

@@ -247,6 +247,18 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             with db.tx(con):
                 bday.switch(con, args[1] == "on")
         print("on" if bday.on(con) else "off", "| chats that greet:", con.execute("SELECT COUNT(*) FROM bday_chats WHERE on_at IS NOT NULL").fetchone()[0])
+    elif cmd == "friend-write" and args[1:] in ([], ["on"], ["off"]):  # Write on a friend's profile (logic/friend_contact.py)
+        from .logic import friend_contact
+        if args[1:]:
+            with db.tx(con):
+                friend_contact.set_enabled(con, args[1] == "on")
+        print("on" if friend_contact.enabled(con) else "off")
+    elif cmd == "friend-write" and len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
+        from .logic import friend_contact
+        uid = int(args[2])
+        if not 0 < uid <= 2**53 - 1 or not one(con, "SELECT 1 FROM users WHERE id = ?", uid):
+            sys.exit("friend-write export: no such user id")
+        print(json.dumps(friend_contact.export_account(con, uid), ensure_ascii=False))  # works while the switch is off
     elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
         from .logic import fchannel_club
         fchannel_club.set_enabled(con, args[2] == "on")
