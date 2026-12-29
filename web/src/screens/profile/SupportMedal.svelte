@@ -18,7 +18,6 @@
   import Award from '@lucide/svelte/icons/award';
 
   const mine = $derived(data.support);
-  const tiers = $derived(mine?.thresholds.map((amount, i, all) => `${tierLabel(i + 1, all.length)} — ${money(amount)}`).join(' · ') ?? '');
   let busy = $state(false);
   let picker = $state<HTMLInputElement>();
   let choosing = $state(false);
@@ -74,15 +73,18 @@
 
 <div class="support">
   {#if mine}
-    {#if mine.tier}
-      {@const medal = sponsorMedal(mine.tier)}
-      <div class="earned">
-        <Medal a={medal} size={96} />
-        <div><h2 class="t-h2">{t('ach.sponsor.name')} · {tierName(medal)}</h2>
-          <p class="fs-body">{t('sp.total', { amount: money(mine.total) })}</p><p class="fs-sub dim">{t(mine.showAmount ? 'sp.amountShown' : 'sp.private')}</p></div>
-      </div>
-    {:else}<p class="fs-body">{t('sp.total', { amount: money(mine.total) })}</p>{/if}
-    <p class="fs-sub dim">{t('sp.tiers', { tiers, rate: money(mine.starRate) })}</p>
+    <!-- what I gave and the medal's four levels, each with its sum: mine in metal, the ones ahead grey -->
+    <div>
+      <section class="sum">
+        <header><h2>{t('sp.total', { amount: money(mine.total) })}</h2>{#if mine.tier}<span>{t('ach.sponsor.name')} · {tierName(sponsorMedal(mine.tier))}</span>{/if}</header>
+        <ol>
+          {#each mine.thresholds as amount, i (amount)}
+            <li class:ahead={i >= mine.tier}><span class="art" role="img" aria-label={tierLabel(i + 1, mine.thresholds.length)}><Medal a={sponsorMedal(i + 1)} size={52} /></span><small>{money(amount)}</small></li>
+          {/each}
+        </ol>
+      </section>
+      <p class="fs-sub faint foot">{mine.tier ? `${t(mine.showAmount ? 'sp.amountShown' : 'sp.private')}. ` : ''}{t('sp.tiers', { rate: money(mine.starRate) })}</p>
+    </div>
   {/if}
   {#if session.donate}
     <Button kind="secondary" full loading={busy} disabled={choosing || mine?.receiptConsent !== RECEIPT_CONSENT} onclick={attach}>{t('sp.attach')}</Button>
@@ -106,8 +108,16 @@
 </div>
 
 <style>
-  .support { display: flex; flex-direction: column; gap: var(--s-3); width: 100%; text-align: start; }
-  .earned { display: flex; align-items: center; gap: var(--s-5); padding-block: var(--s-4) var(--s-6); }
-  .earned > div { min-width: 0; }
-  .earned p { margin-top: var(--s-2); }
+  .support { display: flex; flex-direction: column; gap: var(--s-5); width: 100%; text-align: start; }
+  .sum { padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
+  .sum header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+  .sum h2 { font: 600 var(--fs-row)/1.25 var(--font-text); font-variant-numeric: tabular-nums; }
+  .sum header span { font: var(--type-sub); color: var(--text-2); }
+  .sum ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-1); margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+  .sum li { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+  .sum small { font: 600 var(--fs-cap)/1.2 var(--font-text); font-variant-numeric: tabular-nums; text-align: center; }
+  .art { display: inline-flex; }
+  .ahead .art { filter: grayscale(1); opacity: 0.4; }
+  .ahead small { color: var(--text-2); }
+  .foot { margin: var(--s-2) var(--s-4) 0; }
 </style>
