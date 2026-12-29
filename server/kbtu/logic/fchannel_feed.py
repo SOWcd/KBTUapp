@@ -70,7 +70,8 @@ _UNANSWERED = f"""COALESCE(topic, '') NOT IN ('team', 'mc')
         AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
         AND (comments = 0 OR comments <= {_TEAM_SAID})"""
 # may its author keep it on top for another day (once a post)? Nor while it has an answer only they see, or one on its way
-_CAN_KEEP = f"""status = 'live' AND tg_msg > 0 AND keep_until IS NULL AND help_until IS NULL AND {_UNANSWERED}
+# the +: by the posts asked for, never through every live one
+_CAN_KEEP = f"""+status = 'live' AND +tg_msg > 0 AND keep_until IS NULL AND help_until IS NULL AND {_UNANSWERED}
         AND NOT EXISTS (SELECT 1 FROM fchan_private a WHERE a.post_id = fchan_posts.id AND a.deleted = 0)
         AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = fchan_posts.id AND g.body IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = fchan_posts.id AND +r.status = 'live' AND COALESCE(r.tg_msg, 0) <= 0)"""

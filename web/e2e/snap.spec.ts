@@ -96,7 +96,7 @@ for (const [lang, words] of [['ru', main], ['kk', kk], ['en', en]] as const) {
       UPDATE fchan_posts SET comments = 0, anon = 1, nick_a = 3, nick_n = 7 WHERE id = 1;`);
     await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
     const p = await ali(open);
-    await page.getByRole('navigation', { name: words['nav.label'] }).getByRole('button', { name: words['tab.forum'], exact: true }).click();
+    await page.getByRole('navigation', { name: words['nav.label'] }).getByRole('button', { name: words['tab.forum'] }).click(); // not exact: its name may tell of new posts
     await page.locator('[data-post="1"]').getByRole('button', { name: words['common.more'], exact: true }).click();
     await page.getByRole('menuitem', { name: words['fc.delete'], exact: true }).click();
     const dialog = page.getByRole('alertdialog', { name: words['fc.deleteWhy'] });
