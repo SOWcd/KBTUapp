@@ -152,7 +152,6 @@
     "screens/sheets/SantaChat.svelte": [{"title": "t('santa.title')", "icon": "MessageCircle"}],
     "screens/sheets/SantaReveal.svelte": [{"title": "t('santa.title')", "icon": "Gift"}],
     "screens/sheets/ScheduleHowTo.svelte": [{"title": "t(addLang ? 'cap.addLanguage' : 'sched.howTitle')", "icon": "CalendarDays"}],
-    "screens/sheets/SearchSheet.svelte": [{"title": "t('web.search')", "icon": "SearchIcon"}],
     "screens/sheets/Stories.svelte": [{"title": "t('page.news')", "icon": "Newspaper"}],
     "screens/sheets/SuggestChat.svelte": [{"title": "t('cap.chatSuggestion')", "icon": "Plus"}],
     "screens/sheets/TeamInviteSheet.svelte": [{"title": "t('cap.invite')", "icon": "UsersRound"}],
