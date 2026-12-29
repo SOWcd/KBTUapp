@@ -14,14 +14,13 @@
   // the row, ↗ out of the app, an accent label with no mark does it now. No subtitles; few words.
   // Language and theme are picked in place at the top; what is done once a year sits a page deeper (SettingsSheet). Sections
   // (each a unit Me animates, [data-unit]): language and theme; me (Notifications, Privacy, About me, the lanyard: its
-  // editor opens here in place, under the badge: `editing`, Me runs it); power and the home screen; my timetable and
-  // calendar; about (the web app's share / reload / open in Telegram are on About's page); the account: the sign-ins and
-  // signing out.
+  // editor opens here in place, under the badge: `editing`, Me runs it); power and the home screen; my events in
+  // the phone's calendar (my timetable is Profile's own row, updated and deleted in its sheet); about (the web app's
+  // share / reload / open in Telegram are on About's page); the account: the sign-ins and signing out.
   import User from '@lucide/svelte/icons/user';
   import Languages from '@lucide/svelte/icons/languages';
   import Bell from '@lucide/svelte/icons/bell';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
-  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import BatteryMedium from '@lucide/svelte/icons/battery-medium';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Lock from '@lucide/svelte/icons/lock';
@@ -35,10 +34,10 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, telegramProof } from '../../lib/native';
   import { ApiErr } from '../../lib/api';
-  import { areaOn, loadMe } from '../../lib/state/session.svelte';
+  import { loadMe } from '../../lib/state/session.svelte';
   import { api, type Settings } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
-  import { data, phrase, dropSchedule } from '../../lib/state/data.svelte';
+  import { data, phrase } from '../../lib/state/data.svelte';
   import { say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, i18n, setLang, loadLang, LANGS, LANG_FULL, type Lang } from '../../lib/i18n/index.svelte';
@@ -108,10 +107,6 @@
     if (!(await sheets.ask({ title: t('set.calResetAsk'), text: t('set.calResetText'), ok: t('set.calResetOk'), cancel: t('common.cancel'), danger: true }))) return;
     try { await api.resetCalendar(); haptic.ok(); say(t('set.calResetDone'), 'sparkles_3d'); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
-  // my week off the server, here too and not only in the Week sheet
-  async function dropWeek() {
-    if (await sheets.ask({ title: t('sched.delAsk'), text: t('sched.delText'), ok: t('cm.delete'), cancel: t('common.cancel'), danger: true })) void dropSchedule();
   }
 
   let signingOut = $state(false);
@@ -227,15 +222,12 @@
         {#if iosInstall || home.v === 'unknown' || home.v === 'missed'}<Row icon={Smartphone} title={t('set.homeShort')} tone="action" onclick={addHome} />{/if}
       </Group>
     </div>
-    <!-- my timetable and my events in the phone's calendar -->
-    {#if me?.student}
+    <!-- my events in the phone's calendar, subscribing and resetting; not the store reviewer's: made-up events have no
+         calendar address -->
+    {#if me?.student && !me.demo}
       <div data-unit class="sec">
         <Group>
-          <!-- updating and deleting the timetable, subscribing and resetting the calendar: each at its own row -->
-          {#if areaOn('timetable')}{#if data.schedule.length && !me.deleteAt}<Row icon={CalendarPlus} title={t('set.schedule')} menu={[{ label: t('sched.weekTitle'), onselect: () => sheets.week() }, { label: t('sched.update'), onselect: () => sheets.schedHowTo() }, { label: t('sched.del'), destructive: true, onselect: () => void dropWeek() }]} />
-          {:else}<Row icon={CalendarPlus} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); sheets.schedHowTo(); }} />{/if}{/if}
-          {#if me.demo}<!-- the store reviewer: made-up events have no calendar address -->
-          {:else if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
+          {#if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
           {:else}<Row icon={CalendarDays} title={t('set.calShort')} menu={[{ label: t('set.calSub'), onselect: () => void subscribe() }, { label: t('set.calReset'), destructive: true, onselect: () => void resetCal() }]} />{/if}
         </Group>
       </div>
