@@ -177,9 +177,9 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    thread came as one step (launch-fade.spec.ts). An app ready sooner does not wait: the handover (.o) clears it all.
    With less motion the app's own mark is there at once. */
 #boot .was{display:none}
-[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;color:#F4F6FF;--n:0,0,0;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
-[data-from=light] #boot .was{color:#0B1433;--n:242,242,247}
-#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:radial-gradient(closest-side,rgb(var(--n)) 36%,rgba(var(--n),.86) 56%,rgba(var(--n),.4) 80%,rgba(var(--n),0));animation:kb-off .8s linear forwards}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;color:#F4F6FF;--n:#000000;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
+[data-from=light] #boot .was{color:#0B1433;--n:#F2F2F7}
+#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:var(--n);-webkit-mask:radial-gradient(closest-side,#000 45%,transparent);mask:radial-gradient(closest-side,#000 45%,transparent);animation:kb-off .8s linear forwards}
 #boot .was .mk i{animation:kb-ink .6s linear forwards}
 #boot .was .mk i:nth-child(2){animation-duration:.65s}
 #boot .was .mk i:nth-child(3){animation-duration:.7s}
