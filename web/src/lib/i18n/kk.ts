@@ -626,6 +626,7 @@ const kk: Dict = {
   'link.unknown': 'Бұл сілтеме жұмыс істемейді: ескірген болуы мүмкін',
   'common.retry': 'Қайталау',
   'mc.dates': "1–18 қаңтар · Өтінімдер 30 желтоқсанға дейін",
+  'mc.lead': "КБТУ‑дың Minecraft сервері",
   'mc.about': "KBTU SMP серверінде бірге ойнаймыз. Іс-шаралар Discord-та жарияланады.",
   'mc.year': "{year}-курс",
   'mc.nick': "Minecraft никі",

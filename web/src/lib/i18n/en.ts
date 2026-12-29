@@ -625,6 +625,7 @@ const en: Dict = {
   'link.unknown': "This link doesn't work: it may be out of date",
   'common.retry': 'Try again',
   'mc.dates': "January 1–18 · Apply by December 30",
+  'mc.lead': "KBTU's Minecraft server",
   'mc.about': "Play survival together on KBTU SMP. Events are announced in Discord.",
   'mc.year': "Year {year}",
   'mc.nick': "Minecraft nickname",
