@@ -1,12 +1,19 @@
 // A stand-in for the anthem's audio (the test browsers have no AAC): the element keeps the page's own time, silent, and
-// the ring's draws are counted (__draws, __gl).
+// the ring's draws are counted (__draws, __gl) and looked at: a band across the ring's middle after each draw (__band), and
+// how much light is in it (__lum, one number a draw).
 import type { Page } from '@playwright/test';
 
 export const song = (page: Page) => page.addInitScript(() => {
-  const w = window as unknown as { __draws: number; __gl?: WebGLRenderingContext };
-  w.__draws = 0;
-  const draw = WebGLRenderingContext.prototype.drawArrays;
-  WebGLRenderingContext.prototype.drawArrays = function (...a) { w.__draws++; w.__gl = this; draw.apply(this, a); };
+  const w = window as unknown as { __draws: number; __gl?: WebGLRenderingContext; __lum: number[]; __band: number[] };
+  w.__draws = 0; w.__lum = [];
+  const draw = WebGLRenderingContext.prototype.drawArrays, band = new Uint8Array(640 * 16 * 4);
+  WebGLRenderingContext.prototype.drawArrays = function (...a) {
+    w.__draws++; w.__gl = this; draw.apply(this, a);
+    this.readPixels(0, 248, 640, 16, this.RGBA, this.UNSIGNED_BYTE, band);
+    let sum = 0;
+    for (let i = 3; i < band.length; i += 4) sum += band[i];
+    w.__lum.push(sum); w.__band = Array.from(band.filter((_, i) => i % 4 === 3));
+  };
   const LENGTH = 211.487;
   type State = { from: number; at: number; on: boolean; timer: number };
   const all = new WeakMap<HTMLMediaElement, State>();

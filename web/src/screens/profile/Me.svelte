@@ -1,9 +1,10 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
-  // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
-  // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
-  // The app's card (AppCard) and the event-report log live in Settings (About, Privacy); the library
-  // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
+  // it plain cards in one ink: what a student comes for (my week of classes, the psychologist's booking, the library's seats), a tap each; two
+  // squares (my friends: the Friends sheet; my invite: RefSheet); my weeks in a row (only while lit), the pen pal in its
+  // season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app
+  // (MadeRow). The app's card (AppCard) and the event-report log live in Settings (About, Privacy). My tickets and saved
+  // events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
@@ -13,6 +14,7 @@
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
@@ -21,6 +23,7 @@
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
   import { data } from '../../lib/state/data.svelte';
@@ -298,6 +301,14 @@
       </div>{/if}</div>{/if}
     <!-- an organisation's list has data about me: "is this you?" (its own chunk, only then) -->
     {#if rest && me.claims?.length}{#await import('./Claims.svelte') then m}<div data-away><m.default {me} claims={me.claims} /></div>{/await}{/if}
+    <!-- a student's services, each a tap from here: my week of classes (none yet: how to add it), booking the
+         psychologist (owner, Dec 24: students looked for it in Profile and did not find it in Clubs), the library's
+         seats while they are on (the tables' stickers say Profile, Library) -->
+    {#if rest && (areaOn('timetable') || me.psych || me.library)}<div data-away><Group>
+      {#if areaOn('timetable')}<Row icon={CalendarClock} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); if (data.scheduleReady && !data.schedule.length) sheets.schedHowTo(); else sheets.week(); }} />{/if}
+      {#if me.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
+      {#if me.library}<Row icon={LibraryBig} title={t('lib.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.library(); }} />{/if}
+    </Group></div>{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->
@@ -383,8 +394,6 @@
     <!-- my old appeals to the Student Government, for their author alone: behind the Forum tab's dots; here only for a
          person without that tab, so nobody loses them -->
     {#if session.me?.appeals === true && data.appeals?.length !== 0 && !session.channel}<Row icon={Megaphone} title={t('apl.mine')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
-    <!-- KBTU's psychologist, back here (owner, Dec 24): students looked for it in Profile and did not find it in Clubs -->
-    {#if session.me?.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
     <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
   </Group></div>
   <div data-away><MadeRow /></div>

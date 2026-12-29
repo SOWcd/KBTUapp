@@ -132,6 +132,8 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
     request.state.account_uid = v.id
     if (caller := logic.core.CALLER.get()) is not None:
         caller["account"] = (v.id, request.state.tg["id"])  # db.tx rechecks under its lock, before any account write
+        if head is None:
+            caller["web_session"] = u["session_digest"]
         caller["student"] = v.student  # person_ref: the real name beside a nick only for students
         caller["ios"] = "KBTUApp/" in request.headers.get("user-agent", "")  # the iPhone app's web view (WebController.swift)
         caller["uid"] = v.id  # forum.may_touch_ask reads whether I may see a subject's listings (subjects.may_read)

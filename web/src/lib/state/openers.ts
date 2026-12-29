@@ -295,7 +295,7 @@ export const openers = {
   createClub: () => lazy(() => import('../../screens/sheets/CreateClubSheet.svelte'), {}),
   /** KBTU's academic calendar: the year's dates */
   academic: () => lazy(chunks.academic, {}),
-  /** KBTU's psychologist: free hours and the booking (session.me.psych; off, the callers open the service's own site); never counted */
+  /** KBTU's psychologist: free hours and the booking, Profile's row (session.me.psych; off, the callers open the service's own site); never counted */
   psych: () => lazy(() => import('../../screens/sheets/Psych.svelte'), {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
@@ -535,6 +535,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
+    fc: [(id, question) => lazy(chunks.person, { id: Number(id), question: Number(question) }, 'sheet.person', `fc:${question}`), true, /^(\d+)_(\d+)$/], // the bot's "X wants to write to you"
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
     // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it

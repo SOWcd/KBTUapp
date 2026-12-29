@@ -242,7 +242,7 @@
     {:else if !casts.length && data.postsFailed}
       <EmptyState onretry={() => void loadPublicPosts()} />
     {:else if !casts.length}
-      <EmptyState icon={Newspaper} title={t('news.emptyTitle')} text={t('news.emptyText')} />
+      <EmptyState icon={Newspaper} title={t('news.emptyTitle')} />
     {/if}
   {:else}
     <Skeleton kind="cards" n={3} />

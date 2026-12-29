@@ -20,7 +20,7 @@
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, money } from '../../lib/i18n/index.svelte';
   import { sw, swn } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
   import { SERIOUS } from './editorForm';
@@ -50,8 +50,9 @@
   // the check's notes: each its words and its one-tap fix (a price only for those who may set it)
   const fixable = (x: Finding) => ed.canPrice || !['priceText', 'priceDiff'].includes(x.id);
   const n = (x: number) => x.toLocaleString('ru-RU');
-  const noteText = (x: Finding) => ('n' in x ? t(`ex.f.${x.id}`, { n: n(x.n) }) : t(`ex.f.${x.id}`));
-  const fixLabel = (x: Finding) => x.id === 'priceText' ? t('ex.fix.paid', { n: n(x.n) }) : x.id === 'priceDiff' ? t('ex.fix.price', { n: n(x.n) })
+  const noteText = (x: Finding) => x.id === 'priceText' || x.id === 'priceDiff' ? t(`ex.f.${x.id}`, { price: money(x.n) })
+    : 'n' in x ? t(`ex.f.${x.id}`, { n: n(x.n) }) : t(`ex.f.${x.id}`);
+  const fixLabel = (x: Finding) => x.id === 'priceText' ? t('ex.fix.paid', { price: money(x.n) }) : x.id === 'priceDiff' ? t('ex.fix.price', { price: money(x.n) })
     : x.id === 'seatsText' ? t('ex.fix.seats', { n: x.n }) : t(`ex.fix.${({ past: 'time', noPlace: 'place', noCover: 'cover', noAbout: 'about', longTitle: 'title', clubInTitle: 'clubTitle' } as const)[x.id]}`);
 </script>
 

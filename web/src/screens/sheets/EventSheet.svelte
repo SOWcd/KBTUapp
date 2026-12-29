@@ -64,7 +64,7 @@
   import { toggleJoin } from '../../lib/state/going';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, inner, onTeam } from '../../lib/perms';
-  import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
+  import { t, tn, money, friendsLine } from '../../lib/i18n/index.svelte';
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
   import { inApp } from '../../lib/native';
   import { openLink, haptic, shareCard } from '../../lib/tg';
@@ -270,12 +270,12 @@
     {#if (!cancelled && !over && (cost || e.seats)) || leads || (!cancelled && (e.friends.length || canInvite))}
     <Group>
       {#if !cancelled && !over && (cost || e.seats)}
-        <Row icon={Ticket} title={cost || seatsLeft} value={cost ? seatsLeft || undefined : undefined} invalid={full && !!cost} whole
+        <Row icon={Ticket} title={seatsLeft || cost} value={seatsLeft && cost ? cost : undefined} whole
           subtitle={e.price && e.freeFirst && !started ? (e.freeLeft ? t('event.freeFirst', { n: e.freeLeft, of: e.freeFirst }) : t('event.freeFirstGone')) : undefined} />
       {/if}
       {#if leads}
         <!-- online: the meeting opens outside, the server checked the link (core.online_url) -->
-        <Row icon={VideoCall} title={placeOf(e.place, true)} subtitle={meetAt ?? undefined} accessory="external" onclick={() => openLink(meetUrl!, true)} />
+        <Row icon={VideoCall} title={meetAt!} accessory="external" onclick={() => openLink(meetUrl!, true)} />
       {/if}
       {#if !cancelled && e.friends.length}
         <Row title={friendsLine(e.friends.map((f) => f.name), over)}>
@@ -370,7 +370,7 @@
     {/if}
   {:else if onlyFor}
     {@const gone = t('event.schoolOnlyGone', { school: schoolName(onlyFor) })}
-    {#if unset}<EmptyState icon={Lock} title={gone} text={t('event.schoolUnset')} action={{ label: t('event.schoolUnsetGo'), onclick: () => sheets.settings('school') }} />
+    {#if unset}<EmptyState icon={Lock} title={`${gone} · ${t('event.schoolUnset')}`} action={{ label: t('event.schoolUnsetGo'), onclick: () => sheets.settings('school') }} />
     {:else}<EmptyState icon={Lock} text={gone} />{/if}
   {:else if club}
     {@const c = club}
