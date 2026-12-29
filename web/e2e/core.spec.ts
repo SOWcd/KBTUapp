@@ -136,7 +136,7 @@ test('settings: what is about the app is there, not on Profile: feedback and who
   await expect(page.getByRole('region', { name: tr('cr.title') })).toBeVisible();
   await ali.back.press();
   await row('fb.title').click();
-  await expect(page.getByRole('dialog', { name: tr('fb.title') })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: tr('cap.feedback'), exact: true })).toBeVisible();
 });
 
 test('profile: a bio written in About me shows on my profile after a relaunch', async ({ open, page }) => {
