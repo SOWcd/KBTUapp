@@ -326,7 +326,7 @@
           <!-- one or two stand in a line with their names beside them; the level is on the medal, said again only to a screen reader -->
           <div class="grid" class:few={n < 3} class:one={n === 1}>
             {#each earned as a (achKey(a))}
-              <button class="cell" onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}{#if tierName(a)}<span class="sr">{' ' + tierName(a)}</span>{/if}</i></button>
+              <button class="cell" aria-label={`${achName(a)} ${tierName(a)}`.trim()} onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}</i></button>
             {/each}
             {#each badges as b (b.eventId)}
               <button class="cell" onclick={() => sheets.award({ key: 'b' + b.eventId, badge: b, name: b.title, sub: dayMonth(b.at) })}><Pin emoji={b.emoji} color={b.color} size={52} /><i>{b.title}</i></button>
@@ -406,14 +406,13 @@
 
   /* the medals and pins: their art, in a grid of four */
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3) 6px; padding-top: var(--s-1); }
-  .cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform var(--t-fast) var(--ease); }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform var(--t-fast) var(--ease); }
   .cell:active { transform: scale(0.94); }
   .cell i { font: 500 var(--fs-micro)/1.2 var(--font-text); font-style: normal; color: var(--text-2); text-align: center; }
   .few { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
   .one { grid-template-columns: minmax(0, 1fr); }
   .few .cell { flex-direction: row; gap: var(--s-3); min-width: 0; }
   .few .cell i { min-width: 0; font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); text-align: start; overflow-wrap: break-word; hyphens: auto; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* no awards: six empty places (the badge's shelf on Profile draws the same ones), each fainter than the last */
   .ghosts { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; gap: 6px; }
   .ghosts i { width: 100%; max-width: 44px; aspect-ratio: 1; border-radius: var(--r-full); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line); opacity: calc(1 - var(--i) * 0.15); }
