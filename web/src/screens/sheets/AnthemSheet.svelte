@@ -1,15 +1,17 @@
 <script lang="ts">
-  // KBTU's anthem as a music player: on top a ring of light round the emblem that lives with the song (anthemRing.ts:
-  // every word gives it a beat, the chorus its folds), the words under it, the controls at the bottom.
+  // KBTU's anthem as a music player: on top a ring of light round the emblem (anthemRing.ts: it moves from the moment
+  // the sheet opens, slowly while it waits and with the song while it plays: every word gives it a beat, the chorus its
+  // folds), a slow white light behind the whole page, the words under the ring, the controls at the bottom.
   // The audio and the award's rule live outside the sheet (lib/state/anthemPlayer.ts): the song stops as the sheet
   // leaves, unless it is sent to the background (the small button right of the play: the sheet closes, the song goes on
   // and the capsule shows it; a tap there opens the sheet again).
-  // After the last line (the instrumental tail, ~15 s) the ring gathers into a medal's rim and the award comes up inside it:
-  // its coin, grey at first and taking its colours as the end comes, the time left to it under it; no award to wait for (it
-  // is mine already, or this play skipped something): the coin as it stands and what it is for.
+  // After the last line (the instrumental tail, ~15 s) the ring comes down to the middle of the page and opens into the
+  // rays of a glory, and the award comes up inside it: its coin, grey at first and taking its colours and its light as
+  // the end comes, the time left to it right under it; no award to wait for (it is mine already, or this play skipped
+  // something): the coin as it stands, its name and what it is for.
   // Playing, the words follow the song (lib/lyrics.ts, the times in lib/i18n/anthem.ts), as Apple Music's lyrics: the
   // line being sung stays in its place under the ring, bright and larger, its words lit one by one (the one being sung
-  // filling from the left; the clock read each frame while it plays), the lines around it dimmer the further they are; the
+  // filling from the left; the clock read each frame while it plays), the lines around it dimmer and softer the further they are; the
   // page glides to each new line a moment before it is sung (one spring from rest, the lines below a beat later);
   // while only the music plays, three breathing dots where the next line comes. The verse's language stands between the
   // times. A hand scrolling the page wins for 3 s; a tap on any line plays from there.
@@ -47,53 +49,59 @@
   const still = $derived(less.current || power.lite);
   // in sight: nothing over it (the award's own moment, a sheet) and not on its way out
   const seen = $derived(!overlay.closing && !overlays.some((o) => o.id > overlay.id && !o.closing));
-  let flat = $state(false), ring: Ring | null = null;
-  const paint = (t: number, live = false) => { if (seen && !document.hidden) ring?.draw(t, dur, theme.current === 'light', live); };
+  let flat = $state(false), ring: Ring | null = null, build: ReturnType<typeof buildRing> = null;
+  // the song moves the page itself: playing, in sight, with motion
+  const live = $derived(on && seen && !still);
 
-  // while it plays the clock is read each frame (timeupdate comes ~4 times a second: a word would fill in steps), and
-  // the frame touches no state: sync() writes CSS variables and a word's class straight to the page (a Svelte state
-  // per frame re-ran the whole sheet's template every frame), the ring draws itself; reduced motion: words light whole,
-  // timeupdate is enough. Paused, covered or left, no frame runs (a hidden page's stop by themselves)
-  let raf = 0;
+  // One frame loop. While it plays the clock is read each frame (timeupdate comes ~4 times a second: a word would fill
+  // in steps), and the frame touches no state: sync() writes CSS variables and a word's class straight to the page (a
+  // Svelte state per frame re-ran the whole sheet's template every frame); reduced motion: words light whole,
+  // timeupdate is enough. The ring draws in the same loop, and waiting too (before the first play, paused): every other
+  // frame, slowly, and REST after the last touch it eases to a stop and the loop ends, so a phone left on the table
+  // draws nothing. Covered or left, no frame runs (a hidden page's stop by themselves)
+  const IDLE = 0.45, REST = 30_000;
+  let raf = 0, restAt = 0, skip = false;
   function tick(now: number) {
-    if (!anthem.on || still || !seen) { raf = 0; return; }
-    if (!held) { const t = anthemTime(); sync(t, true); bar.style.setProperty('--p', String(t / dur)); }
-    ring?.pace(now);
-    raf = requestAnimationFrame(tick);
+    raf = 0;
+    if (still || !seen || document.hidden) return;
+    // the program is built off the page while the sheet opens, and taken the frame it is ready
+    if (build?.done()) { ring = build.make(); build = null; flat = !ring; }
+    const t = held ? drag : anthemTime();
+    if (anthem.on && !held) { sync(t); bar.style.setProperty('--p', String(t / dur)); }
+    let more = anthem.on || !!build;
+    if (ring && (anthem.on || (skip = !skip))) more = ring.draw(now, t, dur, anthem.on ? 1 : now < restAt ? IDLE : 0, theme.current === 'light') || more;
+    else if (ring) more = true;
+    if (anthem.on) ring?.pace(now);
+    if (more) raf = requestAnimationFrame(tick);
   }
-  $effect(() => { if (on && seen && !still && !raf) raf = requestAnimationFrame(tick); });
+  /** something happened (a touch, the song, the theme, the app back in sight): the ring lives on for REST */
+  function wake() { restAt = performance.now() + REST; if (!raf) raf = requestAnimationFrame(tick); }
 
   $effect(() => {
     const c = canvas;
     if (!c) return;
-    let wait = 0;
-    const make = () => {
-      const finish = buildRing(c);
-      // the program is built off the page while the sheet rises, asked for once it stands
-      wait = window.setTimeout(() => { ring = finish?.() ?? null; flat = !ring; paint(anthemTime()); }, 400);
-    };
+    const make = () => { build = buildRing(c); flat = !build; wake(); };
     // the phone took the graphics away (another app needed them): the engraving, until it gives them back
-    const lost = (e: Event) => { e.preventDefault(); clearTimeout(wait); ring = null; flat = true; };
+    const lost = (e: Event) => { e.preventDefault(); ring = build = null; flat = true; };
     c.addEventListener('webglcontextlost', lost);
     c.addEventListener('webglcontextrestored', make);
     make();
     return () => {
-      clearTimeout(wait); ring = null;
+      ring = build = null;
       c.removeEventListener('webglcontextlost', lost); c.removeEventListener('webglcontextrestored', make);
       c.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); // freed now, not when memory is next swept
     };
   });
-  // standing still, it takes the other theme, and shows again after the app was away, by one frame
-  $effect(() => { void [theme.current, seen]; untrack(() => { if (!raf) paint(held ? drag : anthemTime()); }); });
-  // paused, sought, or reduced motion: the song's own events move the words
-  $effect(() => { const c = cur; untrack(() => { if (!raf) sync(c); }); });
+  $effect(() => { void [on, seen, still, theme.current, cur, held]; untrack(wake); });
+  // paused, sought, covered or reduced motion: the song's own events move the words
+  $effect(() => { const c = cur; untrack(() => { if (!live) sync(c); }); });
 
   const toggle = anthemToggle;
   // the scrubber: a finger anywhere on it (iOS's own range input moves by its thumb only), the arrows ±5 s
   function scrub(e: PointerEvent) {
     const r = track.getBoundingClientRect();
     drag = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur;
-    sync(drag);
+    sync(drag); wake();
   }
   function seek(s: number) { anthemSeek(s); sync(anthem.cur); }
   const letGo = () => { if (held) { held = false; seek(drag); } };
@@ -125,8 +133,7 @@
   // its fill) and the ones before it (.sung). Each frame while it plays, so: no state but the two lines (they change
   // once a line), the words' classes and fills written straight to the page
   let shown: HTMLElement[] = [], shownLine = -1, shownWord = -1;
-  function sync(t = cur, live = false) {
-    paint(t, live);
+  function sync(t = cur) {
     const p = synced ? lyricAt(starts, ends, t + LEAD, dur, len) : { line: -1, next: -1, p: 0 };
     const end = synced && t >= TAIL;
     if (end !== tail) tail = end;
@@ -159,9 +166,10 @@
   }
   // playing starts or the length comes in: the words catch up at once (not only on the next frame)
   $effect(() => { void [synced, dur, coin]; untrack(() => sync(held ? drag : anthemTime())); });
-  // the award given: its coin settles, a soft light crossing it once (its own moment comes over the sheet right after)
+  // the award given: the rays leap, its coin settles, a soft light crossing it once (its own moment comes over the sheet right after)
   $effect(() => {
     if (!anthem.won || !coin || still) return;
+    ring?.flare(); wake();
     coin.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.07)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 900, easing: 'cubic-bezier(.3, 0, .15, 1)' });
     coin.querySelector('.glint')?.animate([{ transform: 'translateX(-130%) skewX(-18deg)', opacity: 0 }, { opacity: 0.5, offset: 0.4 }, { transform: 'translateX(130%) skewX(-18deg)', opacity: 0 }], { duration: 1100, easing: 'ease-in-out' });
   });
@@ -223,11 +231,11 @@
     const hand = () => { userAt = performance.now(); free = true; clearTimeout(back); back = window.setTimeout(() => { free = false; if (on) follow(focus); }, 3100); };
     box.addEventListener('touchmove', hand, { passive: true });
     box.addEventListener('wheel', hand, { passive: true });
-    const again = () => { if (!raf) paint(anthemTime()); };
-    document.addEventListener('visibilitychange', again);
+    box.parentElement!.addEventListener('pointerdown', wake, { passive: true });
+    document.addEventListener('visibilitychange', wake);
     return () => {
       clearTimeout(back); cancelAnimationFrame(raf); box.removeEventListener('touchmove', hand); box.removeEventListener('wheel', hand);
-      document.removeEventListener('visibilitychange', again);
+      document.removeEventListener('visibilitychange', wake);
       if (!kept) anthemStop();
     };
   });
@@ -254,27 +262,31 @@
     {/each}
   </div>
   {#snippet footer()}
-    <!-- both in the footer, not the words: the page's scroll fade (a mask) would clip them to the words' box.
-         The ring and what stands in it: the emblem; in the tail the award's coin (grey under, its colours coming up with
-         --c), the time left to it under them -->
-    <div class="stage" class:tail class:count class:has aria-hidden="true">
-      {#if still || flat}
-        <svg class="etch" viewBox="-160 -128 320 256">
-          {#each { length: 54 } as _, i (i)}{@const a = (i * Math.PI) / 27}{@const x = Math.cos(a)}{@const y = Math.sin(a)}<path d="M-110 -8C-104 -67 8 -97 69 -71S130 30 65 63S-118 89 -110 -8Z" transform="rotate({22 * y - 14}) scale({1 + 0.15 * x} {1 - 0.2 * x})" opacity={0.34 + 0.25 * y} />{/each}
-        </svg>
-      {/if}
-      {#if !still}<canvas width="640" height="512" class:flat bind:this={canvas}></canvas>{/if}
-      <span class="mark"><svg class="defs"><linearGradient id="anthem-metal" x2=".85" y2="1">{#each METAL as [at, o] (at)}<stop offset={at} stop-opacity={o} />{/each}</linearGradient></svg><KbtuMark size={65} /></span>
-      <span class="coin" bind:this={coin}><span class="grey"><Medallion code="anthem" size={132} off /></span><span class="col"><Medallion code="anthem" size={132} off /></span><span class="clip"><i class="glint"></i></span></span>
-    </div>
-    <div class="fin" class:shown={tail} aria-hidden={!tail}>
-      {#if count}
-        <p class="cap">{t('anthem.in')}</p>
-        <p class="big num" aria-live="off">{clock(left)}</p>
-      {:else}
-        <p class="name">{t('ach.anthem.name')}</p>
-        {#if !has}<p class="cap how">{t('ach.anthem.how')}</p>{/if}
-      {/if}
+    <!-- all in the footer, not the words: the page's scroll fade (a mask) would clip them to the words' box.
+         The light behind the page. Then the ring and what stands in it: the emblem; in the tail both come down to the
+         middle (.lift) and the award's coin stands in the emblem's place (grey under, its colours and its light coming up
+         with --c), its words right under them -->
+    <div class="aura" style:--prog={cur / dur} aria-hidden="true"><i></i><i></i></div>
+    <div class="lift" class:tail class:count class:has>
+      <div class="stage" aria-hidden="true">
+        {#if still || flat}
+          <svg class="etch" class:late={!still} viewBox="-160 -128 320 256">
+            {#each { length: 54 } as _, i (i)}{@const a = (i * Math.PI) / 27}{@const x = Math.cos(a)}{@const y = Math.sin(a)}<path d="M-110 -8C-104 -67 8 -97 69 -71S130 30 65 63S-118 89 -110 -8Z" transform="rotate({22 * y - 14}) scale({1 + 0.15 * x} {1 - 0.2 * x})" opacity={0.34 + 0.25 * y} />{/each}
+          </svg>
+        {/if}
+        {#if !still}<canvas width="640" height="512" class:flat bind:this={canvas}></canvas>{/if}
+        <span class="mark"><svg class="defs"><linearGradient id="anthem-metal" x2=".85" y2="1">{#each METAL as [at, o] (at)}<stop offset={at} stop-opacity={o} />{/each}</linearGradient></svg><KbtuMark size={65} /></span>
+        <span class="coin" bind:this={coin}><i class="halo"></i><span class="grey"><Medallion code="anthem" size={132} off /></span><span class="col"><Medallion code="anthem" size={132} off /></span><span class="clip"><i class="glint"></i></span></span>
+      </div>
+      <div class="fin" class:shown={tail} aria-hidden={!tail}>
+        {#if count}
+          <p class="cap">{t('anthem.in')}</p>
+          <p class="big num" aria-live="off">{clock(left)}</p>
+        {:else}
+          <p class="name">{t('ach.anthem.name')}</p>
+          <p class="cap how">{t('ach.anthem.how')}</p>
+        {/if}
+      </div>
     </div>
     <!-- the scrubber across, then repeat · play, the play in the middle -->
     <div class="player">
@@ -305,22 +317,51 @@
   :global([data-anthem] > .body) { margin-top: var(--stage);
     --edge: linear-gradient(transparent, black 28px, black calc(100% - var(--foot-h, 0px) - 56px), transparent calc(100% - var(--foot-h, 0px)));
     -webkit-mask-image: var(--edge); mask-image: var(--edge); }
-  /* fixed: to the sheet (its transform holds it), so it neither scrolls nor takes room in the footer */
-  .stage { position: fixed; top: 14px; left: 0; right: 0; height: var(--stage); color: var(--text); pointer-events: none;
-    transform-origin: 50% 0; transition: transform 1.8s var(--ease-spring); }
+  /* the light behind the whole page (it doesn't scroll: the sheet's transform holds the fixed layer): two soft white
+     lights drifting, no colour of their own: one behind the ring, its glow, which the ring's threads come out of as the
+     sheet opens; the low one growing as the song goes on (--prog); a fine grain over them,
+     as on a print (it also keeps the gradients from banding on black). Soft by their own gradients (a blur filter cost
+     a frame in three: measured), only moved by transforms and faded by opacity, both the compositor's; there from the
+     sheet's first frame, as its own paint; lowfx and reduced motion: still. Under the words: the footer gives up its
+     layer, so the light (z-index -1, in the footer) lies below the page, the controls above it as before */
+  :global([data-anthem] > .foot) { z-index: auto; }
+  div.aura { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; } /* (div: over the footer's own rule for its children) */
+  .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.15; will-change: transform;
+    background: radial-gradient(closest-side, white, transparent); animation: drift 26s ease-in-out infinite alternate; }
+  .aura i:nth-child(1) { left: 50%; top: calc(14px + var(--stage) / 2); margin: max(-65vw, -360px) 0 0 max(-65vw, -360px); animation-name: sway; }
+  .aura i:nth-child(2) { right: -55%; bottom: -40%; opacity: calc(0.05 + 0.13 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
+  @keyframes sway { 33% { transform: translate(7vw, 3vh) scale(1.12); } 66% { transform: translate(-8vw, 5vh) scale(0.94); } 100% { transform: translate(3vw, -2vh) scale(1.06); } }
+  .aura::after { content: ''; position: absolute; inset: 0; opacity: 0.07;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  @keyframes drift { 33% { transform: translate(18vw, 10vh) scale(1.15); } 66% { transform: translate(-8vw, 22vh) scale(0.9); } 100% { transform: translate(10vw, -6vh) scale(1.05); } }
+  /* light: white light on the grey ground, so nearly whole */
+  :global(html[data-theme='light']) .aura i { opacity: 0.9; }
+  :global(html[data-theme='light']) .aura i:nth-child(2) { opacity: calc(0.35 + 0.55 * var(--prog, 0)); }
+  :global(html[data-theme='light']) .aura::after { opacity: 0.05; }
+  :global(html.lowfx) .aura i { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .aura i { animation: none; } }
+
+  /* fixed: to the sheet (its transform holds it), so it neither scrolls nor takes room in the footer. .lift is the
+     room between the top and the controls: a share of its own height is a share of that room, so in the tail the ring,
+     the coin and the award's words come down to its middle as one thing, by one transform */
+  div.lift { position: fixed; inset: 14px 0 var(--foot-h, 0px); color: var(--text); pointer-events: none; transition: transform 1.8s var(--ease-spring); }
+  .lift.tail { transform: translateY(calc(50% - var(--stage) * 0.54 - 56px)); }
+  .stage { position: relative; height: var(--stage); transition: transform 1.8s var(--ease-spring); }
   .stage > * { position: absolute; inset: 0; margin: auto; }
   .stage canvas, .etch { width: calc(var(--stage) * 1.25); height: 100%; left: 50%; right: auto; margin: 0 0 0 calc(var(--stage) * -0.625); } /* (wider than a narrow screen) */
-  .stage canvas { animation: come 700ms var(--ease) 350ms backwards; }
+  /* the canvas has no fade of its own: the ring comes by its own clock, from its first frame (anthemRing.ts); the
+     engraving that takes a lost ring's place does, the still screen's comes with the sheet */
   .stage .flat { visibility: hidden; }
-  @keyframes come { from { opacity: 0; } }
   .etch { fill: none; stroke: currentColor; stroke-width: 0.75; stroke-dasharray: 0.8 2.2; }
+  .etch.late { animation: come 700ms var(--ease) backwards; }
+  @keyframes come { from { opacity: 0; } }
   .mark { width: calc(var(--stage) * 0.257); height: 22%; transition: opacity 700ms var(--ease), transform 900ms var(--ease); }
   .mark > :global(svg:not(.defs)) { display: block; width: 100%; height: 100%; overflow: visible; }
   .mark :global(:is(g, path)) { fill: url(#anthem-metal); }
   .defs { position: absolute; width: 0; height: 0; }
   .defs stop { stop-color: currentColor; }
-  /* the tail: the medal grows a little and the award stands in the emblem's place */
-  .stage.tail { transform: scale(1.3); }
+  /* the tail: the glory grows a little and the award stands in the emblem's place */
+  .tail .stage { transform: scale(1.3); }
   .tail .mark { opacity: 0; transform: scale(1.3); }
 
   /* the glide (follow): `translate` slides home, the lines after the sung one a beat later (--lag); .snap lays the start
@@ -345,10 +386,13 @@
   .ln { position: relative; display: block; width: 100%; padding: 6px 0; text-align: center; text-wrap: balance; color: var(--text);
     font: 700 clamp(var(--fs-sec), 7.3vw, var(--fs-t1))/1.17 var(--font-text); letter-spacing: -0.03em; transform-origin: 50% 50%; transform: scale(0.86); }
   /* playing: the line being sung bright and at its full size, the others dimmer the further they are (--d, 0..4 lines
-     away). Room below, so the last line too comes to its place */
+     away) and, from two away, softer: their glyphs drawn as their own shadow (a filter: blur left hairlines at its edges
+     on iPhone, Nov 2), with no transition (a blur in one repainted every soft line each frame). A hand on the page and
+     power saving: all sharp. Room below, so the last line too comes to its place */
   .words.synced { padding-bottom: 46vh; }
   .synced .ln { opacity: calc(1 - 0.47 * min(1, var(--d)) - 0.177 * max(0, var(--d) - 1)); transform: scale(calc(1 - 0.14 * min(1, var(--d)))); }
   .synced.free .ln { opacity: 0.85; }
+  :global(html:not(.lowfx)) .synced:not(.free) .ln:not(.now) { color: transparent; text-shadow: 0 0 calc(max(0, var(--d) - 1) * 1.6px) var(--text); }
   /* the sung line on a layer of its own: its word repainted each frame redraws that line alone */
   .synced .ln.now { opacity: 1; transform: none; will-change: transform; }
   /* word by word in the line being sung: the words to come dim, the sung ones lit, the one being sung lit from the left
@@ -361,6 +405,8 @@
   .ln.now .w:global(.sung) { color: var(--text); }
   .ln.now .w:global(.on) .lit { display: block; position: absolute; inset: 0; color: var(--text); text-align: left; pointer-events: none;
     -webkit-clip-path: inset(-0.3em calc((1 - var(--f, 0)) * 100%) -0.3em -0.3em); clip-path: inset(-0.3em calc((1 - var(--f, 0)) * 100%) -0.3em -0.3em); }
+  /* the dark: the sung words glow a little, as lit (light: a dark halo would read as dirt) */
+  :global(html:not([data-theme='light'])) .ln.now .w:global(.sung), :global(html:not([data-theme='light'])) .ln.now .w:global(.on) .lit { text-shadow: 0 0 16px var(--text-3); }
   /* while only the music plays: three dots where the next line comes, one lighting after another as the pause goes
      (--g, set by sync), breathing; no height of their own, nothing moves */
   .dots { position: relative; display: flex; justify-content: center; gap: 8px; height: 0; top: -14px; }
@@ -410,17 +456,21 @@
   .rnd:disabled { opacity: 0.38; }
 
   /* the tail: the words fade and can't be tapped (a tap on a line unseen would seek, and lose the award); the award's
-     words come up in their place. The coin inside the ring: its grey self under (one still filter, drawn once), its
-     colours over it by opacity alone (--c, 0..1, each frame: the compositor's) */
+     words come up right under the glory. The coin inside it: its grey self under (one still filter, drawn once), its
+     colours over it and its light behind it by opacity alone (--c, 0..1, each frame: the compositor's) */
   .tail .ln, .tail .dots { opacity: 0; pointer-events: none; }
-  .fin { position: fixed; inset: calc(var(--stage) * 1.3) 0 var(--foot-h, 0px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2);
-    padding: 0 var(--gutter); text-align: center; pointer-events: none;
+  .fin { position: absolute; top: calc(var(--stage) * 1.16); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-2);
+    padding: 0 var(--gutter); text-align: center;
     opacity: 0; transform: translateY(12px) scale(0.96); transition: opacity 500ms var(--ease), transform 700ms var(--ease); }
   .fin.shown { opacity: 1; transform: none; transition-delay: 260ms; }
   .coin { width: calc(var(--stage) * 0.53); height: 53%; border-radius: 50%; opacity: 0; transition: opacity 900ms var(--ease); }
   .tail .coin { opacity: 1; transition-delay: 300ms; }
   .coin > span { position: absolute; inset: 0; }
   .coin :global(svg) { width: 100%; height: 100%; }
+  /* its light, behind it, coming with the colours: a soft gradient of its own (no blur filter), opacity only */
+  .halo { position: absolute; inset: -60%; border-radius: 50%; background: radial-gradient(closest-side, white, transparent); opacity: 0; }
+  .count .halo { opacity: calc(0.34 * var(--c, 0)); }
+  .has .halo { opacity: 0.34; transition: opacity 900ms var(--ease); }
   .grey { filter: grayscale(1) brightness(0.8); opacity: 0.5; }
   .col { opacity: 0; }
   .count .col { opacity: var(--c, 0); }
@@ -429,7 +479,7 @@
   .glint { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, transparent 30%, white 50%, transparent 70%); }
   .cap { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
   .big { font: 800 calc(var(--fs-title) * 1.9)/1 var(--font-display); letter-spacing: -0.03em; color: var(--text); }
-  .name { font: 700 var(--fs-t3)/1.2 var(--font-display); color: var(--text); }
+  .name { font: var(--type-title); letter-spacing: var(--track-title); color: var(--text); }
   .how { max-width: 260px; text-wrap: balance; }
   @media (prefers-reduced-motion: reduce) { .fin { transform: none; } }
 </style>
