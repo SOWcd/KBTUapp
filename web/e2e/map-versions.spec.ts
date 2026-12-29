@@ -1,6 +1,7 @@
 // The campus map's three maps (ours, Uni-Q's, the 2023 plan): any to any from the menu, the building staying where it
 // is at the same size on the same floor, the menu and the floors' bar keeping their shape, no empty frame on the way.
 // Its videos and pictures are kept for a person to look at (CI's artifact `map-versions`): nothing compared.
+import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect, mapItem } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -105,4 +106,69 @@ test('every opening starts on our map, whatever was picked before', async ({ pag
   await expect(floors(page)).toBeVisible();
   await menu(page);
   await expect(page.getByRole('menuitemradio', { name: tr('map.ver.kbtu'), exact: true })).toHaveAttribute('aria-checked', 'true');
+});
+
+// The web app's pill: the map's menu grows out of it as one piece, as the app's own tiles do. Every frame of an opening
+// and a closing, five times slower: the rows' box is the glass's box, so a word never stands outside the glass.
+// Its video is the film shown to a person (times in e2e/results/mapver/film-*.json): the tiles, the menu, then a way asked for on an old plan
+test('the menu opens and closes as one piece with its glass', async ({ open }, info) => {
+  test.setTimeout(120_000);
+  const began = Date.now(), marks: Record<string, number> = {}, mark = (k: string) => { marks[k] = Date.now() - began; };
+  const { page } = await open('Ali', { platform: 'tdesktop' });
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  const bar = page.locator('header').filter({ has: page.locator('.glass-pill') });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Animation.enable');
+  const slow = (playbackRate: number) => cdp.send('Animation.setPlaybackRate', { playbackRate });
+  const pill = bar.locator('.more');
+  const cycle = async (name: string) => {
+    await slow(0.2);
+    mark(`${name}-open`); await pill.click(); await page.waitForTimeout(4500);
+    mark(`${name}-close`); await pill.click(); await page.waitForTimeout(3500);
+    mark(`${name}-end`); await slow(1);
+  };
+  await expect(bar.getByRole('button', { name: tr('web.menu'), exact: true })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await cycle('tiles');
+  await pill.click();
+  await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await expect(floors(page)).toBeVisible();
+  await expect(page.locator('.gl canvas.maplibregl-canvas')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => {
+    const w = window as unknown as { off: number; tall: number }; w.off = w.tall = 0;
+    const look = () => {
+      const a = document.querySelector('.shelf')?.getBoundingClientRect(), b = document.querySelector('.clip')?.getBoundingClientRect();
+      if (a && b) { w.off = Math.max(w.off, ...(['x', 'y', 'width', 'height'] as const).map((k) => Math.abs(a[k] - b[k]))); w.tall = Math.max(w.tall, b.height); }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await cycle('menu');
+  const { off, tall } = await page.evaluate(() => { const w = window as unknown as { off: number; tall: number }; return { off: w.off, tall: w.tall }; });
+  expect(tall, 'the menu was open').toBeGreaterThan(200);
+  expect(off, 'the rows\' box and the glass, px apart').toBeLessThan(1);
+
+  // a way asked for on Uni-Q's plan
+  await pill.click();
+  await bar.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
+  await expect(page.locator('.panel.paper')).toBeVisible();
+  await page.waitForTimeout(1200);
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('251');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await page.waitForTimeout(1800);
+  mark('route');
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await expect(page.locator('.panel:not(.paper)')).toBeVisible();
+  await page.waitForTimeout(1200);
+  await type('305');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.locator('.was ~ .plan svg.way path.now')).toBeVisible();
+  await page.waitForTimeout(2500);
+  mark('route-end');
+  mkdirSync('e2e/results/mapver', { recursive: true });
+  writeFileSync(`e2e/results/mapver/film-${info.project.name}.json`, JSON.stringify(marks));
 });

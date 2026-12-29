@@ -37,7 +37,7 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { SHEET_AR, SHEET_UNITS, fromMainOn, toMainOn, across, ringsOf } from './planUnits';
+  import { SHEET_AR, SHEET_UNITS, fromMain, fromMainOn, toMain, across, ringsOf } from './planUnits';
   import { mapFloors, quarters } from './mapFloors.svelte';
   import { camera, spring } from './mapCamera';
   import { motion } from '../../ui/motion';
@@ -67,7 +67,7 @@
   const title = $derived(cur === 0 ? t('map.basement') : t('map.title', { n: cur }));
   let own = $state<Theme | null>(null); // the map's theme while it is open; null: the app's
   const look = $derived(own ?? theme.current);
-  // which map (the menu): every opening and every route starts on ours, a pick holds until then (owner, Dec 29)
+  // which map (the menu): every opening starts on ours, a pick holds until then (owner, Dec 29); a way is drawn on ours only (owner, Dec 30)
   let ver = $state<Ver>('kbtu');
   // the other versions' words (versions.ts): their own chunk, fetched once the map is up, or at once to show one of them
   let vers = $state.raw<typeof import('./versions') | null>(null), versAsk: Promise<unknown> | null = null;
@@ -76,8 +76,8 @@
   const fr = $derived(FRAMES[ver]);
   let routing = $state(false), openingRoute = $state(false);
   let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
-  /** a point of the routes' sheet as it stands on the map */
-  const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMainOn(ver, p.u, p.v); return { ...p, u, v }; };
+  /** a point of the routes' sheet as it stands on our map */
+  const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(p.u, p.v); return { ...p, u, v }; };
   // the way and a route's picked end, drawn on the map (the route itself is on its own sheet); each brought over
   // only when it changes (the picked end's ring drops in again whenever its point is a new one)
   const pickAt = $derived(rt.pick?.at ? onMap(rt.pick.at) : null);
@@ -89,8 +89,9 @@
   async function openRoute() {
     if (openingRoute || routing) return;
     haptic.tap();
-    setVer('kbtu');
-    if (!rt.graph) { openingRoute = true; await loadGraph(); openingRoute = false; }
+    openingRoute = true;
+    await Promise.all([switchTo('kbtu'), loadGraph()]); // another map melts into ours first, then the way comes on it
+    openingRoute = false;
     if (overlay.closing) return;
     if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
     routing = true;
@@ -98,7 +99,6 @@
   async function loadGraph() { rt.graph ??= await api.mapGraph().catch(() => null); }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
-    if (!HAS[ver].includes(f)) setVer('kbtu'); // the 2023 plan has no basement: that step on ours
     toFloor(f);
     framed = pts.map((p) => [p.u, p.v]);
     await tick(); // the step's card, not the tall one it replaces (the first step was framed far off)
@@ -107,7 +107,7 @@
   // the step on screen: framed again whenever the stage changes size (the keyboard going away after "Lead me out" grows
   // it: else the way sits small at the top) until a finger moves the map
   let framed: number[][] | null = null, reframeT = 0; // on the routes' sheet
-  function reframe() { if (!framed || !(rt.route || rt.pick)) return; unglide(); frame(framed.map(([u, v]) => fromMainOn(ver, u, v))); }
+  function reframe() { if (!framed || !(rt.route || rt.pick)) return; unglide(); frame(framed.map(([u, v]) => fromMain(u, v))); }
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
   let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement, tint: HTMLDivElement, was: HTMLDivElement, shot: HTMLCanvasElement;
   let gone = false;
@@ -162,7 +162,7 @@
     const el = e.originalEvent.target as Element, p = e.point, now = performance.now();
     if (rt.pick) { // a route's end being picked on the map: what is under the finger (a finger's reach, 24 px at this zoom); a second tap still zooms
       const [u, v] = uvAt(p.x, p.y);
-      if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMainOn(ver, u, v), (24 / widthAt(fr, map.getZoom())) * 1000 / SHEET_UNITS);
+      if (onPlan(u, v)) routeUI?.mapTap(cur, ...toMain(u, v), (24 / widthAt(fr, map.getZoom())) * 1000 / SHEET_UNITS);
     } else {
       const pin = Number(el.closest<HTMLElement>('[data-flaw]')?.dataset.flaw ?? 0), tinted = el.closest<HTMLElement>('[data-room]')?.dataset.room ?? '';
       if (pin || flaws.seen) { if (pin) haptic.tap(); flaws.seen = pin && pin !== flaws.seen ? pin : 0; }
@@ -184,14 +184,15 @@
 
   // One campus, three preview choices, then independent switches. Both menu hosts keep their glass and motion.
   const canFree = $derived(rooms.available && !rt.route && ver !== 'old');
+  const wayOn = $derived(openingRoute || routing); // the other maps are to look at: they wait while a way is asked for or shown
   const more = $derived(menuAction([
     { label: t('map.darkMap'), icon: Moon, toggle: true, checked: look === 'dark', instant: true, onselect: flip },
     { label: t('map.freeNow'), icon: Armchair, toggle: true, checked: canFree && rooms.enabled, disabled: !canFree, onselect: rooms.toggle },
     ...VERS.map((v) => ({ label: t(`map.ver.${v}`), icon: { kbtu: MapIcon, main: Layers, old: History }[v],
-      detail: t(({ kbtu: 'map.versionCurrent', main: 'map.versionOriginal', old: 'map.versionArchive' } as const)[v]),
+      detail: t(v !== 'kbtu' && wayOn ? 'map.versionRoute' : ({ kbtu: 'map.versionCurrent', main: 'map.versionOriginal', old: 'map.versionArchive' } as const)[v]),
       preview: { src: overview(look === 'dark', 1, v), invert: look === 'dark' && v !== 'kbtu' },
-      checked: ver === v, disabled: ![cur, ...routeFloors].every((f) => HAS[v].includes(f)), onselect: () => void switchTo(v) })),
-  ], { align: 'end', look: 'tiles', choices: { title: t('map.versionsTitle'), note: t('map.versionsNote'), switchesLabel: t('map.display') } }));
+      checked: ver === v, disabled: v !== 'kbtu' && (wayOn || !HAS[v].includes(cur)), onselect: () => void switchTo(v) })),
+  ], { align: 'end', look: 'tiles', choices: { title: t('map.versionsTitle'), switchesLabel: t('map.display') } }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? more : undefined; });
 
@@ -214,7 +215,7 @@
     map.jumpTo(cam(k, ...at));
   }
   /** the menu's pick: the map shown stays until the new one's picture and words are here (ahead of time, as a rule),
-   *  then melts into it: never an empty frame, never one map's words over another */
+   *  then melts into it: never an empty frame, never one map's words over another. Over once it has melted */
   let switching = 0;
   async function switchTo(v: Ver) {
     const mine = ++switching, next = new Image();
@@ -226,7 +227,9 @@
     setVer(v);
     if (!old) return;
     const melt = { duration: motion().slow, easing: 'ease-in-out', fill: 'both' } as const;
-    turn([old.animate({ opacity: [1, 0] }, melt), plan.animate({ opacity: [0, 1] }, melt)]);
+    const runs = [old.animate({ opacity: [1, 0] }, melt), plan.animate({ opacity: [0, 1] }, melt)];
+    turn(runs);
+    await runs[0].finished.catch(() => {}); // a finger cut it short
   }
   // ---- a turn: the one way the plan changes under the eye (another floor, another map). What is on screen is laid
   // still over the plan, the new one is given to MapLibre under it, and once its picture and words are here the still

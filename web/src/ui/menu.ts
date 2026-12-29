@@ -32,7 +32,7 @@ export type MenuItem = {
   onselect: (anchor: Element) => void;
 };
 
-export type MenuChoices = { title: string; note: string; switchesLabel: string };
+export type MenuChoices = { title: string; switchesLabel: string };
 type TriggerOptions = { label?: string; align?: 'start' | 'end'; look?: 'tiles'; choices?: MenuChoices };
 
 /** The trigger uses the current list: hide it for zero, show the action for one, use a popover for two or more. */
