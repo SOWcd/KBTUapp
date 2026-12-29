@@ -27,8 +27,8 @@
   var sys = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.boot = t === 'light' || t === 'dark' ? t : sys;
   // The phone's theme is not the app's: what stood before this page (the home-screen app's launch picture, the native
-  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. That picture then lies over the
-  // boot screen and fades out (the CSS's data-from).
+  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. The mark then keeps that
+  // picture's colour until the ground has changed under it (the CSS's data-from).
   var light = document.documentElement.dataset.boot === 'light';
   if (sys !== document.documentElement.dataset.boot) document.documentElement.dataset.from = sys;
   // the status bar's colour: this theme's ground, whichever the system's is, before the first paint: iOS ignores a later
@@ -152,8 +152,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-off{from,57%{opacity:1}}
-@keyframes kb-late{0%,64%{opacity:0}}
+@keyframes kb-off{from,45%{opacity:1}to{opacity:0}}
+@keyframes kb-ink{from,60%{opacity:1}80%,to{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
    column dims and clears a beat after its neighbour, ~0.5 s of the 3.9 s round */
@@ -162,22 +162,34 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    the lights fade into that ground before the top edge, so the bar and the page are one surface. */
 #boot:after{content:'';position:absolute;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 160px);background:linear-gradient(#000000 12%,rgba(0,0,0,.62) 40%,rgba(0,0,0,.2) 72%,rgba(0,0,0,0))}
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
-/* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
-   the same mark in the same place) lies over the boot screen and fades out evenly in 0.3 s, by opacity alone, and only then do
-   the legend and the arcs come up. It stands for 0.4 s first: on a cold start iOS shows the page 0.2-0.4 s after its first
-   style (measured in films), and what of the fade had run by then was lost. An app ready sooner does not wait for it: the
-   handover (.o) then clears the picture straight into the app. It runs from the page's first style on, with no delay (the waits are inside the
-   keyframes), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one that a delay,
-   a pause or a script let start while the bundle held that thread came as one step of the whole screen (launch-fade.spec.ts).
-   The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
-   under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
-   With less motion the app's ground is there at once. */
+/* The phone's theme is not the app's (data-from, the script above). The ground's change is iOS's own move: it dissolves
+   its launch picture over this page, which is in the app's theme from its first frame, the status bar's strip with it
+   (theme-color), so the strip and the page are one colour in every frame and nothing here can go back to the phone's
+   (a cover in the phone's colour did: iOS shows the bare window, then the page, before such a cover; and the strip never
+   took its colour). While the ground changes, the legend and the arcs are already coming up on it.
+   The mark alone keeps the picture's colour through the dissolve (.was: the same mark in the same place, on a little
+   of the picture's ground held softly around it, inside the legend's circle): a white mark dissolving into a dark one
+   on a ground going the other way is the same grey as the ground halfway, and was lost. Once the ground has changed
+   that pocket clears and the mark takes the app's colour piece by piece, the pediment, each column, the base, so at
+   every moment most of it stands at full contrast. All by opacity, from the page's first style on, with no delay (the
+   waits are inside the keyframes; a piece's turn is its duration), and must stay so: WebKit needs the main thread to
+   give an animation to the compositor, and one that a delay, a pause or a script let start while the bundle held that
+   thread came as one step (launch-fade.spec.ts). An app ready sooner does not wait: the handover (.o) clears it all.
+   With less motion the app's own mark is there at once. */
 #boot .was{display:none}
-[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .7s linear}
-[data-from=light] #boot .was{color:#0B1433;background:linear-gradient(#F2F2F7,#F2F2F7)}
-[data-from] #boot u{animation:kb-late 1.1s linear}
-[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late 1.1s linear}
-@media (prefers-reduced-motion:reduce){#boot .was,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;color:#F4F6FF;--n:0,0,0;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
+[data-from=light] #boot .was{color:#0B1433;--n:242,242,247}
+#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:radial-gradient(closest-side,rgb(var(--n)) 36%,rgba(var(--n),.86) 56%,rgba(var(--n),.4) 80%,rgba(var(--n),0));animation:kb-off .8s linear forwards}
+#boot .was .mk i{animation:kb-ink .6s linear forwards}
+#boot .was .mk i:nth-child(2){animation-duration:.65s}
+#boot .was .mk i:nth-child(3){animation-duration:.7s}
+#boot .was .mk i:nth-child(4){animation-duration:.75s}
+#boot .was .mk i:nth-child(5){animation-duration:.8s}
+#boot .was .mk i:nth-child(6){animation-duration:.85s}
+#boot .was .mk i:nth-child(7){animation:kb-ink .9s linear forwards}
+#boot.o .was{opacity:0}
+#boot.u .was{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#boot .was{display:none!important}#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
 <link rel="apple-touch-startup-image" href="/splash/440x956-3x-dark.png?v=3" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">

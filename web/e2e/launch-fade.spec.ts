@@ -1,64 +1,93 @@
-// The opening when the phone's theme is not the app's (index.html data-from): the launch picture's ground fades into the
-// app's evenly, whatever the main thread is doing. Judged on the frames the screen got, in WebKit (what the page believes
-// of its animations says nothing here): no single frame changes most of the screen. The app's own code never comes.
+// The opening when the phone's theme is not the app's (index.html data-from). iOS dissolves its launch picture (the
+// phone's ground, the mark in the phone's colour) over the page in about 0.3 s, the status bar's strip (theme-color)
+// with it; the page's own clock began up to 0.4 s earlier (measured in Simulator films). The screen is put together
+// here as the phone shows it, the picture over the page's frame at each moment, for a page seen at once, 0.2 s and
+// 0.4 s into its clock, and judged on its pixels:
+//   the ground's light only ever moves towards the app's;
+//   the strip has the colour of the page's top edge in every frame;
+//   the mark stands out from what is around it in every frame.
+// The page's frames are exact: its animations are held from their first frame and set to each moment.
 import { test, expect } from './fixtures';
 
-test.use({ deviceScaleFactor: 1 }); // at a phone's 3x the recorder gets a frame every 150 ms, half of the fade
+test.use({ deviceScaleFactor: 1 });
 
-for (const load of ['a busy main thread', 'a free main thread']) test(`motion: the launch picture fades into the app's theme, ${load}`, async ({ page, qa }, info) => {
+const W = 375, H = 812, DISSOLVE = 300, STEP = 50, END = 1000;
+
+test('motion: the launch picture turns into the app\'s theme in one move', async ({ page, qa }, info) => {
   const phone = info.project.metadata.theme as 'dark' | 'light', app = phone === 'dark' ? 'light' : 'dark';
-  await page.route(/\.js(\?|$)/, (r) => r.abort());
-  await page.addInitScript(({ app, busy }) => {
+  await page.setViewportSize({ width: W, height: H });
+  await page.route(/\.js(\?|$)/, (r) => r.abort()); // the boot screen alone
+  await page.addInitScript((app) => {
     localStorage.setItem('kb-theme', app);
-    if (!busy) return;
-    const until = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
-    let left = 4;
-    const task = () => { until(400); if (--left) setTimeout(task); };
-    // the first long task right after the first frame, as the bundle's
-    const boot = () => (document.getElementById('boot') ? requestAnimationFrame(() => setTimeout(task)) : requestAnimationFrame(boot));
-    requestAnimationFrame(boot);
-  }, { app, busy: load === 'a busy main thread' });
-  const shots: { at: number; jpeg: string }[] = [];
-  await page.goto(qa.url); // a cold browser's first page draws its first frames a sixth of a second apart
-  await page.waitForTimeout(1000);
-  // before the page there is the phone's own ground, as under the launch picture
-  await page.setContent(`<body style="background:${phone === 'dark' ? '#000000' : '#F2F2F7'}">`);
-  await page.screencast.start({ fps: 60, quality: 60, onFrame: ({ data, timestamp }) => { shots.push({ at: timestamp, jpeg: data.toString('base64') }); } });
-  await page.goto(qa.url, { waitUntil: 'commit' });
-  await page.waitForTimeout(2500);
-  await page.screencast.stop();
+    const hold = () => { for (const a of document.getAnimations()) a.pause(); requestAnimationFrame(hold); };
+    requestAnimationFrame(hold);
+  }, app);
+  await page.goto(qa.url);
+  await page.locator('#boot .mk').first().waitFor();
+  const shots: string[] = [];
+  for (let t = 0; t <= END; t += STEP) {
+    await page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }, t);
+    shots.push((await page.screenshot()).toString('base64'));
+  }
+  const strip = await page.evaluate(() => {
+    const c = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content;
+    return [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0) / 765;
+  });
 
-  // each frame's mean light (0 black, 1 white), and how much of the screen changed by over half of it since the last one
-  const all = await page.evaluate(async (shots) => {
+  const rows = await page.evaluate(async ({ shots, picture, W, H, DISSOLVE, STEP, strip }) => {
     const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })!;
-    c.width = 94; c.height = 203;
-    let last: number[] | null = null;
-    const out: { at: number; light: number; jump: number }[] = [];
-    for (const s of shots) {
+    c.width = W; c.height = H;
+    // light (0 black, 1 white) of the ground above the emblem, of the top edge, and of the mark's own box
+    const cy = Math.round(H * .45), boxes = [[20, 60, W - 40, 120], [20, 0, W - 40, 3], [W / 2 - 28, cy - 24, 56, 48]];
+    const read = async (src: string) => {
       const img = new Image();
-      img.src = `data:image/jpeg;base64,${s.jpeg}`;
+      img.src = src;
       await img.decode();
-      x.drawImage(img, 0, 0, c.width, c.height);
-      const d = x.getImageData(0, 0, c.width, c.height).data, now: number[] = [];
-      for (let i = 0; i < d.length; i += 4) now.push((d[i] + d[i + 1] + d[i + 2]) / 765);
-      out.push({ at: Math.round((s.at - shots[0].at) * 10) / 10, light: Math.round(now.reduce((a, b) => a + b) / now.length * 100) / 100,
-        jump: last ? Math.round(now.filter((v, i) => Math.abs(v - last![i]) > .5).length / now.length * 100) / 100 : 0 });
-      last = now;
-    }
+      x.drawImage(img, 0, 0, W, H);
+      return boxes.map(([l, t, w, h]) => {
+        const d = x.getImageData(l, t, w, h).data, out: number[] = [];
+        for (let i = 0; i < d.length; i += 4) out.push((d[i] + d[i + 1] + d[i + 2]) / 765);
+        return out;
+      });
+    };
+    const was = await read(picture), frames = [];
+    for (const s of shots) frames.push(await read(`data:image/png;base64,${s}`));
+    const at = (v: number[], p: number) => [...v].sort((a, b) => a - b)[Math.round((v.length - 1) * p)], r = (n: number) => Math.round(n * 100) / 100;
+    const out: { seen: number; t: number; ground: number; edge: number; strip: number; mark: number }[] = [];
+    for (const seen of [0, 200, 400]) frames.forEach((f, i) => {
+      const t = i * STEP, a = Math.min(1, Math.max(0, (t - seen) / DISSOLVE)), mix = (k: number) => f[k].map((v, j) => was[k][j] * (1 - a) + v * a);
+      const mark = mix(2);
+      out.push({ seen, t, ground: r(at(mix(0), .5)), edge: r(at(mix(1), .5)), strip: r(at(was[1], .5) * (1 - a) + strip * a), mark: r(at(mark, .95) - at(mark, .05)) });
+    });
     return out;
-  }, shots);
-  const [from, to] = phone === 'dark' ? [.15, .8] : [.8, .15], there = (l: number, end: number) => (end < .5 ? l <= end : l >= end);
-  // the recorder's first frame can still be the page before: the film starts on the phone's ground
-  const film = all.slice(all.findIndex((f) => there(f.light, from))).map((f, i) => (i ? f : { ...f, jump: 0 }));
-  const said = JSON.stringify(film.filter((f, i) => f.light !== film[i - 1]?.light).slice(0, 60));
+  }, { shots, picture: `/splash/${W}x${H}-3x-${phone}.png`, W, H, DISSOLVE, STEP, strip });
+
+  const said = JSON.stringify(rows.map((f) => [f.seen, f.t, f.ground, f.edge, f.strip, f.mark]));
   await info.attach('film.json', { body: said, contentType: 'application/json' });
-  console.log(`LAUNCH ${info.project.name}, ${load}: ${said}`);
-  expect(there(film[0].light, from), 'the film starts on the phone\'s ground').toBe(true);
-  expect(there(film.at(-1)!.light, to), 'and ends on the app\'s').toBe(true);
-  expect(Math.max(...film.map((f) => f.jump)), `most of the screen in one frame: ${said}`).toBeLessThan(.5);
-  expect(film.filter((f) => f.light > .15 && f.light < .75).length, `the fade is seen: ${said}`).toBeGreaterThan(3);
+  console.log(`LAUNCH ${info.project.name} [seen, t, ground, edge, strip, mark]: ${said}`);
+  const up = phone === 'dark' ? 1 : -1;
+  for (const seen of [0, 200, 400]) {
+    const film = rows.filter((f) => f.seen === seen);
+    expect(Math.abs(film[0].ground - (phone === 'dark' ? 0 : .95)), 'the film starts on the phone\'s ground').toBeLessThan(.06);
+    expect(Math.abs(film.at(-1)!.ground - (app === 'dark' ? 0 : .95)), 'and ends on the app\'s').toBeLessThan(.06);
+    film.forEach((f, i) => {
+      if (i) expect((f.ground - film[i - 1].ground) * up, `the ground goes back at ${f.t} ms (page seen at ${seen}): ${said}`).toBeGreaterThan(-.02);
+      expect(Math.abs(f.edge - f.strip), `the strip is not the page's colour at ${f.t} ms (page seen at ${seen}): ${said}`).toBeLessThan(.04);
+      expect(f.mark, `the mark is lost at ${f.t} ms (page seen at ${seen}): ${said}`).toBeGreaterThan(.3);
+    });
+  }
   // one mark to the eye: the picture's and the boot screen's stand in the same place
   const marks = await page.locator('#boot .mk').evaluateAll((all) => all.map((m) => { const r = m.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   expect(marks).toHaveLength(2);
   expect(marks[0]).toEqual(marks[1]);
+});
+
+test('motion: with less motion the app\'s own mark is there at once', async ({ page, qa }, info) => {
+  const phone = info.project.metadata.theme as 'dark' | 'light';
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route(/\.js(\?|$)/, (r) => r.abort());
+  await page.addInitScript((app) => localStorage.setItem('kb-theme', app), phone === 'dark' ? 'light' : 'dark');
+  await page.goto(qa.url);
+  await page.locator('#boot .mk').first().waitFor();
+  await expect(page.locator('#boot .was')).toBeHidden();
 });
