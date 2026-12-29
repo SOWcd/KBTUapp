@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Afisha → "In a row": the Feed full screen over the list, full-screen posters,
-  // one per event, vertical snap; Back (or the last slide's button) closes it. Perf rules from the prototype:
+  // Afisha → "In a row": the Feed full screen over the list, full-screen posters, one per event, the clubs' videos and
+  // pictures between them (lib/feedMix.ts, FeedPost), vertical snap; Back (or the last slide's button) closes it. Perf
+  // rules from the prototype:
   // no backdrop-filter inside slides (tinted solid buttons instead), the slow zoom runs only on the
   // slide on screen (IntersectionObserver), images decode async.
   import Plus from '@lucide/svelte/icons/plus';
@@ -11,14 +12,16 @@
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import VolumeX from '@lucide/svelte/icons/volume-x';
   import { onMount } from 'svelte';
-  import { data, goingBusy, phrase, prefetchEvent } from '../../lib/state/data.svelte';
+  import { data, goingBusy, phrase, prefetchEvent, loadPublicPosts } from '../../lib/state/data.svelte';
   import { toggleGoing, toggleSaved } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { coverFor, focusPos } from '../../lib/photo';
   import { sheets, takeIris, irisOpen, irisShut, focusBack } from '../../lib/state/sheets';
   import { t, fmtNum, money, friendsLine, type Key } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
-  import { whenLine } from '../../lib/time';
+  import { whenLine, nowTs } from '../../lib/time';
+  import { feedPlaces, feedSlides, type Places } from '../../lib/feedMix';
+  import FeedPost from './FeedPost.svelte';
   import { appStartParam } from '../../lib/links';
   import { openLink, shareCard, haptic, inTelegram } from '../../lib/tg';
   import Play from '@lucide/svelte/icons/play';
@@ -37,16 +40,20 @@
 
   let { overlay }: { overlay: Overlay } = $props();
 
-  const list = $derived(data.events.filter((e) => e.status !== 'cancelled'));
+  const events = $derived(data.events.filter((e) => e.status !== 'cancelled'));
   let root: HTMLDivElement;
   let box: HTMLDivElement; // the dialog: the Feed and its close button, so a screen reader reaches both
   let cur = $state(0);
+  // the posts the app holds take their places once, as the Feed opens (or as they land, ahead of the reader)
+  let places = $state.raw<Places | null>(null);
+  $effect.pre(() => { if (!places && data.eventsReady && data.posts.length) places = feedPlaces(events, data.posts, nowTs(), cur + 1); });
+  const list = $derived(feedSlides(events, data.posts, places));
 
   // nav and capsule over the Feed take the tint of the slide on screen ('#RRGGBB' → 'r g b')
   $effect(() => {
     if (cur >= list.length) { feedTint('26 20 64'); return; } // the last slide ("that's all") has its own: its violet glow on the dark
-    const hex = list[cur]?.tint;
-    if (!hex) return;
+    const s = list[cur], hex = s.p ? s.p.photo?.color : s.e.tint;
+    if (!hex) { if (s.p) feedTint('0 0 0'); return; } // as its slide's ground
     const n = parseInt(hex.slice(1, 7), 16);
     feedTint(`${n >> 16} ${(n >> 8) & 255} ${n & 255}`);
   });
@@ -65,6 +72,7 @@
   $effect(() => { if (overlay.closing) leave(); });
 
   onMount(() => {
+    void loadPublicPosts(); // a post taken down since leaves
     if (iris) lift = irisOpen(box, iris);
     else root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     chrome = hideChrome(false, true);
@@ -92,6 +100,15 @@
   const pic: Record<number, number> = $state({}); // which photo of a slide's strip is on screen
   // only while the Feed is what's on screen: not under a sheet
   const shown = $derived(!overlays.some((o) => o.id > overlay.id && !o.closing));
+  // a club's video: one plays, from a tap, and only on the slide on screen: leaving it, Back or a sheet over it takes the
+  // player away with its sound. One that did not load says so on its slide
+  let live = $state<number | null>(null), failed = $state<number | null>(null);
+  $effect(() => { if (live != null && (!shown || overlay.closing || list[cur]?.p?.id !== live)) live = null; });
+  function playClip(id: number) {
+    haptic.tap();
+    failed = navigator.onLine === false ? id : null; // nothing to wait for
+    live = failed ? null : id;
+  }
   function playing(el: HTMLVideoElement, on: boolean) {
     const set = (o: boolean) => { if (o) el.play().catch(() => {}); else { el.pause(); el.currentTime = 0; } };
     set(on);
@@ -109,7 +126,14 @@
 
 <div class="box" bind:this={box} role="dialog" aria-modal="true" aria-label={t('page.feed')} tabindex="-1">
 <div class="feed" bind:this={root}>
-  {#each list as e, i (e.id)}
+  {#each list as s, i (s.key)}
+    {#if s.p}
+    {@const p = s.p}
+    <div class="slide" data-i={i} style="--tint:{p.photo?.color ?? 'var(--media)'}" role="group" aria-label={p.title}>
+      <FeedPost {p} near={Math.abs(i - cur) <= 2} on={live === p.id} failed={failed === p.id} onplay={() => playClip(p.id)} onfail={() => { if (live === p.id) { live = null; failed = p.id; } }} />
+    </div>
+    {:else}
+    {@const e = s.e}
     {@const st = e.my?.status}
     {@const full = e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold'}
     {@const signup = e.externalUrl ? appStartParam(e.externalUrl) : undefined}
@@ -179,6 +203,7 @@
         </button>
       </div>
     </div>
+    {/if}
   {:else}
     <p class="empty">{t('feed.empty')}</p>
   {/each}

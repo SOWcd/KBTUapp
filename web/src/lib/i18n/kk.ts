@@ -2392,6 +2392,7 @@ const kk: Dict = {
   'ed.docPages': { one: "{n} бет", other: "{n} бет" },
   'event.doc': "Регламент",
   'feed.sound': "Дыбыс",
+  'feed.noPlay': "Бейне мұнда ашылмады",
   'video.play': "Бейнені ойнату",
   'ed.photoBad': "Фото жүктелмеді",
   'event.teamOnly': "Команда үшін",
