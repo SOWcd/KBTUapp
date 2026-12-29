@@ -210,15 +210,14 @@
       if (on) { updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); dispatchEvent(new CustomEvent('kb:blocked', { detail: id })); } },
       on ? 'none' : shown.friendship, true)) p = before;
   }
-  function answered(yes: boolean) { if (p) p = { ...p, contactRequest: undefined, contactGiven: yes || undefined }; }
+  // the server's card says whether my Yes stands: a No from another screen may have come first
+  function answered() { if (p) p = { ...p, contactRequest: undefined }; reload().catch(() => {}); }
   // my Yes to their "Write" taken back: gone from the menu at once, back if the server says no
   async function stopWriting() {
     if (!p) return;
     p = { ...p, contactGiven: undefined }; haptic.tap();
-    try {
-      await takeBackContact(id);
-      if (session.me?.settings.friendsWrite) say(t('fr.writeStopAll')); // else the menu's word would promise too much
-    } catch { if (p) p = { ...p, contactGiven: true }; say(t('common.error'), 'warning_3d'); }
+    try { await takeBackContact(id); }
+    catch { if (p) p = { ...p, contactGiven: true }; say(t('common.error'), 'warning_3d'); }
   }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first
   const more = $derived.by((): MenuItem[] => {
@@ -251,7 +250,7 @@
     {:else if !me && session.me?.student}
       {@const fr = shown.friendship}
       {#if profileChecked && shown.contactRequest && fr === 'friends' && (!question || question === shown.contactRequest)}
-        {#key shown.contactRequest}<div class="question"><FriendContactQuestion id={shown.contactRequest} name={shown.name} done={answered} /></div>{/key}
+        {#key shown.contactRequest}<div class="question"><FriendContactQuestion id={shown.contactRequest} asker={id} name={shown.name} done={answered} /></div>{/key}
       {/if}
       <!-- the landing: one tap, friends (my waiting request too) -->
       {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}

@@ -201,7 +201,7 @@
     </section>
   {:else if f}
     {#each f.contactRequests ?? [] as request (request.id)}
-      <FriendContactQuestion id={request.id} name={request.person.name} />
+      <FriendContactQuestion id={request.id} asker={request.person.id} name={request.person.name} />
     {/each}
     <SearchField bind:value={q} placeholder={t('fr.search')} />
     {#if hit}

@@ -99,7 +99,7 @@
       <span class="foot"><LanyardHolo {look} no={h.no} /></span>
       <i class="lan-glint" bind:this={glint} aria-hidden="true"></i>
     </div>
-    <div class="strap lan-strap" aria-hidden="true"><span>{STRAP[look]}</span></div>
+    <div class="strap lan-strap lan-long" aria-hidden="true"><span>{STRAP[look]}</span></div>
     <div class="lan-clip" aria-hidden="true"></div>
     </div>
   </div>
@@ -129,7 +129,7 @@
   .stage { perspective: 900px; display: flex; flex-direction: column; align-items: center; padding-top: 46px; }
   /* the strap and clip as on the badge (Hero.svelte) */
   /* the strap tilts with the card too, out from under the capsule */
-  .strap { position: absolute; z-index: 1; top: -46px; left: 50%; margin-left: -13px; width: 26px; height: 46px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; overflow: hidden; }
+  .strap { --show: 46px; position: absolute; z-index: 1; left: 50%; margin-left: -13px; width: 26px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; overflow: hidden; }
 
   /* the badge's own material, seen from the back */
   .pass {

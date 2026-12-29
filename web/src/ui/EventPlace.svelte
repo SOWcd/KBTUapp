@@ -1,6 +1,6 @@
 <script lang="ts">
   // An event's place inside a line (Afisha, rows, the ticket): a tap opens the place on our map (its icon the map's, not
-  // the pin) or the venue in 2GIS. The event page's own row is EventPlaceRow.
+  // the pin) or the venue in 2GIS. The event page's own is the pill in EventHero.
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapIcon from '@lucide/svelte/icons/map';
   import VideoCall from '@lucide/svelte/icons/video';

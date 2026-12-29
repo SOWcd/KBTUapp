@@ -39,7 +39,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def contact_answer(rid: int, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
         if not isinstance(body.get("yes"), bool):
             raise ApiError("bad_input")
-        friend_contact.answer(con, v, rid, body["yes"])
+        asker = body.get("asker", 0)
+        if type(asker) is not int or not 0 <= asker < 2**63:
+            raise ApiError("bad_input")
+        friend_contact.answer(con, v, rid, body["yes"], asker)
 
     # ---- friends ----
     @api.get("/api/friends")

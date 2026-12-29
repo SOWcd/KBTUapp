@@ -62,7 +62,9 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
     await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeVisible();
     for (const key of ['fr.writeYes', 'fr.writeNo'] as const) await expect(question.getByRole('button', { name: s(key), exact: true })).toBeInViewport({ ratio: 1 });
     await save(bota, 'question');
+    const card = bota.page.waitForResponse((r) => r.url().endsWith('/api/users/2') && r.request().method() === 'GET'); // the profile again: it says the Yes stands
     await question.getByRole('button', { name: s('fr.writeYes'), exact: true }).click();
+    await card;
     await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeHidden();
     const given = async () => (await bota.api<{ contactGiven?: true }>('/api/users/2')).contactGiven;
     await expect.poll(given).toBe(true);
@@ -79,6 +81,7 @@ for (const width of [375, 320]) test.describe(`friend contact at ${width}`, () =
     const privacy = bota.page.getByRole('region', { name: s('set.privacy'), exact: true });
     await expect(privacy).toBeVisible();
     await expect(privacy.getByRole('switch', { name: s('fr.writeSetting'), exact: true })).not.toBeChecked();
+    await privacy.getByText(s('fr.writeSettingText'), { exact: true }).scrollIntoViewIfNeeded();
     await save(bota, 'settings');
   });
 });

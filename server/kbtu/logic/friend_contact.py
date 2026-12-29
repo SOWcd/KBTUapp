@@ -86,21 +86,23 @@ def contact(con, v: Viewer, uid: int) -> dict:
         signin.hold_rights(con, v.id)
         if not u["tg_username"]:
             return {"state": "unavailable"}
+        at = core.now()
         r = one(con, "SELECT status FROM friend_contacts WHERE asker_id = ? AND owner_id = ?", v.id, uid)
-        if u["friends_write"] or r and r["status"] == "yes":
-            if not one(con, "SELECT 1 FROM friend_contact_attempts WHERE user_id = ? AND owner_id = ? AND at > ?", v.id, uid, core.now() - 86400):
+        held = one(con, "SELECT at FROM friend_contact_holds WHERE asker_id = ? AND owner_id = ? AND at > ?", v.id, uid, at - HOLD)
+        today = one(con, "SELECT 1 FROM friend_contact_attempts WHERE user_id = ? AND owner_id = ? AND at > ?", v.id, uid, at - 86400)
+        said_no = held or r and r["status"] == "no"  # my No to one friend beats my Yes to all
+        if r and r["status"] == "yes" or u["friends_write"] and not said_no:
+            if not today:
                 _count(con, v.id, uid)
             return {"state": "ready", "username": u["tg_username"]}
         if r:
             return {"state": "waiting"}
         _count(con, v.id, uid)
-        at = core.now()
-        held = one(con, "SELECT at FROM friend_contact_holds WHERE asker_id = ? AND owner_id = ? AND at > ?", v.id, uid, at - HOLD)
         # Under a hold the request is kept as any other, already answered No: the count, the profile and the export tell nothing.
         rid = con.execute("""INSERT INTO friend_contacts (asker_id, owner_id, a, b, status, created_at, answered_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)""", (v.id, uid, min(v.id, uid), max(v.id, uid),
             "no" if held else "pending", at, held["at"] if held else None)).lastrowid
-        if not held:
+        if not held and not today:  # one notice per pair a day, a new friendship too: the question itself still waits in the app
             notify(con, uid, "friend_contact_ask", f"fc:{rid}", after=at + ASK_DELAY)
         return {"state": "waiting"}
 
@@ -144,12 +146,14 @@ def profile_state(con, v: Viewer, uid: int) -> dict:
         return out
 
 
-def _refuse(con, r) -> None:
-    """The last word is No: the request says so, its notices go, and the pair's hold starts (inside the caller's transaction)."""
+def _refuse(con, asker: int, owner: int) -> None:
+    """The last word is No: the pair's request says so, its notices go, and its hold starts (inside the caller's transaction)."""
     at = core.now()
-    con.execute("UPDATE friend_contacts SET status = 'no', answered_at = ? WHERE id = ?", (at, r["id"]))
-    con.execute("INSERT OR REPLACE INTO friend_contact_holds (asker_id, owner_id, at) VALUES (?, ?, ?)", (r["asker_id"], r["owner_id"], at))
-    con.execute("DELETE FROM bot_outbox WHERE kind IN (?, ?) AND ref = ?", (*NOTICES, f"fc:{r['id']}"))
+    con.execute("UPDATE friend_contacts SET status = 'no', answered_at = ? WHERE asker_id = ? AND owner_id = ?", (at, asker, owner))
+    con.execute("""INSERT OR REPLACE INTO friend_contact_holds (asker_id, owner_id, at)
+        SELECT id, ?, ? FROM users WHERE id = ? AND id != ? AND tg_id > 0""", (owner, at, asker, owner))  # a deleted account gets no new row
+    con.execute("""DELETE FROM bot_outbox WHERE kind IN (?, ?) AND ref IN
+        (SELECT 'fc:' || id FROM friend_contacts WHERE asker_id = ? AND owner_id = ?)""", (*NOTICES, asker, owner))
 
 
 def take_back(con, v: Viewer, uid: int) -> None:
@@ -159,23 +163,25 @@ def take_back(con, v: Viewer, uid: int) -> None:
         return
     with tx(con):
         require_contact_session(con, v.id)
-        if not v.staff_org and (r := one(con, "SELECT * FROM friend_contacts WHERE asker_id = ? AND owner_id = ? AND status = 'yes'", uid, v.id)):
-            _refuse(con, r)
+        if not v.staff_org and one(con, "SELECT 1 FROM friend_contacts WHERE asker_id = ? AND owner_id = ? AND status = 'yes'", uid, v.id):
+            _refuse(con, uid, v.id)
 
 
-def answer(con, v: Viewer, rid: int, yes: bool) -> None:
+def answer(con, v: Viewer, rid: int, yes: bool, asker: int = 0) -> None:
+    """`asker`: whose question the screen showed. Unfriending erases the question, and a No to it must still count."""
     need_student(v)
     if not 0 < rid < 2**63:
         return
     with tx(con):
         require_contact_session(con, v.id)
         r = one(con, "SELECT * FROM friend_contacts WHERE id = ? AND owner_id = ?", rid, v.id)
-        if not r or v.staff_org:
-            return  # stale, repeated and somebody else's answers disclose nothing and grant nothing
-        if not yes:  # also after a Yes, given here or on another device
-            if r["status"] != "no":
-                _refuse(con, r)
+        if v.staff_org:
             return
+        if not yes:  # also after a Yes, given here or on another device
+            _refuse(con, r["asker_id"] if r else asker, v.id)
+            return
+        if not r:
+            return  # stale, repeated and somebody else's answers disclose nothing and grant nothing
         if not enabled(con):
             raise ApiError("not_found")
         if r["status"] != "pending" or not _pair(con, r["asker_id"], v.id):

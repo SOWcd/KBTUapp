@@ -1,0 +1,67 @@
+name: assistant-motion
+# A push that changes the assistant's welcome or its figure (web/src/screens/assistant/Sphere.svelte, the drop it opens
+# in): the opening, the figure at rest, the first question, Back (web/e2e/assistant-motion.spec.ts, assistant-reel.spec.ts),
+# on the code before and on the branch's, the same film. Every move as pictures, one at each 40 ms of its own clock, and
+# one recording in real time, in WebKit (both themes); the frames made and what the figure's drawing costs on a 4x slower
+# CPU in Chromium (the KRI lines, in the job's summary and in pace.txt): the artifacts `assistant-motion-<rev>-<set>`;
+# base beside head is the before and after.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [web/e2e/assistant-motion.spec.ts, web/e2e/assistant-reel.spec.ts, .github/workflows/assistant-motion.yml, web/src/screens/assistant/Sphere.svelte,
+            web/src/screens/assistant/pose.ts, web/src/ui/drop.ts]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+        set: [webkit-dark, webkit-light, chromium]
+        include:
+          - { set: webkit-dark, args: '--project=webkit-375-dark -g "film|reel"' }
+          - { set: webkit-light, args: '--project=webkit-375-light -g "film|reel"' }
+          - { set: chromium, args: '--project=chromium-375-dark -g "pace "' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        # main's code under the branch's film
+        run: git checkout origin/main -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} assistant-motion assistant-reel --workers=1 --retries=1 | tee out.txt
+        timeout-minutes: 60
+        env:
+          QA_PYTHON: python
+          ASSISTANT_MOTION: 1
+      - if: always() && matrix.set == 'chromium'
+        run: mkdir -p e2e/results/motion/assistant && grep -o 'KRI {.*' out.txt | sort | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/motion/assistant/pace.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: assistant-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion/assistant
+          compression-level: 0  # PNGs are already compressed
+          retention-days: 14
+          if-no-files-found: ignore

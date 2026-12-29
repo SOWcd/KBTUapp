@@ -9,15 +9,15 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
 
-  let { id, name, done }: { id: number; name: string; done?: (yes: boolean) => void } = $props();
+  let { id, asker, name, done }: { id: number; asker: number; name: string; done?: () => void } = $props();
   const viewer = untrack(() => session.me?.id);
   let answered = $state(false);
   async function answer(yes: boolean) {
     if (answered || viewer !== session.me?.id) return;
     answered = true; haptic.tap();
     try {
-      await answerContact(id, yes);
-      if (viewer === session.me?.id) { friendsChanged(); done?.(yes); }
+      await answerContact(id, asker, yes);
+      if (viewer === session.me?.id) { friendsChanged(); done?.(); }
     }
     catch { if (viewer === session.me?.id) { answered = false; say(t('common.error'), 'warning_3d'); } }
   }

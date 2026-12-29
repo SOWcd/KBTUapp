@@ -137,7 +137,7 @@
   </div>
   {#if !backOnly}
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass bar-body top-glass shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
+  <div class="glass glass-calm bar-body top-glass shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill bar-body top-glass side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
     disabled={one?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={one ? one.haspopup : 'menu'} aria-expanded={one ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
@@ -205,30 +205,31 @@
   .catch { position: fixed; inset: 0; pointer-events: auto; }
   .shelf { position: absolute; right: var(--side); top: 2px; width: var(--more); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
-  .shelf.open { width: 192px; height: calc(var(--rows) * 80px + 12px); /* a row of tiles 76 + 4, the shelf's 8 round them */ transform: translateY(42px); opacity: 1; pointer-events: auto;
+  .shelf.open { width: 208px; height: calc(var(--rows) * 80px + 12px); /* two tiles of 94 and their 4, a row 76 + 4, the shelf's 8 round them */ transform: translateY(42px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
   /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
-  .grid { position: absolute; top: 44px; right: var(--side); width: 192px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
+  .grid { position: absolute; top: 44px; right: var(--side); width: 208px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
   .grid.open { pointer-events: auto; }
   /* the screen's action holds the pill: the dots draw into its middle and fade (the pill's centre in the grid's box) */
-  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--more) / 2) -25px;
+  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(208px - var(--more) / 2) -25px;
     transition: transform 220ms var(--ease-in), opacity 140ms var(--ease-in); }
   .act { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-  .tile { position: absolute; left: 8px; top: 8px; width: 86px; height: 76px; padding-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  /* 94 wide, 4 of it each side kept clear: the longest name (the anthem's, in Kazakh) stands 12 px inside the glass, never at its edge */
+  .tile { position: absolute; left: 8px; top: 8px; width: 94px; height: 76px; padding: 8px 4px 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
     color: var(--text); transform-origin: 50% 28px; transform: translate(var(--x), var(--y)) scale(.125);
-    --x: calc(136.5px - var(--more) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
-  .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--more) / 2); }
+    --x: calc(148.5px - var(--more) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
+  .tile:nth-child(even) { left: 106px; --x: calc(59.5px - var(--more) / 2); }
   .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
   .handingOff :is(.shelf, .tile) { transition: none; }
   /* three tiles (no map here): the third under the middle of the two, its dot too */
-  .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--more) / 2); }
+  .tile:nth-child(3):last-child { left: 57px; --x: calc(104px - var(--more) / 2); }
   /* a third row (Games beside the map): closed, its tiles hide in the second row's dots, so the pill keeps its four */
   .tile:nth-child(n + 5) { top: 168px; --y: -216.5px; }
-  .tile:nth-child(5):last-child { left: 53px; --x: calc(91.5px - var(--more) / 2); }
+  .tile:nth-child(5):last-child { left: 57px; --x: calc(99.5px - var(--more) / 2); }
   .cnt { position: absolute; z-index: 1; top: -5px; right: -5px; pointer-events: none; } /* over the glass's own sheen */
   .n { position: absolute; top: -4px; right: -8px; }
   .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }
@@ -246,7 +247,7 @@
   .open .chip :global(svg), .open .lb, .open .n { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
   .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
   .open .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
-  .lb { max-width: calc(100% + 8px); /* the longest name (the anthem's, in Kazakh) takes the tiles' gap */ font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .face { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--pill); height: 100%; padding-inline: 6px;
     color: inherit; font: inherit; letter-spacing: inherit; transition: opacity 160ms var(--ease); }

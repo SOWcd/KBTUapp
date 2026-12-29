@@ -37,8 +37,8 @@ def write(c, uid, tg=31):
     return c.post(f"/api/friends/{uid}/contact", headers=tma(tg))
 
 
-def answer(c, rid, yes=True, tg=32):
-    return c.post(f"/api/friends/contact/{rid}/answer", headers=tma(tg), json={"yes": yes})
+def answer(c, rid, yes=True, tg=32, **more):
+    return c.post(f"/api/friends/contact/{rid}/answer", headers=tma(tg), json={"yes": yes, **more})
 
 
 def request_id(con):
@@ -277,6 +277,8 @@ def test_microsoft_joined_session_cannot_share_or_open_telegram_contacts(pair, c
     web = {"X-KBTU": "1", "Origin": f"https://{cfg.domain}"}
     assert c.post(f"/api/friends/{a}/contact", headers=web).status_code == 403
     assert c.patch("/api/me", headers=web, json={"friendsWrite": True}).status_code == 403
+    con.execute("UPDATE users SET friends_write = 1 WHERE id = ?", (b,))
+    assert c.patch("/api/me", headers=web, json={"friendsWrite": False}).json()["settings"]["friendsWrite"] is False  # off, from any session
     assert c.post(f"/api/friends/contact/{rid}/answer", headers=web, json={"yes": True}).status_code == 403
     assert c.get("/api/friends/contact/export", headers=web).status_code == 403
     assert c.get(f"/api/users/{a}", headers=web).json().get("contactRequest") is None
@@ -426,6 +428,8 @@ def test_a_no_holds_30_days_across_a_new_friendship_and_the_asker_cannot_tell(pa
     write(c, b)
     answer(c, request_id(con), False)
     write(c, stranger)  # never answered
+    at = logic.core.now()
+    set_clock(monkeypatch, lambda: at + 86401)  # past the pair's one notice a day
     for uid in (b, stranger):
         assert c.delete(f"/api/friends/{uid}", headers=tma(31)).status_code == 204
         _befriend(con, a, uid)
@@ -438,7 +442,6 @@ def test_a_no_holds_30_days_across_a_new_friendship_and_the_asker_cannot_tell(pa
     states = [{k: v for k, v in c.get(f"/api/users/{uid}", headers=tma(31)).json().items() if k.startswith("contact")} for uid in (b, stranger)]
     assert states == [{}, {}]
     assert [h["asker_id"] for h in c.get("/api/friends/contact/export", headers=tma(32)).json()["holds"]] == [a]
-    at = logic.core.now()
     set_clock(monkeypatch, lambda: at + contact.HOLD - 60)
     contact.sweep(con)
     assert con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
@@ -449,6 +452,68 @@ def test_a_no_holds_30_days_across_a_new_friendship_and_the_asker_cannot_tell(pa
     _befriend(con, a, b)
     write(c, b)
     assert con.execute("SELECT status FROM friend_contacts").fetchone()[0] == "pending"  # may ask again
+
+
+def test_a_no_to_one_friend_beats_a_yes_to_all(pair, con):
+    c, _, a, b, stranger = pair
+    _befriend(con, b, stranger)
+    write(c, b)
+    assert c.patch("/api/me", headers=tma(32), json={"friendsWrite": True}).is_success
+    assert write(c, b).json()["state"] == "ready"
+    seen = c.get("/api/friends/contact/export", headers=tma(31)).json()
+    assert answer(c, request_id(con), False).status_code == 204
+    assert write(c, b).json() == {"state": "waiting"}
+    assert c.get("/api/friends/contact/export", headers=tma(31)).json() == seen
+    assert write(c, b, 33).json()["state"] == "ready"  # everybody else as before
+    assert c.delete(f"/api/friends/{b}", headers=tma(31)).status_code == 204
+    _befriend(con, a, b)
+    assert write(c, b).json() == {"state": "waiting"}  # the hold, with no request of this friendship yet
+    assert notices(con) == [] and c.get("/api/friends", headers=tma(32)).json()["contactRequests"] == []
+
+
+def test_one_notice_per_pair_a_day_across_a_new_friendship(pair, con, monkeypatch):
+    c, _, a, b, _ = pair
+    at = logic.core.now()
+
+    def again():
+        assert c.delete(f"/api/friends/{b}", headers=tma(31)).status_code == 204  # its notice goes with it
+        _befriend(con, a, b)
+        assert write(c, b).json() == {"state": "waiting"}
+        assert [q["id"] for q in c.get("/api/friends", headers=tma(32)).json()["contactRequests"]] == [request_id(con)]
+        return notices(con)
+
+    write(c, b)
+    assert notices(con) == ["friend_contact_ask"]
+    assert again() == []
+    set_clock(monkeypatch, lambda: at + 86000)
+    assert again() == []
+    set_clock(monkeypatch, lambda: at + 86000 + 86401)
+    assert again() == ["friend_contact_ask"]
+
+
+@pytest.mark.parametrize("asked_again", [False, True])
+def test_a_no_on_an_older_open_question_starts_the_hold(pair, con, asked_again):
+    c, _, a, b, _ = pair
+    write(c, b)
+    old = request_id(con)
+    assert c.delete(f"/api/friends/{b}", headers=tma(31)).status_code == 204
+    if asked_again:
+        _befriend(con, a, b)
+        write(c, b)
+    for bad in ("1", True, -1, 2**63):
+        assert answer(c, old, False, asker=bad).status_code == 400
+    assert answer(c, old, True, asker=a).status_code == 204  # a Yes to an erased question grants nothing
+    assert not con.execute("SELECT 1 FROM friend_contacts WHERE status = 'yes'").fetchone()
+    for nobody in (b, 10**9):
+        assert answer(c, old, False, asker=nobody).status_code == 204
+    assert not con.execute("SELECT 1 FROM friend_contact_holds").fetchone()
+    assert answer(c, old, False, asker=a).status_code == 204
+    assert [tuple(h) for h in con.execute("SELECT asker_id, owner_id FROM friend_contact_holds")] == [(a, b)]
+    if not asked_again:
+        _befriend(con, a, b)
+    assert write(c, b).json() == {"state": "waiting"}
+    assert con.execute("SELECT status FROM friend_contacts").fetchone()[0] == "no" and notices(con) == []
+    assert c.get("/api/friends", headers=tma(32)).json()["contactRequests"] == []
 
 
 @pytest.mark.parametrize("tg", [31, 32])

@@ -253,7 +253,7 @@
       {@const lg = me.logins}
       <div data-unit class="sec">
         <!-- bot messages come through Telegram alone: said under the group while it isn't linked -->
-        <Group caption={lg ? t('logins.title') : t('set.account')} footnote={lg && !lg.telegram ? t('logins.tgWhy') : undefined}>
+        <Group small caption={lg ? t('logins.title') : t('set.account')} footnote={lg && !lg.telegram ? t('logins.tgWhy') : undefined}>
           {#if !lg || lg.telegram}<Row icon={Send} title={t('logins.tg')} value={lg || !me.tg.username ? t('logins.linked') : `@${me.tg.username}`} />
           {:else}<Row icon={Send} title={t('logins.linkTg')} tone="action" disabled={linking} onclick={() => void linkTelegram()} />{/if}
           {#if lg?.apple}<Row icon={KeyRound} title={t('logins.appleName')} value={t('logins.linked')}
