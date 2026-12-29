@@ -72,10 +72,15 @@ test("the map's menu and keypad at large text: names and the hint whole", async 
   await expect(page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await large(page);
   await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  const tiles = page.locator('.menu.tiles .tile');
-  await expect(tiles.last()).toBeVisible();
+  const menu = page.locator('.menu.choices');
+  await expect(menu.getByRole('group', { name: tr('map.versionsTitle'), exact: true })).toBeVisible();
   await take(page, info, 'map-menu');
-  expect.soft(await tiles.evaluateAll((all) => all.filter((x) => { const l = x.querySelector('.lb')!; return l.scrollWidth > l.clientWidth || l.getBoundingClientRect().bottom > x.getBoundingClientRect().bottom + 1; }).map((x) => x.textContent!.trim()))).toEqual([]);
+  const controls = menu.locator('.choice, .option');
+  expect.soft(await controls.evaluateAll((all) => all.filter((x) => { const l = x.querySelector('.lb')!; return l.scrollWidth > l.clientWidth || l.getBoundingClientRect().bottom > x.getBoundingClientRect().bottom + 1; }).map((x) => x.textContent!.trim()))).toEqual([]);
+  for (const control of await controls.all()) {
+    await control.scrollIntoViewIfNeeded();
+    await expect.soft(control).toBeInViewport({ ratio: 0.99 });
+  }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: tr('map.find') }).click();
   const hint = page.locator('.hint');

@@ -21,7 +21,7 @@ const floors = (page: Page) => page.getByRole('group', { name: tr('map.floors') 
 const boxes = (page: Page, sel: string) => page.locator(sel).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }));
 async function menu(page: Page) {
   await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(page.locator('.menu.tiles')).toBeVisible();
+  await expect(page.locator('.menu.choices')).toBeVisible();
   await page.waitForTimeout(600); // it has grown to its size
 }
 
@@ -45,20 +45,26 @@ test('any map to any other: the same place, size and floor, no empty frame', asy
     requestAnimationFrame(look);
   });
 
-  let tiles: string[] | undefined;
+  let rows: string[] | undefined;
   const bar = await boxes(page, '.side .rail button');
   const round = async (name: string, floor: number) => {
     const was = await building(page, 'kbtu');
     for (const [from, to] of ALL) {
       await menu(page);
-      const items = page.locator('.menu.tiles .tile'), now = await boxes(page, '.menu.tiles .tile');
-      expect(now, 'five tiles, always in the same places').toEqual(tiles ??= now);
-      expect(now).toHaveLength(5);
-      await expect(items.nth(2)).toHaveText(tr('map.ver.kbtu'));
-      await expect(items.nth(3)).toHaveText(tr('map.ver.main'));
-      await expect(items.nth(4)).toHaveText(tr('map.ver.old'));
+      const panel = page.locator('.menu.choices');
+      const items = panel.getByRole('menuitemradio'), now = await boxes(page, '.menu.choices .choice');
+      expect(now, 'three versions of one map, always in the same places').toEqual(rows ??= now);
+      expect(now).toHaveLength(3);
+      await expect(panel.getByRole('group', { name: tr('map.versionsTitle'), exact: true })).toBeVisible();
+      await expect(panel.getByRole('menuitemcheckbox')).toHaveCount(2);
+      for (const [i, version] of (['kbtu', 'main', 'old'] as const).entries()) {
+        await expect(items.nth(i)).toHaveAccessibleName(tr(`map.ver.${version}`));
+        await expect(items.nth(i).locator('img')).toHaveAttribute('src', /\/f1\//);
+      }
+      await expect(panel.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(1);
       await expect(page.getByRole('menuitemradio', { name: tr(`map.ver.${from}`), exact: true })).toHaveAttribute('aria-checked', 'true');
-      await (from === 'old' ? expect(items.nth(1)).toBeDisabled() : expect(items.nth(1)).toBeEnabled()); // free now
+      const free = panel.getByRole('menuitemcheckbox', { name: tr('map.freeNow'), exact: true });
+      await (from === 'old' ? expect(free).toBeDisabled() : expect(free).toBeEnabled());
       await page.getByRole('menuitemradio', { name: tr(`map.ver.${to}`), exact: true }).click();
       await page.waitForTimeout(1200);
       const is = await building(page, to);

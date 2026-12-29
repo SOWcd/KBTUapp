@@ -82,13 +82,14 @@ export const inArea = (l: number[], u: number, v: number): boolean => {
 };
 
 /** plate: on a plate of the paper's colour (Uni-Q's numbers over their tiny printed ones: screens/map/versions.ts) */
-export type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate?: boolean };
+export type Label = { u: number; v: number; t: string; s: number; turn: number; left: boolean; tier: number; color: string; halo: string; space: number; alpha: number; rank: number; plate?: boolean; landmark?: boolean };
+export const GROUND = ['#dce0ea', '#0a0b10'];
 export const INK = ['#1c1c1e', '#e5e5ea'];
 
 // ---- a room number of our maps: one size for every room, a quiet ink, drawn only once it stands inside its room ----
 /** its size on screen (px) by the plan's width (px): NUM[0] on the smallest phone's opening view (a plan NUM_W[0] wide),
  *  growing to NUM[1] at NUM_W[1] and held from there on; [light, dark] inks, AA on a room's fill and quieter than names */
-export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#565d72', '#b4bacb'];
+export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#353c4e', '#d4d9e4'];
 /** the plan's widths at which more numbers come in, from the smallest phone's plans to the closest zooms */
 export const STEPS = [320, 368, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000, 3800, 5000];
 export const NUM_TIER = 10; // a number's tier: NUM_TIER + its step (a layer a step: CampusMap's mapLayers.ts)
@@ -164,21 +165,22 @@ export function labelsOf(floor: number, dark: boolean, word: (key: string) => st
   const d = dark ? 1 : 0, rank = (room: string) => (room === sought ? -1 : rankOf(room));
   const bx = drawn.boxes[floor] ?? [], shut = drawn.paper ? [] : zonesOn(floor);
   const names: Label[] = shut.map(({ key, box: [u0, v0, u1, v1] }) => {
-    // a zone's name spans its block, along the longer side
-    const t = word(key), w = (u1 - u0) * 1000, h = (v1 - v0) * 1000, tall = h > w, space = 0.3;
-    return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, t, s: Math.min((0.8 * Math.max(w, h)) / ems(t, space), 0.6 * Math.min(w, h)), turn: tall ? -90 : 0, left: false, tier: 3,
-      color: NUM_INK[d], halo: '', space, alpha: 0.6, rank: 50 };
+    // A staff zone stays labelled along its longer side, at the scale of a place name.
+    const t = word(key), w = (u1 - u0) * 1000, h = (v1 - v0) * 1000, tall = h > w, space = 0.08;
+    return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, t, s: Math.min(26, (0.8 * Math.max(w, h)) / ems(t, space), 0.6 * Math.min(w, h)), turn: tall ? -90 : 0, left: false, tier: 3,
+      color: NUM_INK[d], halo: '', space, alpha: 1, rank: 50 };
   });
   return [...names, ...(drawn.rows[floor] ?? []).flatMap((r, i): Label[] => {
     if (r[7] === 3) return []; // an area's name printed on the plan: the zones name their blocks now
     const room = isRoom(r, floor), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
+    const landmark = !drawn.paper && !r[5] && /^(amph|yard|garden|entrance)$/.test(r[3]); // a turned one stands at the screen's edge, cut in the opening view
     const [s, t] = sized(r[3] ? word(r[3]) : r[2].replace(/ street$/i, ''), bx[i], r[4], r[6] === 1, r[12]); // a street is its name alone, as the kmap.st* words are
     const mine = room && roomName(r) === sought;
     if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];
     const step = room && !mine ? stepOf(s) : 0;
     if (step < 0) return [];
-    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + step : small ? Math.max(1, r[7]) : r[7],
-      color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || drawn.paper?.[d] || '',
+    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + step : landmark ? 0 : small ? Math.max(1, r[7]) : r[7], landmark,
+      color: room || street ? NUM_INK[d] : drawn.paper ? (r[8 + d] as string) || INK[d] : INK[d], halo: (r[10 + d] as string) || drawn.paper?.[d] || '',
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1 }];
   })];
 }

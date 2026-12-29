@@ -180,6 +180,7 @@ Every control has a 44×44 hit area.
 | A field | `ui/Field`, `ui/DateField` | `--field` with `--field-rim`: a quiet fill in the dark, white with a hair edge in the light (grey on the grey ground looks switched off) |
 | A sheet | `ui/Sheet` | Solid; its one action floats in a glass island (`.island.glass`) |
 | A menu | `ui/Menu` (`ui/menu.ts`) | Glass; grows from what was tapped. More than 7 items: a sheet |
+| Preview choices in a menu | `ui/MenuChoices` | One labelled group of preview radio rows, then independent switches; quiet fills inside Menu's glass or the web bar's existing shelf. Words wrap; the viewport scrolls at enlarged text. |
 | A question | `ui/Ask` | The glass alert; every destructive action asks here |
 | A toast | `ui/Toast` | A glass pill |
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
