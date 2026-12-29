@@ -123,8 +123,8 @@ opacity catches up fast, and they leave quicker than they came.
   springs back. Let go well off the bar: nothing is chosen.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
-- **Door** (`lib/state/sheets` `irisOpen`, `irisShut`): a screen opened from a round control or picked in the app's menu (the map, the Feed, the
-  Gallery, the News, Games, the anthem) swells out of that button whole, as the menu itself does, solid by the time it
+- **Door** (`lib/state/sheets` `irisOpen`, `irisShut`): a screen opened from a round control or picked in the app's menu (the map, Games, the
+  News, the Feed, the anthem) swells out of that button whole, as the menu itself does, solid by the time it
   is half open, a ripple of light crossing it; Back folds it into the button, which catches it (Back mid-way: the same
   frames backwards; a pull or an edge swipe keeps the finger's way). One transform and one opacity, never a clip-path.
   Reduced motion and power saving: a 120 ms fade.
@@ -185,7 +185,7 @@ Every control has a 44×44 hit area.
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
 | **It failed** | `ui/EmptyState onretry` | The same line saying why, and "Try again" |
 | **Loading** | `ui/Skeleton` | Grey blocks in the shape of what is coming (`rows`, `cards`, `lines`) that breathe slowly, still under power saving. Only where the store has nothing yet: a page never waits for data the app already holds. No spinner on a page; a spinner only inside a button (`loading`) |
-| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
+| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout and opening; its places are the one list of `ui/placeList.ts` (most used first, five at most), the same in every menu. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
 
 ## 11. Layout
 - The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height

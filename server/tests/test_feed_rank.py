@@ -1,4 +1,4 @@
-"""Forum order (the newest first) and Chief activist through their HTTP entry points."""
+"""Forum order within one eligibility group and Chief activist through their HTTP entry points."""
 import httpx
 
 from kbtu import app as server, db, logic
@@ -38,7 +38,7 @@ def test_feed_snapshot_survives_changes_and_rechecks_visibility(env, monkeypatch
     assert c.get(path, headers=tma(3), params={"cursor": cursor}).status_code == 404
     con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, ?), (1, ?)", (reader, stranger))
     con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = 5")
-    con.execute("INSERT INTO fchan_posts (id, user_id, status, body, tg_msg, created_at) VALUES (8, ?, 'live', 'New post', 8, ?)", (author, now))
+    con.execute("INSERT INTO fchan_posts (id, user_id, status, body, tg_msg, created_at, posted_at) VALUES (8, ?, 'live', 'New post', 8, ?, ?)", (author, now, now))
     page = c.get(path, headers=tma(1), params={"cursor": cursor}).json()
     assert [p["id"] for p in page["posts"]] == [4, 3]
     tail = c.get(path, headers=tma(1), params={"cursor": page["cursor"]}).json()

@@ -3,6 +3,7 @@
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
+import type { ChannelFeedPost } from '../src/lib/api';
 import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -48,6 +49,120 @@ async function openPost(p: Page, text: string) {
   return thread;
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
+
+test('an old lifted row does not mark newer posts below the viewport as seen', async ({ page, qa, open }) => {
+  let seen = 100;
+  const marked: number[] = [];
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      marked.push(msg); seen = Math.max(seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: { seq: 1, posts: [], gone: [], topics: {}, latest: 200 } }));
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    const res = await route.fetch(), feed = await res.json() as { posts: ChannelFeedPost[] };
+    const post = (id: number): ChannelFeedPost => ({ ...feed.posts[0], id, msg: id, status: 'live', mine: false,
+      body: `Synthetic post ${id}`, anon: false, topic: null, comments: id === 101 ? 0 : 1, photos: [], poll: undefined, help: undefined });
+    await route.fulfill({ json: { posts: [post(101), post(200), post(99)], cursor: null } });
+  });
+  const ali = await openAli(page, qa, open);
+  await expect.poll(() => page.locator('[data-compose]').count()).toBe(0);
+  expect(marked).toEqual([]); // prefetch does not read anything
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => marked.includes(101)).toBe(true);
+  expect(marked).not.toContain(200);
+  await expect(page.locator('.read + [data-post]')).toHaveAttribute('data-post', '99');
+  await page.locator('[data-post="200"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => marked.includes(200)).toBe(true);
+  await ali.look('newer publication below lifted row');
+});
+
+/** Controlled publications, with the real browser deciding which rows enter the viewport. */
+const readPost = (id: number, body = `Read check ${id}`): ChannelFeedPost => ({
+  id, msg: id, body, status: 'live', at: Math.floor(Date.now() / 1000) - 3600, mine: false, anon: false,
+  nick: null, sign: 'Synthetic student', person: null, comments: 1, thread: null, faces: [], reactions: [],
+  hearts: 0, hearted: false, hot: false, photos: [],
+});
+async function readVisits(page: Page) {
+  const state = { seen: 100, marked: [] as number[], news: [] as ChannelFeedPost[] };
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      state.marked.push(msg); state.seen = Math.max(state.seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen: state.seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: {
+    seq: 1, posts: state.news.splice(0), gone: [], topics: {}, latest: 200,
+  } }));
+  return state;
+}
+
+test('rows arriving after the reader opens are marked without another redraw or scroll', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    await landed;
+    await route.fulfill({ json: { posts: [readPost(101), readPost(200)], cursor: null } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect(page.locator('.tab.on .sk').first()).toBeVisible();
+  expect(visits.marked).toEqual([]);
+  land();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('a row added by paging is read when it enters the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('cursor')) {
+      await landed;
+      await route.fulfill({ json: { posts: [readPost(150, 'Keep paged row')], cursor: null } });
+    } else await route.fulfill({ json: { posts: [readPost(101, 'Keep lifted row'), readPost(200)], cursor: 'next' } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  // Search leaves the newer row unread, so the paged row must advance the watermark itself.
+  await page.locator('.tab.on .page.scroll').evaluate((el) => { el.scrollTop = 0; });
+  await page.getByRole('searchbox', { name: s('fc.search'), exact: true }).fill('Keep');
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  await page.locator('.tab.on .more').scrollIntoViewIfNeeded();
+  land();
+  await page.locator('[data-post="150"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => visits.marked.includes(150)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('the new-post pill admits a row that is then read in the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let posts = [readPost(101), readPost(99), readPost(98)];
+  await page.route('**/api/forum-posts/feed/page*', (route) => route.fulfill({ json: { posts, cursor: null } }));
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  await page.locator('[data-post="98"]').scrollIntoViewIfNeeded();
+  const incoming = readPost(200);
+  posts = [incoming, ...posts];
+  visits.news.push(incoming);
+  const pill = page.locator('.tab.on .pill button');
+  await expect(pill).toBeVisible();
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  expect(visits.marked).not.toContain(200);
+  await pill.click();
+  await expect.poll(() => visits.marked.includes(200)).toBe(true);
+});
 
 /** a small picture drawn in the page, as a file the phone's picker would hand over */
 async function picture(p: Page) {

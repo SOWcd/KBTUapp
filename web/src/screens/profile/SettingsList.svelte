@@ -12,11 +12,11 @@
   // Settings under my lanyard (Me's gear or my photo; Me runs the way in and out, this is the list). The phone's own
   // way (like Apple's): a short label, its value in grey, an end mark: › a page or a sheet, ⇅ a menu at
   // the row, ↗ out of the app, an accent label with no mark does it now. No subtitles; few words.
-  // Language and theme are picked in place at the top; what is done once a year sits a page deeper (SettingsSheet). Sections
-  // (each a unit Me animates, [data-unit]): language and theme; me (Notifications, Privacy, About me, the lanyard: its
-  // editor opens here in place, under the badge: `editing`, Me runs it); power and the home screen; my events in
-  // the phone's calendar (my timetable is Profile's own row, updated and deleted in its sheet); about (the web app's
-  // share / reload / open in Telegram are on About's page); the account: the sign-ins and signing out.
+  // Sections (each a unit Me animates, [data-unit]): what is changed most, first: Notifications, then language and theme,
+  // picked in place; me (Privacy, About me, the lanyard: its editor opens here in place, under the badge: `editing`, Me
+  // runs it); power and the home screen; my events in the phone's calendar (my timetable is Profile's own row, updated
+  // and deleted in its sheet); the app: About (the web app's share / reload / open in Telegram are there), feedback, who
+  // made it, the big screen, donating (Profile is about me); the account: the sign-ins and signing out.
   import User from '@lucide/svelte/icons/user';
   import Languages from '@lucide/svelte/icons/languages';
   import Bell from '@lucide/svelte/icons/bell';
@@ -28,6 +28,9 @@
   import Info from '@lucide/svelte/icons/info';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import LogOut from '@lucide/svelte/icons/log-out';
+  import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
+  import UsersRound from '@lucide/svelte/icons/users-round';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Send from '@lucide/svelte/icons/send';
   import KeyRound from '@lucide/svelte/icons/key-round';
@@ -42,6 +45,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, i18n, setLang, loadLang, LANGS, LANG_FULL, type Lang } from '../../lib/i18n/index.svelte';
   import { theme, chooseTheme, reveal, type Theme } from '../../lib/state/theme.svelte';
+  import { may } from '../../lib/perms';
   import { power, setPowerMode, POWER_MODES } from '../../lib/state/power.svelte';
   import { haptic, openLink, on } from '../../lib/tg';
   import Segmented from '../../ui/Segmented.svelte';
@@ -188,7 +192,7 @@
 </script>
 
 {#snippet picks()}
-  <!-- language and theme, picked in place. Set once and left (owner, Dec 23): below what a student comes for; first for a guest -->
+  <!-- language and theme, picked in place, right after a student's notifications; first for a guest -->
   <div data-unit class="sec">
     <div class="card">
       <div class="pk"><span class="pl"><span class="pi"><Languages size={20} strokeWidth={2} /></span>{t('me.guestLang')}</span>
@@ -203,12 +207,12 @@
   {#if me?.student && editing}
     <div data-unit class="sec look"><LookPage {part} /></div>
   {:else}
-    {#if !me?.student}<div class="spacer"></div>{/if}
-    {#if !me?.student}{@render picks()}{/if}
+    {#if me?.student}<div data-unit class="sec"><Group><Row icon={Bell} title={t('me.notifications')} value={bellsText} accessory="chevron" onclick={() => go('notify')} /></Group></div>
+    {:else}<div class="spacer"></div>{/if}
+    {@render picks()}
     {#if me?.student || hasPrivacy}
       <div data-unit class="sec">
         <Group>
-          {#if me?.student}<Row icon={Bell} title={t('me.notifications')} value={bellsText} accessory="chevron" onclick={() => go('notify')} />{/if}
           {#if hasPrivacy}<Row icon={Lock} title={t('set.privacy')} accessory="chevron" onclick={() => go('privacy')} />{/if}
           {#if me?.student}<Row icon={User} title={t('set.aboutMe')} value={[me.student.firstName, me.student.lastName].filter(Boolean).join(' ')} accessory="chevron" onclick={() => go('me')} />{/if}
           {#if me?.student && onlanyard}<Row icon={IdCard} title={t('look.lanyard')} value={wornName} accessory="chevron" onclick={() => { haptic.tap(); onlanyard?.(); }} />{/if}
@@ -232,10 +236,14 @@
         </Group>
       </div>
     {/if}
-    {#if me?.student}{@render picks()}{/if}
     <div data-unit class="sec">
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
+        <Row icon={MessageCircleWarning} title={t('fb.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
+        <Row icon={UsersRound} title={t('cr.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.credits(); }} />
+        <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
+             session is open: server account.me) -->
+        {#if me?.bigScreen === 'pair' && !me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
         <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
         {#if me && !me.demo && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
       </Group>

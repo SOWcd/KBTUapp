@@ -14,7 +14,7 @@ from .core import one
 
 FLAG = "forum_answers"  # meta: exactly 'on', only after the owner's preview
 KIND = "fch_answer"
-WAIT, AGE, HISTORY = 4 * 3600, 2 * 86400, 30 * 86400
+WAIT, AGE, HISTORY = 2 * 3600, 2 * 86400, 30 * 86400
 READERS, DAILY = 3, 6  # lifetime recipients per post; reservations across the whole forum in a rolling day
 PLUS_WAIT, PLUS_READERS = 3 * 3600, 5
 
