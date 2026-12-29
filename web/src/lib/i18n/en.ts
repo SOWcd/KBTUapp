@@ -335,7 +335,6 @@ const en: Dict = {
   'help.send': "Send",
   'help.sent': "Thank you! The creator will write to you",
   'fb.title': "What's wrong?",
-  'fb.rowSub': "can be anonymous",
   'fb.text': "Tell us what you dislike or what gets in the way. You can write anonymously here, or under your name in Telegram.",
   'fb.label': "Anonymously",
   'fb.ph': "What would you change?",
