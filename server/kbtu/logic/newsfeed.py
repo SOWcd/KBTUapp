@@ -96,7 +96,11 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
         else:
             raise ApiError("bad_input")
     if scope == "all":  # News: a wider window, ranked, so a good older video is not buried under a busy channel
-        return post_shapes(con, v, rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100])
+        top = rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100]
+        # then the newest videos that did not get in: the Feed stands them between the events (web lib/feedMix.ts)
+        more = rows(con, sql + f""" AND id IN (SELECT post_id FROM yt_videos UNION ALL SELECT post_id FROM tt_videos)
+            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
+        return post_shapes(con, v, top + rank(con, v, more))
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
 
 
@@ -106,6 +110,7 @@ def get_post(con, v: Viewer, pid: int) -> dict:
 
 
 RANK_POOL = 400  # the newest posts News ranks; the top 100 are sent
+MORE_VIDEOS = 20  # older videos sent after them
 
 
 def rank(con, v: Viewer, found: list) -> list:

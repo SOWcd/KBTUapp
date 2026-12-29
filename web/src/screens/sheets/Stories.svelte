@@ -112,6 +112,7 @@
   function drop(q: Post) {
     g.items.splice(g.items.findIndex((s) => s.post === q), 1);
     if (data.news) data.news = { casts: data.news.casts.filter((x) => x.id !== q.id), posts: data.news.posts.filter((x) => x.id !== q.id) };
+    data.posts = data.posts.filter((x) => x.id !== q.id); // the News and the Feed
     data.castings = data.castings.filter((x) => x.id !== q.id);
     if (!g.items.length) { groups.splice(gi, 1); if (!groups.length) { close(overlay.id); return; } gi = Math.min(gi, groups.length - 1); pi = 0; return; }
     pi = Math.min(pi, g.items.length - 1);
