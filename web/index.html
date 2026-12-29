@@ -152,10 +152,9 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 /* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
    the same mark in the same place) lies over the boot screen and fades out evenly in 0.3 s, by opacity alone, and only then do
    the legend and the arcs come up. It stands for 0.1 s first: the clock starts before the heavy first frame is on the
-   screen, and the fade lost its beginning. It runs from the
-   page's first style on, with no delay (the waits are inside the keyframes), and must stay so: WebKit needs the main thread
-   to give an animation to the compositor, and one that a delay, a pause or a script let start while the bundle held that
-   thread came as one step of the whole screen (e2e/launch-fade.spec.ts).
+   screen, and the fade lost its beginning. It runs from the page's first style on, with no delay (the waits are inside the
+   keyframes), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one that a delay,
+   a pause or a script let start while the bundle held that thread came as one step of the whole screen (launch-fade.spec.ts).
    The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
    under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
    With less motion the app's ground is there at once. */
