@@ -347,21 +347,17 @@
   :global(.sheet[data-anthem] > .foot) { z-index: auto; }
   div.aura { position: fixed; inset: var(--head-bottom) 0 0; z-index: -1; overflow: hidden; pointer-events: none;
     -webkit-mask-image: linear-gradient(transparent, black 100px); mask-image: linear-gradient(transparent, black 100px); }
-  .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.55; will-change: transform;
-    background: radial-gradient(closest-side, rgb(255 255 255 / 0.4), transparent); animation: drift 26s ease-in-out infinite alternate; transition: opacity 2.4s var(--ease); }
+  .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.22; will-change: transform;
+    background: radial-gradient(closest-side, white, transparent); animation: drift 26s ease-in-out infinite alternate; transition: opacity 2.4s var(--ease); }
   .aura i:nth-child(1) { left: -55%; top: -25%; }
   .aura i:nth-child(2) { right: -60%; top: 10%; animation-duration: 31s; animation-delay: -9s; }
-  .aura i:nth-child(3) { left: -35%; bottom: -45%; opacity: calc(0.14 + 0.3 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
+  .aura i:nth-child(3) { left: -35%; bottom: -45%; opacity: calc(0.06 + 0.12 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
   .aura i:nth-child(4) { right: -45%; bottom: -30%; opacity: 0; animation-duration: 29s; animation-delay: -5s; }
-  .aura.en i:nth-child(4) { opacity: 0.32; }
-  .aura.ru i:nth-child(3) { opacity: 0.5; }
+  .aura.en i:nth-child(4) { opacity: 0.13; }
+  .aura.ru i:nth-child(3) { opacity: 0.2; }
   .aura::after { content: ''; position: absolute; inset: 0; opacity: 0.07;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
   @keyframes drift { 33% { transform: translate(18vw, 10vh) scale(1.15); } 66% { transform: translate(-8vw, 22vh) scale(0.9); } 100% { transform: translate(10vw, -6vh) scale(1.05); } }
-  :global(html[data-theme='light']) .aura i { opacity: 0.6; }
-  :global(html[data-theme='light']) .aura i:nth-child(3) { opacity: calc(0.18 + 0.3 * var(--prog, 0)); }
-  :global(html[data-theme='light']) .aura i:nth-child(4) { opacity: 0; }
-  :global(html[data-theme='light']) .aura.en i:nth-child(4) { opacity: 0.4; }
   :global(html[data-theme='light']) .aura::after { opacity: 0.05; }
   .aura.asleep i { animation-play-state: paused; transition: none; }
   .aura:not(.en) i:nth-child(4) { animation-play-state: paused; }
@@ -486,7 +482,7 @@
      changes language; only the word fades in. Solid paint under it keeps passing lyrics out of its letters. */
   div.chiprow { position: fixed; top: var(--anthem-top); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
   .chip { display: flex; align-items: center; width: 128px; height: 40px; padding: 0 14px 0 52px; border-radius: var(--r-full);
-    background: var(--glass-solid); box-shadow: 0 6px 18px -8px var(--accent); color: var(--text-2); white-space: nowrap; opacity: 0; transform: translateY(-8px) scale(0.86);
+    background: var(--glass-solid); box-shadow: var(--shadow-thumb); color: var(--text-2); white-space: nowrap; opacity: 0; transform: translateY(-8px) scale(0.86);
     transition: opacity 450ms var(--ease), transform 550ms var(--ease); }
   .chip b { font: var(--type-label); }
   .chip.shown { opacity: 1; transform: none; }
