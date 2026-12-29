@@ -26,7 +26,18 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   await waiting().click();
   expect(await links()).toEqual([]);
 
-  const bota = await open('Bota', { path: '/?startapp=fc_2_1' });
+  // Track real server calls from launch, including live's second authentication and keepalive stats on exit.
+  // route.fetch lets each server call finish even if the page cancels its browser-side request.
+  const botaCalls = new Set<Promise<void>>();
+  let closingBota = false;
+  const bota = await open('Bota', { path: '/?startapp=fc_2_1', beforeOpen: async (page) => {
+    await page.route(`${qa.url}/api/**`, async (route) => {
+      if (closingBota) { await route.abort('aborted'); return; }
+      const call = route.fetch().then((response) => route.fulfill({ response }));
+      botaCalls.add(call);
+      try { await call; } finally { botaCalls.delete(call); }
+    });
+  } });
   await bota.page.bringToFront();
   const question = bota.page.getByRole('dialog', { name: s('cap.person') });
   await expect(question.getByText(s('fr.writeAskTitle'), { exact: true })).toBeVisible();
@@ -35,7 +46,10 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   await question.getByRole('button', { name: s('fr.writeYes'), exact: true }).click();
   await expect.poll(async () => (await bota.api<{ contactRequests: unknown[] }>('/api/friends')).contactRequests).toEqual([]);
 
-  // Close Bota's page before simulating a handle change. Her signed launch omits the username, so requests can clear it.
+  // Her signed launch omits the username: stop new calls and drain existing ones before changing it in SQL.
+  // Closing the page alone leaves server work alive, which can overwrite the new handle with NULL.
+  closingBota = true;
+  await Promise.all(botaCalls);
   await bota.page.close();
   await ali.page.bringToFront();
   qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
