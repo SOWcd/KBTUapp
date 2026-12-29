@@ -152,7 +152,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-off{from{transform:scale(3);animation-timing-function:cubic-bezier(.2,.7,.2,1)}50%{opacity:1}to{opacity:0;transform:scale(1)}}
+@keyframes kb-off{from,44%{opacity:1}to{opacity:0}}
 @keyframes kb-ink{from,84%{opacity:1}94%,to{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
@@ -167,29 +167,29 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    (theme-color), so the strip and the page are one colour in every frame and nothing here can go back to the phone's
    (a cover in the phone's colour did: iOS shows the bare window, then the page, before such a cover; and the strip never
    took its colour). While the ground changes, the legend and the arcs are already coming up on it.
-   The mark alone keeps the picture's colour through the dissolve (.was: the same mark in the same place, in a soft
-   cloud of the picture's ground around it, never near the strip): a white mark dissolving into a dark one on a ground
-   going the other way is the same grey as the ground halfway, and was lost. The cloud draws in towards the mark from
-   the first frame and clears evenly (0.4 to 0.8 s), uncovering the legend, and while it is half clear (the one ground
-   both colours stand out from) the mark takes the app's colour piece by piece, the pediment, each column, the base. On a cold start iOS may
-   show the page only after its dissolve (over the bare window, in the phone's colour: measured in Simulator films);
-   the page then lands on that ground in one frame, and the cloud is what carries the eye across it.
-   Opacity and transform, from the page's first style on, with no delay (the waits are inside the keyframes; a piece's
-   turn is its duration), and must stay so: WebKit needs the main thread to give an animation to the compositor, and
-   one that a delay, a pause or a script let start while the bundle held that thread came as one step. An app ready
-   sooner does not wait: the handover (.o) clears it all. With less motion the app's own mark is there at once
+   The mark alone keeps the picture's colour through the dissolve (.was: the same mark in the same place, on a soft
+   pocket of the picture's ground inside the legend's circle): a white mark dissolving into a dark one on a ground
+   going the other way is the same grey as the ground halfway, and was lost. The pocket stands for 0.2 s and clears by
+   0.45 s, and while it is half clear (the one ground both colours stand out from) the mark takes the app's colour
+   piece by piece, the pediment, each column, the base. No longer than the dissolve: iOS may also run it over the bare
+   window and show the page after it, in one frame (measured in Simulator films: that window is black or white,
+   whatever the theme), and a page that lands late must land as itself, with nothing of the picture popping back in.
+   By opacity alone, from the page's first style on, with no delay (the waits are inside the keyframes; a piece's turn
+   is its duration), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one
+   that a delay, a pause or a script let start while the bundle held that thread came as one step. An app ready sooner
+   does not wait: the handover (.o) clears it all. With less motion the app's own mark is there at once
    (launch-fade.spec.ts). */
 #boot .was{display:none}
 [data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;color:#F4F6FF;--n:#000000;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
 [data-from=light] #boot .was{color:#0B1433;--n:#F2F2F7}
-#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:var(--n);-webkit-mask:radial-gradient(closest-side,#000 30%,transparent);mask:radial-gradient(closest-side,#000 30%,transparent);animation:kb-off .8s linear forwards}
-#boot .was .mk i{animation:kb-ink .63s linear forwards}
-#boot .was .mk i:nth-child(2){animation-duration:.65s}
-#boot .was .mk i:nth-child(3){animation-duration:.68s}
-#boot .was .mk i:nth-child(4){animation-duration:.7s}
-#boot .was .mk i:nth-child(5){animation-duration:.73s}
-#boot .was .mk i:nth-child(6){animation-duration:.75s}
-#boot .was .mk i:nth-child(7){animation:kb-ink .78s linear forwards}
+#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:var(--n);-webkit-mask:radial-gradient(closest-side,#000 45%,transparent);mask:radial-gradient(closest-side,#000 45%,transparent);animation:kb-off .45s linear forwards}
+#boot .was .mk i{animation:kb-ink .33s linear forwards}
+#boot .was .mk i:nth-child(2){animation-duration:.355s}
+#boot .was .mk i:nth-child(3){animation-duration:.38s}
+#boot .was .mk i:nth-child(4){animation-duration:.405s}
+#boot .was .mk i:nth-child(5){animation-duration:.43s}
+#boot .was .mk i:nth-child(6){animation-duration:.45s}
+#boot .was .mk i:nth-child(7){animation:kb-ink .475s linear forwards}
 #boot.o .was{opacity:0}
 #boot.u .was{visibility:hidden}
 @media (prefers-reduced-motion:reduce){#boot .was{display:none!important}#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}

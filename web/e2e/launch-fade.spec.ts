@@ -1,8 +1,9 @@
 // The opening when the phone's theme is not the app's (index.html data-from). iOS dissolves its launch picture (the
-// phone's ground, the mark in the phone's colour) over the page in about 0.3 s, the status bar's strip (theme-color)
-// with it; the page's own clock began up to 0.4 s earlier (measured in Simulator films). The screen is put together
-// here as the phone shows it, the picture over the page's frame at each moment, for a page seen at once, 0.2 s and
-// 0.4 s into its clock, and judged on its pixels:
+// phone's ground, the mark in the phone's colour) in about 0.3 s, the status bar's strip (theme-color) with it: over
+// the page when the page is there (an iPhone: within 0.1 s), else over the bare window, and the page then lands whole
+// (the Simulator, 0.3 s and more into the page's clock). The screen is put together here as the phone shows it, the
+// picture over the page's frame at each moment, for a page seen at once and 0.1 s into its clock, and the page alone
+// (LATE: the dissolve is over), and judged on its pixels:
 //   the ground's light only ever moves towards the app's;
 //   the strip has the colour of the page's top edge in every frame;
 //   the mark stands out from what is around it in every frame.
@@ -11,7 +12,7 @@ import { test, expect } from './fixtures';
 
 test.use({ deviceScaleFactor: 1 });
 
-const W = 375, H = 812, DISSOLVE = 300, STEP = 50, END = 1000;
+const W = 375, H = 812, DISSOLVE = 300, STEP = 50, END = 1000, LATE = -1000, SEEN = [0, 100, LATE];
 
 test('motion: the launch picture turns into the app\'s theme in one move', async ({ page, qa }, info) => {
   const phone = info.project.metadata.theme as 'dark' | 'light', app = phone === 'dark' ? 'light' : 'dark';
@@ -34,7 +35,7 @@ test('motion: the launch picture turns into the app\'s theme in one move', async
     return [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0) / 765;
   });
 
-  const rows = await page.evaluate(async ({ shots, picture, W, H, DISSOLVE, STEP, strip }) => {
+  const rows = await page.evaluate(async ({ shots, picture, W, H, DISSOLVE, STEP, strip, SEEN }) => {
     const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })!;
     c.width = W; c.height = H;
     // light (0 black, 1 white) of the ground above the emblem, of the top edge, and of the mark's own box
@@ -54,21 +55,21 @@ test('motion: the launch picture turns into the app\'s theme in one move', async
     for (const s of shots) frames.push(await read(`data:image/png;base64,${s}`));
     const at = (v: number[], p: number) => [...v].sort((a, b) => a - b)[Math.round((v.length - 1) * p)], r = (n: number) => Math.round(n * 100) / 100;
     const out: { seen: number; t: number; ground: number; edge: number; strip: number; mark: number }[] = [];
-    for (const seen of [0, 200, 400]) frames.forEach((f, i) => {
+    for (const seen of SEEN) frames.forEach((f, i) => {
       const t = i * STEP, a = Math.min(1, Math.max(0, (t - seen) / DISSOLVE)), mix = (k: number) => f[k].map((v, j) => was[k][j] * (1 - a) + v * a);
       const mark = mix(2);
       out.push({ seen, t, ground: r(at(mix(0), .5)), edge: r(at(mix(1), .5)), strip: r(at(was[1], .5) * (1 - a) + strip * a), mark: r(at(mark, .95) - at(mark, .05)) });
     });
     return out;
-  }, { shots, picture: `/splash/${W}x${H}-3x-${phone}.png`, W, H, DISSOLVE, STEP, strip });
+  }, { shots, picture: `/splash/${W}x${H}-3x-${phone}.png`, W, H, DISSOLVE, STEP, strip, SEEN });
 
   const said = JSON.stringify(rows.map((f) => [f.seen, f.t, f.ground, f.edge, f.strip, f.mark]));
   await info.attach('film.json', { body: said, contentType: 'application/json' });
   console.log(`LAUNCH ${info.project.name} [seen, t, ground, edge, strip, mark]: ${said}`);
   const up = phone === 'dark' ? 1 : -1;
-  for (const seen of [0, 200, 400]) {
+  for (const seen of SEEN) {
     const film = rows.filter((f) => f.seen === seen);
-    expect(Math.abs(film[0].ground - (phone === 'dark' ? 0 : .95)), 'the film starts on the phone\'s ground').toBeLessThan(.06);
+    if (seen !== LATE) expect(Math.abs(film[0].ground - (phone === 'dark' ? 0 : .95)), 'the film starts on the phone\'s ground').toBeLessThan(.06);
     expect(Math.abs(film.at(-1)!.ground - (app === 'dark' ? 0 : .95)), 'and ends on the app\'s').toBeLessThan(.06);
     film.forEach((f, i) => {
       if (i) expect((f.ground - film[i - 1].ground) * up, `the ground goes back at ${f.t} ms (page seen at ${seen}): ${said}`).toBeGreaterThan(-.02);
