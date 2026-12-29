@@ -7,10 +7,11 @@ const { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, chan
 let answer: (v: unknown) => void = () => {};
 let fail: (error: Error) => void = () => {};
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done, reject) => { answer = done; fail = reject; }) } }));
-import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, touched, watchChannelVisit } from './channel.svelte';
-import { applyLive, discardUnsent, loadOlder, pendingReactions, pendingVotes, toggleComing, toggleReaction, unsent, votePoll } from './channelActions.svelte';
+import { channel, channelUnread, latestChannelMsg, loadChannel, markChannelSeen, pages, touched, watchChannelVisit } from './channel.svelte';
+import { applyLive, discardUnsent, loadOlder, refreshChannel, pendingReactions, pendingVotes, toggleComing, toggleReaction, unsent, votePoll } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelReactions, ChannelPoll, ChannelVisit } from '../api';
 import { hit } from '../search';
+import { channelReadFrom } from '../../screens/forum/read';
 import { ApiErr } from '../api';
 
 const page = (posts: ChannelFeedPost[], cursor: string | null = null) => ({ posts, cursor });
@@ -39,10 +40,13 @@ it('shows new posts after "Show earlier" too: the fresh first page goes over the
   channel.feed = null;
   let next = refreshChannel(); answer(page([post(6), post(5)], 'p.2')); await next;
   const more = loadOlder(); answer(page([post(4), post(3)], 'p.4')); await more;
+  applyLive([], [6]);
   next = loadChannel(); answer(page([post(7), post(5)], 'q.2')); await next;  // 7 is new, 6 was deleted
   expect(channel.feed!.map((p) => p.id)).toEqual([7, 5, 4, 3]);
   expect(channel.more).toBe(true);
-  const older = loadOlder(); answer(page([post(2)])); await older;  // the cursor of the pages being read
+  expect(pages.new.cursor).toBe('q.2');
+  let older = loadOlder(); answer(page([post(4), post(3)], 'q.4')); await older;
+  older = loadOlder(); answer(page([post(2)])); await older;
   expect(channel.feed!.map((p) => p.id)).toEqual([7, 5, 4, 3, 2]);
   next = loadChannel(); answer(page([post(99), post(98)], 'r.2')); await next;  // a hole of unread pages between: starts over
   expect(channel.feed!.map((p) => p.id)).toEqual([99, 98]);
@@ -54,7 +58,7 @@ it('shows new posts after "Show earlier" too: the fresh first page goes over the
 it('puts live cards where they stand in the channel, in every feed that shows them', async () => {
   const stand = { ...post(-5), msg: null };
   pages.new.posts = [stand, post(9), post(7)]; pages.new.cursor = 'more';
-  pages.market = { posts: [], cursor: null, paging: false, request: 0, failed: false };
+  pages.market = { posts: [], cursor: null, paging: false, request: 0, failed: false, tail: [] };
   const kept = pages.new.posts[2];
   applyLive([{ ...post(8), tag: 'market' }, post(3), { ...post(9), comments: 2 }, post(7)], []);
   expect(channel.feed!.map((p) => p.id)).toEqual([-5, 9, 8, 7]);  // 3 is under the last page read: it comes with it
@@ -65,6 +69,57 @@ it('puts live cards where they stand in the channel, in every feed that shows th
   expect(channel.feed!.map((p) => p.id)).toEqual([-5, 9, 7]);
   expect(pages.market.posts).toEqual([]);
   delete pages.market;
+});
+
+it('keeps lifted cards in place through live counts, then takes their new rank on reload', async () => {
+  pages.new.posts = [post(2), { ...post(9), comments: 1 }, post(7)];
+  pages.new.cursor = 'old.3';
+  const kept = pages.new.posts[2];
+  applyLive([{ ...post(2), comments: 1 }, { ...post(9), hearts: 1 }], []);
+  expect(channel.feed!.map((p) => p.id)).toEqual([2, 9, 7]);
+  expect(channel.feed![2]).toBe(kept);
+  const reload = loadChannel(); answer(page([post(7), post(9), { ...post(2), comments: 1 }])); await reload;
+  expect(channel.feed!.map((p) => p.id)).toEqual([7, 9, 2]);
+});
+
+it('follows a fresh snapshot despite an old lifted overlap, without gaps, repeats or a misordered tail', async () => {
+  let next = refreshChannel(); answer(page([post(1), post(8)], 'old.2')); await next;
+  next = loadOlder().then(() => true); answer(page([post(7), post(6)], 'old.4')); await next;
+  next = loadChannel(); answer(page([post(1), post(12)], 'fresh.2')); await next;
+  expect(channel.feed!.map((p) => p.id)).toEqual([1, 12, 8, 7, 6]);
+  expect(pages.new.cursor).toBe('fresh.2');
+  const more = loadOlder();
+  applyLive([post(13)], [7]); // changing the retained tail cannot move a positional insertion index
+  answer(page([post(11), post(10)], 'fresh.4')); await more;
+  expect(channel.feed!.map((p) => p.id)).toEqual([13, 1, 12, 11, 10, 8, 6]);
+  expect(pages.new.cursor).toBe('fresh.4');
+  const end = loadOlder(); answer(page([post(9), post(8), post(5)])); await end;
+  expect(channel.feed!.map((p) => p.id)).toEqual([13, 1, 12, 11, 10, 9, 8, 5]); // 6 also disappeared from the new snapshot
+  expect(pages.new.tail).toEqual([]);
+  expect(channel.more).toBe(false);
+});
+
+it('finds the newest publication and read separator past an already-read lifted post', () => {
+  const posts = [post(2), { ...post(9), anon: true }, post(8), post(4), post(3)];
+  expect(latestChannelMsg(posts)).toBe(9);
+  expect(latestChannelMsg([...posts, { ...post(20), status: 'held' }])).toBe(9);
+  expect(channelReadFrom(posts, 5)).toBe(4);
+  expect(channelReadFrom([post(2), { ...post(9), anon: true }], 5)).toBeNull();
+  expect(channelReadFrom([post(2), post(9), post(4)], 5)).toBeNull(); // only my signed post is new
+  expect(channelReadFrom(posts, null)).toBeNull();
+});
+
+it('keeps newer publications unread after only an older lifted row was seen', async () => {
+  channel.visit = { seen: 1, latest: 9 };
+  saveVisit.mockReset().mockResolvedValue(undefined);
+  await markChannelSeen(2);
+  expect(saveVisit).toHaveBeenLastCalledWith(2);
+  expect(channel.visit).toEqual({ seen: 2, latest: 9 });
+  expect(channelUnread()).toBe(true);
+  await markChannelSeen(9);
+  expect(channelUnread()).toBe(false);
+  channel.visit = null;
+  saveVisit.mockReset();
 });
 
 it('keeps the news that came while an older read was on its way', async () => {
