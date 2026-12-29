@@ -288,6 +288,10 @@ def stats_day(con) -> None:
     """Just after midnight (Almaty), once: yesterday's row for the admin's chart, then the night's sweeps. seen_at is the
     last time someone opened the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of
     today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs the batch again."""
+    try:
+        timetable_photo.forget(con)  # retention must catch up even when the statistics window was missed
+    except Exception:  # noqa: BLE001 - retry next round without blocking the other sweeps
+        log.exception("stats_day: timetable photo cleanup failed")
     local = core.now() + TZ
     day = local // 86400 - 1
     if local % 86400 < 3 * 3600 and not one(con, "SELECT 1 FROM meta WHERE key = 'stats_day' AND value = ?", str(day)):  # later in the day today's visits would count too
@@ -494,7 +498,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, bday, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, fchannel_streak, fchannel_translate, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, bday, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, fchannel_streak, fchannel_translate, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, timetable_photo, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

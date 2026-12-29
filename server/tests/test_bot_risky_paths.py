@@ -320,3 +320,29 @@ def test_guarded_join_declines_a_banned_user_before_the_dispatcher_skips_them(en
         ("answerChatJoinRequestQuery", {"chat_join_request_query_id": "join-10", "result": "decline"}),
         ("answerChatJoinRequestQuery", {"chat_join_request_query_id": "join-11", "result": "approve"}),
     ]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_one_hold_picture_requires_a_choice_only_when_enabled(paid, con, enabled):
+    from dataclasses import replace
+
+    cfg, eid, other, prompt, take = paid
+    cfg = replace(cfg, timetable_photo=enabled, timetable_photo_model="test-reader", munito_keys=("test",))
+    con.execute("DELETE FROM registrations WHERE event_id = ?", (other,))
+    original = {**prompt["reply_to_message"], "photo": [{"file_id": "synthetic-receipt", "file_size": 1}]}
+    original.pop("document")
+    telegram = Telegram()
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            return await bot_dm._receipt(cfg, http, con, original)
+
+    answer = asyncio.run(send())
+    if enabled:
+        take.assert_not_called()
+        assert telegram.downloads == [] and con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] == 0
+        choices = [b["callback_data"] for row in answer["reply_markup"]["inline_keyboard"] for b in row]
+        assert choices == ["tp:" + logic.timetable_photo.PHOTO_YES, f"rc:{eid}"]
+        _tap(cfg, con, telegram, _callback(f"rc:{eid}", {**prompt, "reply_to_message": original}))
+    take.assert_called_once()
+    assert con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] == 1

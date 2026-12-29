@@ -23,7 +23,12 @@ def _confirmed_user(con, u: sqlite3.Row) -> sqlite3.Row:
 
 def _staff_undo(con, uid: int) -> int:
     """The row a staff-ok or DMP's-list sign-in made (a policy version, not 'staff': `staff` typed by hand stays)."""
-    return con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
+    with db.tx(con):
+        gone = con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
+        if gone:
+            for table in ("timetable_reads", "timetable_yes"):
+                con.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
+        return gone
 
 
 
@@ -81,7 +86,8 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
         with db.tx(con):
             u = _confirmed_user(con, u)
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
-            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (u["id"],))
+            for t in ("schedule_classes", "timetable_reads", "timetable_yes"):
+                con.execute(f"DELETE FROM {t} WHERE user_id = ?", (u["id"],))
             # a fresh start: staff again only by staff-ok (or DMP's list, added again)
             if con.execute("DELETE FROM staff_ok WHERE user_id = ?", (u["id"],)).rowcount + con.execute(
                     "DELETE FROM dmp_list WHERE tg_id = ?", (u["tg_id"],)).rowcount:

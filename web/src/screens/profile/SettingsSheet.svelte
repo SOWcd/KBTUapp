@@ -203,6 +203,9 @@
         {#if data.credits?.mine}{#key undo}<Row title={t('cr.setRow')} accessory="switch" checked={data.credits.mine.consent === true}
           onchange={(on) => { undo++; if (on) sheets.creditAsk(); else void answerCredits(false); }} />{/key}{/if}
       </Group>
+      {#if me.timetablePhoto}<Group>
+        <Row title={t('tt.row')} accessory="switch" checked onchange={() => { me.timetablePhoto = false; api.timetablePhotoOff().catch(() => { me.timetablePhoto = true; }); }} />
+      </Group>{/if}
       <Group small caption={t('set.gFriends')} footnote={t('set.suggestFoot')}>
         <!-- off, nobody can send me a friend request (my friends and the requests waiting stay) -->
         <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />

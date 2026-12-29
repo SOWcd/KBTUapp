@@ -10,7 +10,7 @@ from fastapi.responses import Response
 
 from .. import bookings, checkin as qr
 from .. import logic, roster, texts
-from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body
+from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body, read_upload
 from ..logic import ApiError, chess, chess_tournament
 from .shared import Setup
 
@@ -70,6 +70,37 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/me/schedule", status_code=204)
     def drop_my_schedule(con: Con, v: Me):
         logic.drop_my_schedule(con, v)
+
+    # the timetable from pictures (logic/timetable_photo.py, TIMETABLE_PHOTO): one picture a request, read in memory after
+    # the student's own yes; nothing reaches their week before the PUT, the week as they checked it
+    def photo_reader(v: Me) -> logic.Viewer:
+        if not logic.timetable_photo.on(cfg):
+            raise ApiError("not_found")
+        logic.core.need_student(v)
+        return v
+
+    @api.post("/api/me/schedule/picture")
+    async def schedule_picture(request: Request, con: Con, _: NoStore, consent: str = "", v: logic.Viewer = Depends(photo_reader)):
+        await run_in_threadpool(logic.timetable_photo.agree, con, v.id, consent)  # before the body: with no yes it is never read
+        with s.one_upload(v.id):
+            rid = await run_in_threadpool(logic.timetable_photo._claim, con, v.id, None)
+            return {"result": await logic.timetable_photo.read(cfg, s.ai_http(), con, v.id, await read_upload(request), rid=rid)}
+
+    @api.get("/api/me/schedule/draft")
+    def schedule_draft(con: Con, _: NoStore, v: logic.Viewer = Depends(photo_reader)):
+        return logic.timetable_photo.draft(con, cfg, v)
+
+    @api.delete("/api/me/schedule/draft", status_code=204)
+    def schedule_draft_drop(con: Con, v: logic.Viewer = Depends(photo_reader)):
+        logic.timetable_photo.drop_draft(con, v)
+
+    @api.put("/api/me/schedule")
+    def schedule_save(con: Con, _: NoStore, v: logic.Viewer = Depends(photo_reader), body: object = Depends(json_body(64_000))):
+        return logic.timetable_photo.save(con, v, body)
+
+    @api.delete("/api/me/timetable-photo")  # the yes taken back, whatever is switched off
+    def timetable_photo_no(con: Con, v: Me):
+        return logic.timetable_photo.withdraw(con, v)
 
     @api.get("/api/map/graph")
     def map_graph(v: Me, map: str = "main"):

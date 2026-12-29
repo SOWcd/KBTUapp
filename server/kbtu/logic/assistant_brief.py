@@ -14,6 +14,7 @@ from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, in
 
 CLUBS_MAX, CLUBS_MORE = 5000, 2000  # a question about which clubs: their own list, then the rest of it by name and state alone
 CLUBS_HEAD = "The clubs of the app"   # its first words: with them the model gets the rule for such answers (assistant.CLUBS_RULE)
+PICTURES = "screenshots of the portal's timetable, picked under the timetable button or sent to the app's bot, then checked and saved; or "
 Q_MAX = 300               # a question's length, kept in feedback at most this
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 FACTS_MAX, CARD_MAX = 6000, 2000   # the data message's bound: the brief, then the page the student asked from
@@ -142,7 +143,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         # between terms; on the last day of classes too, once its last one is over (a week not here: unknown, so not yet)
         off = no_classes(s, dated(0), term) or week and no_classes(s, dated(1), term)
         if not week and not off:  # most askers never added it: the answer is how, not "I don't know"
-            lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
+            lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: "
+                            + PICTURES * timetable_photo.ON + "the portal's Schedule page "
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
@@ -360,4 +362,5 @@ def club_page(con, oid: int) -> tuple[str, str] | None:
     return "; ".join(str(b) for b in bits if b), o["description"]
 
 
+from . import timetable_photo  # noqa: E402
 from .seats import on_afisha, on_afisha_args  # noqa: E402  (seats imports the other domains last too)

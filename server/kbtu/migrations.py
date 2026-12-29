@@ -1507,6 +1507,26 @@ MIGRATIONS: list[tuple[int, str]] = [
       DELETE FROM friend_contacts WHERE asker_id = OLD.id OR owner_id = OLD.id;
       UPDATE users SET friends_write = 0 WHERE id = OLD.id AND friends_write = 1;
     END;"""),
+    # my timetable from pictures (logic/timetable_photo.py): my yes, and each picture read with what it said until I save it
+    (371, """CREATE TABLE timetable_yes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
+    CREATE TABLE timetable_reads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+      sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+      schedule_revision INTEGER NOT NULL,
+      draft TEXT) STRICT;
+    CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
+    CREATE INDEX timetable_reads_at ON timetable_reads (at);
+    CREATE TABLE timetable_read_budget (at INTEGER NOT NULL) STRICT;
+    CREATE INDEX timetable_read_budget_at ON timetable_read_budget (at);
+    CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
+      INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
