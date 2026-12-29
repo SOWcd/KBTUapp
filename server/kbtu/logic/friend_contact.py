@@ -151,7 +151,8 @@ def _refuse(con, asker: int, owner: int) -> None:
     at = core.now()
     con.execute("UPDATE friend_contacts SET status = 'no', answered_at = ? WHERE asker_id = ? AND owner_id = ?", (at, asker, owner))
     con.execute("""INSERT OR REPLACE INTO friend_contact_holds (asker_id, owner_id, at)
-        SELECT id, ?, ? FROM users WHERE id = ? AND id != ? AND tg_id > 0""", (owner, at, asker, owner))  # a deleted account gets no new row
+        SELECT id, ?, ? FROM users WHERE id = ? AND id != ? AND tg_id > 0
+        AND EXISTS (SELECT 1 FROM students WHERE user_id = users.id)""", (owner, at, asker, owner))  # every asker is a student; a row on any other account would stop its move (move.holds)
     con.execute("""DELETE FROM bot_outbox WHERE kind IN (?, ?) AND ref IN
         (SELECT 'fc:' || id FROM friend_contacts WHERE asker_id = ? AND owner_id = ?)""", (*NOTICES, asker, owner))
 

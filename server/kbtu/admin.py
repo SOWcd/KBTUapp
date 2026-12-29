@@ -109,9 +109,10 @@
                                 person in distress
   .venv/bin/python -m kbtu.admin bday [on | off]   the birthday card, off by default (logic/bday.py): the card, its signing and
                                 the greetings in the chats that asked; alone: on or off, and how many chats greet
-  .venv/bin/python -m kbtu.admin friend-write [on | off]   Write on a friend's profile (logic/friend_contact.py), off by default: the
+  .venv/bin/python -m kbtu.admin friend-write [on | off | export USER_ID]   Write on a friend's profile (logic/friend_contact.py), off by default: the
                                 button, the question, opening a username and both notices; off: a No, taking a Yes back and
                                 the export still work. Only turn on after the owner approves the wording
+                                export: what is kept of one person, as JSON, on their request
   .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
                                 posts; off by default: no new ones, the ones out stay
   .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or

@@ -1,6 +1,7 @@
 """A friend's current username, one explicit permission at a time; CI only."""
 import asyncio
 import dataclasses
+import json
 from contextlib import closing
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -557,6 +558,12 @@ def test_the_switch_stops_everything_but_a_no_a_taking_back_and_the_export(pair,
     assert c.get(f"/api/users/{a}", headers=tma(32)).json()["contactGiven"] is True
     assert c.delete(f"/api/friends/{a}/contact", headers=tma(32)).status_code == 204
     assert [r["status"] for r in c.get("/api/friends/contact/export", headers=tma(32)).json()["received"]] == ["no", "no"]
+    capsys.readouterr()
+    admin.main(["friend-write", "export", str(b)])
+    assert json.loads(capsys.readouterr().out) == c.get("/api/friends/contact/export", headers=tma(32)).json()
+    for bad in ("0", "999999999", "ben"):
+        with pytest.raises(SystemExit):
+            admin.main(["friend-write", "export", bad])
     con.execute("DELETE FROM meta WHERE key = ?", (contact.SWITCH,))
     assert not contact.enabled(con)  # no row, as on a new server: off
 
