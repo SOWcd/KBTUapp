@@ -895,6 +895,7 @@ def test_save_requires_the_exact_live_picture_id_and_its_owner(photo):
         assert x.put(WEEK, headers=tma(1), json={**body, "upto": upto}).status_code == 409
     other = login(x, 2, "bek")
     photo.con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.CONSENT, other["id"]))
+    photo.con.execute("DELETE FROM schedule_classes")  # signing in brings a week of its own
     photo.con.commit()
     tt.agree(photo.con, other["id"], tt.PHOTO_YES)
     assert x.put(WEEK, headers=tma(2), json=body).status_code == 409
