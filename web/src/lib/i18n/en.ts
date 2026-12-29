@@ -2574,6 +2574,7 @@ const en: Dict = {
   'awp.showcase': "Showcase",
   'awp.ranking': "Medal leaderboard",
   'awp.rankingEmpty': "Nobody is ranked yet",
+  'awp.rankingNote': "Only medals with levels count",
   'awp.rankingLevels': { one: "{n} medal level", other: "{n} medal levels" },
   'awp.next': "Almost there",
   'awp.left': "{n} more to level {tier}",
