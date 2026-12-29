@@ -52,10 +52,10 @@
   const year = $derived(student?.course ? t('mc.year', { year: student.course }) : '');
   // the server's block, top-down: grass, the jagged edge, earth (a strong, b mid, c faint)
   const BLOCK = [...'aabaabaabcbccccc'];
-  // the guest's first sight: the server's world in the same squares, a column a letter (its height of 6), then a square sun
-  const LAND = [...'3344543223321123'].flatMap((col, x) => Array.from({ length: 6 }, (_, y) => {
-    const depth = y - (6 - Number(col));
-    return depth < 0 ? (x > 11 && x < 14 && y < 2 ? 'b' : '') : 'abc'[Math.min(depth, 2)];
+  // the guest's first sight: the server's world in the same squares, a column a digit (its height of 5), then a square sun
+  const LAND = [...'223344433221111122334332'].flatMap((col, x) => Array.from({ length: 5 }, (_, y) => {
+    const depth = y - (5 - Number(col));
+    return depth < 0 ? (x > 12 && x < 15 && y < 2 ? 'b' : '') : 'abc'[Math.min(depth, 2)];
   }));
   const id = $props.id();
   $effect(() => { if (!dirty && data.mc) { nickname = data.mc.mine?.nickname ?? ''; discord = data.mc.mine?.discord ?? ''; } });
@@ -318,7 +318,7 @@
   .block .a { background: var(--text); }
   .block .b { background: var(--text-3); }
   /* the land runs from edge to edge of the card; its squares keep their shape at any width */
-  .land { display: grid; grid: repeat(6, auto) / auto-flow 1fr; gap: 2px; margin: 0 calc(-1 * var(--s-5)) var(--s-5); }
+  .land { display: grid; grid: repeat(5, auto) / auto-flow 1fr; gap: 2px; margin: 0 calc(-1 * var(--s-5)) var(--s-5); }
   .land i { aspect-ratio: 1; }
   .land .a { background: var(--text); }
   .land .b { background: var(--text-3); }
