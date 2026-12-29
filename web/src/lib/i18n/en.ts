@@ -2154,7 +2154,7 @@ const en: Dict = {
   'ach.sponsor.how': "For confirmed support of KBTU App. The level follows your total. Only you and the creator can see exact amounts.",
   'sp.total': "Your support: {amount}",
   'sp.private': "Your amount stays private",
-  'sp.tiers': "{tiers}. For the medal, 1 Star = {rate}.",
+  'sp.tiers': "For the medal, 1 Star = {rate}.",
   'sp.attach': "Already paid? Attach receipt",
   'sp.choose': "Agree and choose receipt",
   'sp.receiptConsent': "I agree to storing my receipt and reading its amount, recipient, sender, number and date on the app server. Only I and the creator can see receipts and single payments. Images and extracted names are deleted 30 days after the first confirmation or rejection; unresolved receipts expire after 90 days. Amounts and reuse fingerprints stay until account deletion. Support earns a SPONSOR medal; Sponsors shows my name, level and total, and I can hide them here at any time.",

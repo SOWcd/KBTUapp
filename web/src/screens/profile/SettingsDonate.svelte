@@ -5,7 +5,6 @@
   import Star from '@lucide/svelte/icons/star';
   import { copyText } from '../../ui/copy';
   import { fitTitle } from '../../ui/title';
-  import Emoji from '../../ui/Emoji.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { data } from '../../lib/state/data.svelte';
   import { loadMyCard } from '../../lib/state/lists';
@@ -71,13 +70,11 @@
   }
 </script>
 
-    <!-- one centred column, the title once; the number in one card with its copy as a plain line under
-         it; the banks on the page itself; "not a purchase" and "never in DMs" as quiet lines -->
+    <!-- the title and why, then each way to give under its own small caption, then what it adds up to (SupportMedal);
+         "not a purchase" and "never in DMs" are one quiet line at the end -->
     <div class="don">
-      <Emoji name="blue_heart_3d" size={56} />
       <h1 class="don-h" use:fitTitle>{t('set.donate')}</h1>
-      <p class="fs-body dim">{t('don.text')}</p>
-      <span class="pill">{t('don.head')}</span>
+      <p class="fs-body dim lead">{t('don.text')}</p>
       {#if donate}<div class="num-card">
         <small class="fs-sub faint">{t('don.bank')}</small>
         <b class="num selectable">{donate}</b>
@@ -85,7 +82,7 @@
           {#if copied}<Check size={17} strokeWidth={2.4} />{t('pay.copied')}{:else}<Copy size={17} strokeWidth={2.2} />{t('pay.copy')}{/if}
         </button>
       </div>
-      <p class="fs-sub faint banks-h">{t('don.banks')}</p>
+      <h2 class="cap">{t('don.banks')}</h2>
       <div class="banks">
         {#each BANKS as [id, name, url] (id)}
           <button class="bank" onclick={() => { haptic.tap(); void toBank(url); }}><img src="banks/{id}.webp" alt="" width="46" height="46" /><small>{name}</small></button>
@@ -93,8 +90,7 @@
       </div>
       {/if}
       {#if stars}
-        <p class="fs-sub faint banks-h">{t('don.stars')}</p>
-        <p class="fs-sub dim">{t('sp.starsData')}</p>
+        <h2 class="cap">{t('don.stars')}</h2>
         <form class="stars" onsubmit={(e) => { e.preventDefault(); if (ownStars) void give(ownStars); }}>
           {#each [50, 100, 500] as n (n)}
             <button type="button" class={['st', { on: giving === n }]} disabled={giving !== null} onclick={() => give(n)}><Star size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" />{n}</button>
@@ -104,17 +100,17 @@
             <button class={['send', { on: giving === ownStars }]} disabled={giving !== null}>{t('don.give')}<Star size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" />{ownStars}</button>
           {/if}
         </form>
+        <p class="fs-sub faint note">{t('sp.starsData')}</p>
       {/if}
       <SupportMedal />
-      <p class="fs-sub faint dfoot">{t('don.safe')}</p>
+      <p class="fs-sub faint dfoot">{t('don.head')}. {t('don.safe')}.</p>
     </div>
 
 <style>
-  /* the donate page: one centred column that fits 375x812 without a scroll */
+  /* the donate page: the head centred, all under it on the list's own edges */
   .don { display: flex; flex-direction: column; align-items: center; padding: 0 var(--s-2); text-align: center; }
-  .don-h { margin: var(--s-3) 0 var(--s-2); font: 800 var(--fs-t1)/1.1 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
-  .don > p { max-width: 320px; text-wrap: balance; }
-  .pill { margin-top: var(--s-3); padding: 4px 12px; border-radius: var(--r-full); background: var(--surface-2); font: 600 var(--fs-cap)/1.4 var(--font-text); color: var(--text-2); }
+  .don-h { margin: var(--s-2) 0; font: 800 var(--fs-t1)/1.1 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+  .lead { max-width: 320px; text-wrap: balance; }
   .num-card { align-self: stretch; display: flex; flex-direction: column; align-items: center; margin-top: var(--s-5); padding: var(--s-4) var(--s-4) 0;
     border-radius: var(--r-l); background: var(--surface); }
   .num { margin-top: 2px; font: 700 var(--fs-sec)/1.2 var(--font-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -123,7 +119,8 @@
     border-top: 0.5px solid var(--separator); font: 600 var(--fs-body)/1 var(--font-text); color: var(--accent-text); transition: color var(--t-fast) var(--ease); }
   .cp.on { color: var(--success-text); }
   .cp:active { opacity: 0.6; }
-  .banks-h { margin: var(--s-5) 0 var(--s-3); }
+  .cap { align-self: stretch; margin: var(--s-6) var(--s-4) var(--s-2); text-align: start; font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
+  .note { align-self: stretch; margin: var(--s-2) var(--s-4) var(--s-6); text-align: start; }
   .banks { align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4) var(--s-2); }
   .bank { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
   .bank:active { transform: scale(0.95); }
