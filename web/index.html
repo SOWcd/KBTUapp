@@ -27,8 +27,8 @@
   var sys = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.boot = t === 'light' || t === 'dark' ? t : sys;
   // The phone's theme is not the app's: what stood before this page (the home-screen app's launch picture, the native
-  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. That picture then lies over the
-  // boot screen and fades out (the CSS's data-from).
+  // launch screen) is in the phone's, and the platform gives the kept choice no say in it. The mark then keeps that
+  // picture's colour until the ground has changed under it (the CSS's data-from).
   var light = document.documentElement.dataset.boot === 'light';
   if (sys !== document.documentElement.dataset.boot) document.documentElement.dataset.from = sys;
   // the status bar's colour: this theme's ground, whichever the system's is, before the first paint: iOS ignores a later
@@ -46,11 +46,24 @@
   // The home-screen app on an iPhone: the launch picture covers the whole screen, the window may not. With the default
   // strip it begins under the status bar, and iOS may keep that strip in dark too (the style it had when the app was
   // added: the owner's dark launch, Nov 25, the emblem 32 px under the picture's), so the window's 45% is never trusted.
-  // In every theme the emblem stands where the picture has it: 55% of the screen above the window's bottom edge, which is
-  // the screen's, whether the window is the whole screen (then this is 45% of it) or not. The CSS works it out from the
-  // window's height at layout, never this script: this early innerHeight can still be the whole screen's.
+  // In every theme the emblem stands where the picture has it: 45% of the screen, less the strip above the window. The
+  // window's own height cannot say how much that is: a cold start's first layouts are told the whole screen and no
+  // insets, whichever the icon, while the window already stands under the strip; the height comes right 0.2-1.2 s later
+  // (iOS 26.5, measured: 874 then 812, 667 then 647), and the mark stood that much too low until then. So the strip is
+  // known beforehand: the last launch's (kb-bar; 0 for an old black-translucent icon, whose window starts at the
+  // screen's top), on the first one the model's (measured in the Simulator); a top inset, once told, means there is no
+  // strip. A model not listed: 55% of the screen above the window's bottom edge, right once the height is.
+  // shortcut: 812 is the 12 and 13 mini's 50; an X, XS or 11 Pro (44) stands 6 px off on its very first launch only.
   try { if (navigator.standalone && screen.width < 500) {
-    document.documentElement.style.setProperty('--kb-em', 'calc(100% - ' + screen.height * .55 + 'px)');
+    var S = screen.height, bar = null;
+    try { bar = localStorage.getItem('kb-bar'); } catch (e) {}
+    if (bar === null) bar = { 667: 20, 736: 20, 812: 50, 844: 47, 852: 59, 874: 62, 896: devicePixelRatio > 2 ? 44 : 48, 912: 68, 926: 47, 932: 59, 956: 62 }[S];
+    document.documentElement.style.setProperty('--kb-em', bar === undefined ? 'calc(100% - ' + S * .55 + 'px)'
+      : 'calc(' + S * .45 + 'px - max(0px, ' + bar + 'px - var(--win-short)))');
+    setTimeout(function () {
+      var b = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--win-short')) > 0 ? 0 : S - innerHeight;
+      if (innerWidth < innerHeight && b >= 0 && b < 80) try { localStorage.setItem('kb-bar', b); } catch (e) {}
+    }, 3000);
     // the ceiling, the screen itself (html and #boot below): an icon added while the page asked for black-translucent
     // keeps that style for good, and iOS 26 and 27 then lay the window out a status bar short of the screen
     document.documentElement.dataset.iosApp = '';
@@ -83,7 +96,7 @@ html[data-boot=light]{background:#F2F2F7}
    Nothing fixed is painted past that short window, so #app (ui/base.css) never leaves it; but iOS gives the whole screen to a
    document as tall as the screen, so <html> asks for that height. The default bar has no top inset: no change; a window
    as tall as the screen: capped, no change and nothing to scroll. The boot ground keeps the full height from the first
-   frame: only its emblem's place is worked out from it (--kb-em), and what is cut off is bare ground. */
+   frame, and what is cut off is bare ground. */
 html[data-ios-app]{--win-short:env(safe-area-inset-top,0px);min-height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 #boot.u{z-index:auto}
@@ -139,8 +152,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-off{from,25%{opacity:1}}
-@keyframes kb-late{0%,50%{opacity:0}}
+@keyframes kb-off{from,44%{opacity:1}to{opacity:0}}
+@keyframes kb-ink{from,84%{opacity:1}94%,to{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
    column dims and clears a beat after its neighbour, ~0.5 s of the 3.9 s round */
@@ -149,21 +162,37 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    the lights fade into that ground before the top edge, so the bar and the page are one surface. */
 #boot:after{content:'';position:absolute;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 160px);background:linear-gradient(#000000 12%,rgba(0,0,0,.62) 40%,rgba(0,0,0,.2) 72%,rgba(0,0,0,0))}
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
-/* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
-   the same mark in the same place) lies over the boot screen and fades out evenly in 0.3 s, by opacity alone, and only then do
-   the legend and the arcs come up. It stands for 0.1 s first: the clock starts before the heavy first frame is on the
-   screen, and the fade lost its beginning. It runs from the page's first style on, with no delay (the waits are inside the
-   keyframes), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one that a delay,
-   a pause or a script let start while the bundle held that thread came as one step of the whole screen (launch-fade.spec.ts).
-   The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
-   under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
-   With less motion the app's ground is there at once. */
+/* The phone's theme is not the app's (data-from, the script above). The ground's change is iOS's own move: it dissolves
+   its launch picture over this page, which is in the app's theme from its first frame, the status bar's strip with it
+   (theme-color), so the strip and the page are one colour in every frame and nothing here can go back to the phone's
+   (a cover in the phone's colour did: iOS shows the bare window, then the page, before such a cover; and the strip never
+   took its colour). While the ground changes, the legend and the arcs are already coming up on it.
+   The mark alone keeps the picture's colour through the dissolve (.was: the same mark in the same place, on a soft
+   pocket of the picture's ground inside the legend's circle): a white mark dissolving into a dark one on a ground
+   going the other way is the same grey as the ground halfway, and was lost. The pocket stands for 0.2 s and clears by
+   0.45 s, and while it is half clear (the one ground both colours stand out from) the mark takes the app's colour
+   piece by piece, the pediment, each column, the base. No longer than the dissolve: iOS may also run it over the bare
+   window and show the page after it, in one frame (measured in Simulator films: that window is black or white,
+   whatever the theme), and a page that lands late must land as itself, with nothing of the picture popping back in.
+   By opacity alone, from the page's first style on, with no delay (the waits are inside the keyframes; a piece's turn
+   is its duration), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one
+   that a delay, a pause or a script let start while the bundle held that thread came as one step. An app ready sooner
+   does not wait: the handover (.o) clears it all. With less motion the app's own mark is there at once
+   (launch-fade.spec.ts). */
 #boot .was{display:none}
-[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .4s linear}
-[data-from=light] #boot .was{color:#0B1433;background:linear-gradient(#F2F2F7,#F2F2F7)}
-[data-from] #boot u{animation:kb-late .8s linear}
-[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late .8s linear}
-@media (prefers-reduced-motion:reduce){#boot .was,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;color:#F4F6FF;--n:#000000;transition:opacity .16s cubic-bezier(.4,0,.6,1)}
+[data-from=light] #boot .was{color:#0B1433;--n:#F2F2F7}
+#boot .was .em:before{content:'';position:absolute;left:42px;top:48px;width:132px;height:120px;background:var(--n);-webkit-mask:radial-gradient(closest-side,#000 45%,transparent);mask:radial-gradient(closest-side,#000 45%,transparent);animation:kb-off .45s linear forwards}
+#boot .was .mk i{animation:kb-ink .33s linear forwards}
+#boot .was .mk i:nth-child(2){animation-duration:.355s}
+#boot .was .mk i:nth-child(3){animation-duration:.38s}
+#boot .was .mk i:nth-child(4){animation-duration:.405s}
+#boot .was .mk i:nth-child(5){animation-duration:.43s}
+#boot .was .mk i:nth-child(6){animation-duration:.45s}
+#boot .was .mk i:nth-child(7){animation:kb-ink .475s linear forwards}
+#boot.o .was{opacity:0}
+#boot.u .was{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#boot .was{display:none!important}#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
 <link rel="apple-touch-startup-image" href="/splash/440x956-3x-dark.png?v=3" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
