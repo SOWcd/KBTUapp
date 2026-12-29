@@ -426,7 +426,7 @@
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
     <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
-    <MapDock away={!!(rt.route || rt.pick)} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    <MapDock away={!!(rt.route || rt.pick) || card} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
     {#if card}
       <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute} under={pad}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />

@@ -351,7 +351,7 @@
     <EmptyState onretry={() => { haptic.select(); void loadAfisha(); }} />
   {:else if data.eventsReady && shown.length < 6}
     <!-- the first weeks of the pilot: a short list should read as "more is coming", not as an empty app -->
-    <EmptyState icon={Sparkles} title={t('list.moreSoon')} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
+    <EmptyState icon={Sparkles} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
   {/if}
   </div>
   </div>

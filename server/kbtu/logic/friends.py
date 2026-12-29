@@ -91,7 +91,7 @@ def friends(con, v: Viewer) -> dict:
     for r in mine:
         r["best"], r["streak"] = lit.get(r["person"]["id"], (0, 0))
     return {"friends": mine, "incoming": incoming, "outgoing": outgoing, "going": cards(con, v, going),
-            "suggest": pymk.shown(con, v)}  # People you may know: with the page, never fetched on open
+            "contactRequests": friend_contact.incoming(con, v), "suggest": pymk.shown(con, v)}  # People you may know: with the page, never fetched on open
 
 
 def find_student(con, v: Viewer, username: str) -> dict:
@@ -252,7 +252,7 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, friend_cv, pymk  # noqa: E402
+from . import core, friend_contact, friend_cv, pymk  # noqa: E402
 from .medals import streaks  # noqa: E402
 from .profiles import _stranger_view  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402

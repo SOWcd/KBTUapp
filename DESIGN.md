@@ -87,7 +87,7 @@ Two strengths, which differ only in how much they hide, and the tile menu's calm
 | The whole screen dimmed behind one object held up (a ticket, an award) | `class="veil"` on the scrim |
 
 **What stays solid, and why** (one line each):
-- **A sheet** (`ui/Sheet`, the map's sheet): it is read at length and scrolls; glass under a list is a full-screen blur redrawn every frame, and a dimmed page through it read as grey mud. Its floating action is glass (`.island.glass`).
+- **A sheet** (`ui/Sheet`, the map's keypad and ways; the room found is a glass card over the map, thick): it is read at length and scrolls; glass under a list is a full-screen blur redrawn every frame, and a dimmed page through it read as grey mud. Its floating action is glass (`.island.glass`).
 - **A full-screen page** (the assistant, Settings, a pane): it is the ground, nothing is behind it to show.
 - **Cards, rows, groups, chips, badges, in-flow buttons:** content, not chrome; glass on every card is noise ("too childish").
 - **A piece inside glass:** a quiet fill (`base.css` does it), never glass on glass.
