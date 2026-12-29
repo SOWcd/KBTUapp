@@ -8,6 +8,7 @@ import { queue } from '../moments';
 import { returning } from '../greet';
 import { switching } from './theme.svelte';
 import { returnToSheet, type SheetKey } from './sheets';
+import type { MenuChoices, MenuItem } from '../../ui/menu';
 import type { Archived } from '../api/types';
 import { failKey, lastFail } from '../api/errors';
 
@@ -60,6 +61,7 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
  *  which the pill opens as its own shelf, the app menu's (ui/StandaloneBar), instead of running run */
 interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void;
+  choices?: MenuChoices & { items: MenuItem[] };
   tiles?: { label: string; icon?: Component<any>; checked?: boolean; disabled?: boolean; onselect: (anchor: Element) => void }[] }
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a

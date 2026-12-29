@@ -794,6 +794,13 @@ const ru = {
   'map.noRoom': "Аудитории {room} нет на плане 2023 года",
   'map.shut': "Корпус закрыт. Свободные аудитории: пн–сб, 7:00–22:00",
   'map.route': "Маршрут",
+  'map.versionsTitle': "Версии карты",
+  'map.versionsNote': "Один кампус. На превью — первый этаж.",
+  'map.display': "Отображение",
+  'map.darkMap': "Тёмная карта",
+  'map.versionCurrent': "Обновляемая",
+  'map.versionOriginal': "Исходные планы",
+  'map.versionArchive': "Архив · не обновляется",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)
   'kmap.stKazybek': "КАЗЫБЕК БИ",
   'kmap.stToleBi': "ТОЛЕ БИ",
