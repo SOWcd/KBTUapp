@@ -2575,6 +2575,7 @@ const kk: Dict = {
   'awp.showcase': "Витрина",
   'awp.ranking': "Медальдар рейтингі",
   'awp.rankingEmpty': "Рейтингте әзірге ешкім жоқ",
+  'awp.rankingNote': "Тек деңгейі бар медальдар есептеледі",
   'awp.rankingLevels': { one: "{n} медаль деңгейі", other: "{n} медаль деңгейі" },
   'awp.next': "Ең жақыны",
   'awp.left': "{tier} деңгейіне дейін тағы {n}",

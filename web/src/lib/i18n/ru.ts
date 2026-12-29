@@ -2579,6 +2579,7 @@ const ru = {
   'awp.showcase': "Витрина",
   'awp.ranking': "Рейтинг медалей",
   'awp.rankingEmpty': "В рейтинге пока никого нет",
+  'awp.rankingNote': "Считаются только медали с уровнями",
   'awp.rankingLevels': { one: "{n} уровень медалей", few: "{n} уровня медалей", many: "{n} уровней медалей", other: "{n} уровня медалей" },
   'awp.next': "Ближе всего",
   'awp.left': "Ещё {n} до уровня {tier}",
