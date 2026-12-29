@@ -19,7 +19,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
-  import { dayMonth, time, slotTime } from '../../lib/time';
+  import { dayMonth, time, slotTime, nowTs } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { burst } from '../../ui/burst';
@@ -55,7 +55,11 @@
     if (round.status !== 'ready') return;
     const x = r;
     if (!x) return;
-    if (x.mine) { picks = [...x.mine.departments]; answers = { ...x.mine.answers }; sent = true; saved = snap; return; }
+    if (x.mine) {
+      picks = x.mine.departments.filter((id) => x.departments.some((dept) => dept.tagId === id)).slice(0, x.picks);
+      if (x.departments.length === 1) picks = [x.departments[0].tagId];
+      answers = { ...x.mine.answers }; sent = true; saved = snap; return;
+    }
     const d = draft.read();
     if (Array.isArray(d?.picks) && d.answers && typeof d.answers === 'object') {
       picks = d.picks.filter((id) => x.departments.some((dept) => dept.tagId === id));
@@ -108,6 +112,7 @@
   // the interview (invited after screening): the times with room, mine on top; another time any time before it starts
   let slots = $state<RoundSlot[]>([]);
   let picking = $state(false);
+  const slotLocked = $derived(r?.mine?.canBook === false || !!r?.mine?.slot && r.mine.slot.startsAt <= nowTs());
   $effect(() => { if (r?.mine?.invited) api.roundSlots(r.id).then((x) => (slots = x)).catch(() => {}); });
   // the times by day, and a day's by place, in time order: which place goes with which time
   const group = (list: RoundSlot[], key: (s: RoundSlot) => string) => {
@@ -118,7 +123,7 @@
   const byPlace = (list: RoundSlot[]) => group(list, (s) => placeOf(s.place));
   const days = $derived(group(slots, (s) => dayMonth(s.startsAt)));
   async function take(s: RoundSlot | null) {
-    if (!r) return;
+    if (!r || slotLocked) return;
     try {
       slots = await api.bookSlot(r.id, s?.id ?? null);
       const m = slots.find((x) => x.mine);
@@ -178,12 +183,12 @@
     {/if}
     {#if r.mine?.invited}
       <!-- the interview: the time to pick, or mine -->
-      {#if r.mine.slot && !picking}
+      {#if r.mine.slot && (!picking || slotLocked)}
         <Group caption={cw('cast.ivTitle')}>
           <Row title="{dayMonth(r.mine.slot.startsAt)}, {slotTime(r.mine.slot)}" subtitle={placeOf(r.mine.slot.place)} />
-          <Row tone="action" title={cw('cast.ivChange')} onclick={() => (picking = true)} />
+          {#if !slotLocked}<Row tone="action" title={cw('cast.ivChange')} onclick={() => (picking = true)} />{/if}
         </Group>
-      {:else}
+      {:else if !slotLocked}
         <Group caption={cw('cast.ivTitle')} footnote={days.length ? cw('cast.ivPick') : cw('cast.ivNone')}>
           {#each days as [day, list] (day)}
             <!-- each time under its own place: the bot's "the place changed" lands here for one who hasn't picked a time -->
@@ -218,7 +223,7 @@
     <Answers questions={shown} bind:answers {tried} />
     </fieldset>
     {/if}
-    {#if sent && r.open && !editing && !final}<div transition:fold><Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group></div>{/if}
+    {#if sent && r.open && !editing && !final}<div transition:fold><Button kind="plain" size="s" onclick={withdraw}>{t('join.withdraw')}</Button></div>{/if}
     </div>
   {/if}
   {#snippet footer()}

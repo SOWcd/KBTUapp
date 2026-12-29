@@ -3,7 +3,7 @@
 // CI's artifact `mapring-<n>`): nothing compared.
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, mapItem, reload, stopClock } from './fixtures';
+import { test, expect, reload, stopClock } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const OUT = 'e2e/results/mapring';
@@ -33,7 +33,11 @@ test('the campus map opens in a ring out of its button and closes back into it',
   // a held closing never ends, so the overlay's 2-s sweep (ui.svelte.ts close) would take the map away under a slow
   // shot: the page's timers run on a clock the closing frames stop (it runs on from now till then)
   await page.clock.install();
+  // the ring is the map's own button's: the bar's corner where the assistant is off (picked in the app's menu, the map
+  // opens as the menu's other places do, e2e/menu-open.spec.ts)
+  await page.route((u) => u.pathname === '/api/me', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), board: false } }); });
   await reload(page);
+  const own = page.locator(`.mapb[aria-label="${ru['map.open'] as string}"]`);
   mkdirSync(OUT, { recursive: true });
   const shot = (name: string) => page.screenshot({ path: `${OUT}/${info.project.name}-${name}.png` });
 
@@ -48,7 +52,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
     }).observe(document.body, { childList: true, subtree: true });
   });
 
-  await (await mapItem(page, ru['map.open'] as string)).click();
+  await own.click();
   await expect(rims(page)).toHaveCount(5); // the line, the glare's two crescents, the glow's two steps
   for (const [i, ms] of [0, 60, 140, 240, 360, 520].entries()) { await seek(page, ms); await shot(`open-${i + 1}-${ms}ms`); }
   // the same ring on a light page
@@ -66,7 +70,7 @@ test('the campus map opens in a ring out of its button and closes back into it',
   // one held frame a closing, then one left to run
   const reopen = async () => {
     await expect(page.locator('.map-shell')).toHaveCount(0);
-    await (await mapItem(page, ru['map.open'] as string)).click();
+    await own.click();
     await expect(rims(page)).toHaveCount(5);
     await release(page);
     await expect(rims(page)).toHaveCount(0);

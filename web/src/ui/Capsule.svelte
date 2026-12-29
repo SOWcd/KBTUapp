@@ -112,7 +112,9 @@
   });
 </script>
 
-<div class="cap glass glass-pill" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:flat={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
+<!-- its glass, clear or solid, is the top row's (base.css .top-glass). bar-solid: on Android its live blur over a sheet or the
+     WebGL medal dropped the title for seconds -->
+<div class="cap glass glass-pill bar-body top-glass" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:bar-solid={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
   <span class="tone-base" aria-hidden="true"></span><span class="tone-feed" aria-hidden="true"></span>
   <!-- live status -->
   <button class="layer live" class:off={mode !== 'live'} onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
@@ -135,9 +137,6 @@
     transition: width var(--t-slow) var(--ease), opacity var(--t-base);
     animation: capIn var(--t-spring) var(--ease-bounce) backwards;
   }
-  /* Android: the pill's live blur over a sheet or the WebGL medal dropped its title for seconds */
-  .cap.flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .cap.flat > .tone-base { background: var(--glass-solid); }
   .cap.wide { width: min(174px, calc(100vw - 208px)); }
   /* our own pills flank it (StandaloneBar; outside Telegram, and in it on a computer): centred, 10 px from each; away
      while the bar is a search field */
@@ -156,16 +155,6 @@
   .cap:global([data-feed]) { --text: #FFFFFF; --text-2: rgba(255, 255, 255, 0.72); --bg: #0A0F24; }
   /* over a sheet or a full-screen view it says that view's title and takes no taps */
   :global(html[data-sheet]) .cap { z-index: calc(var(--z-sheet) + 5); pointer-events: none; }
-  /* under a sheet, both themes: solid glass, no live blur (light: glass over the dark scrim was a grey pill; dark: its
-     backdrop filter was recomposited under every sheet's opening) */
-  :global(html[data-sheet]) .cap { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :global(html[data-sheet]) .cap > .tone-base { background: var(--glass-solid); }
-  /* solid over a tinted page (Android, power saving, the theme switch, glass-wake, under a sheet): no colour comes
-     through a solid fill, so it takes the page's own mix (its tint under the ground's veil), a step lighter (--fill),
-     never plain --glass-solid (a black pill on a blue page). StandaloneBar's side pills do the same */
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) .cap.tinted > .tone-base, .cap.flat.tinted > .tone-base,
-  :global(html[data-sheet]) .cap.tinted > .tone-base {
-    background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   /* nothing to say (a tab whose large title is in view, no live status): the glass fades away */
   .cap.none { opacity: 0; transform: translateY(-4px) scale(0.94); pointer-events: none; transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-base) var(--ease); }
   .cap:not(.none) { transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }

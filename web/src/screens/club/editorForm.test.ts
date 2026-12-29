@@ -13,7 +13,7 @@ const form = (patch: Partial<EventForm> = {}): EventForm => ({ ...blankForm('Tes
 const context = (): Parameters<typeof formErrors>[1] => {
   const now = Math.floor(Date.now() / 1000);
   return { startTs: now + 86400, endTs: null, regTs: now + 3600, live: false, placeChoice: null,
-    isMeeting: false, capSeats: null, teamsOk: true, regMode: 'date', santaDrawn: false };
+    canPrice: true, isMeeting: false, capSeats: null, teamsOk: true, regMode: 'date', santaDrawn: false };
 };
 
 it.each([
@@ -51,4 +51,13 @@ it('provides the error hints in all three organizer dictionaries', () => {
   for (const words of [ru, kk, en]) for (const key of ['ed.priceRange', 'ed.payToShort', 'ed.freeFirstRange', 'ed.seatsRange', 'ed.regInvalid', 'ed.phoneBad'] as const) {
     expect(words[key].trim().length).toBeGreaterThan(0);
   }
+});
+
+
+it('allows a title correction when the viewer cannot read or edit payment details', () => {
+  const hidden = form({ payTo: '', payPhone: '', price: '2000', title: 'Corrected title' });
+  const errors = formErrors(hidden, { ...context(), canPrice: false });
+  expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  expect(formErrors(hidden, context()).payPhone).toBe('ed.phoneBad');
+  expect(formErrors(hidden, context()).payTo).toBe('ed.payToShort');
 });

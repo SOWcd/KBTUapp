@@ -327,7 +327,7 @@ def test_one_hold_picture_requires_a_choice_only_when_enabled(paid, con, enabled
     from dataclasses import replace
 
     cfg, eid, other, prompt, take = paid
-    cfg = replace(cfg, timetable_photo=enabled, munito_keys=("test",))
+    cfg = replace(cfg, timetable_photo=enabled, timetable_photo_model="test-reader", munito_keys=("test",))
     con.execute("DELETE FROM registrations WHERE event_id = ?", (other,))
     original = {**prompt["reply_to_message"], "photo": [{"file_id": "synthetic-receipt", "file_size": 1}]}
     original.pop("document")

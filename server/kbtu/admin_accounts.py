@@ -253,32 +253,23 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
                     print(f"malformed ({why}): rows {', '.join(str(n) for n, w in bad if w == why)}")
         except ApiError as exc:
             sys.exit(f"refused: {exc.message or exc.code}")
-    elif cmd in ("appeals", "help") and len(args) >= 2:  # SG's appeals queue, or the help desk (desk "help")
-        from .logic import appeals, stats
+    elif cmd in ("appeals", "help") and len(args) >= 2:  # an old appeal's author, or the help desk's people
+        from .logic import appeals
         owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin'") \
             or sys.exit("no owner (the founder admin) yet" + (": the audit log needs who did it" if cmd == "appeals" else ""))
-        if args[1] in ("grant", "revoke") and len(args) == 3:
+        if cmd == "help" and args[1] in ("grant", "revoke") and len(args) == 3:
             u = _user(con, args[2])
-            appeals.grant(con, owner[0], u["id"], args[1] == "grant", "sg" if cmd == "appeals" else "help")
+            appeals.grant(con, owner[0], u["id"], args[1] == "grant")
             print(f"{args[1]}: @{u['tg_username'] or '-'} {u['tg_first_name']}")
-        elif args[1] == "list":
-            for u in rows(con, f"""SELECT u.tg_id, u.tg_username, u.tg_first_name FROM {'appeal_staff' if cmd == 'appeals' else 'help_staff'} a
+        elif cmd == "help" and args[1] == "list":
+            for u in rows(con, """SELECT u.tg_id, u.tg_username, u.tg_first_name FROM help_staff a
                     JOIN users u ON u.id = a.user_id ORDER BY a.at"""):
                 print(f"{u['tg_id']:>12}  @{u['tg_username'] or '-':<20} {u['tg_first_name']}")
-        elif cmd == "help":
-            sys.exit(usage)
-        elif args[1] == "reveal" and len(args) == 5 and args[2].isdigit() and args[3] == "--reason":
+        elif cmd == "appeals" and args[1] == "reveal" and len(args) == 5 and args[2].isdigit() and args[3] == "--reason":
             reason = args[4].strip() or sys.exit("--reason: why, in words")
             p = appeals.reveal(con, owner[0], int(args[2]), reason) or sys.exit(f"appeal {args[2]}: none (deleted, or its author deleted the account)")
             u = one(con, "SELECT tg_id, tg_username FROM users WHERE id = ?", p["id"])
             print(f"appeal {args[2]}: {p['first_name'] or p['tg_first_name']} {p['last_name'] or ''}  @{u['tg_username'] or '-'}  tg {u['tg_id']}")
-        elif args[1] == "funnel" and len(args) <= 3 and all(a.isdigit() for a in args[2:]):
-            days = int(args[2]) if args[2:] else 30
-            day = stats._today() + 1
-            for k in stats.APPEALS:
-                print(f"{k:<10} {one(con, 'SELECT COALESCE(SUM(n), 0) FROM usage_days WHERE key = ? AND day >= ?', k, day - days)[0]}")
-            for m in appeals.months(con):
-                print(m["month"], m["total"], " ".join(f"{k} {n}" for k, n in sorted(m["topics"].items())))
         else:
             sys.exit(usage)
     else:

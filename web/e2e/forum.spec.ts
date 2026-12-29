@@ -3,6 +3,7 @@
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
+import type { ChannelFeedPost } from '../src/lib/api';
 import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -48,6 +49,120 @@ async function openPost(p: Page, text: string) {
   return thread;
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
+
+test('an old lifted row does not mark newer posts below the viewport as seen', async ({ page, qa, open }) => {
+  let seen = 100;
+  const marked: number[] = [];
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      marked.push(msg); seen = Math.max(seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: { seq: 1, posts: [], gone: [], topics: {}, latest: 200 } }));
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    const res = await route.fetch(), feed = await res.json() as { posts: ChannelFeedPost[] };
+    const post = (id: number): ChannelFeedPost => ({ ...feed.posts[0], id, msg: id, status: 'live', mine: false,
+      body: `Synthetic post ${id}`, anon: false, topic: null, comments: id === 101 ? 0 : 1, photos: [], poll: undefined, help: undefined });
+    await route.fulfill({ json: { posts: [post(101), post(200), post(99)], cursor: null } });
+  });
+  const ali = await openAli(page, qa, open);
+  await expect.poll(() => page.locator('[data-compose]').count()).toBe(0);
+  expect(marked).toEqual([]); // prefetch does not read anything
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => marked.includes(101)).toBe(true);
+  expect(marked).not.toContain(200);
+  await expect(page.locator('.read + [data-post]')).toHaveAttribute('data-post', '99');
+  await page.locator('[data-post="200"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => marked.includes(200)).toBe(true);
+  await ali.look('newer publication below lifted row');
+});
+
+/** Controlled publications, with the real browser deciding which rows enter the viewport. */
+const readPost = (id: number, body = `Read check ${id}`): ChannelFeedPost => ({
+  id, msg: id, body, status: 'live', at: Math.floor(Date.now() / 1000) - 3600, mine: false, anon: false,
+  nick: null, sign: 'Synthetic student', person: null, comments: 1, thread: null, faces: [], reactions: [],
+  hearts: 0, hearted: false, hot: false, photos: [],
+});
+async function readVisits(page: Page) {
+  const state = { seen: 100, marked: [] as number[], news: [] as ChannelFeedPost[] };
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      state.marked.push(msg); state.seen = Math.max(state.seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen: state.seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: {
+    seq: 1, posts: state.news.splice(0), gone: [], topics: {}, latest: 200,
+  } }));
+  return state;
+}
+
+test('rows arriving after the reader opens are marked without another redraw or scroll', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    await landed;
+    await route.fulfill({ json: { posts: [readPost(101), readPost(200)], cursor: null } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect(page.locator('.tab.on .sk').first()).toBeVisible();
+  expect(visits.marked).toEqual([]);
+  land();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('a row added by paging is read when it enters the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('cursor')) {
+      await landed;
+      await route.fulfill({ json: { posts: [readPost(150, 'Keep paged row')], cursor: null } });
+    } else await route.fulfill({ json: { posts: [readPost(101, 'Keep lifted row'), readPost(200)], cursor: 'next' } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  // Search leaves the newer row unread, so the paged row must advance the watermark itself.
+  await page.locator('.tab.on .page.scroll').evaluate((el) => { el.scrollTop = 0; });
+  await page.getByRole('searchbox', { name: s('fc.search'), exact: true }).fill('Keep');
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  await page.locator('.tab.on .more').scrollIntoViewIfNeeded();
+  land();
+  await page.locator('[data-post="150"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => visits.marked.includes(150)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('the new-post pill admits a row that is then read in the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let posts = [readPost(101), readPost(99), readPost(98)];
+  await page.route('**/api/forum-posts/feed/page*', (route) => route.fulfill({ json: { posts, cursor: null } }));
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  await page.locator('[data-post="98"]').scrollIntoViewIfNeeded();
+  const incoming = readPost(200);
+  posts = [incoming, ...posts];
+  visits.news.push(incoming);
+  const pill = page.locator('.tab.on .pill button');
+  await expect(pill).toBeVisible();
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  expect(visits.marked).not.toContain(200);
+  await pill.click();
+  await expect.poll(() => visits.marked.includes(200)).toBe(true);
+});
 
 /** a small picture drawn in the page, as a file the phone's picker would hand over */
 async function picture(p: Page) {
@@ -404,11 +519,11 @@ async function longTalk(page: Page, qa: Qa, open: (who: 'Ali', o?: { platform: '
   qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 24)
     INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) SELECT 700 + i, 1, CASE i % 2 WHEN 0 THEN 1 ELSE 3 END, (SELECT max(at) FROM fchan_comments) + i,
       CASE i WHEN 3 THEN 'The rules are at https://example.com/rules' ELSE 'Comment number ' || i || ', long enough to be read on a phone' END, 'Someone' FROM n;`);
-  await page.route(/\/api\/forum-posts\/1\/thread$/, async (r) => {
+  await page.route(/\/api\/forum-posts\/1\/thread(\?|$)/, async (r) => {
     if (r.request().method() !== 'GET') return r.fallback(); // an answer sent goes to the same address
-    const res = await r.fetch(), list = await res.json() as { body: string; photos?: unknown[] }[];
-    for (const c of list) if (c.body.startsWith('I can do the design')) c.photos = [{ url: FACE, thumb: FACE, w: 1, h: 1, blur: '' }];
-    await r.fulfill({ response: res, json: list });
+    const res = await r.fetch(), page = await res.json() as { items: { body: string; photos?: unknown[] }[] };
+    for (const c of page.items) if (c.body.startsWith('I can do the design')) c.photos = [{ url: FACE, thumb: FACE, w: 1, h: 1, blur: '' }];
+    await r.fulfill({ response: res, json: page });
   });
   await page.route('**/api/forum-posts/feed/page?*', async (r) => {
     const res = await r.fetch(), feed = await res.json() as { posts: { id: number; poll?: unknown }[] };
@@ -777,10 +892,10 @@ test('my live post can be edited from its dots: the words come back in the field
   await box.fill('Selling a calculus textbook, almost new, 2000 tenge');
   await ali.look('editing a post');
   await dialog.getByRole('button', { name: s('fc.post') }).click();
+  await expect(p.getByRole('status').filter({ hasText: s('fc.editedSay') })).toBeVisible(); // the toast is short: look for it first
   await expect(dialog).toHaveCount(0);
   await expect(mine).toContainText('2000 tenge');
   await expect(mine).toContainText(s('fc.edited'));
-  await expect(p.getByRole('status').filter({ hasText: s('fc.editedSay') })).toBeVisible();
 });
 
 test('a post the AI refused stays in my feed with the reason; Edit brings the words back, a moderator can be asked', async ({ page, qa, open }) => {
@@ -1053,4 +1168,61 @@ test('my own anonymous post looks like anyone\'s: the switch is there and stays 
   await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
   expect(new URL((await sent).url()).pathname, "the mask's own route").toMatch(/\/replies$/);
   await expect(thread.locator('.row.mine', { hasText: 'Thanks, found the hours' }).getByText('Dana', { exact: false })).toHaveCount(0);
+});
+
+// ---- motion: what comes after the screen comes in, what goes goes out; opacity and transform alone, the scroll's
+// place kept. (What the moves look like: e2e/forum-motion.spec.ts.)
+test('nothing under a post swaps in one frame: late answers fade in, mine rises into the end, the five fold away and a tap brings them back', async ({ page, qa, open }) => {
+  // every script-driven move, by its element's classes; the five's way out made long enough to be met half-way
+  await page.addInitScript(() => {
+    const seen: { on: string; props: string[] }[] = [];
+    (window as unknown as { __moves: typeof seen }).__moves = seen;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null, opts?: number | KeyframeAnimationOptions) {
+      const on = String(this.getAttribute('class') ?? ''), list = Array.isArray(frames) ? frames : [frames ?? {}];
+      seen.push({ on, props: [...new Set(list.flatMap((f) => Object.keys(f)))].filter((k) => !['offset', 'easing', 'composite'].includes(k)).sort() });
+      if (/\bfive\b/.test(on) && typeof opts === 'object') opts = { ...opts, duration: Number(opts.duration) * 25 };
+      return animate.call(this, frames, opts);
+    };
+  });
+  let go = () => {};
+  const held = new Promise<void>((free) => { go = free; });
+  await page.route('**/forum-posts/*/thread*', async (route) => { await held; await route.continue(); }); // a slow network: the answers wait
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const moves = (cls: string) => p.evaluate((c) => (window as unknown as { __moves: { on: string; props: string[] }[] }).__moves
+    .filter((m) => m.on.split(' ').includes(c) && m.props.includes('opacity')).map((m) => m.props.join('+')), cls); // (the keyboard's own ride is a bare transform)
+  await row(p, HACK).getByRole('button', { name: `${s('fc.comments')}: 4`, exact: true }).click();
+  const thread = p.getByRole('dialog', { name: s('fct.title'), exact: true }), sc = thread.locator('.sc');
+  await expect(thread.locator('.row.sk').first()).toBeVisible();
+  expect(await moves('rest')).toEqual([]);
+  const place = await sc.evaluate((el) => el.scrollTop);
+  go();
+  await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
+  expect(await moves('rest'), 'the answers fade in').toEqual(['opacity+transform']);
+  expect(await sc.evaluate((el) => el.scrollTop), 'the scroll stays where it was').toBe(place);
+
+  // mine: in the talk in the tap's frame, rising into its place; the server's own copy of it then moves nothing
+  await thread.getByRole('textbox').fill('Count me in too');
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  await expect(thread.locator('.row.mine', { hasText: 'Count me in too' })).toBeVisible();
+  expect(await moves('sending')).toEqual(['opacity+transform']);
+  await expect(thread.locator('.row.sending')).toHaveCount(0);
+  expect(await moves('sending')).toEqual(['opacity+transform']);
+  expect(await moves('rest'), 'answers read again come in no second time').toEqual(['opacity+transform']);
+
+  // the five: they go on a move of their own, and the counter tapped meanwhile has them back whole
+  // Sending keeps the field focused. Put the keyboard away first: while it is up the talk's first tap only hides it.
+  await thread.getByRole('textbox').blur();
+  await expect(thread).toHaveCSS('--kb', '0px');
+  const heart = thread.locator('article.post').getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}: `) }), five = thread.locator('.five');
+  await heart.click();
+  await expect(five).toBeVisible();
+  await five.locator('button').first().click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'true'); // answered in the tap's frame, the five still on their way out
+  await expect(five).toHaveCount(1);
+  expect(await moves('five')).toEqual(['opacity+transform']);
+  await heart.click();
+  await expect.poll(() => five.evaluate((el) => !(el as HTMLElement).inert && el.getAnimations().length === 0)).toBe(true);
+  await expect(five.locator('button')).toHaveCount(5);
 });

@@ -67,7 +67,7 @@ describe('one glass', () => {
     expect(set, 'a --glass-* setting outside ui/tokens.css').toEqual([]);
     // dark and light, nothing per component: a third definition is a surface with its own strength
     const tokens = read('ui/tokens.css');
-    for (const name of ['--glass-regular', '--glass-thick', '--glass-filter', '--glass-filter-thick'])
+    for (const name of ['--glass-regular', '--glass-thick', '--glass-calm', '--glass-filter', '--glass-filter-thick', '--glass-filter-calm'])
       expect([...tokens.matchAll(new RegExp(`(?<![\\w-])${name}\\s*:`, 'g'))].length, `${name} is defined for dark and for light only`).toBe(2);
   });
 });

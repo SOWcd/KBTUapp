@@ -12,7 +12,7 @@ const c = (weekday: number, begins: string | null, ends: string | null, subject:
 
 for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable from a picture, ${width}`, async ({ open, page }, info) => {
   const asked: string[] = [];
-  let read = 0, saved: { days: number[]; term: string; classes: { subject: string; begins: string }[] } | null = null;
+  let read = 0, saved: { days: number[]; term: string; reads: number[]; revision: number; classes: { subject: string; begins: string }[] } | null = null;
   await page.route((u) => u.pathname === '/api/me', async (r) => {
     if (r.request().method() !== 'GET') return r.continue();
     const res = await r.fetch();
@@ -22,7 +22,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
     asked.push(new URL(r.request().url()).searchParams.get('consent') ?? '');
     await r.fulfill({ json: { result: ++read % 3 ? 'ok' : 'not' } });
   });
-  await page.route((u) => u.pathname === '/api/me/schedule/draft', (r) => r.fulfill({ json: { pictures: 2, days: [1, 2], term: '2026-fall', other: '2027-spring', now: '2026-fall', saved: null, upto: 2,
+  await page.route((u) => u.pathname === '/api/me/schedule/draft', (r) => r.fulfill({ json: { pictures: 2, days: [1, 2], term: '2026-fall', other: '2027-spring', now: '2026-fall', saved: null, upto: 2, reads: [1, 2], revision: 7,
     classes: [c(1, '10:00', '11:00', 'Imaginary Algebra II', '251'), c(1, '12:00', '14:00', 'Principles of Invented Progr', '999', ['subject', 'room']), c(2, null, null, 'Chess', '305', ['time'])] } }));
   await page.route((u) => u.pathname === '/api/me/schedule', async (r) => {
     if (r.request().method() !== 'PUT') return r.continue();
@@ -85,6 +85,8 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
   await save.click();
   await expect(check).toBeHidden();
   expect(saved!.days).toEqual([1, 2]);
+  expect(saved!.reads).toEqual([1, 2]);
+  expect(saved!.revision).toBe(7);
   expect(saved!.classes.find((x) => x.subject === 'Chess')!.begins).toBe('09:00');
   await expect(page.getByRole('dialog', { name: ru['sched.weekTitle'] }).getByText('Chess')).toBeVisible();
   await shot('7-week');

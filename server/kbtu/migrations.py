@@ -1271,8 +1271,244 @@ MIGRATIONS: list[tuple[int, str]] = [
     # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
     (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
     ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
+    # Graduates on the Minecraft server: no account to apply with, the club's team adds a nick; the adder's link goes with their account
+    (362, """CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
+    INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The owner's named invite links (account.named_link): each counts on a nameless users row, as a student's own link does on
+    # theirs. The code lives here, where an older image never matches it, and the triggers keep that row free of medals and bot
+    # messages whichever image runs: after a rollback the older one takes it for a student who brought somebody
+    (363, """CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;"""),
+    # A translation follows the lifetime of its words, including removals by Telegram moderation and account erasure.
+    (364, """CREATE TABLE fchan_tr (
+      post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('p', 'r', 'c')),
+      id INTEGER NOT NULL,
+      lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      h BLOB NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (kind, id, lang)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX fchan_tr_post ON fchan_tr(post_id);
+    CREATE TABLE tr_uses (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
+    CREATE TRIGGER fchan_tr_post_changed AFTER UPDATE OF body, edit_sync, status, tg_msg, appealed_at ON fchan_posts
+      WHEN NEW.body IS NOT OLD.body OR NEW.edit_sync IS NOT NULL AND NEW.edit_sync IS NOT OLD.edit_sync
+        OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL BEGIN
+      DELETE FROM fchan_tr WHERE post_id = NEW.id AND (kind = 'p' OR NEW.status != 'live'
+        OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL);
+    END;
+    CREATE TRIGGER fchan_tr_reply_changed AFTER UPDATE OF body, status, tg_msg ON fchan_replies
+      WHEN NEW.body IS NOT OLD.body OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = NEW.id;
+    END;
+    CREATE TRIGGER fchan_tr_reply_deleted AFTER DELETE ON fchan_replies BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = OLD.id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_changed AFTER UPDATE OF body, gone, photo_hidden, photo_source ON fchan_comments
+      WHEN NEW.body IS NOT OLD.body OR NEW.gone != 0 OR NEW.photo_hidden != 0 OR NEW.photo_source IS NOT OLD.photo_source BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = NEW.msg_id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
+    END;"""),
+    # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
+    (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
+    # Comment edits keep their revision and the bot's next attempt, with no edit time in the thread's view.
+    (366, """ALTER TABLE fchan_replies ADD COLUMN edit_rev INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_replies ADD COLUMN edit_sync INTEGER;
+    CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;"""),
+    # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
+    # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
+    (367, """CREATE TABLE bday (
+      user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
+      consent    TEXT NOT NULL,
+      at         INTEGER NOT NULL,
+      set_day    INTEGER NOT NULL,
+      friends_at INTEGER
+    ) STRICT;
+    CREATE INDEX bday_md ON bday (md);
+    CREATE TABLE bday_chats (
+      chat_id INTEGER PRIMARY KEY,
+      title   TEXT NOT NULL,
+      lang    TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      on_at   INTEGER,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      org_id  INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      by_user INTEGER REFERENCES users(id) ON DELETE SET NULL
+    ) STRICT;
+    CREATE TABLE bday_yes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      chat_id INTEGER NOT NULL,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      at      INTEGER NOT NULL,
+      wrote   INTEGER,
+      PRIMARY KEY (user_id, chat_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_yes_chat ON bday_yes (chat_id);
+    CREATE TABLE bday_cards (
+      id      INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day     INTEGER NOT NULL,
+      told    INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1)),
+      UNIQUE (user_id, day)
+    ) STRICT;
+    CREATE INDEX bday_cards_day ON bday_cards (day);
+    CREATE TABLE bday_signs (
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wish    INTEGER NOT NULL,
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (card_id, user_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_signs_user ON bday_signs (user_id);
+    CREATE TABLE bday_posts (
+      id         INTEGER PRIMARY KEY,
+      chat_id    INTEGER NOT NULL,
+      day        INTEGER NOT NULL,
+      big        INTEGER NOT NULL CHECK (big IN (0, 1)),
+      lang       TEXT NOT NULL,
+      key        TEXT NOT NULL UNIQUE,
+      message_id INTEGER,
+      redo       INTEGER NOT NULL DEFAULT 0 CHECK (redo IN (0, 1)),
+      UNIQUE (chat_id, day)
+    ) STRICT;
+    CREATE TABLE bday_named (
+      post_id INTEGER NOT NULL REFERENCES bday_posts(id) ON DELETE CASCADE,
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, card_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_named_card ON bday_named (card_id);
+    CREATE TABLE bday_quiet (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      no      INTEGER NOT NULL DEFAULT 0 CHECK (no IN (0, 1)),
+      until   INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
+    # Official corrections preserve group IDs; author attribution is erased independently.
+    (368, """CREATE TABLE spring_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      term TEXT NOT NULL,
+      code TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      group_name TEXT NOT NULL,
+      meetings TEXT NOT NULL CHECK (json_valid(meetings)),
+      identity TEXT NOT NULL UNIQUE,
+      author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0, 1)),
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+    ) STRICT;
+    CREATE INDEX spring_options_subject ON spring_options (term, code, hidden, official DESC, id);
+    CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
+    CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
+    CREATE TABLE spring_reports (
+      option_id INTEGER NOT NULL REFERENCES spring_options(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (option_id, user_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX spring_reports_user ON spring_reports (user_id, created_at);
+    CREATE TABLE spring_plans (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      term TEXT NOT NULL,
+      subjects TEXT NOT NULL CHECK (json_valid(subjects)),
+      main TEXT NOT NULL CHECK (json_valid(main)),
+      spare TEXT NOT NULL CHECK (json_valid(spare)),
+      revision INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, term)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE spring_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL
+    ) STRICT;
+    ALTER TABLE schedule_classes ADD COLUMN exact_end INTEGER NOT NULL DEFAULT 0;
+    """),
+    # Fresh moderation rounds and timetable generations retain no second copy of anyone's classes.
+    (369, """ALTER TABLE spring_options ADD COLUMN report_epoch INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE spring_reports ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE schedule_classes ADD COLUMN applied_at INTEGER;
+    ALTER TABLE users ADD COLUMN schedule_revision INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = NEW.user_id;
+    END;
+    CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
+    END;
+    CREATE TRIGGER schedule_revision_delete AFTER DELETE ON schedule_classes BEGIN
+      UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = OLD.user_id;
+    END;"""),
+    # A directed permission belongs to this friendship, never to a saved Telegram handle.
+    (370, """ALTER TABLE users ADD COLUMN friends_write INTEGER NOT NULL DEFAULT 0 CHECK (friends_write IN (0, 1));
+    CREATE TABLE friend_contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      a INTEGER NOT NULL,
+      b INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'yes', 'no')),
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      UNIQUE (asker_id, owner_id),
+      CHECK (a = min(asker_id, owner_id) AND b = max(asker_id, owner_id) AND a < b),
+      FOREIGN KEY (a, b) REFERENCES friendships(a, b) ON DELETE CASCADE
+    ) STRICT;
+    CREATE INDEX friend_contacts_pair ON friend_contacts (a, b);
+    CREATE INDEX friend_contacts_owner ON friend_contacts (owner_id, status);
+    CREATE TABLE friend_contact_attempts (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX friend_contact_attempts_user ON friend_contact_attempts (user_id, at);
+    CREATE INDEX friend_contact_attempts_owner ON friend_contact_attempts (owner_id);
+    CREATE TABLE friend_contact_holds (
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (asker_id, owner_id)
+    ) STRICT;
+    CREATE INDEX friend_contact_holds_owner ON friend_contact_holds (owner_id);
+    CREATE TRIGGER friend_contacts_notice_delete AFTER DELETE ON friend_contacts BEGIN
+      DELETE FROM bot_outbox WHERE kind IN ('friend_contact_ask', 'friend_contact_yes') AND ref = 'fc:' || OLD.id;
+    END;
+    CREATE TRIGGER friend_contacts_block AFTER INSERT ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
+    CREATE TRIGGER friend_contacts_block_move AFTER UPDATE OF user_id, blocked_id ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
+    CREATE TRIGGER friend_contacts_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM friend_contacts WHERE asker_id = OLD.id OR owner_id = OLD.id;
+      UPDATE users SET friends_write = 0 WHERE id = OLD.id AND friends_write = 1;
+    END;"""),
     # my timetable from pictures (logic/timetable_photo.py): my yes, and each picture read with what it said until I save it
-    (362, """CREATE TABLE timetable_yes (
+    (371, """CREATE TABLE timetable_yes (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
       at INTEGER NOT NULL) STRICT;
@@ -1281,6 +1517,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
       pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+      sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+      schedule_revision INTEGER NOT NULL,
       draft TEXT) STRICT;
     CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
     CREATE INDEX timetable_reads_at ON timetable_reads (at);"""),

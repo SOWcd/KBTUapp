@@ -19,7 +19,7 @@ from .core import one, rows
 HOT_PEOPLE = 3        # prod, Nov 9-Dec 9: 13 of 125 posts reached it within some hour (2: 51, 4: 3)
 ACTIVE = 3 * 86400
 REACTIONS_FIRST = 5   # prod: 29 of 125 posts reached 5 in the same 30 days
-KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer", "fch_pick")  # invitations to answer share the daily allowance
+KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer", "fch_pick", "newcomer_day2")  # one shared daily allowance
 # a row that went, may have gone (its answer lost) or may still go: a dropped one spends nothing
 _LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL OR b.error IN ('attempted', 'lost'))"
 # what spends the day's allowance (b: a bot_outbox row): an anonymous post's fch_reactions goes to its author alone, so it
@@ -49,6 +49,8 @@ _VOICES = """(SELECT COUNT(DISTINCT w) FROM
 _HOT = f"p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND {_VOICES.replace(':since', '?')} >= ?"
 # u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
 _MISSED = """(p.anon = 1 OR u.id != p.user_id)
+    AND (p.anon = 1 OR p.org_id IS NOT NULL OR NOT EXISTS
+        (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = p.user_id))
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.post_id = p.id AND h.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id

@@ -6,6 +6,7 @@ import type { Dict, Key, Plural } from './ru';
 import { tg } from '../tg';
 import { campusPlace, EVENT_BUILDINGS, type CampusPlace } from '../campusPlace';
 import { namedSpot } from '../map';
+import { LATE } from './late';
 
 export type Lang = 'ru' | 'kk' | 'en';
 export const LANGS: Lang[] = ['ru', 'kk', 'en'];
@@ -64,7 +65,7 @@ export function show(e: string | Plural, n?: number, vars?: Record<string, strin
 
 /** Plain string. Plural entries need tn(). */
 // (Russian when the app's language failed to load: main.ts falls back to it; the key itself only before any has loaded)
-const entry = (key: Key): string | Plural => DICTS[i18n.lang]?.[key] ?? DICTS.ru?.[key] ?? key;
+const entry = (key: Key): string | Plural => DICTS[i18n.lang]?.[key] ?? LATE[i18n.lang][key] ?? DICTS.ru?.[key] ?? key;
 
 export function t(key: Key, vars?: Record<string, string | number>): string {
   return show(entry(key), undefined, vars);

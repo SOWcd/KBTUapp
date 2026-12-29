@@ -54,7 +54,7 @@
     if (wipes && draft.saved && !(await sheets.ask({ title: t('tt.wipe', { term: termName(draft.saved) }), text: t('tt.wipeText'), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
     busy = true;
     try {
-      keepSchedule(await api.saveSchedule({ days: draft.days, term, upto: draft.upto, classes: items.map(({ check: _, ...c }) => c) }));
+      keepSchedule(await api.saveSchedule({ days: draft.days, term, upto: draft.upto, reads: draft.reads, revision: draft.revision, classes: items.map(({ check: _, ...c }) => c) }));
       leaving = true;
       haptic.ok(); say(t('tt.saved'));
       close(overlay.id);

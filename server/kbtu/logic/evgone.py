@@ -87,7 +87,7 @@ def admin_delete_event(con, v: Viewer, eid: int) -> None:
     (hidden_at), deleted with its receipts and photos by the bot's round after EVENT_UNDO (events_gone)."""
     _admin(v)
     with tx(con):
-        e = one(con, "SELECT id, title, status, hidden_at, COALESCE(ends_at, starts_at, 0) > ? AS ahead FROM events WHERE id = ?", core.now(), eid)
+        e = one(con, "SELECT id, title, status, hidden_at, COALESCE(ends_at, starts_at + ?, 0) > ? AS ahead FROM events WHERE id = ?", core.NO_END, core.now(), eid)
         if not e:
             raise ApiError("not_found")
         if deleting(con, eid):

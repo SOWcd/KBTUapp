@@ -7,7 +7,7 @@
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
   // is removed from the stack.
   import type { Component, Snippet } from 'svelte';
-  import { takeIris, takeRise, irisOpen, irisShut, kri } from '../lib/state/sheets';
+  import { takeIris, takeRise, irisOpen, irisShut, focusBack, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, barThrough, overlays, type Overlay } from '../lib/state/ui.svelte';
@@ -24,19 +24,16 @@
   // "Profile"), as a tab's capsule names its tab. Detailed headings stay in the sheet body.
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
-  // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
-  // (my lanyard while I dress it)
-  // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
-  // pull closes as a pull does, down from under the finger
+  // shut: the assistant's screen, which fades whole under reduced motion and power saving (ui/drop.ts)
   // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
   // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
+  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title, heading, actions, icon, tall = false, full = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
@@ -53,7 +50,7 @@
   }
   const landed = () => { for (const el of [panel, ...panel.children] as HTMLElement[]) el.style.transformOrigin = ''; };
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
-  const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
+  const dialog = $derived(!full && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
   $effect(() => { overlay.title = title; overlay.icon = icon; });
 
   let panel: HTMLDivElement;
@@ -86,7 +83,7 @@
   // sheet left drawn under the top one held its GPU tiles, and Android ran out: Team, a member and their profile over
   // the Studio drew the profile's badge alone, black under it, stale pieces of the sheets below over it (Dec 22)
   const buried = $derived(overlays.some((o) => o.id > overlay.id && !o.closing && o.covers));
-  const covers = () => { if (!gone && (tall || full) && !dialog && !see) overlay.covers = true; };
+  const covers = () => { if (!gone && (tall || full) && !dialog) overlay.covers = true; };
 
   // the rise, and any height change after it, on one spring. The panel sits on the bottom edge, so a taller one would
   // put its top edge higher in one frame (details arriving after it opened: a person's card, a club); instead an added
@@ -225,6 +222,16 @@
     if (was < 0.01) { removeOverlay(overlay.id); return; } // nothing of it was seen yet
     // a pull let go is still on its spring: from where it stands (under the opening the pull was never seen)
     const off = rose && was === 1 ? new DOMMatrix(getComputedStyle(panel).transform).m42 : 0;
+    if (iris && !fromY) {
+      // out of a round button: back into it (the door, the assistant's drop), from the frame on screen (a pull closes as
+      // a pull does, down from under the finger). The scrim is the closing's own: on its clock, from where it is, for as
+      // long as the screen needs to get home; under the assistant's drop from rest it is simply gone (the screen's ground
+      // covered it: the page comes out from under the drop in its own colours, never dimmed and brightening after)
+      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      scrim.animate([{ opacity: back || !iris.fly ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
+      c.onfinish = () => removeOverlay(overlay.id);
+      return;
+    }
     lift.cancel(); for (const a of parts) a.cancel();
     if (rose) { panel.style.transition = 'none'; panel.style.transform = ''; } // measured at rest
     // back into what was tapped, from where it stands, on the opening's clock and curve: the same path home. It is
@@ -236,15 +243,6 @@
       const a = fly(into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: (off - up) * (1 - e) }; }, true);
       scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' });
       a.onfinish = () => removeOverlay(overlay.id);
-      return;
-    }
-    if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // the scrim is the closing's own: on its clock. From rest it is simply gone (the screen's ground covered it, the
-      // page comes out from under the circle in its own colours, never dimmed and brightening after); Back in the middle
-      // of the opening takes it from where it is, for as long as the circle needs to get home
-      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
-      scrim.animate([{ opacity: back ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
-      c.onfinish = () => removeOverlay(overlay.id);
       return;
     }
     const h = panel.getBoundingClientRect().height;
@@ -324,7 +322,7 @@
     // a frame later: focus needs the sheet laid out, and at mount that was a whole extra layout inside the tap (the frame
     // lays it out anyway right after); a sheet closed within that frame has no panel any more (WebKit threw on it)
     requestAnimationFrame(() => { if (panel?.isConnected && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); });
-    const back = () => { if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+    const back = () => focusBack(from, iris);
     const ro = new ResizeObserver(resized);
     ro.observe(panel);
     panel.addEventListener('touchstart', onStart, { passive: true });
@@ -334,7 +332,7 @@
     // the second tap of a double tap lands on the sheet, which stands on the tapped thing from its first frame: not a tap on what is there
     // (and it is not drawn whole at rest in a frame before its first layout is told: it starts as that thing)
     if (src) { panel.addEventListener('click', early, true); panel.style.opacity = '0'; }
-    chrome = hideChrome();
+    chrome = hideChrome(false, full);
     return () => {
       stop();
       panel.removeEventListener('touchstart', onStart);
@@ -349,8 +347,8 @@
 </script>
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
-<div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried class:rising bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="scrim" bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
+<div class="sheet" class:tall class:full class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried class:rising bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -387,25 +385,22 @@
      lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */
   .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
     box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
-  /* out of a tapped thing or back into it (ui/rise.ts) the panel's box is stretched: no block of its colour under it */
-  .tall.rising { box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
+  /* out of a tapped thing or back into it (ui/rise.ts) the panel's box is stretched, through the door it is small in mid-air: no block of its colour under it */
+  .tall.rising, .tall:global(.door-on) { box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
   .sheet:focus { outline: none; }
   /* a computer (or a tablet): a sheet short of the whole screen is a dialog in the middle, every corner round, as far
-     below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull). A `see` sheet stays
-     low: the page above it is what it changes */
+     below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull) */
   @media (min-width: 800px) {
-    :global(html:not([data-ntabs])) .sheet:not(.full, .see) { top: 0; bottom: 0; margin: auto; height: fit-content;
+    :global(html:not([data-ntabs])) .sheet:not(.full) { top: 0; bottom: 0; margin: auto; height: fit-content;
       max-height: calc(100% - 2 * (var(--head-bottom) + 12px)); border-radius: calc(var(--r-xl) + 6px);
       box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
-    :global(html:not([data-ntabs])) .sheet.tall:not(.full, .see) { height: min(calc(100% - 2 * (var(--head-bottom) + 12px)), 880px); }
-    :global(html:not([data-ntabs])) .sheet:not(.full, .see) .grip { opacity: 0; }
+    :global(html:not([data-ntabs])) .sheet.tall:not(.full) { height: min(calc(100% - 2 * (var(--head-bottom) + 12px)), 880px); }
+    :global(html:not([data-ntabs])) .sheet:not(.full) .grip { opacity: 0; }
     /* a whole-screen one keeps its words in the page's column (DMP's registry opened wide takes the window: data-wide) */
     :global(html:not([data-ntabs], [data-wide])) .full .body { padding-inline: max(var(--gutter), calc((100% - 600px) / 2)); }
   }
   .full { --gap: 0px; top: 0; height: auto; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
   .full .body { padding-top: var(--page-top); }
-  .scrim.clear { background: transparent; }
-  .see { max-height: 56%; }
   .grip { position: relative; flex: none; width: 38px; height: 5px; border-radius: var(--r-full); background: var(--line-2); margin: 8px auto 4px; }
   /* a picture at the very top: the grip over it (white, a shadow under it: any picture), the body from the sheet's edge */
   .bleed .grip { position: absolute; left: 50%; top: 0; z-index: 1; margin-left: -19px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 6px rgba(0, 0, 0, 0.35); pointer-events: none; }

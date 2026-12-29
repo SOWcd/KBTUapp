@@ -1,11 +1,11 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
-  // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
-  // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
-  // The app's card (AppCard) and the event-report log live in Settings (About, Privacy); the library
-  // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
-  // Top right: the panels (the
-  // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
+  // it plain cards in one ink: what a student comes for (my week of classes, the psychologist's booking, the library's
+  // seats), a tap each; two squares (my friends: the Friends sheet; my invite: RefSheet); my weeks in a row (only while
+  // lit), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it). Only what is about
+  // me: the app itself (its card, feedback, who made it, helping, the big screen) and the event-report log are in
+  // Settings. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
+  // Top right: the panels (the admin's shield, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
   // its own chunk) rises under the badge, the gear goes; Telegram's Back (SettingsMode, an overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
@@ -13,14 +13,15 @@
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SettingsIcon from '@lucide/svelte/icons/settings';
+  import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
+  import Cake from '@lucide/svelte/icons/cake';
   import Mail from '@lucide/svelte/icons/mail';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Landmark from '@lucide/svelte/icons/landmark';
+  import LibraryBig from '@lucide/svelte/icons/library-big';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
   import { data } from '../../lib/state/data.svelte';
@@ -37,20 +38,16 @@
   import { nextUp, nameOf, semester } from '../../lib/semester';
   import { myCalendar } from '../../lib/classes';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
-  import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';
-  import { helpDone, helpDue, helpSeen } from '../../lib/helpus';
+  import { dateInput, dayMonth, nowTs } from '../../lib/time';
   import ActionCard from '../../ui/ActionCard.svelte';
   import { onMount } from 'svelte';
   import { haptic, on } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
-  import { may } from '../../lib/perms';
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
   import { isArchived } from '../../lib/awards';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
-  import MadeRow from './MadeRow.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Badge from '../../ui/Badge.svelte';
@@ -96,8 +93,7 @@
   const faces = $derived(photosFirst(friends));
   const staff = $derived(me?.role === 'admin' || me?.role === 'moderator');
   const asks = $derived(staff ? me!.counters.inbox : 0);
-  // the Student Government's people (appeals.sg): their own panel, with the appeals nobody took yet
-  const sg = $derived(!!me?.appeals?.sg), sgNew = $derived(sg ? data.sg?.items.filter((a) => a.status === 'new').length ?? 0 : 0);
+  // the help desk's people (ask.staff): their own panel, with the questions nobody took yet
   const hd = $derived(!!me?.ask?.staff), hdNew = $derived(hd ? data.helpq?.items.filter((a) => a.status === 'new').length ?? 0 : 0);
 
   let page = $state<HTMLDivElement>();
@@ -106,10 +102,6 @@
   // while the tab is away, in the next idle moment. Unseen either way: those blocks fade in on the page's stagger, from
   // 80 ms after the badge.
   let rest = $state(false);
-  // the one-time "students make this app" card (lib/helpus): an engaged student's, on one day, gone after a tap
-  let helpTapped = $state(false);
-  const helpAsk = $derived(rest && !helpTapped && helpDue(dayNo(nowTs()))); // read with the deferred blocks, not before the first paint
-  $effect(() => { if (helpAsk && rest && ui.tab === 'profile' && session.me?.student) helpSeen(dayNo(nowTs())); });
   onMount(() => {
     if (ui.tab !== 'profile' && 'requestIdleCallback' in window) { const h = requestIdleCallback(() => (rest = true), { timeout: 1000 }); return () => cancelIdleCallback(h); }
     let k = 0;
@@ -125,7 +117,7 @@
   let set = $state(false);   // after the swap: the away blocks gone, the list in
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
   let List = $state<Component<{ editing: boolean; part: 'skin' | 'frame'; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
-  // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
+  // the lanyard's editor in place of the list (its own row), under the same badge: a second overlay over the
   // settings' (etok), so Back returns to the list; Save saves and leaves the settings. The badge stays in sight while
   // its list scrolls under it; right under the card, the switch between what is changed (the badge or the frame: `part`)
   // and Save, so every pick is seen on the card at once and nothing floats over a name
@@ -191,15 +183,14 @@
   function untry() {
     if (ui.tryOn) { say(t(isArchived(ui.tryOn.id) ? 'look.archived' : ui.tryOn.school ? (session.me?.student?.school ? 'look.lockedSchool' : 'look.noSchoolYet') : 'look.locked', { name: ui.tryOn.name }), 'locked_3d'); ui.tryOn = null; }
   }
-  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, drop it, or stay
+  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, or back to how it was (a tap outside stays)
   async function unedit() {
     if (dirty()) {
       const o = overlays.find((x) => x.id === etok);
       if (o) o.closing = false;
-      let dropped = false;
-      const yes = await sheets.ask({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('common.cancel'), drop: { label: t('look.discardGo'), go: () => (dropped = true) } });
+      const yes = await sheets.choose({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('look.discardGo') });
       if (edit && yes) save();
-      if (!edit || !dropped) return;
+      if (!edit || yes !== false) return; // null: a tap outside, still in the editor
     }
     haptic.soft();
     ui.tryOn = null; ui.look = null;
@@ -266,7 +257,7 @@
   const term = () => { count('do.term'); sheets.academic(); };
 
   async function keepAccount() {
-    try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }
+    try { await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); setTimeout(() => location.reload(), 900); } // the word is read, then all of the account loads again
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>
@@ -275,12 +266,11 @@
 
 <div class="page scroll stagger" class:set class:edit={set && edit} class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
-    {#if me?.student && (staff || sg || hd)}
+    {#if me?.student && (staff || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
-        admin's (a moderator's is the content part) and the Student Government's (its queue of appeals) -->
+        admin's (a moderator's is the content part) and the help desk's (its queue of questions) -->
       <span class="shield" bind:this={shield}>
         {#if staff}<IconButton kind="plain" icon={ShieldCheck} size="s" label={t('me.admin')} badge={asks} onclick={() => sheets.admin()} />{/if}
-        {#if sg}<IconButton kind="plain" icon={Landmark} size="s" label={t('apl.sg')} badge={sgNew} onclick={() => sheets.sgQueue()} />{/if}
         {#if hd}<IconButton kind="plain" icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
       </span>
     {/if}
@@ -301,6 +291,14 @@
       </div>{/if}</div>{/if}
     <!-- an organisation's list has data about me: "is this you?" (its own chunk, only then) -->
     {#if rest && me.claims?.length}{#await import('./Claims.svelte') then m}<div data-away><m.default {me} claims={me.claims} /></div>{/await}{/if}
+    <!-- a student's services, each a tap from here: my week of classes (none yet: how to add it), booking the
+         psychologist (owner, Dec 24: students looked for it in Profile and did not find it in Clubs), the library's
+         seats while they are on (the tables' stickers say Profile, Library) -->
+    {#if rest && (areaOn('timetable') || me.psych || me.library)}<div data-away><Group>
+      {#if areaOn('timetable')}<Row icon={CalendarClock} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); if (data.scheduleReady && !data.schedule.length) sheets.schedHowTo(); else sheets.week(); }} />{/if}
+      {#if me.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
+      {#if me.library}<Row icon={LibraryBig} title={t('lib.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.library(); }} />{/if}
+    </Group></div>{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
     {#if rest}<div class="duo" data-away>
       <!-- its name reads as it shows ("Friends 3"), then the requests (the badge drawn in the corner, last in the DOM) -->
@@ -318,6 +316,11 @@
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
     <!-- the games live in the app's menu (ui/places.ts, the web bar's shelf) -->
+    <!-- the birthday card (server logic/bday.py; its switch off: nothing here): the offer until answered, then a row -->
+    {#if rest && me.bday}<div data-away>
+      {#if me.bday.offer}<ActionCard icon={Cake} title={t('bday.offer')} action={t('bday.see')} onclick={() => { haptic.tap(); sheets.bday(); }} />
+      {:else}<Group><Row icon={Cake} title={t('bday.row')} value={me.bday.today ? t('common.today') : undefined} accessory="chevron" onclick={() => { haptic.tap(); sheets.bday(); }} /></Group>{/if}
+    </div>{/if}
     <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
     {#if rest && chessStudent && areaOn('penpal')}<div data-away><Group>
@@ -339,9 +342,6 @@
     </section>
   {/if}
   {#if rest}
-  {#if helpAsk && me?.student}
-    <div data-away><ActionCard icon={HeartHandshake} title={t('help.ask')} action={t('help.go')} onclick={() => { haptic.tap(); helpDone(); helpTapped = true; sheets.helpUs(); }} /></div>
-  {/if}
   {#if me?.deleteAt}
     <!-- the week to change my mind (DeleteSheet), with the way back -->
     <div data-away><Notice tone="danger" text={t('del.soon', { date: dayMonth(me.deleteAt) })} action={{ label: t('del.keep'), onclick: keepAccount }} /></div>
@@ -372,20 +372,11 @@
     {/if}
   </Group></div>
 
-  <!-- the rest, one card: the big screen / appeals where they show, and Feedback for everyone (the app's
-       card is Settings > About) -->
-  <div data-away><Group>
-    <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
-         session is open: server account.me) -->
-    {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
-         here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
-    {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
-    <!-- KBTU's psychologist, back here (owner, Dec 24): students looked for it in Profile and did not find it in Clubs -->
-    {#if session.me?.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
-    <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
-  </Group></div>
-  <div data-away><MadeRow /></div>
+  <!-- my old appeals to the Student Government, for their author alone: behind the Forum tab's dots; here only for a
+       person without that tab, so nobody loses them -->
+  {#if me?.appeals === true && data.appeals?.length !== 0 && !session.channel}<div data-away><Group>
+    <Row icon={Megaphone} title={t('apl.mine')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />
+  </Group></div>{/if}
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->

@@ -182,11 +182,14 @@ test('the campus map takes a finger, or Back, in the middle of its opening', asy
   const floors = page.getByRole('group', { name: tr('map.floors') });
 
   // MapLibre starts after the opening (CampusMap start()): a floor tapped before that starts it, and nothing throws.
-  // In one frame's task, so the tap is sure to come before the opening ends
+  // At the very change that adds the floors, so the tap comes before the opening ends on a slow machine too
   await (await mapItem(page, tr('map.open'))).evaluate(async (b: HTMLElement, label) => {
-    b.click();
-    let g: Element | null;
-    while (!(g = document.querySelector(`[role="group"][aria-label="${label}"]`))) await new Promise(requestAnimationFrame);
+    const floors = () => document.querySelector(`[role="group"][aria-label="${label}"]`);
+    const g = await new Promise<Element>((found) => {
+      const seen = new MutationObserver(() => { const x = floors(); if (x) { seen.disconnect(); found(x); } });
+      seen.observe(document, { childList: true, subtree: true });
+      b.click();
+    });
     if (document.querySelector('.maplibregl-canvas')) throw new Error('MapLibre started inside the opening');
     [...g.querySelectorAll('button')].find((x) => x.textContent?.trim() === '2')!.click();
     if (!document.querySelector('.maplibregl-canvas')) throw new Error('the tap did not start MapLibre');

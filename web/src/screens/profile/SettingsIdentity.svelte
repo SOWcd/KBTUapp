@@ -17,14 +17,15 @@
   import Notice from '../../ui/Notice.svelte';
   import BirthdaySheet from './BirthdaySheet.svelte';
   import { photoItems, editNick, setNick, editBio, setBio } from './mine';
+  import { cityShown } from './notificationSettings';
 
   type Part = 'last' | 'first' | 'middle';
   type Typed = Exclude<Fixable, 'course' | 'school'>;
-  let { overlay, kind, link, act, title, cityHidden }: {
+  let { overlay, kind, link, act, title, cityHidden, citySaving }: {
     overlay: Overlay; kind: string;
     link: Snippet<[string, () => void, string?, boolean?]>;
     act: Snippet<[string, () => void, boolean?]>;
-    title: (part: Part) => Key; cityHidden: (on: boolean) => Promise<void>;
+    title: (part: Part) => Key; citySaving: boolean; cityHidden: (on: boolean) => Promise<void>;
   } = $props();
   const me = $derived(session.me);
   const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
@@ -160,16 +161,14 @@
       {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
       {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
     </Group>
-    <div class="gap"><Group>
+    <div class="gap"><Group footnote={me.birthDate ? t('birthday.notifyHint') : undefined}>
       <Row title={t('birthday.date')} value={me.birthDate ? me.birthDate.split('-').reverse().join('.') : t('look.noNick')}
         accessory="chevron" disabled={birthdayBusy} onclick={pickBirthday} />
+      {#if me.birthDate}<Row title={t('birthday.notify')} accessory="switch" checked={me.birthdayNotify === true}
+        disabled={birthdayBusy} onchange={(on) => void saveBirthday({ birthdayNotify: on })} />{/if}
     </Group></div>
-    {#if me.birthDate}<div class="gap"><Group footnote={t('birthday.notifyHint')}>
-      <Row title={t('birthday.notify')} accessory="switch" checked={me.birthdayNotify === true}
-        disabled={birthdayBusy} onchange={(on) => void saveBirthday({ birthdayNotify: on })} />
-    </Group></div>{/if}
     <div class="gap">
-      <Group footnote={real && !st.fixable?.includes('studentId') ? t('pd.support') : undefined}>
+      <Group small caption={t('set.gStudy')} footnote={real && !st.fixable?.includes('studentId') ? t('pd.support') : undefined}>
         {#if real}
           {#if st.fixable?.includes('studentId')}{@render link(t('pd.sid'), () => void fix('studentId', 'pd.sid'), st.studentId)}
           {:else}<Row title={t('pd.sid')} value={st.studentId} />{/if}
@@ -181,7 +180,7 @@
         {:else if st.course}<Row title={t('pd.course')} value={String(st.course)} />{/if}
       </Group>
     </div>
-    <div class="gap"><Group>
+    <div class="gap"><Group small caption={t('set.gContacts')}>
       {@render link(t('pd.city'), () => sheets.settings('city'), me.city ? cityName(me.city.name, i18n.lang) : t('pd.cityNone'))}
       {#if phone}{@render link(t('pd.phoneShort'), () => sheets.settings('phone'), phone)}
       {:else}{@render link(t('pd.phoneShort'), () => void editPhone(), t('pd.phoneAdd'))}{/if}
@@ -205,7 +204,7 @@
   {:else if kind === 'city' && me?.city && !picking}
     <Group footnote={t('pd.cityNote')}>
       <Row title={cityName(me.city.name, i18n.lang)} />
-      <Row title={t('pd.cityHide')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />
+      <Row title={t('pd.cityShow')} accessory="switch" checked={cityShown(me.city)} disabled={citySaving} onchange={(on) => cityHidden(!on)} />
     </Group>
     <div class="gap"><Group>{@render act(t('pd.cityChange'), () => (picking = true))}{@render act(t('pd.cityDel'), dropCity, true)}</Group></div>
   {:else if kind === 'city' && me}
@@ -258,7 +257,7 @@
   {/if}
 
 <style>
-  .gap { margin-top: 26px; }
+  .gap { margin-top: var(--s-6); }
   .once { margin-bottom: var(--s-4); }
   /* a name part's end: its Cyrillic over its Latin, each cut with … rather than wrapped */
   .two { display: flex; flex-direction: column; align-items: flex-end; max-width: 50vw; line-height: 1.25; color: var(--text-3); }

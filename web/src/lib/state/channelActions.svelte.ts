@@ -3,6 +3,12 @@
 import { api, ApiErr, type ChannelFeedPost, type ChannelReactions, type ChannelPoll } from '../api';
 import { channel, feedKeys, keepNews, pages, place, reading, stamp, touched, loadChannel, updateChannelPosts, type FeedKey } from './channel.svelte';
 
+export function refreshChannel(key: FeedKey = channel.key) {
+  const page = pages[key];
+  if (page) page.paging = false;
+  return loadChannel(key);
+}
+
 export function removeChannelPost(id: number) {
   const removed: { key: FeedKey; post: ChannelFeedPost; index: number }[] = [];
   for (const key of feedKeys()) {
@@ -36,7 +42,8 @@ export function applyLive(cards: ChannelFeedPost[], gone: number[]): void {
 }
 function putLive(cards: ChannelFeedPost[], gone: number[]): void {
   // sent after all, its answer lost on the way: the real card takes over from the one marked "not sent"
-  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon)) discardUnsent(p.id);
+  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon
+    && c.photos.length === p.photos.length && p.photos.every((photo, i) => photo.id != null && photo.id === c.photos[i].id))) discardUnsent(p.id);
   for (const key of feedKeys()) {
     const page = pages[key]!;
     if (!page.posts) continue;
@@ -155,8 +162,12 @@ async function older(key: FeedKey, landed: () => void): Promise<number[]> {
     const got = await api.channelFeed(channel.order, cursor, key === channel.order ? undefined : key);
     if (request !== page.request) return [];
     if (at !== stamp()) { page.paging = wasPaging; return []; }
-    const have = new Set((page.posts ?? []).map((p) => p.id)), add = got.posts.filter((p) => !have.has(p.id));
-    page.posts = [...(page.posts ?? []), ...add];
+    const posts = page.posts ?? [], tail = new Set(page.tail), ids = new Set(got.posts.map((p) => p.id));
+    const prefix = posts.filter((p) => !tail.has(p.id)), have = new Set(prefix.map((p) => p.id));
+    const add = got.posts.filter((p) => !have.has(p.id));
+    const rest = got.cursor ? posts.filter((p) => tail.has(p.id) && !ids.has(p.id)) : [];
+    page.posts = [...prefix, ...add, ...rest];
+    page.tail = rest.map((p) => p.id);
     page.cursor = got.cursor;
     landed();
     return add.map((p) => p.id);

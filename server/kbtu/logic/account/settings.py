@@ -113,7 +113,7 @@ def _spend(con, uid: int, s, col: str, val) -> None:
                     (",".join(filter(None, [*s["fixed"].split(","), col])), json.dumps({**was, col: s[col]} if col == "school" else was, ensure_ascii=False), uid))
 
 
-def update_me(con, v: Viewer, patch: dict) -> dict:
+def update_me(con, v: Viewer, patch: dict) -> None:
     """Settings' save, all or nothing: one transaction, so a refused field leaves the others unsaved."""
     err = None
     held = lambda: [tuple(r) for r in con.execute("SELECT student_id FROM students WHERE user_id = ?", (v.id,))]  # noqa: E731
@@ -133,7 +133,6 @@ def update_me(con, v: Viewer, patch: dict) -> dict:
         con.execute("RELEASE patch")
     if err:
         raise err
-    return me(con, v)
 
 
 def _update_me(con, v: Viewer, patch: dict) -> None:
@@ -157,6 +156,16 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             sets["birthday_notify"] = int(on)
         # An opt-in in the day's last hour must still reach the next postman round.
         con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")
+    if "friendsWrite" in patch:
+        from .. import friend_contact
+        need_student(v)
+        if type(patch["friendsWrite"]) is not bool or v.staff_org:
+            raise ApiError("bad_input")
+        core.need_current_student(con, v)
+        if patch["friendsWrite"]:  # off works in any session, whatever the switch
+            if not friend_contact.enabled(con):
+                raise ApiError("not_found")
+            friend_contact.require_contact_session(con, v.id)
     for k, col in SETTINGS.items():
         if k not in patch:
             continue
@@ -348,6 +357,6 @@ from .. import chatlist, core, fchannel_club, penpal  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
 from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402
-from .me_page import SETTINGS, me  # noqa: E402
+from .me_page import SETTINGS  # noqa: E402
 from .prefill import LAT_COLS  # noqa: E402
 from .signin import id_clash  # noqa: E402

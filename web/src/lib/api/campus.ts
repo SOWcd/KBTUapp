@@ -64,15 +64,22 @@ export const campus = {
   discardForumCommentPhoto: (id: string): Promise<void> => call('DELETE', `/forum-comment-photos/${id}`),
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
   newChannelReply: (post: Id, body: string, link: string, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link, to, photos, again }), // the AI first; the bot sends it seconds later
-  channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
+  channelThread: async (post: Id, cursor = '') => {
+    type Comments = import('./types').ChannelComment[];
+    const page = await call<Comments | { items: Comments; cursor: string | null }>('GET', `/forum-posts/${post}/thread` + query({ cursor }));
+    return Array.isArray(page) ? { items: page, cursor: null } : page; // demo and older servers return the latest page alone
+  },
+  translateChannel: (post: Id, to: import('./types').Lang, comments: boolean): Promise<import('./types').ChannelTranslations> =>
+    call('POST', `/forum-posts/${post}/translate`, { to, comments }),
   setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
   newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean, org?: Id): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos, again, org }), // to: Reply, as a reply to that comment in the group
+  editChannelComment: (id: Id, body: string): Promise<{ body: string; edited: boolean }> => call('POST', `/forum-replies/${id}/edit`, { body }),
   newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>
     call('POST', `/forum-posts/${post}/private`, { body, anon, consent: 'fpa1' }),
   reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group
   deleteChannelReply: (id: Id): Promise<void> => call('DELETE', `/forum-replies/${id}`), // mine: out of the group
   deleteChannelComment: (post: Id, c: { id: Id; tg: boolean; private?: boolean }): Promise<void> => call('DELETE', c.private ? `/forum-posts/private/${c.id}` : c.tg ? `/forum-posts/${post}/tg/${c.id}` : `/forum-replies/${c.id}`), // mine, from the thread: out of the group
-  channelReplyMod: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again }), // held: out or removed; live: kept or taken down; again: a lost send, re-sent
+  channelReplyMod: (id: Id, ok: boolean, again: boolean = false, seen?: string): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again, seen }), // held: out or removed; live: kept or taken down (seen: the words the card showed); again: a lost send, re-sent
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin
@@ -131,7 +138,7 @@ export const campus = {
   screenCsv: (id: Id): Promise<{ url: string; name: string }> => call('POST', `/screens/${id}/csv`), // a short-lived link for Telegram's download
   screenGrant: (id: Id, code: string): Promise<{ granted: number; batch: string }> => call('POST', `/screens/${id}/grant`, { code }), // the owner: an award to everyone counted (Admin → Awards); undoBatch(batch)
   restore: (target: TakenDown['target'], id: Id): Promise<void> => call('POST', `/admin/taken-down/${target}/${id}/restore`), // admin: undo one
-  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule, seen?: string): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule, seen }), // admin: take it down or leave it (seen: a forum post's words on the card; a Telegram comment: the terms clause it broke, or the reports were abuse)
+  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule, seen?: string, photoRevision?: string | null): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule, seen, photoRevision }), // admin: take it down or leave it (seen: a forum post's words on the card; a Telegram comment: the terms clause it broke, or the reports were abuse)
   tgComment: (): Promise<TgComment | null> => call('POST', '/me/tg-comment'), // my own deleted Telegram comment, to me alone
   myClubApplication: (): Promise<ClubApplication | null> => call<{ application: ClubApplication | null }>('GET', '/club-applications/mine').then((r) => r.application), // starting a club: my latest application
   applyClub: (input: ClubApplicationInput): Promise<ClubApplication> => call('POST', '/club-applications', input),

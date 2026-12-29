@@ -8,7 +8,7 @@ const state = { k: 0, rgb: '' };
 function apply(p: Part, ease: string) {
   // an ease may be written for transform; the same curve and duration drive the cross-fade
   const tr = `${ease ? ease.replace(/transform/g, 'opacity') : 'opacity 0s'}, background-color 500ms ease`;
-  p.base.style.transition = tr;
+  p.base.style.transition = tr.replace(/,[^,]*$/, ''); // its colour turns at once, as the side pills' beside it
   p.feed.style.transition = tr;
   p.base.style.opacity = String(1 - state.k);
   p.feed.style.opacity = String(state.k);

@@ -53,7 +53,7 @@ def photo(env, con, monkeypatch):
     con.commit()
 
     def make(*answers, **kw):
-        make.cfg = dataclasses.replace(cfg, **{"timetable_photo": True, "munito_keys": ("k",), **kw})
+        make.cfg = dataclasses.replace(cfg, **{"timetable_photo": True, "timetable_photo_model": "test-reader", "munito_keys": ("k",), **kw})
         x, got, left = TestClient(server.create(make.cfg)), [], list(answers) or [week(cls())]
 
         def handler(r):
@@ -82,7 +82,7 @@ def saved(con) -> list[tuple]:
 
 
 def test_off_there_is_nothing(photo):
-    for kw in ({"timetable_photo": False}, {"munito_keys": ()}, {"enable_timetable": False}):
+    for kw in ({"timetable_photo_model": ""}, {"timetable_photo": False}, {"munito_keys": ()}, {"enable_timetable": False}):
         x, got = photo(**kw)
         assert send(x).status_code == 404 and x.get(DRAFT, headers=tma(1)).status_code == 404 and not got
         assert x.put(WEEK, headers=tma(1), json={}).status_code in (404, 405)
@@ -117,7 +117,7 @@ def test_only_the_eu_host_gets_the_picture_and_nothing_stays(photo, caplog, monk
     before = {p for p in root.rglob("*") if p.is_file()}
     assert send(x, picture(exif=True)).json() == {"result": "ok"}
     body = json.loads(got[0].content)
-    assert got[0].url.host == "api.eu.munito.ai" and len(got) == 1 and body["model"] == "deepseek-ai/deepseek-v4.1-flash-1214"
+    assert got[0].url.host == "api.eu.munito.ai" and len(got) == 1 and body["model"] == photo.cfg.timetable_photo_model
     sent = base64.b64decode(body["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1])
     assert Image.open(io.BytesIO(sent)).size == (300, 600) and b"SECRET PLACE" not in sent
     assert {p.name for p in root.rglob("*") if p.is_file()} - {p.name for p in before} <= {"t.db-wal", "t.db-shm"} and not opened
@@ -231,8 +231,13 @@ def test_a_later_picture_waits_on(photo):
     send(x)
     d = draft(x)
     send(x)  # the bot's album lands while the check screen is open
-    assert x.put(WEEK, headers=tma(1), json={"upto": d["upto"], "days": d["days"], "classes": d["classes"]}).status_code == 200
-    assert [c["weekday"] for c in draft(x)["classes"]] == [3]
+    combined = draft(x)
+    assert x.put(WEEK, headers=tma(1), json=d).status_code == 200
+    assert x.put(WEEK, headers=tma(1), json=combined).status_code == 409  # the old combined view cannot undo this Save
+    later = draft(x)
+    assert [c["weekday"] for c in later["classes"]] == [3]
+    assert x.put(WEEK, headers=tma(1), json=later).status_code == 200
+    assert [c[0] for c in saved(photo.con)] == [2, 3]
 
 
 def test_a_cut_screenshot_leaves_the_time_empty(photo):
@@ -242,7 +247,7 @@ def test_a_cut_screenshot_leaves_the_time_empty(photo):
     assert got == {"DaylessNone": ("09:00", "10:00", "practice", ["day"]), "Imaginary Algebra2": (None, "11:00", None, ["time"]),
                    "Imaginary Algebra3": (None, None, None, ["time"]), "Imaginary Algebra4": ("08:00", "10:00", "lecture", [])}
     for c in draft(x)["classes"]:  # and such a class can't be saved
-        r = x.put(WEEK, headers=tma(1), json={"upto": 9, "days": [2], "classes": [c]})
+        r = x.put(WEEK, headers=tma(1), json={**draft(x), "days": [2], "classes": [c]})
         assert r.status_code == (200 if c["weekday"] == 4 else 400)
 
 
@@ -267,12 +272,12 @@ def test_save_keeps_the_other_days(photo):
     d = draft(x)
     assert d["saved"] == d["now"] == d["term"] and saved(photo.con)[0][3] == "Monday Class" and len(saved(photo.con)) == 2  # read, not saved: nothing changed yet
     moved = {**d["classes"][1], "weekday": 1, "begins": "12:00", "ends": "13:00"}
-    r = x.put(WEEK, headers=tma(1), json={"upto": 9, "days": d["days"], "classes": [d["classes"][0], moved], "term": d["term"]})
+    r = x.put(WEEK, headers=tma(1), json={**d, "classes": [d["classes"][0], moved], "term": d["term"]})
     assert r.status_code == 200 and [c["ends"] for c in r.json()] == ["09:50", "12:50", "10:50"]  # shown as every saved week
     assert saved(photo.con) == [(1, "09:00", "10:00", "Monday Class", "1"), (1, "12:00", "13:00", "Chess", "305"), (2, "10:00", "11:00", "Imaginary Algebra", "305")]
     assert draft(x)["pictures"] == 0
     # the same again: nothing doubles
-    x.put(WEEK, headers=tma(1), json={"upto": 9, "days": d["days"], "classes": [d["classes"][0], moved]})
+    x.put(WEEK, headers=tma(1), json={**d, "classes": [d["classes"][0], moved]})
     assert len(saved(photo.con)) == 3
 
 
@@ -286,7 +291,10 @@ def test_save_refuses_what_cannot_be(photo):
     for body in ([], {"days": [2], "classes": []}, {"days": [7], "classes": [ok]}, {"days": 2, "classes": [ok]}, {"days": [2], "classes": [5]},
                  {"days": [2], "classes": [ok] * (tt.MOST + 1)}, {"days": [2], "classes": [ok], "upto": None}, {"days": [2], "classes": [ok], "upto": -1}):
         assert put({"upto": 9, **body} if body else body) == 400
-    assert saved(photo.con) == [] and put({"upto": 9, "days": [2], "classes": [ok]}) == 200
+    assert saved(photo.con) == []
+    assert put({"upto": 0, "reads": [], "revision": 0, "days": [2], "classes": [ok]}) == 403
+    assert send(x).status_code == 200
+    assert put({**draft(x), "days": [2], "classes": [ok]}) == 200
     assert x.put(WEEK, headers=tma(2, "Guest"), json={"upto": 9, "days": [2], "classes": [ok]}).status_code in (401, 403)
 
 
@@ -528,12 +536,17 @@ def test_a_saved_week_cannot_grow_past_sixty_classes(photo):
     x, _ = photo()
     classes = [{"weekday": 1, "begins": "10:00", "ends": "11:00", "subject": f"Synthetic class {n}",
                 "kind": None, "room": None, "teacher": None} for n in range(tt.MOST)]
-    body = {"upto": 0, "days": [], "classes": classes}
+    assert send(x).status_code == 200
+    body = {**draft(x), "days": [], "classes": classes}
     assert x.put(WEEK, headers=tma(1), json=body).status_code == 200
     before = saved(photo.con)
+    assert send(x).status_code == 200
+    body = {**draft(x), "days": [], "classes": classes}
     assert x.put(WEEK, headers=tma(1), json={**body, "classes": [{**classes[0], "subject": "One too many"}]}).status_code == 400
     assert saved(photo.con) == before and len(before) == tt.MOST
     assert x.put(WEEK, headers=tma(1), json=body).status_code == 200  # duplicates add nothing
+    assert send(x).status_code == 200
+    body = {**draft(x), "days": [], "classes": classes}
     assert x.put(WEEK, headers=tma(1), json={**body, "days": [1], "classes": classes[:1]}).status_code == 200
     assert len(saved(photo.con)) == 1  # a replacement is measured after removing its old days
 
@@ -690,3 +703,228 @@ def test_timed_out_pre_send_check_owns_its_connection(photo, monkeypatch):
         assert not errors and not got
     finally:
         request.close()
+
+
+@pytest.mark.parametrize("action", ["withdraw", "withdraw_and_agree", "drop", "week", "expire", "save", "policy", "student"])
+def test_old_save_cannot_restore_a_cancelled_draft(photo, monkeypatch, action):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body = draft(x)
+    v = logic.Viewer(photo.uid, "user", True)
+    if action.startswith("withdraw"):
+        tt.withdraw(photo.con, v)
+        if action == "withdraw_and_agree":
+            tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+    elif action == "drop":
+        tt.drop_draft(photo.con, v)
+    elif action == "week":
+        logic.drop_my_schedule(photo.con, v)
+    elif action == "expire":
+        at = logic.now()
+        set_clock(monkeypatch, lambda: at + tt.KEEP)
+    elif action == "save":
+        assert x.put(WEEK, headers=tma(1), json=body).status_code == 200
+    elif action == "policy":
+        photo.con.execute("UPDATE students SET consent_version = 'old'")
+        photo.con.execute("UPDATE users SET policy_version = NULL")
+        photo.con.commit()
+    else:
+        photo.con.execute("DELETE FROM students")
+        photo.con.commit()
+    before = saved(photo.con)
+    with pytest.raises(logic.ApiError):
+        tt.save(photo.con, v, body)
+    assert saved(photo.con) == before
+
+
+@pytest.mark.parametrize("during_read", [False, True])
+def test_newer_portal_week_rejects_old_photo_even_in_the_same_second(photo, monkeypatch, during_read):
+    x, _ = photo()
+    at = logic.now()
+    set_clock(monkeypatch, lambda: at)
+
+    def newer():
+        with db.connect(photo.cfg.db_path) as con:
+            logic.save_schedule(con, photo.uid, [portal.Lesson(2, "12:00", "13:00", "Newer course", None, None, None)])
+
+    if during_read:
+        real = tt._picture
+        def decode(data):
+            newer()
+            return real(data)
+        monkeypatch.setattr(tt, "_picture", decode)
+    assert send(x).status_code == 200
+    body = draft(x)
+    if not during_read:
+        newer()
+    before = saved(photo.con)
+    r = x.put(WEEK, headers=tma(1), json=body)
+    assert r.status_code == 409 and r.json()["message"] == "draft_changed"
+    assert saved(photo.con) == before and before[0][3] == "Newer course"
+
+
+def test_two_saves_consume_a_draft_once(photo):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body, barrier = draft(x), Barrier(2)
+
+    def save_once(_):
+        with db.connect(photo.cfg.db_path) as con:
+            barrier.wait(timeout=5)
+            try:
+                tt.save(con, logic.Viewer(photo.uid, "user", True), body)
+                return "saved"
+            except logic.ApiError as exc:
+                return exc.code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(save_once, range(2))) == ["conflict", "saved"]
+    assert len(saved(photo.con)) == 1 and draft(x)["pictures"] == 0
+
+
+def test_failed_draft_consumption_rolls_back_the_week(photo, monkeypatch):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body, before = draft(x), saved(photo.con)
+
+    def fail(*args):
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(tt, "drop_draft", fail)
+    with pytest.raises(RuntimeError, match="synthetic failure"):
+        tt.save(photo.con, logic.Viewer(photo.uid, "user", True), body)
+    assert saved(photo.con) == before and draft(x)["pictures"] == 1
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_spring_apply_and_photo_drafts_share_the_week_revision(photo, tmp_path, monkeypatch, stale):
+    import datetime as dt
+    from test_spring import TERM, add, option, save as plan
+
+    at = int(dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc).timestamp())
+    set_clock(monkeypatch, lambda: at)
+    monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: "2027-03-01")
+    catalogue = tmp_path / "subjects.json"
+    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}}]}))
+    x, _ = photo(enable_spring_builder=True, subjects_file=str(catalogue))
+    payload = option()
+    payload["meetings"].append({**payload["meetings"][0], "weekday": 2})
+    response = add(x, payload, user=1)
+    assert response.status_code == 200
+    state = plan(x, [response.json()["option"]["id"]], user=1).json()
+    if stale:
+        assert send(x).status_code == 200
+        body = draft(x)
+    assert x.post("/api/spring/apply", params={"term": TERM}, headers=tma(1),
+                  json={"review": state["review"], "replace": state["replace"]}).status_code == 200
+    before = [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY weekday")]
+    if not stale:
+        assert send(x).status_code == 200
+        body = draft(x)
+        assert body["other"] is not None  # explicitly choosing the current term must allow a fresh photo
+    r = x.put(WEEK, headers=tma(1), json=body)
+    if stale:
+        assert r.status_code == 409
+        assert [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY weekday")] == before
+    else:
+        assert r.status_code == 200
+        assert tuple(photo.con.execute("SELECT * FROM schedule_classes WHERE weekday = 1").fetchone()) == before[0]
+        assert [c["ends"] for c in r.json()] == ["10:00", "10:50"]
+        assert photo.con.execute("SELECT exact_end FROM schedule_classes WHERE weekday = 2").fetchone()[0] == 0
+
+
+def test_account_erasure_removes_consent_and_reads_and_cannot_restore_them(photo):
+    from helpers import delete_now
+
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body = draft(x)
+    delete_now(x, photo.cfg, tma(1))
+    for table in ("timetable_yes", "timetable_reads"):
+        assert photo.con.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (photo.uid,)).fetchone()[0] == 0
+    with pytest.raises(logic.ApiError):
+        tt.save(photo.con, logic.Viewer(photo.uid, "user", True), body)
+    assert saved(photo.con) == []
+
+
+def test_one_reservation_can_send_only_once_even_after_failure(photo):
+    photo()
+    tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+    rid = tt._claim(photo.con, photo.uid, None)
+    tt._ready(photo.cfg.db_path, photo.uid, rid, None)
+    with pytest.raises(logic.ApiError):
+        tt._ready(photo.cfg.db_path, photo.uid, rid, None)
+    assert photo.con.execute("SELECT sent FROM timetable_reads WHERE id = ?", (rid,)).fetchone()[0] == 1
+
+
+def test_oversized_recognition_is_rejected_without_truncating_the_week(photo):
+    x, got = photo(week(*(cls(subject=f"Synthetic course {i}") for i in range(tt.MOST + 1))))
+    logic.save_schedule(photo.con, photo.uid, [portal.Lesson(2, "09:00", "10:00", "Existing course", None, None, None)])
+    before = saved(photo.con)
+    assert send(x).status_code == 503 and len(got) == 1
+    assert draft(x)["pictures"] == 0 and saved(photo.con) == before
+
+
+def test_policy_withdrawal_during_read_discards_the_answer(photo, monkeypatch):
+    x, _ = photo()
+
+    async def chat(*args, **kwargs):
+        with db.connect(photo.cfg.db_path) as con:
+            con.execute("UPDATE students SET consent_version = 'old'")
+            con.execute("UPDATE users SET policy_version = NULL")
+        return json.dumps(week(cls())), "test"
+
+    monkeypatch.setattr(tt.llm, "chat", chat)
+    assert send(x).status_code == 403
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads WHERE draft IS NOT NULL").fetchone()[0] == 0
+
+
+def test_save_requires_the_exact_live_picture_id_and_its_owner(photo):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body = draft(x)
+    for upto in (0, body["upto"] + 1):
+        assert x.put(WEEK, headers=tma(1), json={**body, "upto": upto}).status_code == 409
+    other = login(x, 2, "bek")
+    photo.con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.CONSENT, other["id"]))
+    photo.con.commit()
+    tt.agree(photo.con, other["id"], tt.PHOTO_YES)
+    assert x.put(WEEK, headers=tma(2), json=body).status_code == 409
+    assert saved(photo.con) == [] and draft(x)["pictures"] == 1
+
+
+def test_provider_error_never_logs_the_picture_or_answer(photo, caplog):
+    x, _ = photo()
+    caplog.set_level(logging.DEBUG)
+
+    def handler(request):
+        url = json.loads(request.content)["messages"][1]["content"][1]["image_url"]["url"]
+        return httpx.Response(400, json={"error": "PRIVATE RESPONSE " + url})
+
+    x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    assert send(x).status_code == 503
+    assert "PRIVATE RESPONSE" not in caplog.text and "data:image" not in caplog.text
+    assert draft(x)["pictures"] == 0
+
+
+@pytest.mark.parametrize("cleanup", [False, True])
+def test_expiry_of_one_picture_invalidates_the_whole_reviewed_snapshot(photo, monkeypatch, cleanup):
+    x, _ = photo(week(cls(2)), week(cls(3)))
+    at = logic.now()
+    set_clock(monkeypatch, lambda: at)
+    assert send(x).status_code == 200
+    set_clock(monkeypatch, lambda: at + 60)
+    assert send(x).status_code == 200
+    body = draft(x)
+    assert body["pictures"] == 2
+    set_clock(monkeypatch, lambda: at + tt.KEEP)
+    if cleanup:
+        tt.forget(photo.con)
+    assert draft(x)["pictures"] == 1
+    assert x.put(WEEK, headers=tma(1), json=body).status_code == 409
+    assert saved(photo.con) == []
+    assert x.put(WEEK, headers=tma(1), json=draft(x)).status_code == 200
+    assert [c[0] for c in saved(photo.con)] == [3]

@@ -138,6 +138,16 @@ def test_one_client_runs_out_of_budget(env):
     assert totals(con)["sheet.news"] == before + 1
 
 
+def test_smp_signin_counts_have_no_person_or_free_text(env):
+    c, _ = env
+    stats._spent.clear()
+    con = db.connect(DB[0])
+    post(c, 9, {"mc.signin.show": 1, "mc.signin.tap": 1, "mc.signin.user.9": 1, "mc.signin.nickname": "Test_Miner"})
+    post(c, 10, {"mc.signin.show": 1})
+    assert totals(con) == {"mc.signin.show": 2, "mc.signin.tap": 1}
+    assert [r[1] for r in con.execute("PRAGMA table_info(usage_days)")] == ["day", "key", "n"]
+
+
 def test_no_person_is_stored(env, con):
     _, cfg = env
     assert [r[1] for r in con.execute("PRAGMA table_info(usage_days)")] == ["day", "key", "n"]
@@ -149,6 +159,7 @@ def test_web_names_match_the_allowlist():
     src = (Path(__file__).parents[2] / "web/src/lib/stats.ts").read_text(encoding="utf-8")
     assert set(re.findall(r"'((?:tab|sheet|do|from)\.[a-z]+)'", src)) == {*stats.SCREENS, *stats.ACTIONS, *stats.SOURCES}
     assert set(re.findall(r"'(lock\.[a-z]+)'", src)) == set(stats.LOCKS)
+    assert set(re.findall(r"'(mc\.signin\.[a-z]+)'", src)) == set(stats.MC_SIGNIN)
     edges = lambda name: len(re.search(rf"{name} = \[(.*?)\]", src).group(1).split(","))  # noqa: E731  (one bucket more than edges)
     assert edges("SESS_EDGES") + 1 == len(stats.SESSIONS) and edges("DAY_EDGES") + 1 == len(stats.DAY_TIMES)
     assert {"uniq.do.qr", "uniq.tab.club", "sess.6", "time.6"} <= stats.KEYS and "uniq.from.qr" not in stats.KEYS and "sess.7" not in stats.KEYS
@@ -263,7 +274,6 @@ def test_week_digest(env, con):
     assert w[0].startswith("📊 ") and all(line[:1] in "📊📈🪜🐢💥🆕 " for line in w)
     assert "  ▼ sheet.map 12 (−80%)" in w and "  ▲ sheet.event 200 (+100%)" in w
     assert "  🎟 signup: event 200 → can 160 (80%) → tap 50 (31%) → done 40 (80%) · fail 3 · 🔻can→tap 31%, −49 pts" in w
-    assert "  📮 appeal: —" in w
     slow = w.index("🐢 Slowest (p75, tap → first frame)")
     assert w[slow + 1:slow + 3] == ["  sheet.studio android ≤2s (9, was ≤500ms)", "  sheet.event ios ≤100ms (30)"]
     assert "  api.tab.forum.network 7 (+250%)" in w and w[-1].startswith("🆕 Since Nov 20: share 4 · ")

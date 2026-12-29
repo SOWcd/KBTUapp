@@ -97,6 +97,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 
 ## Feature switches
 
+- `ENABLE_SPRING_BUILDER=1`: the spring timetable builder API and shared whole-group catalogue; **off by default**.
+  No screen or menu yet. Enable only after the policy clause and in-feature consent screen are approved.
+  API, import dry run, retention, solver limits and rollback boundary: [Spring builder handoff](docs/spring-builder.md).
 - `FORUM=1`: the find-people forum for the app's staff (`founder`: the creator alone).
 - `BOARD=1`: the assistant, sign-up questions, the map's flaws for every student; `BOARD=staff`: admins and
   moderators only. Its old in-app forum is off for good.
@@ -151,7 +154,7 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   check there. If the provider is unavailable or the draft fails the reply check, the app posts localized next steps.
   Sensitive posts, distress posts, polls and expired help requests skip the guarantee. The assistant runs alongside
   the postman with its own database connection. The PR lists the ru/kk/en texts for the owner's review before enabling.
-- `TIMETABLE_PHOTO=1`: import timetable pictures; **off by default**. Requires timetable access and an EU provider key.
+- `TIMETABLE_PHOTO=1`: import timetable pictures; **off by default**. Requires timetable access, an EU provider key and `TIMETABLE_PHOTO_MODEL` set to the deployment's image reader.
   Each bot consent covers only its replied-to picture; an unpaid seat always offers an explicit receipt choice.
   Consent `tt-p2` also covers later pictures selected in the app and can be withdrawn in Settings.
   Reservations precede download and decoding: 12 per person and 3,000 overall in 24 hours, including malformed uploads;

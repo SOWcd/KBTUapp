@@ -48,7 +48,7 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 | `--elev-1…4` | The only shadows: a card's hair rim, a raised control, a glass island, a sheet or a menu |
 
 The primary action is ink: `--text` under `--bg` words (`ui/Button` primary). `--accent` is the brand's colour (blue in
-KBTU's build, a client's own in a branded one): only the map's route, the verified ticks and the switches wear it. Links,
+KBTU's build, a client's own in a branded one): only the map's route and the verified ticks wear it. A switch is ink: on, an ink track and a tick in its knob (never told by colour alone). Links,
 picked chips, progress and "now" are ink (`--accent-text`, `--accent-soft` read `--text`, `--fill-2`). Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
 black glass for every club (`--ticket-*`): the event's cover on top, the club named and its logo once, a plain QR.
 
@@ -71,12 +71,13 @@ Control heights: `--ctl-l` 50, `--ctl-m` 44, `--ctl-s` 36 (with a 44 px hit area
 toast and button changes with it. Nothing else declares a backdrop filter or a `--glass-*` value: `lib/design.test.ts`
 ("one glass") fails a surface that brings its own.
 
-Two strengths, which differ only in how much they hide. Both wear the same rim, inner light and lift.
+Two strengths, which differ only in how much they hide, and the tile menu's calm ground. All wear the same rim, inner light and lift.
 
 | Strength | For | Why | How |
 |---|---|---|---|
 | **regular** | What is glanced at, a glyph or a word or two: the tab bar, the top capsule and pills, a sheet's island, floating buttons, toasts, the composer, the map's dock and floors | A short blur and a thin body: a photo stays a photo behind it, so the bar is seen to float. Its words hold by their own soft shade (`--glass-ink-shade`), not by a slab | `class="glass glass-pill"` |
-| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides about half: as clear as its words allow (main text 4.5:1 over a pure white or black photo), so the colours behind still come through. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light. The tile menu (big glyphs, one word each) is the same glass with a thinner body, `--glass-clear`: the one the owner approved ("as clear as it was") | `class="glass"`; over a photo add `theme-dark` |
+| **thick** | What is read, several lines: a context menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides about half: as clear as its words allow (main text 4.5:1 over a pure white or black photo), so the colours behind still come through. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light. | `class="glass"`; over a photo add `theme-dark` |
+| **calm** | The tile menu, wherever it opens: the web bar's shelf, a screen's tiles (`ui/Menu`), the app's menu in Telegram (`ui/AssistPanel`) | Thick's recipe on the densest body short of solid, the filter adding almost no colour: one calm ground over a bright poster, a dark photo and an empty page. The thin body it had took a poster's colours and smeared them under the words (owner, Dec 27: "look how terrible it all looks"). Words 4.5:1 over pure white and black; a name stands 12 px inside the glass in every language | `class="glass glass-calm"` |
 
 | Also | How |
 |---|---|
@@ -86,16 +87,19 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 | The whole screen dimmed behind one object held up (a ticket, an award) | `class="veil"` on the scrim |
 
 **What stays solid, and why** (one line each):
-- **A sheet** (`ui/Sheet`, the map's sheet): it is read at length and scrolls; glass under a list is a full-screen blur redrawn every frame, and a dimmed page through it read as grey mud. Its floating action is glass (`.island.glass`).
+- **A sheet** (`ui/Sheet`, the map's keypad and ways; the room found is a glass card over the map, thick): it is read at length and scrolls; glass under a list is a full-screen blur redrawn every frame, and a dimmed page through it read as grey mud. Its floating action is glass (`.island.glass`).
 - **A full-screen page** (the assistant, Settings, a pane): it is the ground, nothing is behind it to show.
 - **Cards, rows, groups, chips, badges, in-flow buttons:** content, not chrome; glass on every card is noise ("too childish").
 - **A piece inside glass:** a quiet fill (`base.css` does it), never glass on glass.
 - **Anything in a list that scrolls:** no live blur there, the bars over it excepted (measured: `scroll-perf.yml`).
-- **A Today card's plate** (`ds/HeroCard`) and the ticket: drawn glass over a picture frosted once, no backdrop filter.
+- **A Today card** (`ds/HeroCard`): the poster lies whole on a ground of its own colour (pale in light, deep in dark), the words under it in the page's ink; nothing on the picture, no plate, no frosted copy, no scrim. **The ticket:** drawn glass, no backdrop filter.
 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
+- **The top row is one material** (`base.css .top-glass`: the capsule, the side pills, the shelf): all clear over a page (a
+  tab, a story, a post's comments, a pane, the map: `hideChrome(false, true)`), all solid with no live blur over a dimmed
+  one (a sheet's scrim, a dark veil). The pills wear the theme of the screen on top, as the capsule does.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
@@ -119,7 +123,11 @@ opacity catches up fast, and they leave quicker than they came.
   springs back. Let go well off the bar: nothing is chosen.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
-- **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
+- **Door** (`lib/state/sheets` `irisOpen`, `irisShut`): a screen opened from a round control or picked in the app's menu (the map, Games, the
+  News, the Feed, the anthem) swells out of that button whole, as the menu itself does, solid by the time it
+  is half open, a ripple of light crossing it; Back folds it into the button, which catches it (Back mid-way: the same
+  frames backwards; a pull or an edge swipe keeps the finger's way). One transform and one opacity, never a clip-path.
+  Reduced motion and power saving: a 120 ms fade.
 - **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes
   back into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place,
   its width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and
@@ -128,6 +136,8 @@ opacity catches up fast, and they leave quicker than they came.
   hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
   computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
   itself; it gets no flight of its own.
+- **A badge that opens** (`ui/Pane grows`): my club's badge on the Clubs tab is the rise for a pushed page: the badge itself
+  widens over Studio and gives way to it, the tab under it holds still, and Back folds Studio into the same badge.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
@@ -163,7 +173,7 @@ Every control has a 44×44 hit area.
 |---|---|---|
 | A button | `ui/Button` | `primary` ink, one in sight · `secondary` quiet fill · `destructive` red ink, always confirmed (`ui/Ask`) · `glass` over content · `plain` text. Sizes l / m 44, s 36. Loading keeps its width |
 | An icon button | `ui/IconButton` | Round, the same kinds |
-| A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
+| A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above (`small`: a quiet 13 px word, for a page of several short groups: Settings), a footnote under the group, never under a row. A settings page: short groups, labels of one line, one line under a group only where its labels do not say it. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
 | A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
@@ -175,7 +185,7 @@ Every control has a 44×44 hit area.
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
 | **It failed** | `ui/EmptyState onretry` | The same line saying why, and "Try again" |
 | **Loading** | `ui/Skeleton` | Grey blocks in the shape of what is coming (`rows`, `cards`, `lines`) that breathe slowly, still under power saving. Only where the store has nothing yet: a page never waits for data the app already holds. No spinner on a page; a spinner only inside a button (`loading`) |
-| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
+| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout and opening; its places are the one list of `ui/placeList.ts` (most used first, five at most), the same in every menu. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
 
 ## 11. Layout
 - The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height
@@ -209,7 +219,7 @@ moves onto `ui/` when it is redone, after which `ds/` is deleted.
 
 ## Appendix B: the owner's verdicts
 Quotes and **(owner)** items are his own words; keep them in every design.
-- **Anchors he likes:** the lanyard badges (Profile, recruiting cards on Clubs; a club with a badge always shows its REAL
+- **Anchors he likes:** the lanyard badges (Profile, my clubs on top of Clubs; a club with a badge always shows its REAL
   badge art, never a generated background); the Afisha hero (words on the cover itself, no inner box); the top-right
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); the tile menu behind the four-dots button and the map's opening, as they are; pure black dark theme; 3D objects with iridescence kept inside the object; the
@@ -219,7 +229,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   black glass, never the live code) and never takes the emblem's place.
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
-  the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status
+  the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`; a pane whose title is the capsule's own
+  word draws no heading (the name stands once). Live activity and transient busy status
   remain separate capsule modes. `web/src/lib/capsule.test.ts` checks the reviewed screen/title mapping and translations.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.

@@ -11,10 +11,10 @@ import { close, say, type Overlay } from '../../lib/state/ui.svelte';
 import { data, phrase } from '../../lib/state/data.svelte';
 import { session } from '../../lib/state/session.svelte';
 import { useDraft } from '../../lib/draft';
-import { placeOf, t } from '../../lib/i18n/index.svelte';
+import { placeOf, t, money } from '../../lib/i18n/index.svelte';
 import { sw, swn } from '../../lib/i18n/staff';
 import { placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
-import { hit } from '../../lib/clubs';
+import { clubHit as hit } from '../../lib/search';
 import { nowTs, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { fmtPhone } from '../../lib/phone';
@@ -31,7 +31,6 @@ type TextDraft = { fields: Partial<Record<TextField, { before: string; value: st
 
 // a co-host on a row's value (a third of 375 px): a long name by its abbreviation
 const coShort = (o: OrgRef) => (o.name.length > 12 && o.abbr) || nameOf(o);
-const money = (n: number) => t('ex.tenge', { n: n.toLocaleString('ru-RU') });
 
 export class Editor {
   overlay: Overlay;
@@ -186,7 +185,7 @@ export class Editor {
     this.f.regDate = dateInput(d - 86400 > nowTs() ? d - 86400 : d);
   }
   err = $derived(formErrors(this.f, { startTs: this.startTs, endTs: this.endTs, regTs: this.regTs, live: this.live, placeChoice: this.placeChoice, isMeeting: this.isMeeting,
-    capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
+    canPrice: this.canPrice, capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
   ready = $derived(!Object.values(this.err).some(Boolean));
 
   // an edit: the server's copy into the form

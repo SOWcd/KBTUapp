@@ -2,6 +2,7 @@
 have the same kinds and placeholders as ru (a test checks)."""
 
 EN = {
+    "newcomer_day2": ("🗓 Events in your Afisha for the next 7 days: {n}.\nSee what's on?", "Open Afisha"),
     "paysupport": ("💬 <b>Payment support</b>\nStars here are voluntary support for the app: nothing is given in return.\nIf you paid by mistake and want them back, write to support: @Sowers. Attach Telegram's receipt and your Telegram ID: <code>{tg_id}</code>", None),
     "exit": ("🚪 <b>Looking for the way out?</b>\nTap the button, type the nearest room number — the app leads you to an open exit.", "🚪 Find the exit"),
     "welcome": ("👋 This is <b>KBTU App</b>: events and clubs, your class schedule and the campus map.\nIt's all inside the app — open it 👇", "🚀 Open KBTU App"),
@@ -124,8 +125,11 @@ EN = {
     "cohost_left": ("✂️ <b>{org}</b> no longer hosts <b>{title}</b> together with <b>{host}</b>.", "Open"),
     "meeting_invite": ("📌 {org}: a required meeting, <b>{title}</b>\n🗓 {when} · {place}\nAnswer in the app: coming or not (if not, say why).", "Answer"),
     "friend_invite": ("🎟 <b>{name}</b> invites you to <b>{title}</b>\n🗓 {when} · {place}", "Take a look"),
+    "friend_contact_ask": ("✉️ A friend wants to write to you on Telegram. Show your @username? Decide in the app.", "Open question"),
+    "friend_contact_yes": ("✉️ A friend has allowed you to open their Telegram. Tap Message on their profile.", "Open profile"),
     "friend_new": ("🤝 You and <b>{name}</b> are friends now — you'll each see where the other is going", "Open"),
     "birthday": ("🎂 It’s <b>{name}</b>’s birthday today", "Open profile"),
+    "bday_card": ("🎉 Happy birthday! Your card is waiting, take a look", "Open the card"),
     "broadcast": ("📣 {org}: <b>{title}</b>", "Read"),
     "important": ("❗️ {org}: <b>{title}</b>", "Read"),
     "important_news": ("❗️ {org}: <b>{title}</b>\nLast day: {day}.", "Open"),

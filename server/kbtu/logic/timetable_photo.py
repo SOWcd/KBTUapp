@@ -31,7 +31,6 @@ log = logging.getLogger("kbtu.timetable")
 
 ON = False               # on(cfg), set by app.create: the assistant's "how to add" line
 PHOTO_YES = "tt-p2"      # the ask's words (web: tt.ask*, the bot: sched_pic_ask); reworded: a new version, everyone is asked again
-MODEL = "munitoeu:deepseek-ai/deepseek-v4.1-flash-1214"  # reads images; the EU host alone (ai.EU_ONLY)
 A_DAY, ALL_A_DAY = 12, 3000  # reserved reads in 24 h; malformed pictures and failures also spend their reservation
 ATTEMPTS = 24           # decoding attempts per person per ten minutes, shared by both transports and every worker
 WAIT = 30                # seconds for one picture, the wait for a free place in it
@@ -60,7 +59,7 @@ Rules:
 
 
 def on(cfg) -> bool:
-    return bool(cfg.timetable_photo and cfg.enable_timetable and cfg.munito_keys)
+    return bool(cfg.timetable_photo and cfg.enable_timetable and cfg.munito_keys and cfg.timetable_photo_model)
 
 
 # ------------------------------------------------------------ my yes
@@ -120,7 +119,8 @@ def _claim(con, uid: int, tg_id: int | None) -> int:
             raise ApiError("rate_limited", "day")
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE at > ?", since)[0] >= ALL_A_DAY:
             raise ApiError("rate_limited", "all")
-        return con.execute("INSERT INTO timetable_reads (user_id, at, pending) VALUES (?, ?, 1)", (uid, core.now())).lastrowid
+        return con.execute("""INSERT INTO timetable_reads (user_id, at, pending, schedule_revision)
+            SELECT id, ?, 1, schedule_revision FROM users WHERE id = ?""", (core.now(), uid)).lastrowid
 
 
 def _ready(path: str, uid: int, rid: int, tg_id: int | None) -> None:
@@ -128,8 +128,9 @@ def _ready(path: str, uid: int, rid: int, tg_id: int | None) -> None:
     with contextlib.closing(db.connect(path)) as con, tx(con):
         if not account.accepted(con, uid) or not yes(con, uid) or not _me(con, uid, tg_id):
             raise ApiError("forbidden", "photo_consent")
-        if not one(con, "SELECT 1 FROM timetable_reads WHERE id = ? AND user_id = ? AND pending = 1 AND at > ?",
-                   rid, uid, core.now() - KEEP):
+        if not con.execute("""UPDATE timetable_reads SET sent = 1
+                WHERE id = ? AND user_id = ? AND pending = 1 AND sent = 0 AND at > ?""",
+                (rid, uid, core.now() - KEEP)).rowcount:
             raise ApiError("forbidden", "photo_consent")
 
 
@@ -159,7 +160,10 @@ def parse(text: str) -> dict | None:
             return None
         heads = [d for d in got.get("days") or [] if _weekday(d.get("day"))]
         out = []
-        for c in got.get("classes") or []:
+        candidates = got.get("classes") or []
+        if not isinstance(candidates, list) or len(candidates) > MOST:
+            return None  # never silently drop classes from a week that Save will replace
+        for c in candidates:
             subject = _text(c.get("subject"), 120)
             if c.get("day") == 7 or not subject:
                 continue
@@ -177,7 +181,7 @@ def parse(text: str) -> dict | None:
     lang, guess = got.get("lang"), portal.guess_lang([c["subject"] for c in out])
     return {"timetable": got["timetable"] and bool(out), "name": _text(got.get("name"), 120),
             "lang": lang if lang in LANGS and (lang == "en") == (guess == "en") else None,  # a wrong one would stick to the names
-            "days": sorted({d["day"] for d in heads}), "dates": dates, "classes": out[:MOST]}
+            "days": sorted({d["day"] for d in heads}), "dates": dates, "classes": out}
 
 
 def _me(con, uid: int, tg_id: int | None):
@@ -190,7 +194,7 @@ def _keep(con, uid: int, rid: int, got: dict, tg_id: int | None) -> str:
     while the account, its yes and (from the bot) its Telegram are still the ones the picture came from."""
     with tx(con):
         me = _me(con, uid, tg_id)
-        if not me or not yes(con, uid):
+        if not me or not yes(con, uid) or not account.accepted(con, uid):
             raise ApiError("forbidden", "photo_consent")
         if got["name"] and not any(portal.same_person(got["name"], f or "", l or "")
                                    for f, l in ((me["first_name"], me["last_name"]), (me["first_lat"], me["last_lat"]))):
@@ -220,7 +224,7 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
         try:
             async with asyncio.timeout_at(end):
                 text, _ = await llm.chat(cfg, http, messages(url), max_tokens=TOKENS, temperature=0, check=lambda x: parse(x) is not None, con=con,
-                                         only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False, single_attempt=True,
+                                         only=ai.EU_ONLY, chain="munitoeu:" + cfg.timetable_photo_model, timeout=WAIT, effort="none", log_response=False, single_attempt=True,
                                          before_send=lambda: _ready(cfg.db_path, uid, rid, tg_id))
         finally:
             _two.release()
@@ -308,7 +312,7 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
 
 
 def _reads(con, uid: int, upto: int = 2**63 - 1) -> list[dict]:
-    return [{**json.loads(r["draft"]), "id": r["id"]} for r in rows(con, """SELECT id, draft FROM timetable_reads
+    return [{**json.loads(r["draft"]), "id": r["id"], "revision": r["schedule_revision"]} for r in rows(con, """SELECT id, draft, schedule_revision FROM timetable_reads
         WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL ORDER BY id""", uid, core.now() - KEEP, upto)]
 
 
@@ -336,7 +340,9 @@ def draft(con, cfg, v: Viewer) -> dict:
                                            for c in classes if c["weekday"] and c["begins"] and c["ends"]])
     of, week = schedules.my_week(con, v.id)
     return {"pictures": len(reads), "days": sorted({d for r in reads for d in r["days"]} & {c["weekday"] for c in classes}), "classes": _checked(cfg, classes),
-            "term": term, "other": other, "now": schedules.my_term(con, v.id), "saved": of if week else None, "upto": max((r["id"] for r in reads), default=0)}
+            "term": term, "other": other, "now": schedules.my_term(con, v.id), "saved": of if week else None,
+            "upto": max((r["id"] for r in reads), default=0), "reads": [r["id"] for r in reads],
+            "revision": reads[0]["revision"] if reads else 0}
 
 
 def drop_draft(con, v: Viewer, upto: int = 2**63 - 1) -> None:
@@ -359,22 +365,38 @@ def save(con, v: Viewer, body: object) -> list[dict]:
         if not (day and begins and ends and subject) or ends <= begins or c.get("kind") not in (None, "lecture", "practice", "lab"):
             raise ApiError("bad_input")
         lessons.append(portal.Lesson(day, begins, ends, subject, c.get("kind"), _text(c.get("room"), 40), _text(c.get("teacher"), 80)))
-    upto = body.get("upto")
-    if type(upto) is not int or not 0 <= upto < 2**63:
+    upto, revision, ids = body.get("upto"), body.get("revision"), body.get("reads")
+    if (type(upto) is not int or not 0 <= upto < 2**63 or type(revision) is not int or revision < 0
+            or not isinstance(ids, list) or not all(type(i) is int for i in ids)):
         raise ApiError("bad_input")
-    reads = _reads(con, v.id, upto)
-    term, other = _terms(con, v.id, reads, lessons)
-    pick = other is not None and body.get("term") in (term, other)
-    if pick and body["term"] != term:
-        term, other = other, term
-    langs = {r["lang"] for r in reads}
-    got = account.save_schedule(con, v.id, lessons, langs.pop() if len(langs) == 1 else None, term=term, other=other, pick=pick, days=set(days))
-    if got is None:
-        raise ApiError("need_student")
-    if got.get("old"):
-        raise ApiError("conflict", "old_term")
-    drop_draft(con, v, upto)
-    return account.schedule(con, v)
+    # The reservation remembers the week before reading began. Checking and consuming under the same lock
+    # prevents an old tab, a second Save or a withdrawn yes from restoring a week over a newer portal/builder save.
+    with tx(con):
+        if not _me(con, v.id, None):
+            raise ApiError("need_student")
+        agree(con, v.id, None)
+        reads = _reads(con, v.id, upto)
+        current = one(con, "SELECT schedule_revision FROM users WHERE id = ?", v.id)[0]
+        if (not reads or reads[-1]["id"] != upto or [r["id"] for r in reads] != ids
+                or revision != current or any(r["revision"] != current for r in reads)):
+            raise ApiError("conflict", "draft_changed")
+        term, other = _terms(con, v.id, reads, lessons)
+        pick = other is not None and body.get("term") in (term, other)
+        if pick and body["term"] != term:
+            term, other = other, term
+        langs = {r["lang"] for r in reads}
+        got = account.save_schedule(con, v.id, lessons, langs.pop() if len(langs) == 1 else None,
+                                    term=term, other=other, pick=pick, days=set(days))
+        if got is None:
+            raise ApiError("need_student")
+        if got.get("old"):
+            raise ApiError("conflict", "old_term")
+        drop_draft(con, v, upto)
+        # Later pictures can be reviewed against this Save. Their old open tabs still carry the old revision
+        # and picture IDs; unrelated portal/builder writes never rebase a draft.
+        con.execute("""UPDATE timetable_reads SET schedule_revision = (SELECT schedule_revision FROM users WHERE id = ?)
+            WHERE user_id = ? AND id > ? AND schedule_revision = ?""", (v.id, v.id, upto, current))
+        return account.schedule(con, v)
 
 
 def forget(con) -> None:

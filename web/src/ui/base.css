@@ -89,6 +89,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       `.glass.glass-pill`  regular: what is glanced at (bars, islands, buttons, toasts). It adds the light spot under
                            the arc (on a large piece it read as a flashlight), its own shade at the foot, the soft
                            shade under its words, and it swells under the finger (--swell).
+      `.glass.glass-calm`  the tile menu's ground: thick's recipe, a denser body and a filter that adds no colour.
       Never glass on glass: a glass piece inside another is a quiet fill on it.
    2. SOLID SURFACE for content: .surface, ui/Card, ui/Group, ui/Sheet.
    3. QUIET FILL for flat controls inside content: --fill, no rim (ui/Button secondary, ui/Chip).
@@ -128,6 +129,11 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
+}
+.glass-calm {
+  background-color: var(--glass-calm);
+  -webkit-backdrop-filter: var(--glass-filter-calm);
+  backdrop-filter: var(--glass-filter-calm);
 }
 .glass-pill {
   background-color: var(--glass-regular);
@@ -196,8 +202,12 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
   background: var(--line-2); transition: background-color var(--t-base); }
 .sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
   box-shadow: var(--elev-2); transition: transform var(--t-base) var(--ease); }
-/* on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
-   track and a blue knob (tokens.css --switch-on, --switch-knob) */
+/* on: the app's own ink (tokens.css --switch-on, --switch-knob), and never told by colour alone: the knob crosses over
+   and carries a tick */
+.sw-on input[role="switch"]::before { content: ''; position: absolute; z-index: 1; left: 12.5px; top: 9px; width: 5px; height: 9px; box-sizing: border-box;
+  border: solid var(--switch-on); border-width: 0 1.75px 1.75px 0; opacity: 0; transform: rotate(45deg);
+  transition: transform var(--t-base) var(--ease), opacity var(--t-fast); }
+.sw-on input[role="switch"]:checked::before { opacity: 1; transform: translateX(20px) rotate(45deg); }
 .sw-on input[role="switch"]:checked { background: var(--switch-on); }
 .sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
 
@@ -212,13 +222,28 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .tone-feed { opacity: 0; }
 /* a bar's body is its .tone-base layer (the tab bar, the capsule, the top bar's pills and the shelf its menu opens
    into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
-   The layer is the glass's own strength: thick's clear body for the tile menu, regular for the bars.
-   Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
+   The layer is the glass's own strength: the calm body for the tile menu, regular for the bars.
+   Under a light sheet the tab bar is solid; bar-solid (Telegram on Android): no live blur, solid */
 .glass.bar-body { background-color: transparent; }
-.glass > .tone-base { background: var(--glass-clear); }
+.glass > .tone-base { background: var(--glass-calm); }
 .glass-pill > .tone-base { background: var(--glass-regular); }
-html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
+html[data-theme='light'][data-sheet] .bar-body:not(.top-glass) > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* the top row (.top-glass: the capsule, the side pills, the shelf) is one material in every state, set here alone.
+   Clear over a page: a tab, or a view with a ground of its own over it (hideChrome's `clear`, html[data-clear]: a story,
+   a post's comments, a pane, the map). Solid with no live blur over a dimmed one (a sheet's scrim, a dark veil): clear
+   glass there was a grey pill in light, and its blur was redrawn all through the sheet's opening. A capsule with no pills
+   of ours beside it (a phone inside Telegram) is solid over every view */
+html[data-sheet]:not([data-pills][data-clear]) .top-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-sheet]:not([data-pills][data-clear]) .top-glass > .tone-base { background: var(--glass-solid); }
+/* solid over a tinted page (--chrome-tint): no colour comes through a solid fill, so it takes the page's own mix (its
+   tint under the ground's veil), a step lighter (--fill), never plain --glass-solid (a black pill on a blue page) */
+html:is(.lowfx, .vt-solid, .glass-wake) .top-glass.tinted > .tone-base, .top-glass.bar-solid.tinted > .tone-base,
+html[data-sheet]:not([data-pills][data-clear]) .top-glass.tinted > .tone-base {
+  background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
+/* over the Feed the pills are clear dark glass (its theme), and so is the capsule between them: no slide's tint (chrome.ts) */
+html[data-pills] .top-glass > .tone-base { opacity: 1 !important; }
+html[data-pills] .top-glass > .tone-feed { display: none; }
 
 /* emoji burst layer (burst.ts): above everything, never catches touches */
 .burst { position: fixed; inset: 0; z-index: 80; overflow: hidden; pointer-events: none; }
@@ -253,13 +278,16 @@ html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid
    showed through and snapped over at the end (owner, Oct 6). Once it's over the glass clears up: --solid is typed so
    it can glide, and it glides only on the way back (adding vt-solid is instant). */
 @property --solid { syntax: '<number>'; inherits: true; initial-value: 0; }
-/* glass-wake (glass.ts): the same solid glass while the app is away and for a moment after it's back: iOS drops the
-   backdrop layers of a hidden page and rebuilds them ~300 ms after the return, the glass showed bare meanwhile
-   (owner's video, Oct 29) */
+@property --wake { syntax: '<number>'; inherits: true; initial-value: 0; }
+/* glass-wake (glass.ts): solid glass in a colour closer to the clear one (--wake), while the app is away and for a
+   moment after it's back: iOS drops the backdrop layers of a hidden page and rebuilds them ~300 ms after the return,
+   the glass showed bare meanwhile (owner's video, Oct 29) */
 :root.vt-solid, :root.glass-wake { --solid: 1; }
-:root:not(.vt-solid, .glass-wake) { transition: --solid var(--t-slow) ease; }
+:root.glass-wake { --wake: 1; }
+:root:not(.vt-solid, .glass-wake) { transition: --solid var(--t-slow) ease, --wake var(--t-slow) ease; }
 /* glass with a tint of its own (the route's step card) goes solid too: it showed the plan through, sharp */
-.vt-solid .glass, .glass-wake .glass { background-color: var(--glass-solid) !important; }
+.vt-solid .glass { background-color: var(--glass-solid) !important; }
+.glass-wake .glass { background-color: var(--glass-thick) !important; }
 /* solid at once on the way out (the nav's and capsule's tone layers glide their colour, chrome.ts) */
 .glass-wake .tone-base { transition: none !important; }
 .vt-circle::view-transition-old(root), .vt-circle::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
@@ -302,6 +330,16 @@ button.set-row:active { background: var(--surface-2); }
 .pane-host { transition: transform 440ms var(--ease-spring), opacity 440ms ease; } /* 440: ui/Pane's own clock */
 .pane-under { transform: translate3d(-28%, 0, 0); opacity: 0.5; }
 .pane-buried { visibility: hidden; } /* under a pane at rest: never seen, so it paints nothing (ui/Pane) */
+
+/* the door (lib/state/sheets irisOpen): a screen on its way out of a round button or back into it is a layer with a
+   phone's corners (a sheet keeps its own); the ripple of light that crosses it, painted once and only scaled and faded;
+   the ripple off the button's rim as it catches the screen */
+.door-on { border-radius: 36px; will-change: transform, opacity; }
+.door-wake, .door-ring { position: fixed; z-index: var(--z-sheet); border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
+.door-wake { width: 480px; height: 480px; margin: -240px 0 0 -240px; --wake: rgb(255 255 255 / .22);
+  background: radial-gradient(closest-side, transparent 80%, var(--wake) 96.5%, transparent 99%); }
+html[data-theme='light'] .door-wake { --wake: rgb(0 0 0 / .1); }
+.door-ring { box-shadow: inset 0 0 0 1.5px var(--text); }
 
 /* Lanyard depth, one grammar for every lanyard's art (.claude/reports/lanyard-standard-spec.md): a layer floats --z px at
    full tilt (+ near, against the tilt; - far, with it; vertically 0.6 of that), from the badge glass's --gx/--gy. Only art

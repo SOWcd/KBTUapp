@@ -83,7 +83,7 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if body.get("again") is True and _again(con, v.id, text) if free else _repeat(con, v.id, text):
+        if body.get("again") is True and _again(con, v.id, text, pics) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
         sign = club.signature(con, v, org) if org is not None else None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
@@ -144,7 +144,7 @@ def to_look(con, table: str, rid: int, text: str) -> bool | None:
     note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
     if table == "fchan_replies":
         r = one(con, """SELECT COALESCE(s.anon OR s.org_id IS NOT NULL, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
-            WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+            WHERE r.id = ? AND r.status IN ('live', 'held') AND r.edit_rev = 0""", rid)
         return bool(r[0]) if r else None
     p = one(con, "SELECT body, anon OR org_id IS NOT NULL AS anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
     return bool(p["anon"]) if p and words(con, rid, p["body"]) == text else None

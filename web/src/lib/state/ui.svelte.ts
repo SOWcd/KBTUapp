@@ -25,6 +25,7 @@ export const ui = $state({
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
+  up: false,               // the first screen is shown: the opening screen has let go of it (App); the Afisha's cards hold from here
   acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });
 acted.fn = () => (ui.acted = true);
@@ -88,10 +89,6 @@ export const backTo = $state<{ fn: (() => void) | null }>({ fn: null });
 export const toTickets: { fn: (() => void) | null } = { fn: null };
 
 /** Ask the overlay to leave: it plays its exit animation, then calls removeOverlay(). No id: the top one, by a hand. */
-/** The app's one search, opened from KRI's long press (ui/Nav): the bar's field on the web (ui/StandaloneBar);
- *  null where none is drawn (in Telegram on a phone: the global search's sheet). Called inside the tap, or iOS shows no keyboard. */
-export const finder: { open: (() => void) | null } = { open: null };
-
 export function close(id?: number, byUser = id == null): void {
   const o = id == null ? [...overlays].reverse().find((x) => !x.closing) : overlays.find((x) => x.id === id);
   if (o) { o.byUser = byUser; o.closing = true; sweep(o.id); }
@@ -115,20 +112,25 @@ export function toClubs(): void {
   ui.club = null; ui.tab = 'club';
 }
 
+const tops: { clear: boolean }[] = []; // the views up now, the top one last (hideChrome)
 /** While any sheet or full-screen overlay is up the nav hides (html[data-navoff]); the capsule stays above it, says the
  *  top overlay's title and takes no taps (it never disappears; html[data-sheet]). `under`: the overlay lies over the tab
  *  bar and leaves it where it is (the Forum's writing window: the keyboard covers the bar, and the bar is there when the
  *  keyboard goes: nothing to slide away and pop back). Returns the undo; `undo(true)` gives the tab bar alone back (an
- *  overlay that starts to leave: the bar returns in that frame, under it, not after it), the capsule at the whole undo. */
-export function hideChrome(under = false): (bar?: boolean) => void {
+ *  overlay that starts to leave: the bar returns in that frame, under it, not after it), the capsule at the whole undo.
+ *  `clear`: a view with a ground of its own, nothing dimmed under the top bars: while it is the top one they stay clear
+ *  glass (html[data-clear], base.css .top-glass). */
+export function hideChrome(under = false, clear = false): (bar?: boolean) => void {
   const d = document.documentElement.dataset;
   const bump = (k: 'sheet' | 'under' | 'navoff', by: number) => { const n = Number(d[k] || 0) + by; if (n > 0) d[k] = String(n); else delete d[k]; };
   let bar = !under, on = true; // this one holds the tab bar away; this one is up
+  const me = { clear }, tone = () => { if (tops.at(-1)?.clear) d.clear = ''; else delete d.clear; };
+  tops.push(me); tone();
   bump('sheet', 1); bump(under ? 'under' : 'navoff', 1);
   return (barOnly = false) => {
     if (bar) { bar = false; bump('navoff', -1); }
     if (barOnly === true || !on) return; // (=== true: an undo handed over as a callback gets an event or a value)
-    on = false; bump('sheet', -1); if (under) bump('under', -1);
+    on = false; tops.splice(tops.indexOf(me), 1); tone(); bump('sheet', -1); if (under) bump('under', -1);
   };
 }
 

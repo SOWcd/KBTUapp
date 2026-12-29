@@ -38,11 +38,17 @@
   const shown = $derived(data.gallery);
   // the wall cut in months ("November 2026"), each knowing its first photo's number; a photo with no day stands unnamed
   const months = $derived.by(() => {
-    const out: { name: string; from: number; photos: AlbumPhoto[] }[] = [];
+    const out: { key: string; name: string; from: number; photos: AlbumPhoto[] }[] = [];
+    const runs = new Map<string, number>(); // the feed is in file order, so the same month can occur in separate runs
     shown.forEach((p, i) => {
       const name = p.at ? `${monthName(p.at)} ${parts(p.at).y}` : '';
       const last = out[out.length - 1];
-      if (last?.name === name) last.photos.push(p); else out.push({ name, from: i, photos: [p] });
+      if (last?.name === name) last.photos.push(p);
+      else {
+        const n = runs.get(name) ?? 0;
+        runs.set(name, n + 1);
+        out.push({ key: `${name}:${n}`, name, from: i, photos: [p] });
+      }
     });
     return out;
   });
@@ -63,7 +69,7 @@
   }
   // deleted: the viewer goes on with what is left of the list it was opened on
   const remover = (left: () => AlbumPhoto[]) => (data.galleryPost ? async (p: AlbumPhoto) => ((await deleteGallery(p)) ? left() : null) : undefined);
-  const open = (p: AlbumPhoto) => { if (!p.pending && !p.failed) sheets.photos(shown, shown.indexOf(p), remover(() => shown), galleryGone, cell); };
+  const open = (p: AlbumPhoto) => { if (!p.pending && !p.failed) sheets.photos(shown, shown.indexOf(p), remover(() => shown), galleryGone, cell, true); };
   // a place's album: live, what I add or delete shows there as it happens
   function openPlace(key: Place | 'none') {
     const list = () => sites.find((s) => s.key === key)?.photos ?? [];
@@ -111,7 +117,7 @@
   {:else if data.galleryState === 'failed'}
     <EmptyState onretry={() => loadGallery(true)} />
   {:else}
-    <EmptyState icon={Images} title={t('gallery.none')} text={t(data.galleryPost ? 'gallery.first' : 'gallery.note')} />
+    <EmptyState icon={Images} text={t(data.galleryPost ? 'gallery.none' : 'gallery.note')} />
   {/if}
 {/snippet}
 
@@ -152,7 +158,7 @@
       {:else}
         <Section title={t('gallery.all')} count={shown.length}>
           <div class="wall">
-            {#each months as m}
+            {#each months as m (m.key)}
               {#if m.name}<h3 class="month">{m.name}</h3>{/if}
               <PhotoGrid wall photos={m.photos} from={m.from} onopen={open} over={again} />
             {/each}

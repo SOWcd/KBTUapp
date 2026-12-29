@@ -101,6 +101,44 @@ test("the bot's reminder of an appointment opens the booked hour", async ({ open
   await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
 });
 
+test('profile: my week and the psychologist, a tap each; no week yet, the same row says how to add it', async ({ open, page, qa }) => {
+  await page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), psych: true } });
+  });
+  await page.route((u) => u.pathname === '/api/slots', (route) => route.fulfill({ json: { booked: Math.floor(Date.now() / 1000) + 3600 } }));
+  const ali = await open('Ali');
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('as.psych'), exact: true }).click();
+  await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
+  await ali.back.press();
+  await page.getByRole('button', { name: tr('set.schedule'), exact: true }).click();
+  const week = page.getByRole('dialog', { name: tr('sched.weekTitle'), exact: true });
+  await expect(week.getByRole('button', { name: tr('sched.update'), exact: true })).toBeVisible();
+  await expect(week.getByRole('button', { name: tr('sched.del'), exact: true })).toBeVisible();
+  qa.sql('DELETE FROM schedule_classes WHERE user_id = 2');
+  await reload(page);
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: tr('set.schedule'), exact: true }).click();
+  await expect(page.getByRole('dialog', { name: tr('sched.howTitle'), exact: true })).toBeVisible();
+});
+
+test('settings: what is about the app is there, not on Profile: feedback and who made it', async ({ open, page }) => {
+  const ali = await open('Ali');
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(page.getByRole('button', { name: tr('set.schedule'), exact: true })).toBeVisible();
+  const row = (k: Key) => page.getByRole('button', { name: new RegExp(`^${esc(tr(k))}`) });
+  await expect(row('fb.title')).toHaveCount(0);
+  await expect(row('cr.title')).toHaveCount(0);
+  await page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await row('cr.title').click();
+  await expect(page.getByRole('region', { name: tr('cr.title') })).toBeVisible();
+  await ali.back.press();
+  await row('fb.title').click();
+  await expect(page.getByRole('dialog', { name: tr('cap.feedback'), exact: true })).toBeVisible();
+});
+
 test('profile: a bio written in About me shows on my profile after a relaunch', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');

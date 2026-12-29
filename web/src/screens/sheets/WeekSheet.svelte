@@ -1,5 +1,5 @@
 <script lang="ts">
-  // My whole week of classes (the class card on Home, tapped; the bot's "check them in the app"): a day a
+  // My whole week of classes (Profile's row, the class card on Home; the bot's "check them in the app"): a day a
   // block, each class its times, kind, room and teacher, as the portal had them. A new one from the portal replaces it;
   // the last row deletes it. No week yet: one row that adds it, and nothing else asks. My finals lead in their days. Its languages under the week: the portal's page sent again in another one adds its names
   // (only what the student sends, no translation).
@@ -75,7 +75,8 @@
       {#if days.length && langs.length < LANGS.length}<Row tone="action" title={t('sched.addLang')} onclick={() => open(ScheduleHowTo, { addLang: true })} />{/if}
       <Row tone="action" title={t('sched.update')} onclick={() => sheets.schedHowTo()} />
     </Group>{/if}
-    {#if days.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
+    <!-- a past term's week, no longer shown, can still be deleted -->
+    {#if days.length || data.schedule.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
   </div>
 </Sheet>
 

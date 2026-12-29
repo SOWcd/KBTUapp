@@ -23,7 +23,9 @@ export async function readPictures(files: Blob[], agreed: boolean, step: (i: num
     if (gone()) break;
     step(i + 1);
     try {
-      const { result } = await api.readSchedulePicture(await shrink(file), yes ? PHOTO_YES : '');
+      const picture = await shrink(file);
+      if (gone()) break;
+      const { result } = await api.readSchedulePicture(picture, yes ? PHOTO_YES : '');
       yes = false;
       if (session.me) session.me.timetablePhoto = true;
       if (result === 'ok') ok++;

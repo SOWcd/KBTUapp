@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import bookings, logic, texts
-from ..logic import birthdays, chess, one
+from ..logic import bday, birthdays, chess, newcomer_notices, one
 from . import clubs, events, forum
 
 
@@ -12,6 +12,11 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind in ("friend_contact_ask", "friend_contact_yes"):
+        from ..logic import friend_contact
+        return friend_contact.render(con, m)
+    if kind == newcomer_notices.KIND:
+        return newcomer_notices.render(con, m)
     if kind in logic.core.STAFF_KINDS and not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator')", m["user_id"]):
         return None  # staff work, and they aren't staff any more
     if kind == "penpal_invite":
@@ -23,6 +28,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return (*texts.bot_message(lang, kind, n=len(found), list="\n".join(f"• {e['title']}" for e in found[:3])), "afisha") if found else None
     if kind == "birthday":
         return birthdays.render(con, m)
+    if kind == "bday_card":  # bc:<day>, on its evening: my card was signed (logic/bday.py)
+        return bday.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
         msg = texts.broadcast_message(lang, m["ref"])
         url = json.loads(m["payload"]).get("url")
@@ -38,9 +45,9 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind in ("appeal_answer", "ask_answer"):  # apl:<id>, to its author: SG answered the appeal, or a person the question
-        # KRI couldn't (a template, never the words); opens its own view; gone, or its desk off for me (the button would open nothing): nothing
+        # KRI couldn't (a template, never the words); opens its own view; gone, or the help desk off for me (the button would open nothing): nothing
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        ok = mine and logic.appeals.answer_open(con, m["user_id"], "sg" if kind == "appeal_answer" else "help")
+        ok = mine and (kind == "appeal_answer" or logic.appeals.answer_open(con, m["user_id"]))
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
     if kind == "apple_linked":  # al:<at>: an Apple ID linked from a browser session (routes/signin.py link_apple)
         return (*texts.bot_message(lang, kind), "me")

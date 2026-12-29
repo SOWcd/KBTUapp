@@ -149,6 +149,7 @@ def score(want: list[dict], got: list[dict]) -> tuple[int, int]:
 
 def ask(folder: Path, most: int | None, gap: float) -> None:
     key = os.environ.get("MUNITO_API_KEY") or sys.exit("no MUNITO_API_KEY")
+    model = os.environ.get("TIMETABLE_PHOTO_MODEL") or sys.exit("no TIMETABLE_PHOTO_MODEL")
     truth = json.loads((folder / "truth.json").read_text(encoding="utf-8"))
     names = random.Random(1).sample(sorted(truth), min(most or len(truth), len(truth)))
     cfg = Config(bot_token="", token_key=b"", db_path="", web_dist="")  # no catalogue and no free rooms: the model's own marks and the map's
@@ -158,7 +159,7 @@ def ask(folder: Path, most: int | None, gap: float) -> None:
             time.sleep(gap if i else 0)
             t, status, got = time.monotonic(), "", None
             try:
-                r = http.post(HOST, json={"model": tt.MODEL.split(":", 1)[1], "max_tokens": tt.TOKENS, "temperature": 0, "reasoning_effort": "none",
+                r = http.post(HOST, json={"model": model, "max_tokens": tt.TOKENS, "temperature": 0, "reasoning_effort": "none",
                                           "messages": tt.messages(tt._picture((folder / name).read_bytes()))})
                 status = r.status_code
                 if not i:

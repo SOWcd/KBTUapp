@@ -66,8 +66,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it.
  *  +500 for the assistant button's flight (+448 measured, when its path and the looks switch were the start; its path
  *  now lives in the assistant's chunk, ui/drop.ts: lower this by what the next measure gives back).
- *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did. */
-const MAX_START_GZIP = 159_500;
+ *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did.
+ *  +200 for the launch without a seam (159,619): the splash's wait for a whole first screen (lib/boot.ts firstScreen) and the
+ *  hero's set kept in view (listHero), both the start's own.
+ *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
+ *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B. */
+const MAX_START_GZIP = 159_800;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
@@ -81,6 +85,19 @@ describe('the start chunk', () => {
     const files = new Map(([out].flat() as { output: (Rollup.OutputChunk | Rollup.OutputAsset)[] }[]).flatMap((o) => o.output).map((f) => [f.fileName, f]));
     const page = files.get('index.html');
     if (page?.type !== 'asset') throw new Error('no index.html in the build');
+    // Browser sign-in must not pull the offline ticket reader or award catalog into its eager graph.
+    const entrance = [...files.values()].find((f) => f.type === 'chunk' && f.name === 'WebEntrance');
+    if (entrance?.type !== 'chunk') throw new Error('no WebEntrance in the build');
+    const seen = new Set<string>();
+    const walk = (name: string) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      const chunk = files.get(name);
+      if (chunk?.type !== 'chunk') throw new Error(`${name} is not a chunk`);
+      expect(Object.keys(chunk.modules).filter((id) => /\/lib\/(?:offlineTickets|awards)\.ts$/.test(id))).toEqual([]);
+      chunk.imports.forEach(walk);
+    };
+    walk(entrance.fileName);
     // what the page loads before the app runs: the entry and its modulepreloads (never a lazy chunk)
     const start = [...String(page.source).matchAll(/<(?:script type="module"[^>]*\ssrc|link rel="modulepreload"[^>]*\shref)="\.\/([^"]+\.js)"/g)].map((m) => m[1]);
     expect(start.length).toBeGreaterThan(1);
@@ -88,6 +105,7 @@ describe('the start chunk', () => {
     for (const name of start) {
       const f = files.get(name);
       if (f?.type !== 'chunk') throw new Error(`${name} is not in the build`);
+      expect(Object.keys(f.modules).filter((id) => /\/screens\/afisha\/Today26\.svelte$/.test(id))).toEqual([]);
       gz += await gzipped(f.code);
     }
     console.log(`start JS: ${start.length} files, ${gz} B gzip (limit ${MAX_START_GZIP})`);

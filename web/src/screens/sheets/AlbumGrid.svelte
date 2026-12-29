@@ -30,7 +30,7 @@
     if (r && (r.top < 100 || r.bottom > innerHeight - 40)) el!.scrollIntoView({ block: 'center' }); // not under the capsule
     return el ?? null;
   }
-  const view = (i: number) => sheets.photos(photos, i, onremove, ongone, cell);
+  const view = (i: number) => sheets.photos(photos, i, onremove, ongone, cell, true);
 </script>
 
 <Pane {overlay} icon={Images} title={title || t('album.title')} capsuleTitle={t('album.title')}>

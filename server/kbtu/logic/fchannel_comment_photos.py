@@ -58,10 +58,14 @@ def input_for(body, clean) -> tuple[list[str], str]:
         raise ApiError("bad_input", "photos")
     if len(keys) != len(set(keys)):
         raise ApiError("bad_input", "photos")
-    text = "" if keys and body.get("body") in (None, "") else clean(body.get("body"), short=bool(keys))
-    if keys and len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > CAPTION_MAX:
+    return keys, text_for(body.get("body"), bool(keys), clean)
+
+
+def text_for(raw, photo: bool, clean) -> str:
+    text = "" if photo and raw in (None, "") else clean(raw, short=photo)
+    if photo and len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > CAPTION_MAX:
         raise ApiError("bad_input", "long")
-    return keys, text
+    return text
 
 
 def valid_key(key) -> bool:

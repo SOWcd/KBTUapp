@@ -201,8 +201,8 @@ def test_streak_scans_only_my_weeks(env, con):
     plans = _plans(con, lambda: logic.profiles._counts(con, uid))
     got = logic.profiles._counts(con, uid)
     assert (got["streak"], got["streak_now"]) == want == (2, 2)  # weeks 3 and 6 broke it; the empty weeks since break nothing
-    busy = [p for s, p in plans if "SELECT starts_at FROM events" in s]
-    assert busy and "SEARCH events USING INDEX" in busy[0] and "starts_at>?" in busy[0], busy
+    busy = [p for s, p in plans if "SELECT e.starts_at FROM events e JOIN orgs" in s]
+    assert busy and "SEARCH e USING INDEX" in busy[0] and "starts_at>?" in busy[0], busy
 
 
 def test_expired_holds_promote_once(env, monkeypatch):

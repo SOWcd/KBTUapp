@@ -3,8 +3,9 @@
 import { call } from './api/client';
 import { publicHost, telegramAppLink } from './links';
 import { inApp } from './native';
+import { canShareImage, downloadImage, shareImage } from './imageShare';
 import { count } from './stats';
-import { canStory, downloadFile, inTelegram, openStory, shareCard, tg } from './tg';
+import { canStory, inTelegram, openStory, shareCard, tg } from './tg';
 
 export const W = 1080, H = 1920;
 
@@ -28,7 +29,7 @@ const file = (p: Blob) => new File([p], 'kbtu-recap.jpg', { type: 'image/jpeg' }
 /** What this phone can do with the picture, the best first. */
 export function ways(p: Blob): Way[] {
   if (inTelegram) return [...(canStory() ? ['story' as const] : []), 'send', ...(tg.can('8.0') ? ['save' as const] : [])];
-  const sheet = !!navigator.canShare?.({ files: [file(p)] });
+  const sheet = canShareImage(file(p));
   if (inApp) return sheet ? ['send'] : []; // the iPhone app's web view downloads nothing: its share sheet saves the picture
   return sheet ? ['send', 'save'] : ['save'];
 }
@@ -47,23 +48,9 @@ function address(p: Blob): Promise<string> {
 export async function share(way: Way, p: Blob): Promise<boolean> {
   let sent = true;
   if (way === 'story') openStory(await address(p), telegramAppLink('recap'));
-  else if (way === 'save') sent = await save(p);
+  else if (way === 'save') sent = await downloadImage(p, 'kbtu-recap.jpg', () => address(p));
   else if (inTelegram) sent = await shareCard({ kind: 'recap' });
-  else {
-    try { await navigator.share({ files: [file(p)] }); }
-    catch (e) {
-      if ((e as Error)?.name === 'AbortError') return false; // closed the sheet
-      if (inApp) throw e;
-      sent = await save(p); // it refused the file after all
-    }
-  }
+  else sent = await shareImage(file(p));
   if (sent) count('do.recapshare');
   return sent;
-}
-
-async function save(p: Blob): Promise<boolean> {
-  if (inTelegram) return downloadFile(await address(p), 'kbtu-recap.jpg');
-  const url = URL.createObjectURL(p);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return downloadFile(url, 'kbtu-recap.jpg');
 }

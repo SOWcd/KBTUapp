@@ -1,6 +1,6 @@
 // Shared data the screens read, kept in one place per entity so a change shows everywhere at once
 // (one home per thing). Actions update optimistically and roll back if the server says no.
-import { api, ApiErr, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type SgQueue, type Solved } from '../api';
+import { api, ApiErr, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type HelpQueue } from '../api';
 import type { StreakBoard } from '../api';
 import type { DonationReview, MyRegistration, SantaChats, ScreenSession, TeamSetup, LibState } from '../api';
 import { joinClasses } from '../classes';
@@ -9,15 +9,14 @@ import { t, type Key } from '../i18n/index.svelte';
 import { atRest, lean } from '../lean';
 import { say } from './ui.svelte';
 import { areaOn, session } from './session.svelte';
-import { sheets } from './sheets';
-import { haptic } from '../tg';
+import { haptic, tg } from '../tg';
 import { burst } from '../../ui/burst';
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { nowTs } from '../time';
 import { endOf } from '../eventTime';
 import { clearCache } from './cache';
-import { recovery } from './recovery';
+import { accountRequest, recovery } from './recovery';
 import { castingOn } from '../posts';
 import { failKey, kindOf, unreachable } from '../api/errors';
 import { researchActions } from './research';
@@ -38,6 +37,7 @@ export const data = $state({
   eventsLive: false, // the server's own list came this launch: the kept tickets (keep.svelte.ts) are replaced only by it
   past: [] as EventCard[], // Afisha's "Past": every Afisha event of the last month, mine marked by `my`, newest first (with the Afisha)
   myPast: null as EventCard[] | null, // my recent check-ins, including events outside the Afisha
+  cachedRatings: [] as RatingCard[], // launch prompts until the attended list lands
   research: null as ResearchSurvey[] | null,
   researchFailed: false,
   researchRequests: null as ResearchRequest[] | null, // staff only, memory only
@@ -65,11 +65,9 @@ export const data = $state({
   team: {} as Record<number, TeamMember[]>,   // tab 2 → Team: each of my clubs' people
   meetups: null as ScreenSession[] | null,
   meetupSetup: {} as Record<number, TeamSetup>,
-  appeals: null as Appeal[] | null,           // my appeals to SG: with the app (APPEALS on), never kept on the phone
-  solved: [] as Solved[],                     // "Solved by your appeals": with my appeals, one request
-  sg: null as SgQueue | null,                 // SG's queue (its granted people): with the app, never kept on the phone
+  appeals: null as Appeal[] | null,           // my old appeals to the Student Government: with the app, never kept on the phone
   asks: null as Appeal[] | null,              // my questions to the help desk (ASK on): with the app, never kept on the phone
-  helpq: null as SgQueue | null,              // the help desk's queue (its granted people): with the app, never kept on the phone
+  helpq: null as HelpQueue | null,              // the help desk's queue (its granted people): with the app, never kept on the phone
   library: null as LibState | null,           // library seats (LIBRARY on for me): with the app, never kept on the phone
   vol: null as VolLedger | null,              // a club's volunteers ledger (its President and whom she grants): with the app, never kept on the phone (contacts)
   registry: null as RegistryOrg[] | null,
@@ -112,6 +110,7 @@ export const loadNews = joinable(async (latest) => {
   // Each side keeps its last copy on failure without discarding the other's successful response.
   const put = (key: 'casts' | 'posts', posts: Post[]) => {
     if (!latest() || !session.me?.student || session.me.id !== me.id) return;
+    if (key === 'casts' && !session.me.memberships.length) posts = [];
     // the same answer again (every return to the Afisha asks) rewrites nothing: its rows were built anew mid-switch
     if (data.news && JSON.stringify(data.news[key]) === JSON.stringify(posts)) return;
     data.news = { casts: [], posts: [], ...data.news, [key]: posts };
@@ -151,17 +150,34 @@ export function phrase(key: Key, vars?: Record<string, string | number>): string
 let taps = 0; // a write while the lists reload: the older answer must not undo it on screen (bumped when it starts and when it ends)
 /** A tap is changing the lists: an older read on its way is not to undo it. */
 export const listTap = (): void => { taps++; };
-let ratingTaps = 0; // ratings and dismissals also update the past lists
+let ratingTaps = 0;
+let myPastFlight: Promise<boolean> | undefined;
+let pastLive = false;
+type RatingPatch = Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>;
+const ratings = new Map<Id, { at: number; patch: RatingPatch }>();
+// A rating changes only its own fields, never the registrations or the membership of an incoming list.
+function rated(events: EventCard[], at: number): EventCard[] {
+  if (at === ratingTaps) return events;
+  for (const e of events) {
+    const write = ratings.get(e.id);
+    if (e.my && write && write.at > at) Object.assign(e.my, write.patch);
+  }
+  return events;
+}
 let myPastSeq = 0;
 /** Runs a write on a list's item; a list asked before it started or finished is older than it. */
 export async function writing(f: () => Promise<void>): Promise<void> { taps++; try { await f(); } finally { taps++; } }
 
-export async function loadMyPast(): Promise<void> {
+export function loadMyPast(account?: Promise<unknown>): Promise<boolean> {
   const seq = ++myPastSeq, ratedAt = ratingTaps;
-  try {
-    const past = await api.attendedEvents();
-    if (seq === myPastSeq && ratedAt === ratingTaps) data.myPast = past;
-  } catch { /* the last copy stays */ }
+  return myPastFlight = (async () => {
+    try {
+      const [past] = await Promise.all([api.attendedEvents(), account]);
+      if (seq !== myPastSeq) return false;
+      data.myPast = rated(past, ratedAt);
+      return true;
+    } catch { if (seq === myPastSeq) myPastFlight = undefined; return false; } // a waiting tap reports the failure; the next can retry
+  })();
 }
 
 // past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
@@ -169,7 +185,7 @@ export const HELD_AFTER = 10_000;
 let afishaTurn = 0;
 /** The Afisha's events alone (wire.ts: one of them changed). */
 export function loadEvents(): Promise<void> {
-  const at = taps;
+  const at = taps, ratedAt = ratingTaps;
   return api.events().then((events) => {
     if (at === taps) {
       events = events.map((e) => {
@@ -180,15 +196,17 @@ export function loadEvents(): Promise<void> {
         const listed = new Set(events.map((e) => e.id));
         data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
       }
-      data.events = events; data.eventsLive = true;
+      data.events = rated(events, ratedAt); data.eventsLive = true;
     }
     data.error = false; data.offline = false; retryRegistrationReads();
   });
 }
-export async function loadAfisha(): Promise<void> {
-  loadChats();
-  void loadMyPast();
+export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
+  loadChats(false, account);
+  // (awaited with the rest: the launch's first screen is whole only with the rating question these events may bring)
+  const mine = loadMyPast(account);
   const at = taps, ratedAt = ratingTaps;
+  pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
   // all the same, gone again as the list lands
   // (only the newest load's: an older one still held must not mark a list that just landed as offline)
@@ -201,7 +219,8 @@ export async function loadAfisha(): Promise<void> {
       if (at === taps) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); }
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
-    api.pastEvents().then((past) => { if (ratedAt === ratingTaps) data.past = past; }),
+    api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
+    mine,
   ]);
 }
 
@@ -231,30 +250,43 @@ export async function loadPublicPosts(): Promise<void> {
 export const currentCastings = (now = nowTs()): Post[] => data.castings.filter((p) => p.casting && castingOn(p.casting, now));
 // a read in flight when a casting is called off (castingsSeq bumped) is dropped: it would put the casting back in the strip
 let castingsSeq = 0;
+/** A casting is being called off: an older read on its way is not to undo it. */
+export const castingTap = (): void => { castingsSeq++; };
 export const loadCastings = () => {
   const n = ++castingsSeq;
   return quiet(async () => { const got = await api.castings(); if (n === castingsSeq) data.castings = got; });
 };
 
-/** The club calls a casting off, after a question: marked at once, back if the server says no; the post stays. */
-export async function cancelCasting(p: Post): Promise<void> {
-  const c = p.casting;
-  if (!c || !(await sheets.ask({ title: t('casting.cancelAsk'), text: t('casting.cancelText'), ok: t('casting.cancel'), cancel: t('casting.keep'), danger: true }))) return;
-  const strip = data.castings;
-  c.cancelled = true; castingsSeq++; data.castings = strip.filter((x) => x.id !== p.id);
-  haptic.warn();
-  try {
-    Object.assign(p, await api.cancelCasting(p.id)); // now it can also be deleted
-    say(t('casting.cancelSay'), 'waving_hand_3d_default');
-    void loadNews(); void loadPublicPosts(); // the other lists hold their own copies
-  } catch { c.cancelled = false; data.castings = strip; haptic.error(); say(t('common.error'), 'warning_3d'); }
-}
-
-// whose chats we hold: "for you" depends on my school and course, so a new me asks again
-export let chatsFor: Id | null | undefined;
-export function loadChats(): void {
-  chatsFor = session.me?.id ?? null;
-  api.chats().then((c) => (data.chats = c)).catch(() => (chatsFor = undefined)); // Clubs asks again
+// whose chats we hold or have on the way. A guest becoming a student gets the student directory.
+let chatsFor: string | null | undefined;
+let chatsFlight: Promise<Chats | null> | undefined;
+const chatsViewer = () => {
+  const me = session.me;
+  return me ? JSON.stringify([me.id, me.role, me.student && !me.student.manual ? [me.student.school, me.student.course] : null]) : null;
+};
+export function loadChats(join = false, account?: Promise<unknown>): Promise<Chats | null> {
+  if (session.banned || session.revoked) return Promise.resolve(null);
+  const viewer = chatsViewer();
+  if (join && chatsFor === undefined && chatsFlight) return chatsFlight; // the launch awaits its viewer
+  if (join && chatsFor === viewer) return chatsFlight ?? Promise.resolve(data.chats);
+  if (chatsFor !== viewer) data.chats = null;
+  chatsFor = account ? undefined : viewer;
+  const request = accountRequest();
+  // asked in the same moment as /me with the same signature: the same person's rights
+  const early = tg.initData && account ? api.chats().catch(() => null) : undefined;
+  const read: Promise<Chats | null> = Promise.resolve(account).then(async () => {
+    if (read !== chatsFlight) return null;
+    if (request.aborted) throw new Error();
+    const owner = chatsViewer();
+    if (early && (!session.boardKnown || tg.user?.id !== session.me?.tg.id || viewer !== null && viewer !== owner)) throw new Error();
+    chatsFor = owner;
+    const c = await (early ?? api.chats());
+    if (read !== chatsFlight) return null;
+    if (!c || request.aborted || session.banned || session.revoked || owner !== chatsViewer()) throw new Error();
+    return data.chats = c;
+  }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; })
+    .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });
+  return chatsFlight = read;
 }
 
 /** An event the app holds: the Afisha's, else a club's in Studio (drafts, team-only ones) */
@@ -266,11 +298,11 @@ export function eventById(id: Id): EventCard | undefined {
 // onto a card: it is kept on the phone)
 const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'onlineUrl', 'cover', 'slides', 'seats', 'taken', 'price',
   'freeLeft', 'regUntil', 'doorAt', 'lateSignup', 'needsPhone', 'form', 'my'] as const;
-/** `at`: the writes counted as the details were asked; one made since is newer than they are */
+/** `at`: list and rating writes counted as the details were asked; one made since is newer than they are. */
 function keepOpened(d: EventFull, at: number): EventFull {
   const held = [data.events, data.opened, data.past, ...Object.values(data.studio)].flatMap((l) => l.filter((e) => e.id === d.id));
   if (!held.length) data.opened.push(d);
-  else if (at === taps && !goingPending.has(d.id)) for (const card of held) {
+  else if (at === taps + ratingTaps && !goingPending.has(d.id)) for (const card of held) {
     const news = SAID.filter((k) => JSON.stringify(card[k]) !== JSON.stringify(d[k]));
     if (!news.length) continue;
     Object.assign(card, Object.fromEntries(news.map((k) => [k, d[k]])));
@@ -305,12 +337,12 @@ export function prefetchEvent(id: Id): void {
   for (const [k, x] of ahead) if (Date.now() - x.at >= 10_000) ahead.delete(k); // presses that never opened their sheet
   const p = readEvent(id);
   p.catch(() => ahead.delete(id));
-  ahead.set(id, { at: Date.now(), taps, p });
+  ahead.set(id, { at: Date.now(), taps: taps + ratingTaps, p });
 }
 export function eventDetails(id: Id): Promise<EventFull> {
   const a = ahead.get(id);
   ahead.delete(id);
-  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps };
+  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps: taps + ratingTaps };
   return p.then((d) => keepOpened(d, at));
 }
 
@@ -329,16 +361,19 @@ export function put(card: EventCard): void {
 
 export const ratingBusy = new SvelteSet<Id>();
 
-export function canAskRating(e: EventCard, now = nowTs()): boolean {
+export type RatingCard = Pick<EventCard, 'id' | 'status' | 'title' | 'startsAt' | 'endsAt' | 'i18n' | 'orig'> & {
+  my: (Pick<MyRegistration, 'rating' | 'ratingDismissed'> & { checkedInAt: MyRegistration['checkedInAt'] | true }) | null;
+};
+export function canAskRating(e: RatingCard, now = nowTs()): boolean {
   const end = endOf(e);
   return e.status === 'published' && e.my?.checkedInAt != null && e.my.rating == null && !e.my.ratingDismissed
     && end <= now && now <= end + 7 * 86400;
 }
 
-function ratingWritten(id: Id, patch: Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>): void {
-  taps++; ratingTaps++;
+function ratingWritten(id: Id, patch: RatingPatch): void {
+  ratings.set(id, { at: ++ratingTaps, patch: { ...ratings.get(id)?.patch, ...patch } }); data.kept++;
   ahead.delete(id);
-  for (const list of [data.events, data.past, data.myPast ?? [], data.opened]) {
+  for (const list of [data.events, data.past, data.myPast ?? [], data.cachedRatings, data.opened]) {
     const my = list.find((e) => e.id === id)?.my;
     if (my) Object.assign(my, patch);
   }
@@ -357,20 +392,29 @@ export const saveEventRating = (id: Id, score: number, comment?: string): Promis
   return fresh;
 });
 
-export async function rateFromPrompt(id: Id, score: number): Promise<void> {
-  haptic.select();
+// Keep the last real tap until the attended list can authorize it; zero means dismiss.
+export const promptRatings = new SvelteMap<Id, { score: number }>();
+export async function rateFromPrompt(id: Id, score: number): Promise<void> { // the stars are inert while a write is on its way (ratingBusy)
+  const tap = { score }, owner = session.me?.id, request = accountRequest();
+  promptRatings.set(id, tap);
+  score ? haptic.select() : haptic.tap();
   try {
-    if (await saveEventRating(id, score)) {
+    let flight, fresh;
+    do { flight = myPastFlight ?? loadMyPast(); fresh = await flight; } while (myPastFlight && flight !== myPastFlight);
+    if (promptRatings.get(id) !== tap || request.aborted || owner !== session.me?.id || session.banned || session.revoked) return;
+    if (!fresh || !session.boardKnown) throw new Error();
+    const e = data.myPast?.find((e) => e.id === id), past = data.past.find((e) => e.id === id);
+    if (pastLive && e?.my && canAskRating(e) && past?.my && (past.my.rating != null || past.my.ratingDismissed))
+      Object.assign(e.my, { rating: past.my.rating, ratingDismissed: past.my.ratingDismissed });
+    if (!session.me?.student || !e || !canAskRating(e) || pastLive && past && !canAskRating(past)) return;
+    if (!score) await rating(id, async () => { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); });
+    else if (await saveEventRating(id, score)) {
       haptic.ok(); burst(); say(t('rate.thanks'), 'sparkles_3d');
     }
   } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+  finally { if (promptRatings.get(id) === tap) promptRatings.delete(id); }
 }
-
-export const dismissEventRating = (id: Id): Promise<void> => rating(id, async () => {
-  haptic.tap();
-  try { await api.dismissRating(id); ratingWritten(id, { ratingDismissed: true }); }
-  catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
-});
+export const dismissEventRating = (id: Id): Promise<void> => rateFromPrompt(id, 0);
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiErr) {

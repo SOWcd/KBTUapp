@@ -7,7 +7,7 @@ buttons, group lines, keyboards, the forum channel's own words)."""
 NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
-    chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
+    chess_invite chess_started chess_finished birthday bday_card research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
@@ -86,6 +86,8 @@ RU = {
     "santa_wait": ("Жеребьёвки не было", "{title}: проведи её сам или продли срок"),
     "santa_late": ("День подарков", "{title}: жеребьёвки не было — проведи её в игре"),
     "friend_request": ("Заявка в друзья", "{name} хочет добавить тебя в друзья"),
+    "friend_contact_ask": ("Запрос на переписку", "Друг хочет написать тебе в Telegram. Реши в приложении, показать ли ему твой @username."),
+    "friend_contact_yes": ("Друг разрешил написать", "Чтобы открыть чат в Telegram, нажми «Написать» в профиле друга."),
     "friend_new": ("Новый друг", "{name} — теперь видно, кто куда идёт"),
     "friend_invite": ("Приглашение", "{name} зовёт тебя на {title}\n{when} · {place}"),
     "crew_added": ("Помощь на входе", "{org}: {title}\n{when} · {place} · сканер в карточке события"),
@@ -173,6 +175,7 @@ RU = {
     "fch_pick_poll2": "Стоит заглянуть",
     "fch_pick_ask1": "Стоит заглянуть",
     "fch_pick_ask2": "Стоит заглянуть",
+    "newcomer_day2": "Афиша на неделю",
     "fch_hot": "Горячо на форуме",
     "fch_reactions": "Реакции на твой пост",
     "fch_reply_gone": ("Ответ не отправлен", "Комментарий, на который ты отвечал(а), удалён."),
@@ -257,6 +260,8 @@ KK = {
     "santa_wait": ("Жеребе тартылмады", "{title}: өзің тарт немесе мерзімді ұзарт"),
     "santa_late": ("Сыйлық күні", "{title}: жеребе тартылмады — оны ойында тарт"),
     "friend_request": ("Достыққа өтінім", "{name} сені досқа қосқысы келеді"),
+    "friend_contact_ask": ("Хабарласу сұрауы", "Досың саған Telegram-да жазғысы келеді. Оған @username-іңді көрсетесің бе? Қолданбада шеш."),
+    "friend_contact_yes": ("Досың жазуға рұқсат берді", "Telegram чатын ашу үшін досыңның профиліндегі «Жазу» түймесін бас."),
     "friend_new": ("Жаңа дос", "{name} — енді кім қайда баратыны көрінеді"),
     "friend_invite": ("Шақыру", "{name} сені {title} іс-шарасына шақырады\n{when} · {place}"),
     "crew_added": ("Кіреберісте көмек", "{org}: {title}\n{when} · {place} · сканер іс-шара карточкасында"),
@@ -344,6 +349,7 @@ KK = {
     "fch_pick_poll2": "Қосылуға тұрарлық",
     "fch_pick_ask1": "Қосылуға тұрарлық",
     "fch_pick_ask2": "Қосылуға тұрарлық",
+    "newcomer_day2": "Апталық Афиша",
     "fch_hot": "Форумда қызу талқылау",
     "fch_reactions": "Постыңа реакциялар",
     "fch_reply_gone": ("Жауап жіберілмеді", "Сен жауап берген пікір өшірілген."),
@@ -428,6 +434,8 @@ EN = {
     "santa_wait": ("No draw yet", "{title}: run it yourself or extend the deadline"),
     "santa_late": ("Gift day", "{title}: there was no draw — run it in the game"),
     "friend_request": ("Friend request", "{name} wants to add you as a friend"),
+    "friend_contact_ask": ("Telegram contact request", "A friend wants to message you. Decide in the app whether to share your @username."),
+    "friend_contact_yes": ("Your friend said yes", "Tap Message on your friend’s profile to open the chat in Telegram."),
     "friend_new": ("New friend", "{name} — now you see who's going where"),
     "friend_invite": ("Invitation", "{name} invites you to {title}\n{when} · {place}"),
     "crew_added": ("Help at the door", "{org}: {title}\n{when} · {place} · the scanner is on the event card"),
@@ -515,6 +523,7 @@ EN = {
     "fch_pick_poll2": "Worth joining",
     "fch_pick_ask1": "Worth joining",
     "fch_pick_ask2": "Worth joining",
+    "newcomer_day2": "The week ahead",
     "fch_hot": "Hot on the forum",
     "fch_reactions": "Reactions to your post",
     "fch_reply_gone": ("Reply not sent", "The comment you replied to was deleted."),

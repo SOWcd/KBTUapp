@@ -38,8 +38,8 @@ from .logic import web_auth
 from .deps import (MATCH_SCORE_ROUTE, PERSONAL_EVENT_ROUTES, SEEN_EVERY, STUDIO_NOT_LENT, STUDIO_QUIET, STUDIO_ROUND_ORG,  # noqa: F401
                    ChessId, Con, Me, _lent_role, _staff_event_id, _studio_route, _upsert, _viewer_user, _web_csrf, conn,
                    is_demo, viewer)
-from .guards import (AskMod, Appeals, Asker, Board, BoardWrite, FChan, FChanWrite, Forum, Library, LibraryAdmin,  # noqa: F401
-                     Reports, SubjRead, SubjWrite, VolMe, _ai_eu, _ai_only, _eu_only, appeals_viewer, ask_mod_viewer,
+from .guards import (AskMod, Asker, Board, BoardWrite, FChan, FChanWrite, Forum, Library, LibraryAdmin,  # noqa: F401
+                     Reports, SubjRead, SubjWrite, VolMe, _ai_eu, _ai_only, _eu_only, ask_mod_viewer,
                      ask_viewer, board_on, board_viewer, board_writer, fchan_viewer, fchan_writer, forum_viewer,
                      library_admin, library_viewer, reports_viewer, subj_reader, subj_writer, vol_viewer)
 
@@ -248,6 +248,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         if not cfg.play_demo:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
         logic.replay_deletions(con)
+        from .logic import spring
+        spring.sweep(con)  # expired builder data is erased before serving, including restored copies and switch-off
         if restore.copied(con):
             restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)
@@ -325,7 +327,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     app.state.timings, app.state.stopping = timings.Timings(), False
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
     disabled = tuple(path for enabled, paths in (
-        (cfg.enable_timetable, ("/api/me/schedule",)),
+        (cfg.enable_timetable, ("/api/me/schedule", "/api/spring/plan", "/api/spring/apply")),
+        (cfg.enable_spring_builder, ("/api/spring",)),
         (cfg.enable_campus_map, ("/api/map",)),
         (cfg.enable_kri, ("/api/assistant",)),
         (cfg.enable_forum, ("/api/forum", "/api/forum-posts", "/api/forum-edits", "/api/forum-replies", "/api/subjects",
@@ -348,7 +351,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     media.KEY = hmac.digest(cfg.token_key, b"kbtu-media", "sha256")
     logic.ako.KEY = hmac.new(cfg.token_key, b"kbtu-ako", hashlib.sha256).digest()  # an applicant's one-tap invite and bot link
     logic.ako.BOT = cfg.bot_username if cfg.ako_remind else ""  # AKO_REMIND off: no reminders anywhere
-    logic.appeals.ASK, logic.appeals.APPEALS = cfg.ask, cfg.appeals  # the bot's answer messages go only where their desk opens
+    logic.appeals.ASK = cfg.ask  # the bot's answer messages go only where the desk opens
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
     logic.timetable_photo.ON = logic.timetable_photo.on(cfg)  # TIMETABLE_PHOTO: the assistant names pictures as the way to add a timetable

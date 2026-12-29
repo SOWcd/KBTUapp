@@ -17,6 +17,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import Reply from '@lucide/svelte/icons/reply';
   import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -29,13 +30,14 @@
   import { swipeReply } from '../../ui/swipeReply';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type CommentKind, type Media } from '../../lib/api';
-  import { t, type Key } from '../../lib/i18n/index.svelte';
+  import { i18n, t, type Key } from '../../lib/i18n/index.svelte';
   import { fw } from '../../lib/i18n/forumb';
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
-  import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { guestHere, session } from '../../lib/state/session.svelte';
+  import { askReplies } from '../../lib/state/going';
+  import { close, hideChrome, overlays, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { areaOn, guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
@@ -43,14 +45,15 @@
   import { data } from '../../lib/state/data.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
-  import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads, translationKey, type PostTranslation, type ThreadTranslation } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
   import Post from './Post.svelte';
   import Who from './Who.svelte';
+  import { compose } from './Write.svelte';
 
-  let { overlay, post: first, from = null, road }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null;
+  let { overlay, post: first, from = null, road, postTranslation }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null; postTranslation?: PostTranslation;
     /** opened by the row's answer button or empty field: the field here takes the focus at once */
     road?: ForumRoad } = $props();
 
@@ -69,6 +72,18 @@
   let opened = $state(false);
   const letters = $derived(mask && !opened ? all?.filter((c) => c.private && !c.mine).length ?? 0 : 0);
   const list = $derived(all?.filter((c) => !(post.sensitive && !post.anon && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
+  let threadTranslation = $state<ThreadTranslation | null>(null);
+  function translatedBody(c: ChannelComment): string {
+    const batch = threadTranslation;
+    if (!areaOn('translate') || c.state !== 'sent' || c.private || c.assistant || batch?.lang !== i18n.lang || batch.source !== post.body) return c.body;
+    const item = batch.items[translationKey(c)];
+    return item?.source === c.body ? item.text : c.body;
+  }
+  // a quote reads as its comment does; one older than the list keeps its own words
+  function quoteBody(q: { id: number; tg: boolean; body: string }): string {
+    const c = list?.find((c) => c.id === q.id && c.tg === q.tg && !c.private && !c.assistant);
+    return c && translatedBody(c) !== c.body ? translatedBody(c) : q.body;
+  }
   let to = $state<ChannelComment | null>(untrack(() => {
     const c = draft.get(id) && addressed.get(id); // a kept draft's own addressee; a letter behind the menu isn't named
     return c && !(mask && c.private && !c.mine) ? c : null;
@@ -129,24 +144,63 @@
   }
   const rest0 = () => { film.forEach((a) => a.cancel()); film = []; for (const el of lifted) el.style.zIndex = ''; lifted = []; };
 
+  // What comes after the screen comes in, never swaps in one frame: the answers fade in where the grey rows stood, and
+  // mine rises into the talk's end in the tap's frame. Opacity and a transform; reduced motion: the fade alone, short.
+  const arrive = (el: Element, rise = false) => {
+    const m = motion(), still = calm();
+    el.animate([{ opacity: 0, transform: rise && !still ? 'translate3d(0,8px,0)' : 'none' }, { opacity: 1, transform: 'none' }], { duration: still ? m.fast : m.base, easing: m.ease });
+  };
+  let read = untrack(() => !!list); // the answers were here when the screen opened: nothing to bring in
+  $effect(() => { if (list && !read) { read = true; arrive(rest); } });
+  const sent = (node: HTMLElement) => arrive(node, true);
+
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
+  let loading = 0; // when the read on its way began: a later one waits for it, unless its line looks dead (iOS)
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
-  function load() {
-    if (going) { missed = true; return; }
+  let cursor = $state<string | null>(null), paging = $state(0) /* when, as `loading` */, depth = 1, latestCount = 0;
+  const commentKey = (c: ChannelComment) => `${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`;
+  function prepend(older: ChannelComment[], newer: ChannelComment[]) {
+    const ids = new Set(older.map(commentKey));
+    return [...older, ...newer.filter((c) => !ids.has(commentKey(c)))];
+  }
+  // whoever moves the turn on drops the read on its way, so it also frees the line for the next one
+  const drop = () => { if (loading) missed = true; loading = paging = 0; return ++turn; };
+  const running = (at: number) => at && Date.now() - at < 15_000;
+  async function load() {
+    if (closed) return;
+    if (going || running(paging) || running(loading)) { missed = true; return; }
+    loading = Date.now(); paging = 0; missed = false;
     const n = ++turn;
-    api.channelThread(id).then((l) => {
+    try {
+      let page = await api.channelThread(id), items = page.items;
+      const count = items.length;
+      let read = 1;
+      // Recheck only pages the reader has opened, so removals and block changes reach older rows too.
+      for (; read < depth && page.cursor && !closed && n === turn && !going; read++) {
+        loading = Date.now();
+        page = await api.channelThread(id, page.cursor);
+        items = prepend(page.items, items);
+      }
       if (closed || n !== turn) return;
-      offline = false; threads[id] = l;
+      if (going) { missed = true; return; }
+      latestCount = count; depth = read;
+      offline = false; threads[id] = items; cursor = page.cursor;
       clearTimeout(again);
-      if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }, () => { if (!closed && n === turn) offline = true; });
+      if (items.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
+    } catch { if (!closed && n === turn) offline = true; }
+    finally {
+      if (n === turn) {
+        loading = 0;
+        if (missed && !going && !closed) void load();
+      }
+    }
   }
 
   onMount(() => {
     const opener = document.activeElement as HTMLElement | null; // the feed's reader comes back to the post they opened
-    undo = hideChrome();
+    undo = hideChrome(false, true);
     const dy = gap();
     if (!fits(dy)) { set = true; root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); }
     else {
@@ -162,12 +216,16 @@
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
     // its author blocked in the iPhone app: the post leaves the screen too; a block undone: their answers are back
-    const blocked = (e: Event) => { if (!post.anon && post.person?.id === (e as CustomEvent<number>).detail) close(overlay.id, false); };
+    const blocked = (e: Event) => {
+      if (!post.anon && post.person?.id === (e as CustomEvent<number>).detail) close(overlay.id, false);
+      else if (live) { drop(); void load(); }
+    };
     const unblocked = () => { if (live) load(); };
     addEventListener('kb:blocked', blocked); addEventListener('kb:unblocked', unblocked);
     root.focus({ preventScroll: true });
     if (road) field?.focus();
     return () => { closed = true; clearTimeout(again); undo?.(); deaf(); removeEventListener('kb:blocked', blocked); removeEventListener('kb:unblocked', unblocked); rest0(); if (from) from.style.visibility = '';
+      if (depth > 1) threads[id] = latestCount ? threads[id]?.slice(-latestCount) ?? [] : [];
       const at = document.activeElement; // nobody's, or still in here: not taken from a screen opened meanwhile
       if (opener?.isConnected && !opener.matches('input, textarea, [contenteditable]') && (!at || at === document.body || root.contains(at))) opener.focus({ preventScroll: true }); };
   });
@@ -274,7 +332,7 @@
       person: m.anon || m.org ? null : me(), flame: m.anon || m.private || m.org ? undefined : data.myCard?.flame, tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
       to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name, org: re.org ?? undefined } : null,
     };
-    going++;
+    drop(); going++; // a read from before it would land over it
     sending.push(temp);
     to = null;
     void tick().then(() => sc.scrollTo({ top: sc.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }));
@@ -290,6 +348,7 @@
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
       out(); haptic.ok(); count('do.comment');
+      if (!m.private && r.state !== 'held') askReplies('comment');
       if (road) count(`forum.${road}`); // which road brings answers: no post and no person in it
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
       else if (!closed) { clearTimeout(again); again = setTimeout(load, m.private ? 0 : 22_000); }
@@ -313,16 +372,88 @@
   const keyOf = (c: { id: number; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
   const isTo = (c: ChannelComment) => !!to && !c.private && !c.assistant && keyOf(to) === keyOf(c); // by its key: the talk read again is new objects
   // a tap on an answer's quote brings up the one it answers
-  const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  type CommentPointer = { id: number; tg: boolean };
+  const rowOf = (c: CommentPointer) => rest.querySelector(`[data-c="${keyOf(c)}"]`);
+  async function earlier(quote?: CommentPointer) {
+    if (!cursor || running(paging) || going) return;
+    const n = drop();
+    try {
+      while (cursor) {
+        paging = Date.now() || 1; // (a test's clock starts at 0)
+        const page = await api.channelThread(id, cursor);
+        if (closed || n !== turn) return;
+        threads[id] = prepend(page.items, threads[id] ?? []);
+        cursor = page.cursor;
+        depth++;
+        if (!quote || threads[id].some((c) => !c.private && !c.assistant && keyOf(c) === keyOf(quote))) break;
+      }
+    } catch { if (!closed && n === turn) say(t('common.error'), 'warning_3d'); }
+    finally {
+      if (n === turn) {
+        paging = 0;
+        if (missed && !going && !closed) void load();
+      }
+    }
+  }
+  async function jump(c: CommentPointer) {
+    if (!rowOf(c)) { await earlier(c); await tick(); }
+    if (!closed) rowOf(c)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  }
+
+  const editing = new Set<number>();
+  function edit(c: ChannelComment) {
+    haptic.tap();
+    compose({ body: c.body, anon: c.anon, org: c.org, edit: { id: c.id, was: c.body, ids: [], comment: {
+      photo: !!c.photos?.length,
+      active: () => !gone && overlays.filter((o) => !o.closing).at(-1)?.id === overlay.id,
+      save: (body) => saveEdit(c, body),
+    } } });
+  }
+
+  async function saveEdit(c: ChannelComment, body: string) {
+    const same = (x: ChannelComment) => x.id === c.id && !x.tg && !x.private && !x.assistant;
+    const show = (body: string, edited?: boolean) => {
+      const quote = [...body].slice(0, 140).join('');
+      if (threads[id]) threads[id] = threads[id].map((x) => {
+        if (same(x)) return { ...x, body, edited };
+        if (x.to && !('gone' in x.to) && !x.to.tg && x.to.id === c.id) return { ...x, to: { ...x.to, body: quote } };
+        return x;
+      });
+      if (to && same(to)) to = { ...to, body, edited };
+    };
+    editing.add(c.id);
+    going++; turn++; loading = 0; // reads started before the edit may still hold the old words
+    show(body, true);
+    try {
+      const saved = await api.editChannelComment(c.id, body);
+      show(saved.body, saved.edited);
+    } catch (e) {
+      show(c.body, c.edited);
+      throw e;
+    } finally {
+      editing.delete(c.id);
+      going--;
+      load();
+    }
+  }
 
   async function remove(c: ChannelComment) {
     if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
-    const before = threads[id];
-    threads[id] = (before ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant);
+    const key = commentKey(c), before = threads[id] ?? [], at = before.findIndex((x) => commentKey(x) === key);
+    if (at < 0) return;
+    drop(); going++;
+    threads[id] = before.filter((x) => commentKey(x) !== key);
     if (isTo(c)) to = null;
     haptic.ok();
-    try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
-    catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+    try { await api.deleteChannelComment(id, c); }
+    catch {
+      const current = threads[id] ?? [];
+      threads[id] = [...current.slice(0, at), c, ...current.slice(at)];
+      haptic.error(); say(t('common.error'), 'pleading_face_3d');
+    } finally {
+      going--;
+      if (!closed) void load();
+    }
   }
   const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
@@ -330,6 +461,9 @@
   function more(e: MouseEvent, c: ChannelComment) {
     const items: MenuItem[] = [];
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
+    if (confirmed() && live && c.mine && !c.tg && !c.private && !c.assistant && (c.state === 'sent' || c.state === 'soon') && !editing.has(c.id)) {
+      items.push({ label: t('fc.editPost'), icon: Pencil, onselect: () => edit(c) });
+    }
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     const wrote = c.by; // a club's answer: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: fw('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
@@ -364,7 +498,7 @@
   <div class="bg" bind:this={bg}></div>
   <div class="sc scroll" bind:this={sc} {@attach hush}>
     <div class="edge" aria-hidden="true"></div>
-    <div bind:this={head}><Post {post} full letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
+    <div bind:this={head}><Post {post} full comments={list} {postTranslation} bind:threadTranslation letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
     <div class="rest" bind:this={rest}>
       {#if !live}{:else if offline && !list?.length}
         <div class="none"><p>{t('common.offline')}</p><button onclick={load}>{t('common.retry')}</button></div>
@@ -372,15 +506,16 @@
         {#each { length: Math.min(4, Math.max(1, post.comments)) } as _, i (i)}
           <div class="row sk" aria-hidden="true"><span class="dot"></span><span class="lines"><i></i><i></i></span></div>
         {/each}
-      {:else if !list.length}
+      {:else if !list.length && !cursor}
         <div class="none"><p>{t('fct.empty')}</p></div>
       {:else}
-        {#each list as c, i (`${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`)}
+        {#if cursor}<div class="none"><button disabled={!!paging} onclick={() => void earlier()}>{t('fc.earlier')}</button></div>{/if}
+        {#each list as c, i (commentKey(c))}
           {@const next = together(list[i - 1], c)}
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}
           {@const st = standing(c, list[i + 1])}
           <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={isTo(c)}
-                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
+                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach c.id < 0 ? sent : null} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
               {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>
@@ -391,10 +526,10 @@
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
-                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
+                  {#if quote}<b>{nameOf(quote)}</b><span>{quoteBody(quote) || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
                 </button>
               {/if}
-              {#if c.body}<div class="body"><Linked text={c.body} /></div>{/if}
+              {#if c.body}<div class="body"><Linked text={translatedBody(c)} /></div>{/if}
               {#if c.kind === 'sticker' && c.photos?.length}
                 {@const m = c.photos[0]}
                 <div class="sticker">{#await privatePhoto(calm() ? m.thumb : m.url) then src}<img {src} alt={holds(c)} decoding="async" draggable="false" />{:catch}{/await}</div>
@@ -408,6 +543,7 @@
                 </div>
               {/if}
               {#if labelled(c)}<p class="mark">{holds(c)}</p>{/if}
+              {#if c.edited}<p class="mark">{t('fc.edited')}</p>{/if}
               <!-- one line under every answer: where mine stands, then Reply in its very place (nothing moves as it goes out) -->
               {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
                 <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}>{t('fct.reply')}</button>

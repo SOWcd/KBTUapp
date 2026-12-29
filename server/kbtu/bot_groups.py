@@ -106,6 +106,8 @@ def _seen(con, msg: dict) -> None:
     chat = msg["chat"]["id"]
     if not msg.get("sender_chat"):
         logic.chatlist.seen(con, chat, msg.get("from"))
+        if (who := msg.get("from")) and not msg.get("new_chat_members") and not msg.get("left_chat_member"):
+            logic.bday.wrote(con, chat, int(who.get("id") or 0))  # only for someone who let this chat greet them
     for u in msg.get("new_chat_members") or []:
         logic.chatlist.seen(con, chat, u)
     if gone := (msg.get("left_chat_member") or {}).get("id"):
@@ -123,6 +125,7 @@ async def _group(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
             con.execute("UPDATE chats SET tg_chat_id = ? WHERE tg_chat_id = ?", (new, chat["id"]))
             con.execute("UPDATE events SET chat_id = ? WHERE chat_id = ?", (new, chat["id"]))
             logic.groupfind.moved(con, chat["id"], new)
+            logic.bday.moved(con, chat["id"], new)
         logic.chatmod.stale()  # its swear filter goes on under the new id at once
         if chat["id"] in _tagged:  # /all's wait goes on under the new id too
             _tagged[new] = _tagged[chat["id"]]

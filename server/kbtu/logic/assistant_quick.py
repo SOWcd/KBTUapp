@@ -1,8 +1,9 @@
 """What the assistant answers at once, with no model, no documents and none of the day's 30: small talk, the student's own
 profile, a wing of the building, a room, a place (words and patterns: texts/kri.py). Only a message that is wholly one of
 these; anything more ("hi, I feel awful", "is 305 free?") goes to the model. Never once the conversation held distress.
-The profile's facts (name, clubs, tickets, awards) go into the text here, between invisible marks: the app sends them
-back in the conversation's history, and redact() takes them out before any model reads it or a thumbs-down is stored."""
+The profile's facts (name, clubs, tickets, awards) and, between terms, the dates and the first class go into the text
+here, between invisible marks: the app sends them back in the conversation's history, and redact() takes them out before
+any model reads it or a thumbs-down is stored."""
 from __future__ import annotations
 
 import random
@@ -10,17 +11,19 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable
+from datetime import date, timedelta
 from functools import cache
 
 from .. import swear
 from ..texts import kri
-from .assistant_campus import (AWAY, EMERGENCY, ROOM, WING_FLOORS, _LATIN, map_floors, school_keys, wing_of, wing_rooms)
+from .assistant_campus import (AWAY, EMERGENCY, ROOM, WING_FLOORS, _LATIN, has_classes, map_floors, no_classes, school_keys, term_of, wing_of,
+                               wing_rooms)
 from .assistant_quota import _burst
 from .clubs import SCHOOLS
 from .core import TZ, Viewer, now, one, rows
 
 MARK, END = "\u2063", "\u2064"        # invisible, round what is filled in: a model's own are stripped (_answer_text), so it can't forge them
-OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES)\]", re.I)
+OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES|CLASSES)\]", re.I)
 _HELD = re.compile(f"{MARK}[^{END}]*{END}?|(?<![^{MARK}{END}])[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start (looked for from there alone: from each letter, a long text took minutes)
 MOST = 6                              # clubs or awards named in a line; the rest as a number
 SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress, nor beside a sad face
@@ -271,18 +274,48 @@ def _badges(con, uid: int, lang: str) -> list[str]:
         WHERE r.user_id = ? AND r.checked_in_at IS NOT NULL AND e.badge_name IS NOT NULL ORDER BY e.starts_at DESC""", uid)]
 
 
+def _classes(con, uid: int, lang: str) -> list[str]:
+    """Between terms: what goes on and when classes begin, by the academic calendar; then the coming term's first class."""
+    from ..texts import MONTHS
+    from .account import my_week
+    s = one(con, "SELECT school, course, student_id FROM students WHERE user_id = ?", uid)
+    term, week = my_week(con, uid)
+    today = date.fromisoformat(time.strftime("%Y-%m-%d", time.gmtime(now() + TZ)))
+    off = no_classes(s, str(today), term) or no_classes(s, str(today + timedelta(days=1)), term)
+    if not off:
+        return []
+    t = kri.CLASSES[lang]
+    said = lambda d: f"{d.day} {MONTHS[lang][d.month - 1]}"  # noqa: E731
+    bits = []
+    for kind, (a, b) in off.items():
+        a, b = date.fromisoformat(a), date.fromisoformat(b)
+        key = kind if a > today else f"{kind}_on"
+        if kind == "break" and "study" not in off:  # no next classes to name: the break's own end
+            key += "_till"
+        bits.append(t[key].format(a=said(a), b=said(b)))
+    out = [t["none"].format(", ".join(bits))]
+    if "study" in off:
+        start = date.fromisoformat(off["study"][0])
+        ahead = (start + timedelta(days=i) for i in range(14)) if term == term_of(s, str(start)) else ()
+        d, c = next(((d, c) for d in ahead if has_classes(s, str(d)) for c in week if c["weekday"] == d.isoweekday()), (None, None))
+        out.append(t["first"].format(day=t["days"].split()[d.weekday()], date=said(d), begins=c["begins"], subject=c["subject"])
+                   + (t["room"].format(c["room"]) if c["room"] else "") + "." if c else t["unknown"])
+    return out
+
+
 def own(con, v: Viewer, kind: str, lang: str) -> list[str]:
     """One of the student's own facts, read by their own id alone."""
     if kind == "NAME":
         r = one(con, "SELECT first_name, first_lat FROM students WHERE user_id = ?", v.id)
         got = [(lang == "en" and r["first_lat"] or r["first_name"]) if r else ""]
     else:
-        got = _clubs(con, v.id) if kind == "CLUBS" else _tickets(con, v.id, lang) if kind == "TICKETS" else _badges(con, v.id, lang)
+        got = _clubs(con, v.id) if kind == "CLUBS" else _tickets(con, v.id, lang) if kind == "TICKETS" else \
+            _classes(con, v.id, lang) if kind == "CLASSES" else _badges(con, v.id, lang)
     return [y for x in got if (y := " ".join(x.replace(MARK, "").replace(END, "").split()))]
 
 
 def filler(con, v: Viewer, lang: str) -> Callable[[str], str]:
-    """Puts the student's own facts where a text says [NAME], [CLUBS], [TICKETS] or [BADGES], each between marks; each read
+    """Puts the student's own facts where a text says [NAME], [CLUBS], [TICKETS], [BADGES] or [CLASSES], each between marks; each read
     at most once (an answer on its way is filled again with every piece of it)."""
     read = cache(lambda kind: own(con, v, kind, lang))
 
@@ -292,7 +325,7 @@ def filler(con, v: Viewer, lang: str) -> Callable[[str], str]:
         if not got:
             return "" if kind == "NAME" else f"{MARK}{kri.MINE[lang]['none']}{END}"
         more = [kri.MINE[lang]["more"].format(n=len(got) - MOST)] if len(got) > MOST else []
-        return f"{MARK}{(chr(10) if kind == 'TICKETS' else ', ').join(got[:MOST] + more)}{END}"
+        return f"{MARK}{(chr(10) if kind in ('TICKETS', 'CLASSES') else ', ').join(got[:MOST] + more)}{END}"
 
     def fill(text: str) -> str:
         out = OWN.sub(put, text)

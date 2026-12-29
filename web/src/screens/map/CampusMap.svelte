@@ -391,6 +391,7 @@
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMainOn(ver, at.u, at.v), 3.2, true);
     door.appear(() => { if (!gone) start(); });
+    panel.focus({ preventScroll: true }); // keyboard and screen readers: into the map (the menu it was picked in is going)
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
     const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
@@ -411,7 +412,7 @@
 </script>
 
 <div class="map-shell">
-  <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} class:failed bind:this={panel}>
+  <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} class:failed bind:this={panel} tabindex="-1">
     <div class="stage" bind:this={stage} role="img" aria-label={title} inert={failed} use:gestures>
       <div class="first" bind:this={first}>{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
@@ -425,7 +426,7 @@
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
     <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
-    <MapDock away={!!(rt.route || rt.pick)} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    <MapDock away={!!(rt.route || rt.pick) || card} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
     {#if card}
       <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute} under={pad}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
@@ -444,6 +445,7 @@
   .panel.failed > :global(:not(.map-error)) { visibility: hidden; }
   .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
   .panel { --map-ground: #DCE0EA; position: absolute; inset: 0; background: var(--map-ground); overflow: hidden; } /* the plan's own ground all round */
+  .panel:focus { outline: none; }
   .panel.theme-dark { --map-ground: #0A0B10; }
   /* Uni-Q's and the 2023 plans: their paper all round, white, or inverted with the plan in the dark look, and over it all
      (under the marks) the tint that makes it exactly the ground above: one ground on the three maps */

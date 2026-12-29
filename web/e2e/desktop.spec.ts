@@ -9,13 +9,9 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
+// the Gallery opens from its card on the Afisha
 async function gallery(p: Phone) {
-  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }), places = p.page.locator('.mapb');
-  await shelf.or(places).first().waitFor(); // isVisible doesn't wait: right after a reload the bar isn't drawn yet
-  if (await shelf.isVisible()) await shelf.click();
-  else await places.click({ button: 'right' });
-  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('gallery.title'), exact: true }).first().click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
 
@@ -39,17 +35,16 @@ test('the home screen', async ({ open }) => {
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
+  // KRI held (a right click with a mouse): the app's places in one menu
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
   // (the pull-down's own item: the bar's closed shelf keeps a tile of the same name)
   await expect(p.page.locator('.menu').getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
-  await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
-  await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
+  await p.page.keyboard.press('Escape');
+  await expect(p.page.locator('.menu')).toHaveCount(0);
   // on Profile too the Search pill is the bar's field, the app's global search under it, never another tab or a sheet
-  await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await pill(p, 'web.search').click();
   const field = p.page.locator('header').getByRole('searchbox');
@@ -59,6 +54,35 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('.found').getByText('Board games night').first()).toBeVisible();
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+// the capsule and the pills beside it are one material: the same body and the same blur, clear over a page, solid over a
+// sheet's dimmed one (base.css .top-glass)
+test('the top row is one material over a tab, a story, comments and a sheet', async ({ open, page, qa }) => {
+  qa.sql("INSERT INTO posts (id, org_id, author_id, title, body, tag, created_at) VALUES (901, 1, 1, 'Open rehearsal', 'Bring friends.', 'news', 1795575600);");
+  const row = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.cap, header .side.left, header .side.more')].map((el) => {
+    const s = getComputedStyle(el), b = getComputedStyle(el.querySelector('.tone-base')!);
+    return [s.backdropFilter === 'none' ? 'solid' : 'clear', s.backdropFilter, s.color, b.backgroundColor, b.backgroundImage, b.opacity].join(' ');
+  }))]);
+  const one = async (is: 'clear' | 'solid') => {
+    await expect.poll(async () => (await row()).length).toBe(1);
+    expect((await row())[0]).toMatch(new RegExp(`^${is} `));
+  };
+  const p = await open('Ali', { path: '/?startapp=np_1_901' });
+  await expect(page.getByRole('dialog', { name: 'Open Mic Club', exact: true })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('clear'); }
+  await pill(p, 'web.back').click();
+  await settled(p);
+  await one('clear');
+  await page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('solid'); }
+  await pill(p, 'web.back').click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toHaveCount(0);
+  await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.forum')}`) }).click();
+  await page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } });
+  await expect(page.getByRole('dialog', { name: tr('fct.title'), exact: true })).toBeVisible();
+  await one('clear');
 });
 
 // the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
@@ -136,8 +160,8 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
-test('a photo open: the report flag opens the report sheet directly', async ({ open }) => {
-  const p = await settled(await open('Ali'));
+test('a photo open in old Telegram: no Save, the report flag opens the report sheet directly', async ({ open }) => {
+  const p = await settled(await open('Ali', { version: '7.10' }));
   await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
   await expect(pill(p, 'album.addMine')).toBeVisible();
@@ -157,6 +181,7 @@ test('a photo open: the report flag opens the report sheet directly', async ({ o
     await expect(p.page.locator('html')).toHaveAttribute('data-theme', theme);
     await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
     const report = pill(p, 'cm.report');
+    await expect(p.page.getByRole('button', { name: tr('common.save'), exact: true })).toHaveCount(0);
     await expect(report).toBeVisible();
     await expect(report.locator('.lucide-flag')).toHaveCount(1);
     await expect(report).not.toHaveAttribute('aria-haspopup');

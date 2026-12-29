@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import birthdays, chess, fchannel_answers, fchannel_hot, fchannel_notices, newsfeed, notifications, now, one, rows
+from .logic import bday, birthdays, chess, friend_contact, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
 from .logic.core import day_start, night
 from .outbox_render import render as _render
 
@@ -37,13 +37,13 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
-QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_new", "friend_request", "friend_invite",
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_contact_ask", "friend_contact_yes", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
                    "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
-                   "important_news", "important_last"})
+                   "important_news", "important_last", "newcomer_day2"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -89,7 +89,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     if m["kind"] == "delete_soon" and m["can_dm"]:
         return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "bday_card", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -106,8 +106,8 @@ def _attempt(con, m) -> None:
         AND sent_at IS NULL AND error IS NULL""", (m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
-def _release(con, m) -> None:
-    if m["kind"] not in ("penpal_invite", "fch_answer"):  # one try, whatever came of it (_invite_attempt)
+def _release(con, m, certain: bool = False) -> None:
+    if m["kind"] not in ("penpal_invite", "fch_answer", newcomer_notices.KIND) or certain:
         con.execute("""UPDATE bot_outbox SET error = NULL WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
             AND sent_at IS NULL AND error = 'attempted'""", (m["id"], m["user_id"], m["kind"], m["ref"]))
 
@@ -121,9 +121,9 @@ def _push_again(con, m) -> bool:
         WHERE id = ? AND COALESCE(json_extract(payload, '$.push_tries'), 0) < ?""", (m["id"], PUSH_TRIES - 1)).rowcount)
 
 
-def _broadcast_preview(m) -> bool:
-    """An explicitly requested CLI preview still reaches its recipient after they mute broadcasts."""
-    return m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
+def _preview(m) -> bool:
+    """An explicitly requested CLI preview still reaches its recipient after they mute its category."""
+    return m["kind"] == newcomer_notices.KIND and newcomer_notices.is_preview(m) or m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
 
 
 def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True, plus: bool = False):
@@ -152,7 +152,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     try:
-        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
+        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
                 or m["kind"] in ("fch_comments", "fch_hot", "fch_pick", "fch_reactions", "fch_answer") and not forum_channel:
             if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return None  # the account moved after the batch was read; after the lease it goes to the new chat
@@ -193,7 +193,7 @@ def _hold(con, m, t: int) -> int:
 def _held(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
-    if m["kind"] not in QUIET and not newsfeed.dated(m):
+    if m["kind"] not in QUIET and not newsfeed.dated(m) or m["kind"] == newcomer_notices.KIND and newcomer_notices.is_preview(m):
         return 0
     if end := night(t):
         return end
@@ -251,6 +251,23 @@ def _news_attempt(con, m) -> bool:
         return True
 
 
+def _newcomer_attempt(con, m, text: str) -> bool:
+    """Recheck at the actual transport slot, then consume before calling it: even a crash never retries this notice."""
+    with db.tx(con):
+        if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["kind"], m["ref"]):
+            return False
+        fresh = newcomer_notices.render(con, m)
+        if not fresh or fresh[0] != text or not _preview(m) and not notifications.allowed(con, "nForumHot", m["user_id"], m["tg_id"], bool(m["pushable"])):
+            _mark(con, m, False, "gone")
+            return False
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return False
+        con.execute("UPDATE bot_outbox SET error = 'attempted', payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
+        return True
+
+
 def _pushed(con, m, at: int | None = None) -> None:
     """Delivered (to the iPhone app now, or to Telegram at its date): marked sent and counted in its category."""
     with db.tx(con):
@@ -259,6 +276,8 @@ def _pushed(con, m, at: int | None = None) -> None:
             notifications.delivered(con, category, at or now())
         if m["kind"] == fchannel_notices.KIND:
             fchannel_notices.delivered(con, m["user_id"])
+        if m["kind"] == newcomer_notices.KIND and not newcomer_notices.is_preview(m):
+            stats.bump(con, "newcomer.sent")
 
 
 def _answered(con, m, status: int, answer: dict) -> None:
@@ -321,9 +340,12 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                     return None  # no new Telegram sends after a 429 or transport failure
                 if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], body["chat_id"]):
                     return None  # an account can move while waiting for its Telegram send slot
-                if m["kind"] == "birthday" and birthdays.render(con, m) is None:
+                if m["kind"] in ("birthday", "bday_card") and (birthdays if m["kind"] == "birthday" else bday).render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
+                if m["kind"] in friend_contact.NOTICES and not friend_contact.notice_allowed(con, m):
+                    _mark(con, m, False, "gone")
+                    return None
                 if m["kind"] in chess.GAME_NOTICES:
                     if not one(con, "SELECT 1 FROM bot_outbox WHERE id = ? AND sent_at IS NULL AND error IS NULL", m["id"]):
                         return None
@@ -334,6 +356,8 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
                 if newsfeed.dated(m) and not _news_attempt(con, m):
+                    return None
+                if m["kind"] == newcomer_notices.KIND and not _newcomer_attempt(con, m, body["text"]):
                     return None
                 if m["kind"] in ("fch_hot", "fch_pick", "fch_reactions"):
                     with db.tx(con):
@@ -387,7 +411,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         kind = m["kind"]
         disabled = (
-            not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("ask_match", "ask_hidden", "contact_ask", "contact_ok"))
+            not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("ask_match", "ask_hidden", "contact_ask", "contact_ok", newcomer_notices.KIND))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
         )
@@ -396,6 +420,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         text, button, start = msg
     news = newsfeed.dated(m)
+    newcomer = kind == newcomer_notices.KIND
     # an app's notification has one way in: the post itself; the Read button beside it is Telegram's
     way = start[0][0].get("start") if kind in newsfeed.NOTICES and isinstance(start, list) else start
     # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
@@ -423,24 +448,32 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
         to_app = not ended and _pushes(cfg, m, way)
-        if to_app and news:
+        if to_app and newcomer:
+            if not await anyio.to_thread.run_sync(_newcomer_attempt, con, m, text):
+                return
+        elif to_app and news:
             if not await anyio.to_thread.run_sync(_news_attempt, con, m):
                 return
         elif to_app:
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
+        (lambda: friend_contact.notice_allowed(con, m, app=True)) if kind in friend_contact.NOTICES else
+        (lambda: newcomer_notices.render(con, m) == msg) if newcomer else
         (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
-        day_start(now()) + 23 * 3600 if kind == "important_last" else 0)  # it says "tomorrow": a phone offline till then misses it
+        (0 if _preview(m) else day_start(now()) + 18 * 3600) if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
-    if pushed == "maybe" and news:  # the phone may show it already: never a second one from the bot
+    if newcomer and pushed in ("down", "maybe"):
+        await _marked(lock, _mark, con, m, False, "lost")
+        return  # one attempt; an uncertain push never becomes a second notice through Telegram
+    if pushed == "maybe" and (news or kind in friend_contact.NOTICES):  # an uncertain push must not duplicate the notice in Telegram
         await _marked(lock, _mark, con, m, False, "lost")
         return
     if to_app:
         async with lock:
-            await anyio.to_thread.run_sync(_release, con, m)
+            await anyio.to_thread.run_sync(_release, con, m, newcomer and pushed == "")
     chat = None  # "you're in": the club's own chat beside the club, unless the round has a group link of its own (its button leads there)
     if kind in ("join_decided", "round_yes") and button:
         async with lock:
@@ -470,7 +503,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                                                          if "start" in b else b for b in row] for row in keys]}
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             # The settings may have changed while the worker rendered the card.
-            if not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], to):
+            if not _preview(m) and not notifications.allowed(con, category, m["user_id"], to):
                 if one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                     _mark(con, m, False, "gone")  # muted; an account that moved waits for the retry to its new chat
                 return
@@ -482,7 +515,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday") or news or kind.startswith("tgc_")
+    at_most_once = kind in (*friend_contact.NOTICES, "contact_ask", "birthday", "bday_card") or news or newcomer or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):

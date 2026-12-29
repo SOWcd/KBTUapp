@@ -9,18 +9,20 @@
   import MapPin from '@lucide/svelte/icons/map-pin';
   import { fw } from '../../lib/i18n/forumb';
   import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import Download from '@lucide/svelte/icons/download';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { data } from '../../lib/state/data.svelte';
   import { invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/mc.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { session, signIn } from '../../lib/state/session.svelte';
+  import { count } from '../../lib/stats';
   import { sheets } from '../../lib/state/sheets';
-  import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
   import { ago } from '../../lib/time';
-  import type { McSync } from '../../lib/api/types';
+  import type { McGraduate, McSync } from '../../lib/api/types';
   const RULES = 'https://docs.google.com/document/d/1sWBrtthgq6j8XrL3pEDFQkC7wtqCXjVr/edit';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -32,6 +34,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { copyText } from '../../ui/copy';
 
+  const NICK = /^[A-Za-z0-9_]{3,16}$/;
   let { overlay, team = false }: { overlay: Overlay; team?: boolean } = $props();
   let nickname = $state(untrack(() => data.mc?.mine?.nickname ?? ''));
   let discord = $state(untrack(() => data.mc?.mine?.discord ?? ''));
@@ -40,17 +43,31 @@
   let dirty = $state(false);
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
+  const needsSignIn = $derived(!team && !student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
-  const valid = $derived(/^[A-Za-z0-9_]{3,16}$/.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
+  const valid = $derived(NICK.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
   // "the season · the deadline" in every language: one fact a line
   const facts = $derived(t('mc.dates').split(' · '));
   const holder = $derived(student ? `${student.firstName} ${student.lastName}` : '');
   const year = $derived(student?.course ? t('mc.year', { year: student.course }) : '');
   // the server's block, top-down: grass, the jagged edge, earth (a strong, b mid, c faint)
   const BLOCK = [...'aabaabaabcbccccc'];
+  // the guest's first sight: the server's world in the same squares, a column a digit (its height of 5), then a square sun
+  const LAND = [...'223344433221111122334332'].flatMap((col, x) => Array.from({ length: 5 }, (_, y) => {
+    const depth = y - (5 - Number(col));
+    return depth < 0 ? (x > 12 && x < 15 && y < 2 ? 'b' : '') : 'abc'[Math.min(depth, 2)];
+  }));
   const id = $props.id();
   $effect(() => { if (!dirty && data.mc) { nickname = data.mc.mine?.nickname ?? ''; discord = data.mc.mine?.discord ?? ''; } });
   $effect(() => { untrack(() => { void loadMc(team); }); });
+  let signInShown = false;
+  $effect(() => {
+    if (needsSignIn && !signInShown && !overlay.closing) { signInShown = true; count('mc.signin.show'); }
+  });
+  function enter() {
+    count('mc.signin.tap'); haptic.tap(); close(overlay.id);
+    signIn(() => { void sheets.mc(); }, 'mc');
+  }
 
   function failed(e: unknown) {
     taken = e instanceof ApiErr && e.code === 'conflict';
@@ -90,6 +107,31 @@
     catch { say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
+  let grads = $state<McGraduate[] | null>(null), wrong = ''; // wrong: a refused nick, there to correct at the next try
+  $effect(() => { if (team && mcTeamAllowed()) untrack(() => { api.mcGrads().then((x) => { grads ??= x; }, () => say(t('common.error'), 'warning_3d')); }); });
+  async function addGrad() {
+    if (busy) return;
+    const nick = await sheets.askText({ title: sw('mc.gradAdd'), text: sw('mc.gradAsk'), ok: t('crew.add'), cancel: t('common.cancel'), placeholder: t('mc.nick'), max: 16, line: true, exact: true, value: wrong });
+    if (nick === null) return;
+    wrong = nick;
+    if (!NICK.test(nick)) { haptic.error(); say(t('mc.nickHelp'), 'warning_3d'); return; }
+    busy = true;
+    try { grads = await api.mcGradAdd(nick); wrong = ''; haptic.ok(); }
+    catch (e) {
+      const had = e instanceof ApiErr && e.code === 'conflict';
+      haptic.error(); say(t(had ? 'mc.taken' : 'common.error'), 'warning_3d');
+      if (had) api.mcGrads().then((x) => { grads = x; }, () => {}); // perhaps my own first try, its answer lost on the way
+    }
+    finally { busy = false; }
+  }
+  async function removeGrad(g: McGraduate) {
+    if (busy || !(await sheets.ask({ title: sw('mc.gradRemoveAsk', { nick: g.nickname }), ok: sw('mc.gradRemove'), cancel: t('common.cancel'), danger: true }))) return;
+    const before = grads;
+    busy = true; grads = grads?.filter((x) => x.id !== g.id) ?? null;
+    try { grads = await api.mcGradRemove(g.id); }
+    catch { grads = before; say(t('common.error'), 'warning_3d'); }
+    finally { busy = false; }
+  }
   async function exportCsv() {
     busy = true;
     try { const f = await api.mcCsv(); downloadFile(new URL(f.url, location.origin).href, f.name); }
@@ -98,17 +140,33 @@
   }
 </script>
 
-<Sheet {overlay} title="KBTU SMP" heading="KBTU SMP" icon={Gamepad2} tall footer={form ? action : undefined}>
+<!-- a guest decides one thing (sign in): the sheet is as tall as its invitation, which carries the name itself -->
+<Sheet {overlay} title="KBTU SMP" heading={needsSignIn ? undefined : 'KBTU SMP'} icon={Gamepad2} tall={!needsSignIn} footer={form ? action : undefined}>
   <div class="mc">
+    {#if needsSignIn}
+      <!-- the invitation, cut like the pass it becomes: the world and what it is, under the tear when -->
+      <section class="pass">
+        <div class="main">
+          <span class="land" aria-hidden="true">{#each LAND as c, i (i)}<i class={c}></i>{/each}</span>
+          <h2 class="nick">KBTU SMP</h2>
+          <p class="what fs-row">{fw('forumb.mc.lead')}</p>
+          <p class="about fs-body dim">{t('mc.about')}</p>
+        </div>
+        <div class="stub">
+          <i class="perf" aria-hidden="true"></i>
+          {@render dates()}
+        </div>
+      </section>
+      <div class="go">
+        <Button kind="primary" size="l" full onclick={enter}>{t('mc.signIn')}</Button>
+        {#if data.mc && !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{:else}<p class="fs-sub faint">{t('mc.signInHelp')}</p>{/if}
+      </div>
+    {:else}
     <header class="lead">
-      <ul class="facts fs-body">
-        {#each facts as fact, i (fact)}
-          {@const Mark = i ? Hourglass : CalendarDays}
-          <li><Mark size={16} strokeWidth={2} aria-hidden="true" />{fact}</li>
-        {/each}
-      </ul>
+      {@render dates()}
       {#if !team}<p class="fs-body dim">{t('mc.about')}</p>{/if}
     </header>
+    {/if}
     <!-- the server's place in the Forum: builds with their coordinates -->
     {#if !team && session.me?.forumMc}<Group><Row icon={MapPin} title={fw('forumb.mc.row')} accessory="chevron" onclick={() => sheets.smp()} /></Group>{/if}
     {#if team && mcTeamAllowed()}
@@ -128,6 +186,20 @@
           {#if sync.since}<div class="cut"><Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} /></div>{/if}
         </Group>
       {/if}
+      {#if grads}
+        <!-- graduates have no account to apply with: the team adds a nick and hands the code over itself -->
+        <Group caption={sw('mc.grads')} note={grads.length ? String(grads.length) : undefined} footnote={grads.length ? sw('mc.gradNote') : undefined}>
+          {#each grads as g (g.id)}
+            <Row dense title={g.nickname} subtitle={[g.code, g.by ? sw('mc.gradBy', { name: g.by }).replaceAll(' ', '\u00a0') : ''].filter(Boolean).join(' · ')}>
+              {#snippet trailing()}
+                <IconButton icon={Copy} size="s" label={`${t('tgc.copy')}: ${g.nickname}`} onclick={() => copyText(g.code, t('tgc.copied'))} />
+                <IconButton icon={X} size="s" label={`${sw('mc.gradRemove')}: ${g.nickname}`} disabled={busy} onclick={() => removeGrad(g)} />
+              {/snippet}
+            </Row>
+          {/each}
+          <Row tone="add" title={sw('mc.gradAdd')} disabled={busy} onclick={addGrad} />
+        </Group>
+      {/if}
       {#if data.mcApps}
         <Group caption={sw('mc.apps')} note={data.mcApps.length ? String(data.mcApps.length) : undefined}>
           {#snippet aside()}
@@ -140,6 +212,7 @@
           {/each}
         </Group>
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
+    {:else if needsSignIn}<!-- the invitation above is the whole of it -->
     {:else if !team && data.mc}
       {#if mine && !editing}
         <!-- the application as a pass: who plays under which names, and under the tear the code for the first login -->
@@ -188,7 +261,7 @@
         </form>
       {:else if mine}
         <div class="acts">
-          {#if data.mc.open}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
+          {#if data.mc.open && data.mc.eligible}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
           <Button kind="plain" destructive disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>
         </div>
       {/if}
@@ -197,6 +270,15 @@
     {#if error && !taken}<p class="error fs-sub" role="alert">{error}</p>{/if}
   </div>
 </Sheet>
+
+{#snippet dates()}
+  <ul class="facts fs-body">
+    {#each facts as fact, i (fact)}
+      {@const Mark = i ? Hourglass : CalendarDays}
+      <li><Mark size={16} strokeWidth={2} aria-hidden="true" />{fact}</li>
+    {/each}
+  </ul>
+{/snippet}
 
 <!-- the form's one action floats over it (the sheet's footer); an edit can be left as it was -->
 {#snippet action()}
@@ -235,6 +317,17 @@
   .block i { width: 7px; height: 7px; background: var(--fill-2); }
   .block .a { background: var(--text); }
   .block .b { background: var(--text-3); }
+  /* the land runs from edge to edge of the card; its squares keep their shape at any width */
+  .land { display: grid; grid: repeat(5, auto) / auto-flow 1fr; gap: 2px; margin: 0 calc(-1 * var(--s-5)) var(--s-5); }
+  .land i { aspect-ratio: 1; }
+  .land .a { background: var(--text); }
+  .land .b { background: var(--text-3); }
+  .land .c { background: var(--fill-2); }
+  .what { margin: calc(-1 * var(--s-2)) 0 var(--s-2); font-weight: 600; }
+  .about { margin: 0; }
+  .stub .facts { flex-direction: column; }
+  .go { display: flex; flex-direction: column; gap: var(--s-3); }
+  .go p { margin: 0 var(--s-4); text-align: center; text-wrap: balance; }
   .who { margin: 0 var(--s-10) var(--s-4) 0; }
   .lbl { margin: 0 0 var(--s-1); font: var(--type-cap); color: var(--text-3); }
   .nick { margin: 0 0 var(--s-4); font: var(--type-title); letter-spacing: var(--track-title); overflow-wrap: anywhere; }

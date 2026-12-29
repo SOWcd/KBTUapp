@@ -3,7 +3,7 @@
 import { openLink } from './tg';
 
 const OWNER = 'Sowers';
-/** the app's open code (Profile's GitHub row, the end of Made together) */
+/** the app's open code (About's GitHub row, the end of Made together) */
 export const CODE = 'https://github.com/SOWcd/KBTUapp';
 /** the app's topics group in Telegram (BUGS / IDEAS / QUESTIONS) */
 export const TALK = 'https://t.me/KBTUappTop';

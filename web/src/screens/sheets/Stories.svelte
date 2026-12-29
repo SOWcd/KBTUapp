@@ -18,7 +18,8 @@
   import { close, removeOverlay, hideChrome, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { session, loadMe } from '../../lib/state/session.svelte';
-  import { cancelCasting, data, loadNews, phrase } from '../../lib/state/data.svelte';
+  import { cancelCasting } from '../../lib/state/castingCancel';
+  import { data, loadNews, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { ago, dayMonth, relDay, time } from '../../lib/time';
   import { inApp } from '../../lib/native';
@@ -49,7 +50,7 @@
     gi = start; pi = at ?? storyStart(groups[start], seenEv);
     root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     haptic.soft();
-    return hideChrome();
+    return hideChrome(false, true);
   });
   function leave() {
     if (gone) return;
@@ -111,6 +112,7 @@
   function drop(q: Post) {
     g.items.splice(g.items.findIndex((s) => s.post === q), 1);
     if (data.news) data.news = { casts: data.news.casts.filter((x) => x.id !== q.id), posts: data.news.posts.filter((x) => x.id !== q.id) };
+    data.posts = data.posts.filter((x) => x.id !== q.id); // the News and the Feed
     data.castings = data.castings.filter((x) => x.id !== q.id);
     if (!g.items.length) { groups.splice(gi, 1); if (!groups.length) { close(overlay.id); return; } gi = Math.min(gi, groups.length - 1); pi = 0; return; }
     pi = Math.min(pi, g.items.length - 1);

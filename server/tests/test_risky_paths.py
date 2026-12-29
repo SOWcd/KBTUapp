@@ -265,35 +265,21 @@ def test_deletion_batch_failure_rolls_back_one_account_and_continues(env, con, m
     assert len(deletion._journal(con).read_text().splitlines()) == 4
 
 
-@pytest.mark.parametrize("desk, operation", [
-    ("sg", "act"), ("help", "act"), ("sg", "solved_add"), ("sg", "solved_delete"), ("sg", "solved_restore"),
-])
-def test_appeal_writes_recheck_revoked_desk_grant(env, con, monkeypatch, desk, operation):
+def test_appeal_writes_recheck_revoked_desk_grant(env, con, monkeypatch):
     c, _ = env
     author = logic.Viewer(login(c, 10, "ann")["id"], "user", True)
     staff = logic.Viewer(login(c, 20, "staff")["id"], "user", True)
-    appeals.grant(con, None, staff.id, True, desk)
-    body = {"raised": "Students asked for clearer guidance", "changed": "General guidance is now available"}
-    if operation == "act":
-        appeal = appeals.send(con, author, {"text": "Synthetic request for assistance", "anon": True,
-                                           "consent": appeals.CONSENT if desk == "sg" else appeals.ASK_CONSENT}, desk)
-        args = (appeal["id"], {"status": "closed", "answer": "The request was resolved"}, desk)
-    elif operation == "solved_add":
-        args = (body,)
-    else:
-        sid = appeals.solved_add(con, staff, body)["id"]
-        if operation == "solved_restore":
-            appeals.solved_delete(con, staff, sid)
-        args = (sid,)
-    tables = ("appeals", "appeal_solved", "bot_outbox", "audit_log")
+    appeals.grant(con, None, staff.id, True)
+    appeal = appeals.send(con, author, {"text": "Synthetic request for assistance", "anon": True, "consent": appeals.ASK_CONSENT})
+    args = (appeal["id"], {"status": "closed", "answer": "The request was resolved"})
+    tables = ("appeals", "bot_outbox", "audit_log")
     before = _snapshot(con, *tables)
-    grants = appeals.DESKS[desk][2]
-    racing(monkeypatch, appeals, lambda conn: conn.execute(f"DELETE FROM {grants} WHERE user_id = ?", (staff.id,)))
+    racing(monkeypatch, appeals, lambda conn: conn.execute("DELETE FROM help_staff WHERE user_id = ?", (staff.id,)))
     with pytest.raises(logic.ApiError) as error:
-        getattr(appeals, operation)(con, staff, *args)
+        appeals.act(con, staff, *args)
     assert error.value.code == "forbidden"
     assert _snapshot(con, *tables) == before
-    assert not appeals.is_sg(con, staff.id, desk)
-    appeals.grant(con, None, staff.id, True, desk)
-    getattr(appeals, operation)(con, staff, *args)
-    assert _snapshot(con, "appeals", "appeal_solved") != {k: before[k] for k in ("appeals", "appeal_solved")}
+    assert not appeals.is_helper(con, staff.id)
+    appeals.grant(con, None, staff.id, True)
+    appeals.act(con, staff, *args)
+    assert _snapshot(con, "appeals") != {"appeals": before["appeals"]}

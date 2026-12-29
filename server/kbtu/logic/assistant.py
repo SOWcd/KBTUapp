@@ -37,7 +37,7 @@ from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_
                                  google_yes_now, voice_agree, voice_withdraw, voice_yes)
 from .assistant_quick import aside, filler, hard, quick, redact  # noqa: F401
 from .assistant_quota import A_DAY, _spend  # noqa: F401
-from .assistant_votes import _sign, _topic, seen, sweep, vote  # noqa: F401
+from .assistant_votes import _sign, _topic, _week_stamp, seen, sweep, vote  # noqa: F401
 
 TURNS = 6                 # the last turns sent along (a follow-up "and where is it?" needs the one before)
 
@@ -168,6 +168,8 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         past = _asides(past)
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
+    feedback_nonce = secrets.token_hex(8)
+    feedback_week = _week_stamp(con, v.id, feedback_nonce)  # before any timetable facts or streamed placeholders are read
     question = docs_query(body)
     if on:
         step("card")
@@ -208,6 +210,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
+                  "feedback_nonce": feedback_nonce, "feedback_week": feedback_week,
                   "timetable": timetable, "campus_map": campus_map, "psych_id": psych_id, "psych_booking": psych,
                   "support_offered": body.get("supportOffered") is True,
                   **studio(con, v), "opt": {*(("forum", "post") if forum else ()), *(("subjects",) if subjects else ())}}
@@ -417,9 +420,10 @@ def reply(con, text: str, ok: dict, lang: str, q: str = "", own: Callable[[str],
     out["text"] = own(out["text"])
     topic = _topic(x.get("topic"))
     if topic:
-        day, nonce = now() // 86400, secrets.token_hex(8)
+        day, nonce = now() // 86400, ok.get("feedback_nonce") or secrets.token_hex(8)
         if x.get("known") is False:
             con.execute("INSERT INTO assist_marks (day, kind, topic) VALUES (?, 'unknown', ?)", (day, topic))
         out["mark"] = f"{topic}.{day}.{nonce}.{_sign('mark', topic, day, nonce)}"
-        out["pair"] = _sign("pair", nonce, _one_line(q), out["text"])
+        stamp = ok.get("feedback_week", "")
+        out["pair"] = f"{stamp}.{_sign('pair', nonce, stamp, _one_line(q), out['text'])}"
     return out

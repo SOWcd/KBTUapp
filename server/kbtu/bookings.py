@@ -23,7 +23,6 @@ from .logic import core
 from .logic.core import ApiError, Viewer, one
 from .logic.oversight import _owner
 
-PAGE = "https://outlook.office365.com/book/Bookings7@kbtu.kz/"
 _BOX = "Bookings7@kbtu.kz"
 _BASE = f"https://outlook.office365.com/BookingsService/api/V1/bookingBusinessesc2/{_BOX}"
 _ZONE = "Qyzylorda Standard Time"  # the page's own time zone, UTC+5

@@ -168,6 +168,10 @@
   // `fresh`: the first screen's three new looks (lib/ux.ts), drawn by First.svelte in place of the top row and the hero
   // (the Today preview, '26', also where the side pills are: the bar's search stays the search there)
   const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
+  // the first screen's own chunk: until it is in, the list under it is not shown either (it was drawn at the top and then
+  // pushed down a screen when the block came)
+  let whole = $state(ux !== '26');
+  const today26 = ux === '26' ? import('./Today26.svelte').finally(() => { whole = true; }) : null;
   let stories = $state<ReturnType<typeof StoryRow>>();
   const storyAction = $derived(stories?.soloAction() ?? null);
   // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
@@ -227,16 +231,16 @@
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
 {/snippet}
 {#snippet circles()}
-  <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills || !!fresh} top={fresh === '26'} /><!-- a fresh look has its own map and "More" -->
+  <StoryRow bind:this={stories} bar={!ui.pills || !!fresh} top={fresh === '26'} /><!-- a fresh look has its own map and "More" -->
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
-<div class="page scroll" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
+<div class="page scroll" class:wait={!whole} onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
-    {#await import('./Today26.svelte') then m}
-      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
-        seen={hero.seen} head={intro} {circles} />
+    {#await today26 then m}
+      {#if m}<m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
+        seen={hero.seen} head={intro} {circles} />{/if}
     {/await}
   {:else if fresh}
     {@const v = fresh}
@@ -347,7 +351,7 @@
     <EmptyState onretry={() => { haptic.select(); void loadAfisha(); }} />
   {:else if data.eventsReady && shown.length < 6}
     <!-- the first weeks of the pilot: a short list should read as "more is coming", not as an empty app -->
-    <EmptyState icon={Sparkles} title={t('list.moreSoon')} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
+    <EmptyState icon={Sparkles} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
   {/if}
   </div>
   </div>
@@ -357,6 +361,7 @@
 <style>
   .exam { margin: 0 0 var(--s-4, 16px); }
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; background: var(--bg); color: var(--text); }
+  .page.wait > :global(*) { visibility: hidden; }
   .ttl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .offline { margin-bottom: var(--s-6); }
   .off { margin: var(--s-3) var(--s-1) 0; color: var(--text-2); }

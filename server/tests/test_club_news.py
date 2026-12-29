@@ -304,6 +304,23 @@ def test_news_ranks_fresh_videos_and_mixes_clubs(env, con):
     assert [p["title"] for p in c.get("/api/posts?scope=all", headers=tma(61)).json()] == ["Busy 1", "Video", "Busy 2", "Text", "Busy 3"]
 
 
+def test_older_videos_come_after_a_busy_news(env, con):
+    """A channel busy enough to fill News pushes no club video out of the app: the newest ones follow its top 100, each once,
+    and one taken down is in neither."""
+    c, _ = env
+    login(c, 61, "ann")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'c1', 'club', 'Club 1', 'C', 'laptop_3d', 1, 0)")
+    t = logic.core.now()
+    con.executemany("INSERT INTO posts (id, org_id, audience, title, body, created_at) VALUES (?, 1, 'public', ?, '', ?)",
+                    [(n, f"Busy {n}", t - n) for n in range(1, 451)] + [(900 + n, f"Video {n}", t - n * 86400) for n in range(30)])
+    con.executemany("INSERT INTO tt_videos (video_id, org_id, handle, post_id, published_at) VALUES (?, 1, 'club', ?, 0)",
+                    [(f"73000000000000000{n:02d}", 900 + n) for n in range(30)])
+    con.execute("UPDATE posts SET hidden_at = ? WHERE id = 902", (t,))
+    got = [p["title"] for p in c.get("/api/posts?scope=all", headers=tma(61)).json()]
+    assert len(got) == len(set(got)) == 100 + logic.newsfeed.MORE_VIDEOS
+    assert "Video 0" in got[:100] and got[100:] == [f"Video {n}" for n in range(1, 22) if n != 2]
+
+
 def test_hidden_club_sends_no_post(env, con):
     """A club the admin hid keeps its team, but neither a new post nor a bot message already queued goes out."""
     from kbtu import outbox

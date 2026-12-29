@@ -117,7 +117,9 @@ _PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.fir
 def scanned(con, sid: int, uid: int) -> None:
     """This scan's row of the list, once (a link by hand is never moved)."""
     if one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", sid, uid):
-        key = pick(_free(con, sid), one(con, _PERSON + " WHERE u.id = ?", uid))
+        own = one(con, """SELECT x.door_key FROM qr_expected x WHERE x.session_id = ? AND x.email = ?
+            AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid, f"#u{uid}")
+        key = own[0] if own else pick(_free(con, sid), one(con, _PERSON + " WHERE u.id = ?", uid))
         if key:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
@@ -350,9 +352,9 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
             AND r.status != 'going')""" if e and not e["external_url"] else ""
         for p in rows(con, f"{_PERSON} JOIN qr_marks m ON m.user_id = u.id WHERE m.session_id = ? AND m.list_key IS NULL {seated} ORDER BY m.scanned_at",
                       sid, *([e["id"]] if seated else [])):
-            if key := pick(free, p):
-                con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, p["id"]))
-                free = [x for x in free if x["door_key"] != key]
+            if row_key := pick(free, p):
+                con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row_key, sid, p["id"]))
+                free = [x for x in free if x["door_key"] != row_key]
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": len(new)}))
     return board(con, key, v, sid)
 

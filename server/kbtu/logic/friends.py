@@ -14,17 +14,21 @@ from .core import NO_END, PERSON, PERSON_COLS, ApiError, Viewer, _roles, cards, 
 
 FRIEND_ASKS_A_DAY = 500  # no limit for a person (20 a day stops an initiation crowd); only a script hits it
 REASK_AFTER = 30 * 86400    # a declined request looks pending to the asker this long, then they may ask again
+# The reverse check also covers requests recorded before we hid the quiet decline at the time of a reverse ask.
+_OUTGOING = """(r.status = 'pending' OR (r.status = 'declined' AND r.decided_at > ? AND r.hidden = 0
+    AND NOT EXISTS (SELECT 1 FROM friend_requests other WHERE other.from_id = r.to_id AND other.to_id = r.from_id
+        AND other.status = 'pending')))"""
 
 
 def friendship(con, me: int, uid: int) -> str:
     """'friends' | 'requested' (mine, waiting; a quiet decline looks the same for 30 days) | 'incoming' | 'none'."""
     if one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(me, uid), max(me, uid)):
         return "friends"
-    if one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND (status = 'pending' OR (status = 'declined' AND decided_at > ? AND hidden = 0))",
-           me, uid, core.now() - REASK_AFTER):
-        return "requested"
     if one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", uid, me):
         return "incoming"
+    if one(con, f"SELECT 1 FROM friend_requests r WHERE r.from_id = ? AND r.to_id = ? AND {_OUTGOING}",
+           me, uid, core.now() - REASK_AFTER):
+        return "requested"
     return "none"
 
 
@@ -42,6 +46,7 @@ def _befriend(con, a: int, b: int) -> None:
     con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")  # a new friend can still hear on today's birthday
     con.execute("""UPDATE friend_requests SET status = 'accepted', decided_at = ? WHERE status = 'pending'
         AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""", (core.now(), a, b, b, a))
+    con.execute("DELETE FROM friend_requests WHERE status = 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))", (a, b, b, a))
 
 
 def _friend_row(p: sqlite3.Row, at: int, friend: bool = True) -> dict:
@@ -72,7 +77,9 @@ def friends(con, v: Viewer) -> dict:
     outgoing = [{**_friend_row(p, p["at"], False), **({"cvShared": True} if p["cv_shared"] and p["at"] > at - friend_cv.LIFE else {})}
         for p in rows(con, f"""SELECT {cols}, r.created_at AS at, r.cv_shared FROM friend_requests r
         JOIN users u ON u.id = r.to_id JOIN students s ON s.user_id = u.id
-        WHERE r.from_id = ? AND (r.status = 'pending' OR (r.status = 'declined' AND r.decided_at > ? AND r.hidden = 0)) ORDER BY r.created_at DESC""",
+        WHERE r.from_id = ? AND {_OUTGOING} AND NOT EXISTS
+            (SELECT 1 FROM friendships f WHERE f.a = MIN(r.from_id, r.to_id) AND f.b = MAX(r.from_id, r.to_id))
+        ORDER BY r.created_at DESC""",
         v.id, at - REASK_AFTER)]
     roles, hidden = _roles(con, v), _hidden_orgs(con)  # read once for the list, not per event (_visible)
     going = [e for e in rows(con, f"""SELECT DISTINCT e.* FROM registrations r JOIN events e ON e.id = r.event_id JOIN users u ON u.id = r.user_id
@@ -84,7 +91,7 @@ def friends(con, v: Viewer) -> dict:
     for r in mine:
         r["best"], r["streak"] = lit.get(r["person"]["id"], (0, 0))
     return {"friends": mine, "incoming": incoming, "outgoing": outgoing, "going": cards(con, v, going),
-            "suggest": pymk.shown(con, v)}  # People you may know: with the page, never fetched on open
+            "contactRequests": friend_contact.incoming(con, v), "suggest": pymk.shown(con, v)}  # People you may know: with the page, never fetched on open
 
 
 def find_student(con, v: Viewer, username: str) -> dict:
@@ -147,6 +154,8 @@ def ask_friend(con, v: Viewer, uid: int, cv: object = None, cv_consent: object =
             con.execute("""INSERT INTO friend_requests (from_id, to_id, status, created_at, cv_shared) VALUES (?, ?, 'pending', ?, ?)
                 ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at,
                 decided_at = NULL, hidden = 0, cv_shared = excluded.cv_shared""", (v.id, uid, at, int(document is not None)))
+            # asking them myself takes my quiet "no" back
+            con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'declined'", (uid, v.id))
             if document is not None:
                 con.execute("INSERT INTO friend_request_cvs VALUES (?, ?, ?, ?, ?)", (v.id, uid, document, friend_cv.CONSENT, at + friend_cv.LIFE))
             notify(con, uid, "friend_request", f"fq:{v.id}:{core.now() // 86400}")
@@ -217,11 +226,12 @@ def add_by_link(con, v: Viewer, code: object) -> dict:
         raise ApiError("bad_input")
     out = {"person": person_ref(p)}
     with tx(con):
-        if one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'declined' AND decided_at > ?",
-               v.id, p["id"], core.now() - REASK_AFTER):
-            return {**out, "friendship": "requested", "created": False}
-        if friendship(con, v.id, p["id"]) == "friends":
+        state = friendship(con, v.id, p["id"])
+        if state == "friends":
             return {**out, "friendship": "friends", "created": False}
+        if state != "incoming" and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'declined' AND decided_at > ?",
+                                      v.id, p["id"], core.now() - REASK_AFTER):
+            return {**out, "friendship": "requested", "created": False}
         if blocked(con, v.id, p["id"]):  # a block either way (forum.block): as if their requests were off
             raise ApiError("closed")
         # ponytail: counts every new friend of mine today, not only by links; a per-link log if that ever bites
@@ -242,7 +252,7 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, friend_cv, pymk  # noqa: E402
+from . import core, friend_contact, friend_cv, pymk  # noqa: E402
 from .medals import streaks  # noqa: E402
 from .profiles import _stranger_view  # noqa: E402
 from .seats import _hidden_orgs, _visible, notify  # noqa: E402

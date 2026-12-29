@@ -9,10 +9,10 @@ export const SDK = 'https://telegram.org/js/telegram-web-app.js';
 export const DEADLINE = 3000;
 // lazy chunks the shell carries: the languages (main.ts waits for one before the first render), the entrance
 // outside Telegram (the home-screen app, the TWA), the ticket itself, the kept tickets' block (ui/OfflineTickets) and the
-// ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it), the home screen (Today26: the kept tickets'
-// block is drawn inside it; without it an offline launch after a deploy showed an empty Today and no tickets)
+// ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it), the kept ticket reader (offlineTickets), and
+// the home screen (Today26: without its lazy chunk an offline launch has no Today card or tickets).
 // Local search stays available offline after moving out of the entry chunk.
-export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'Today26'];
+export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'offlineTickets', 'Menu', 'Everything', 'Today26'];
 // Inter's files for Russian, Kazakh (cyrillic-ext) and English; the other subsets load if a page ever needs them
 export const FONTS = /^assets\/inter-(?:latin|cyrillic|cyrillic-ext)-opsz-normal-[\w-]+\.woff2$/;
 // public files the page and the home screen ask for by name (not hashed: refreshed in the background)

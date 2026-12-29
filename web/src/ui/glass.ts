@@ -77,9 +77,15 @@ function startTilt() {
 
 // iOS rebuilds hidden backdrop-filter layers a few frames after returning. Leave solid, then glide back to
 // clear (base.css, 360 ms) once the blur is ready, so the first frame never shows bare glass.
-let wake: ReturnType<typeof setTimeout> | undefined;
-const away = () => { clearTimeout(wake); document.documentElement.classList.add('glass-wake'); };
-const back = () => { clearTimeout(wake); wake = setTimeout(() => document.documentElement.classList.remove('glass-wake'), 450); };
+// Glass that is always solid (power saving, Reduce Transparency) has nothing to hide and keeps its colour.
+let wake = 0;
+const root = document.documentElement;
+const away = () => {
+  clearTimeout(wake); wake = 0;
+  if (Number(getComputedStyle(root).getPropertyValue('--solid')) !== 1) root.classList.add('glass-wake');
+};
+// Telegram's `activated` and the page's visibilitychange both come on a return: the first one counts
+const back = () => { wake ||= window.setTimeout(() => { wake = 0; root.classList.remove('glass-wake'); }, 300); };
 document.addEventListener('visibilitychange', () => (document.hidden ? away() : back()));
 on('deactivated', away);
 on('activated', back);
