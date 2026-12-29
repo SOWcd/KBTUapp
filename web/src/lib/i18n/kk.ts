@@ -2769,7 +2769,6 @@ const kk: Dict = {
   'ex.tickets': "Билеттер",
   'ex.price': "Бағасы",
   'ex.free': "Тегін",
-  'ex.tenge': "{n} ₸",
   'ex.unlimited': "Шексіз",
   'ex.regUntil': "Жазылу мерзімі",
   'ex.untilStart': "Басталғанға дейін",

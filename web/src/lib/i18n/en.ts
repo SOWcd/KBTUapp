@@ -2768,7 +2768,6 @@ const en: Dict = {
   'ex.tickets': "Tickets",
   'ex.price': "Price",
   'ex.free': "Free",
-  'ex.tenge': "{n} ₸",
   'ex.unlimited': "Unlimited",
   'ex.regUntil': "Sign-up until",
   'ex.untilStart': "The start",

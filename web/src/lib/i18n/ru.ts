@@ -2773,7 +2773,6 @@ const ru = {
   'ex.tickets': "Билеты",
   'ex.price': "Цена",
   'ex.free': "Бесплатно",
-  'ex.tenge': "{n} ₸",
   'ex.unlimited': "Без лимита",
   'ex.regUntil': "Запись до",
   'ex.untilStart': "До начала",

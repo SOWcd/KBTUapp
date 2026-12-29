@@ -187,7 +187,7 @@
       <p class="note">{t('pp.privacy')}</p>
     {/if}
   {:else if last.waiting}
-    <EmptyState icon={Mail} title={`${t('pp.waitT')} · ${t(today ? 'pp.waitToday' : 'pp.waitTomorrow', { time: at })}` />
+    <EmptyState icon={Mail} title={`${t('pp.waitT')} · ${t(today ? 'pp.waitToday' : 'pp.waitTomorrow', { time: at })}`} />
   {:else if pair?.ended}
     <EmptyState icon={Mail} title={`${t(pair.ended === 'left' ? 'pp.left' : 'pp.reported')}${last.joinsLeft > 0 && last.open ? '' : ' · ' + t('pp.noMore')}`} />
     {#if pair.reveal?.other}{@render handle(pair.reveal.other)}{/if}
