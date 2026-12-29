@@ -626,7 +626,6 @@ const ru = {
   'link.unknown': 'Эта ссылка не работает: возможно, она устарела',
   'common.retry': 'Повторить',
   'mc.dates': "1–18 января · Заявки до 30 декабря",
-  'mc.lead': "Minecraft‑сервер КБТУ",
   'mc.about': "Выживание вместе на сервере KBTU SMP. Анонсы событий — в Discord.",
   'mc.year': "{year}-й год обучения",
   'mc.nick': "Ник Minecraft",

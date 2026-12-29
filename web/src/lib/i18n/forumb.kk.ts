@@ -23,6 +23,7 @@ const kk: ForumbDict = {
   'forumb.send': "Жіберу",
   'forumb.first': "Бірінші жауап бер",
   'forumb.pollAsk': "Сауалнама қосу",
+  'forumb.mc.lead': "КБТУ‑дың Minecraft сервері",
   'forumb.mc.row': "Құрылыстар мен координаттар",
   'forumb.mc.share': "Құрылысты көрсету",
   'forumb.mc.spot': "Координаттар",

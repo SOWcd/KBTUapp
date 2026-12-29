@@ -149,7 +149,7 @@
         <div class="main">
           <span class="land" aria-hidden="true">{#each LAND as c, i (i)}<i class={c}></i>{/each}</span>
           <h2 class="nick">KBTU SMP</h2>
-          <p class="what fs-row">{t('mc.lead')}</p>
+          <p class="what fs-row">{fw('forumb.mc.lead')}</p>
           <p class="about fs-body dim">{t('mc.about')}</p>
         </div>
         <div class="stub">
