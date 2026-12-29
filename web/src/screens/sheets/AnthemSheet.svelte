@@ -337,11 +337,11 @@
   /* Full ground through the status band: a tall sheet left its scrim grey below the native light header. The lights
      begin below that band, so both sides of its boundary are exactly --bg. The body's box stays put on Play: only
      the ring and the old lyric spring move, no animated height or margin and no second scroll after a resize. */
-  :global(.sheet.full[data-anthem]) { --sheet: var(--bg); --stage: min(29vh, 240px); --shrink: 0.22; --anthem-top: calc(var(--head-bottom) + 12px); background: var(--bg); }
-  @media (max-height: 710px) { :global(.sheet.full[data-anthem]) { --stage: 144px; --shrink: 0.36; } }
-  @media (max-height: 490px) { :global(.sheet.full[data-anthem]) { --stage: 112px; --shrink: 0.46; } }
-  :global(.sheet.full[data-anthem] > .body) { padding-top: calc(var(--anthem-top) + 62px);
-    --edge: linear-gradient(transparent var(--anthem-top), black calc(var(--anthem-top) + 62px), black calc(100% - var(--foot-h, 0px) - 36px), transparent calc(100% - var(--foot-h, 0px)));
+  :global(.sheet.full[data-anthem]) { --sheet: var(--bg); --stage: min(29vh, 240px); --shrink: 0.18; --anthem-top: calc(var(--head-bottom) + 12px); background: var(--bg); }
+  @media (max-height: 710px) { :global(.sheet.full[data-anthem]) { --stage: 144px; --shrink: 0.3; } }
+  @media (max-height: 490px) { :global(.sheet.full[data-anthem]) { --stage: 112px; --shrink: 0.39; } }
+  :global(.sheet.full[data-anthem] > .body) { padding-top: calc(var(--anthem-top) + 48px);
+    --edge: linear-gradient(transparent var(--anthem-top), black calc(var(--anthem-top) + 48px), black calc(100% - var(--foot-h, 0px) - 36px), transparent calc(100% - var(--foot-h, 0px)));
     -webkit-mask-image: var(--edge); mask-image: var(--edge); }
   .words { padding-top: max(0px, calc(var(--stage) - 62px)); }
   /* The original four lights and their original paths, periods and verse opacities. No live blur: their softness is
@@ -376,7 +376,7 @@
   div.lift { position: fixed; inset: var(--anthem-top) 0 var(--foot-h, 0px); color: var(--text); pointer-events: none; transition: transform 1.8s var(--ease-spring); }
   .lift.tail { transform: translateY(calc(50% - var(--stage) * 0.54 - 56px)); }
   .stage { position: relative; height: var(--stage); transition: transform 1.8s var(--ease-spring); }
-  .compact .stage { transform: translate(-58px, calc(27px - var(--stage) / 2)) scale(var(--shrink)); transition: transform 800ms var(--ease-spring); }
+  .compact .stage { transform: translate(-38px, calc(20px - var(--stage) / 2)) scale(var(--shrink)); transition: transform 800ms var(--ease-spring); }
   .lift.calm, .calm .stage { transition: none; }
   .stage > * { position: absolute; inset: 0; margin: auto; }
   .stage canvas, .etch { width: calc(var(--stage) * 1.25); height: 100%; left: 50%; right: auto; margin: 0 0 0 calc(var(--stage) * -0.625); } /* (wider than a narrow screen) */
@@ -487,8 +487,8 @@
   /* The old top chip, with the same ring and emblem shrinking into its left end. Its width is steady when a verse
      changes language; only the word fades in. Solid paint under it keeps passing lyrics out of its letters. */
   div.chiprow { position: fixed; top: var(--anthem-top); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
-  .chip { display: flex; align-items: center; width: 174px; height: 54px; padding: 0 14px 0 62px; border-radius: var(--r-full);
-    background: var(--sheet); color: var(--text-2); white-space: nowrap; opacity: 0; transform: translateY(-8px) scale(0.86);
+  .chip { display: flex; align-items: center; width: 128px; height: 40px; padding: 0 14px 0 52px; border-radius: var(--r-full);
+    background: var(--glass-solid); box-shadow: 0 6px 18px -8px var(--accent); color: var(--text-2); white-space: nowrap; opacity: 0; transform: translateY(-8px) scale(0.86);
     transition: opacity 450ms var(--ease), transform 550ms var(--ease); }
   .chip b { font: var(--type-label); }
   .chip.shown { opacity: 1; transform: none; }
