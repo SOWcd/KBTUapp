@@ -54,18 +54,25 @@ def _feed_comments(con, ids) -> dict:
 
 
 def _feed_order(con, v: Viewer, tag: str | None = None):
-    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone;
+    """Unanswered public posts get their first day above the rest, each group newest first. My private slots stay put.
+    Only public facts decide the lift, including for a mask. tag: that topic's alone;
     'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
     of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
-    live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC LIMIT ?",
-                *([tag] if tag else []), fchannel.FEED_DEPTH)
+    now = core.now()
+    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN comments = 0 AND posted_at > ? AND posted_at <= ?
+        AND COALESCE(topic, '') NOT IN ('team', '{MC}') AND COALESCE(help_until, 1 << 62) > ?
+        AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
+        THEN 1 ELSE 0 END AS unanswered FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of}
+        ORDER BY tg_msg DESC, id DESC LIMIT ?""", now - 86400, now, now, *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0) {of}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id, *([tag] if tag else []))
 
     def channel_order(p):
         return (p["tg_msg"] or (1 << 62), p["id"])
-    return [p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
+    public = {p["id"] for p in live}
+    lifted = iter([p["id"] for p in live if p["unanswered"]] + [p["id"] for p in live if not p["unanswered"]])
+    return [next(lifted) if p["id"] in public else p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
 
 
 def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:

@@ -9,13 +9,9 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
+// the Gallery opens from its card on the Afisha
 async function gallery(p: Phone) {
-  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }), places = p.page.locator('.mapb');
-  await shelf.or(places).first().waitFor(); // isVisible doesn't wait: right after a reload the bar isn't drawn yet
-  if (await shelf.isVisible()) await shelf.click();
-  else await places.click({ button: 'right' });
-  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('gallery.title'), exact: true }).first().click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
 
@@ -39,17 +35,16 @@ test('the home screen', async ({ open }) => {
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
+  // KRI held (a right click with a mouse): the app's places in one menu
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
   // (the pull-down's own item: the bar's closed shelf keeps a tile of the same name)
   await expect(p.page.locator('.menu').getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
-  await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
-  await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
+  await p.page.keyboard.press('Escape');
+  await expect(p.page.locator('.menu')).toHaveCount(0);
   // on Profile too the Search pill is the bar's field, the app's global search under it, never another tab or a sheet
-  await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await pill(p, 'web.search').click();
   const field = p.page.locator('header').getByRole('searchbox');

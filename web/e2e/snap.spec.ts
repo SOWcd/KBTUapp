@@ -699,13 +699,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('set.schedule')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }
@@ -874,8 +874,8 @@ test('the anthem', async ({ open }) => {
 });
 
 // the app's menu in both its homes (the four dots beside the tabs; the web bar's shelf), in each language: every name whole,
-// the rows even (four and three; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
-for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [4, 3]], ['shelf', 'tdesktop', [2, 2, 2]]] as const)
+// the rows even (three and two; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
+for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [3, 2]], ['shelf', 'tdesktop', [2, 2, 1]]] as const)
   test(`the app's menu, ${home}, ${lang}`, async ({ open, page }, info) => {
     await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
     const p = await settled(await open('Ali', { platform }));

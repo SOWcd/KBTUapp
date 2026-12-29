@@ -1,12 +1,11 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
-  // it plain cards in one ink: what a student comes for (my week of classes, the psychologist's booking, the library's seats), a tap each; two
-  // squares (my friends: the Friends sheet; my invite: RefSheet); my weeks in a row (only while lit), the pen pal in its
-  // season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app
-  // (MadeRow). The app's card (AppCard) and the event-report log live in Settings (About, Privacy). My tickets and saved
-  // events are on Afisha's list. A guest: the sign-in card.
-  // Top right: the panels (the
-  // admin's shield, the help desk's) in one capsule, and the gear (a guest's too). Settings
+  // it plain cards in one ink: what a student comes for (my week of classes, the psychologist's booking, the library's
+  // seats), a tap each; two squares (my friends: the Friends sheet; my invite: RefSheet); my weeks in a row (only while
+  // lit), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it). Only what is about
+  // me: the app itself (its card, feedback, who made it, helping, the big screen) and the event-report log are in
+  // Settings. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
+  // Top right: the panels (the admin's shield, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
   // its own chunk) rises under the badge, the gear goes; Telegram's Back (SettingsMode, an overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
@@ -21,7 +20,6 @@
   import { lobbyView } from '../../lib/games/chess';
   import Cake from '@lucide/svelte/icons/cake';
   import Mail from '@lucide/svelte/icons/mail';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import LibraryBig from '@lucide/svelte/icons/library-big';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
@@ -40,20 +38,16 @@
   import { nextUp, nameOf, semester } from '../../lib/semester';
   import { myCalendar } from '../../lib/classes';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
-  import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';
-  import { helpDone, helpDue, helpSeen } from '../../lib/helpus';
+  import { dateInput, dayMonth, nowTs } from '../../lib/time';
   import ActionCard from '../../ui/ActionCard.svelte';
   import { onMount } from 'svelte';
   import { haptic, on } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import MessageCircleWarning from '@lucide/svelte/icons/message-circle-warning';
-  import { may } from '../../lib/perms';
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
   import { isArchived } from '../../lib/awards';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
-  import MadeRow from './MadeRow.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Badge from '../../ui/Badge.svelte';
@@ -108,10 +102,6 @@
   // while the tab is away, in the next idle moment. Unseen either way: those blocks fade in on the page's stagger, from
   // 80 ms after the badge.
   let rest = $state(false);
-  // the one-time "students make this app" card (lib/helpus): an engaged student's, on one day, gone after a tap
-  let helpTapped = $state(false);
-  const helpAsk = $derived(rest && !helpTapped && helpDue(dayNo(nowTs()))); // read with the deferred blocks, not before the first paint
-  $effect(() => { if (helpAsk && rest && ui.tab === 'profile' && session.me?.student) helpSeen(dayNo(nowTs())); });
   onMount(() => {
     if (ui.tab !== 'profile' && 'requestIdleCallback' in window) { const h = requestIdleCallback(() => (rest = true), { timeout: 1000 }); return () => cancelIdleCallback(h); }
     let k = 0;
@@ -127,7 +117,7 @@
   let set = $state(false);   // after the swap: the away blocks gone, the list in
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
   let List = $state<Component<{ editing: boolean; part: 'skin' | 'frame'; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
-  // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
+  // the lanyard's editor in place of the list (its own row), under the same badge: a second overlay over the
   // settings' (etok), so Back returns to the list; Save saves and leaves the settings. The badge stays in sight while
   // its list scrolls under it; right under the card, the switch between what is changed (the badge or the frame: `part`)
   // and Save, so every pick is seen on the card at once and nothing floats over a name
@@ -352,9 +342,6 @@
     </section>
   {/if}
   {#if rest}
-  {#if helpAsk && me?.student}
-    <div data-away><ActionCard icon={HeartHandshake} title={t('help.ask')} action={t('help.go')} onclick={() => { haptic.tap(); helpDone(); helpTapped = true; sheets.helpUs(); }} /></div>
-  {/if}
   {#if me?.deleteAt}
     <!-- the week to change my mind (DeleteSheet), with the way back -->
     <div data-away><Notice tone="danger" text={t('del.soon', { date: dayMonth(me.deleteAt) })} action={{ label: t('del.keep'), onclick: keepAccount }} /></div>
@@ -385,18 +372,11 @@
     {/if}
   </Group></div>
 
-  <!-- the rest, one card: the big screen / my old appeals where they show, and Feedback for everyone (the app's
-       card is Settings > About) -->
-  <div data-away><Group>
-    <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
-         session is open: server account.me) -->
-    {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- my old appeals to the Student Government, for their author alone: behind the Forum tab's dots; here only for a
-         person without that tab, so nobody loses them -->
-    {#if session.me?.appeals === true && data.appeals?.length !== 0 && !session.channel}<Row icon={Megaphone} title={t('apl.mine')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
-    <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
-  </Group></div>
-  <div data-away><MadeRow /></div>
+  <!-- my old appeals to the Student Government, for their author alone: behind the Forum tab's dots; here only for a
+       person without that tab, so nobody loses them -->
+  {#if me?.appeals === true && data.appeals?.length !== 0 && !session.channel}<div data-away><Group>
+    <Row icon={Megaphone} title={t('apl.mine')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />
+  </Group></div>{/if}
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->

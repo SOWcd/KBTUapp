@@ -26,14 +26,13 @@
   import { loadSkipped } from './lib/state/skips';
   import { opened } from './lib/greet';
   import { ahead, lean } from './lib/lean';
-  import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
   import { backButton, haptic, inTelegram, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
-  import { dayNo, nowTs } from './lib/time';
+  import { nowTs } from './lib/time';
   import { weekNow } from './lib/classes';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -86,7 +85,7 @@
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame
   $effect(() => { if (data.events.some((e) => e.teamMax) || data.past.some((e) => e.teamMax)) void eventTeamChunk().catch(() => {}); });
-  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery, chunks.search].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
+  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
   // the forum's chunk and its feed with the app, so the tab opens full (the speed rule)
   const warmChannel = () => { if (!session.channel) return; void loadPage('forum').catch(() => {}); warmChannelFeeds(); warm(chunks.research); warm(chunks.researchForm); warm(chunks.researchPropose); };
   // the subjects' list with the app (the Forum tab's row, my timetable's classes open their card in the tap's frame)
@@ -220,7 +219,6 @@
 
   // ---- greeting ----
   opened(nowTs()); // every launch counts for "welcome back", a deep link's too
-  idle(() => visit(dayNo(nowTs()))); // and for the one-time help ask (lib/helpus: this phone's days, kept on it), after the first paint
 
   const { visibility, online } = keepLaunchCopy(() => booted);
   let ratingOwner = $state<string | null>(null);
@@ -345,7 +343,7 @@
     void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
     void account.then(() => setTimeout(() => (unsure = false))); // past the frame that drew the answer: a gate asked later rises
     void account.then(() => {
-      // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
+      // Made together: its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
       // (after the Afisha's answer, in an idle moment: never beside the first screen's request)
       const settled = afishaIn.then(() => new Promise<void>((r) => idle(r)));
