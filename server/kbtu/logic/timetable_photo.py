@@ -90,6 +90,20 @@ def withdraw(con, v: Viewer) -> dict:
     return {"yes": False}
 
 
+def restored(con) -> None:
+    """A backup cannot prove that its consent survived a later withdrawal."""
+    with tx(con):
+        con.execute("DELETE FROM timetable_yes")
+        con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0")
+
+
+def claim_agreed(con, uid: int, tg_id: int) -> int:
+    """Bind this tap's consent to its reservation before any network wait."""
+    with tx(con):
+        agree(con, uid, PHOTO_YES)
+        return _claim(con, uid, tg_id)
+
+
 # ------------------------------------------------------------ one picture
 
 def _picture(data: bytes) -> str:
@@ -117,7 +131,7 @@ def _claim(con, uid: int, tg_id: int | None) -> int:
         since = core.now() - 86400
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE user_id = ? AND at > ?", uid, since)[0] >= A_DAY:
             raise ApiError("rate_limited", "day")
-        if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE at > ?", since)[0] >= ALL_A_DAY:
+        if one(con, "SELECT COUNT(*) FROM timetable_read_budget WHERE at > ?", since)[0] >= ALL_A_DAY:
             raise ApiError("rate_limited", "all")
         return con.execute("""INSERT INTO timetable_reads (user_id, at, pending, schedule_revision)
             SELECT id, ?, 1, schedule_revision FROM users WHERE id = ?""", (core.now(), uid)).lastrowid
@@ -165,8 +179,10 @@ def parse(text: str) -> dict | None:
             return None  # never silently drop classes from a week that Save will replace
         for c in candidates:
             subject = _text(c.get("subject"), 120)
-            if c.get("day") == 7 or not subject:
+            if c.get("day") == 7:
                 continue
+            if not subject:
+                return None  # an unreadable block must not vanish from a day Save can replace
             begins, ends = _hm(c.get("begins")), _hm(c.get("ends"))
             if begins and ends and ends <= begins:
                 begins = ends = None
@@ -313,7 +329,8 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
 
 def _reads(con, uid: int, upto: int = 2**63 - 1) -> list[dict]:
     return [{**json.loads(r["draft"]), "id": r["id"], "revision": r["schedule_revision"]} for r in rows(con, """SELECT id, draft, schedule_revision FROM timetable_reads
-        WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL ORDER BY id""", uid, core.now() - KEEP, upto)]
+        WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL
+        AND schedule_revision = (SELECT schedule_revision FROM users WHERE id = ?) ORDER BY id""", uid, core.now() - KEEP, upto, uid)]
 
 
 def _terms(con, uid: int, reads: list[dict], lessons: list) -> tuple[str, str | None]:
@@ -345,9 +362,13 @@ def draft(con, cfg, v: Viewer) -> dict:
             "revision": reads[0]["revision"] if reads else 0}
 
 
-def drop_draft(con, v: Viewer, upto: int = 2**63 - 1) -> None:
+def drop_draft(con, v: Viewer, upto: int = 2**63 - 1, ids: list[int] | None = None) -> None:
     with tx(con):
-        con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ? AND id <= ?", (v.id, upto))  # the rows stay: they are the day's count
+        if ids is None:
+            con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ? AND id <= ?", (v.id, upto))
+        else:
+            con.execute(f"UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ? AND id IN ({core._qs(ids)})", (v.id, *ids))
+        # The rows stay: they are the day's count.
 
 
 def save(con, v: Viewer, body: object) -> list[dict]:
@@ -362,7 +383,7 @@ def save(con, v: Viewer, body: object) -> list[dict]:
         if not isinstance(c, dict):
             raise ApiError("bad_input")
         day, begins, ends, subject = _weekday(c.get("weekday")), _hm(c.get("begins")), _hm(c.get("ends")), _text(c.get("subject"), 120)
-        if not (day and begins and ends and subject) or ends <= begins or c.get("kind") not in (None, "lecture", "practice", "lab"):
+        if not (day and begins and ends and subject) or schedules.class_ends(ends) <= begins or c.get("kind") not in (None, "lecture", "practice", "lab"):
             raise ApiError("bad_input")
         lessons.append(portal.Lesson(day, begins, ends, subject, c.get("kind"), _text(c.get("room"), 40), _text(c.get("teacher"), 80)))
     upto, revision, ids = body.get("upto"), body.get("revision"), body.get("reads")
@@ -381,6 +402,8 @@ def save(con, v: Viewer, body: object) -> list[dict]:
                 or revision != current or any(r["revision"] != current for r in reads)):
             raise ApiError("conflict", "draft_changed")
         term, other = _terms(con, v.id, reads, lessons)
+        if body.get("term") not in (term, other) or not isinstance(body.get("term"), str):
+            raise ApiError("conflict", "old_term")
         pick = other is not None and body.get("term") in (term, other)
         if pick and body["term"] != term:
             term, other = other, term
@@ -391,15 +414,16 @@ def save(con, v: Viewer, body: object) -> list[dict]:
             raise ApiError("need_student")
         if got.get("old"):
             raise ApiError("conflict", "old_term")
-        drop_draft(con, v, upto)
-        # Later pictures can be reviewed against this Save. Their old open tabs still carry the old revision
+        drop_draft(con, v, upto, ids)
+        # Unreviewed pictures can be reviewed against this Save. Their old open tabs still carry the old revision
         # and picture IDs; unrelated portal/builder writes never rebase a draft.
         con.execute("""UPDATE timetable_reads SET schedule_revision = (SELECT schedule_revision FROM users WHERE id = ?)
-            WHERE user_id = ? AND id > ? AND schedule_revision = ?""", (v.id, v.id, upto, current))
+            WHERE user_id = ? AND (pending = 1 OR draft IS NOT NULL) AND schedule_revision = ?""", (v.id, v.id, current))
         return account.schedule(con, v)
 
 
 def forget(con) -> None:
-    """Nightly: pictures read a day ago or earlier, saved or not."""
+    """At startup and each cleanup round: expired reads and anonymous rolling-day reservations."""
     with tx(con):
         con.execute("DELETE FROM timetable_reads WHERE at <= ?", (core.now() - KEEP,))
+        con.execute("DELETE FROM timetable_read_budget WHERE at <= ?", (core.now() - 86400,))

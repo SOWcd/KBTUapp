@@ -50,37 +50,44 @@ async def tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict) -> None:
         await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"]})
         await _answer(cfg, http, {**_question(chat, lang), "message_id": mid})
         return
-    await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": texts.bot_message(lang, "sched_pic_reading")[0]})
     if (chat, mid) in _reading:
+        await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"]})
         return
     _reading.add((chat, mid))
     try:
         if not u:
             raise ApiError("need_student")
-        await asyncio.to_thread(timetable_photo.agree, con, u["id"], timetable_photo.PHOTO_YES)
-    except ApiError:  # not signed in, or not on the policy in force: the app asks for both
+        rid = await asyncio.to_thread(timetable_photo.claim_agreed, con, u["id"], chat)
+        await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": texts.bot_message(lang, "sched_pic_reading")[0]})
+    except ApiError as exc:  # not signed in, not on the policy in force, or the allowance is spent
         _reading.discard((chat, mid))
-        await _answer(cfg, http, {**_reply(chat, *texts.bot_message(lang, "sched_signin"), "", cfg), "message_id": mid})
+        await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"]})
+        body = (_reply(chat, texts.bot_message(lang, "sched_pic_limit")[0]) if exc.code == "rate_limited"
+                else _reply(chat, *texts.bot_message(lang, "sched_signin"), "", cfg))
+        await _answer(cfg, http, {**body, "message_id": mid})
         return
     except BaseException:
         _reading.discard((chat, mid))
         raise
     files = [first]
-    tgc.spawn(_read(cfg, http, chat, mid, u["id"], lang, files), f"timetable:{chat}")
+    tgc.spawn(_read(cfg, http, chat, mid, u["id"], lang, files, rid=rid), f"timetable:{chat}")
 
 
-async def _read(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, uid: int, lang: str, files: list[dict]) -> None:
+async def _read(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, uid: int, lang: str, files: list[dict], *, rid: int | None = None) -> None:
     said: list[str] = []
     try:
         with contextlib.closing(db.connect(cfg.db_path)) as con:
             for f in files:
                 try:
-                    rid = await asyncio.to_thread(timetable_photo._claim, con, uid, chat)
+                    if rid is None:
+                        rid = await asyncio.to_thread(timetable_photo._claim, con, uid, chat)
                     said.append(await timetable_photo.read(cfg, http, con, uid, await _fetch(cfg, http, f), chat, rid=rid))
                 except ApiError as exc:
                     said.append({"rate_limited": "limit", "forbidden": "gone"}.get(exc.code, "fail"))
                     if exc.code in ("rate_limited", "forbidden"):  # the day's cap, or the yes, the account or its Telegram gone meanwhile
                         break
+                finally:
+                    rid = None
             n, ok = 0, said.count("ok")
             if ok:
                 n = len((await asyncio.to_thread(timetable_photo.draft, con, cfg, logic.Viewer(uid, "user", True)))["classes"])

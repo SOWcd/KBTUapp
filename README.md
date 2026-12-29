@@ -161,7 +161,7 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the shared processing-attempt counter also limits bursts. Each reservation permits one external attempt only.
   Drafts are visible for 24 hours and deleted at the next nightly cleanup; backup copies expire on their own schedule,
   up to 30 days after creation. Withdrawal clears live drafts and cancels pending reads, without changing existing backups.
-  Before enabling: approve the proposed policy clauses and bot consent previews, review the phone screenshots,
+  Before enabling: the owner must supply and approve the missing policy clauses and approve the bot consent previews; review the phone screenshots,
   pass CI and check recognition with a real Telegram file. The policy files are not changed by the switch.
 - `DOCS=1`: the assistant answers from the university's documents (`kbtu/docs.py`, a separate file at `DOCS_DB`, default
   next to the database; built by hand, README). Word search runs locally on the server.

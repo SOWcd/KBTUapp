@@ -2156,6 +2156,7 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE timetable_read_budget (at INTEGER NOT NULL) STRICT;
 CREATE TABLE timetable_reads (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2704,6 +2705,7 @@ CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX timetable_read_budget_at ON timetable_read_budget (at);
 CREATE INDEX timetable_reads_at ON timetable_reads (at);
 CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
 CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
@@ -3091,6 +3093,9 @@ CREATE TRIGGER fchan_comment_gone AFTER UPDATE OF status ON tgc_comments
       UPDATE fchan_posts SET comments = MAX(0, comments + CASE WHEN NEW.status IN ('deleting', 'deleted', 'restored') THEN -1 ELSE 1 END)
         WHERE id = (SELECT post_id FROM fchan_comments WHERE msg_id = NEW.msg_id AND gone = (NEW.status NOT IN ('deleting', 'deleted', 'restored')));
       UPDATE fchan_comments SET gone = (NEW.status IN ('deleting', 'deleted', 'restored')) WHERE msg_id = NEW.msg_id;
+    END;
+CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
+      INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
     END;
 CREATE TRIGGER friend_contacts_telegram_change AFTER UPDATE OF tg_id ON users
       WHEN NEW.tg_id != OLD.tg_id BEGIN

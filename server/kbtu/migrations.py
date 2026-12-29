@@ -1521,7 +1521,12 @@ MIGRATIONS: list[tuple[int, str]] = [
       schedule_revision INTEGER NOT NULL,
       draft TEXT) STRICT;
     CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
-    CREATE INDEX timetable_reads_at ON timetable_reads (at);"""),
+    CREATE INDEX timetable_reads_at ON timetable_reads (at);
+    CREATE TABLE timetable_read_budget (at INTEGER NOT NULL) STRICT;
+    CREATE INDEX timetable_read_budget_at ON timetable_read_budget (at);
+    CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
+      INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

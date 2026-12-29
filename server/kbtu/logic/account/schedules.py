@@ -187,8 +187,16 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
         """My saved week, whether it is this very page's, what to save (None: the page is a past term's), the classes that stay."""
         of, week = my_week(con, uid)
         stay = [c for c in week if c["weekday"] not in days] if days is not None and of == term else []
-        had = {(c["weekday"], c["begins"], c["ends"], c["subject"]) for c in stay}
-        fresh = [x for x in lessons if (x.weekday, x.begins, x.ends, x.subject) not in had]
+        had: dict[tuple, set[tuple]] = {}
+        for c in stay:
+            had.setdefault((c["weekday"], c["begins"], c["ends"], c["subject"]), set()).add((c["kind"], c["room"], c["teacher"]))
+        fresh = []
+        for x in lessons:
+            details = had.get((x.weekday, x.begins, x.ends, x.subject))
+            if details is None:
+                fresh.append(x)
+            elif details != {(x.kind, x.room, x.teacher)}:
+                raise ApiError("conflict", "class_conflict")  # explicitly include this day in the replacement before changing it
         # A builder week is never the portal upload a correction button can take back.
         same = not any(c["exact_end"] for c in week) and _slots(week) == page
         if _rank(term) < _rank(my_term(con, uid) if pick and same else of):

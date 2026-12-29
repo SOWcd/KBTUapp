@@ -250,6 +250,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         logic.replay_deletions(con)
         from .logic import spring
         spring.sweep(con)  # expired builder data is erased before serving, including restored copies and switch-off
+        logic.timetable_photo.forget(con)
         if restore.copied(con):
             restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)

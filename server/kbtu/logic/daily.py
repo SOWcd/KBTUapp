@@ -288,6 +288,10 @@ def stats_day(con) -> None:
     """Just after midnight (Almaty), once: yesterday's row for the admin's chart, then the night's sweeps. seen_at is the
     last time someone opened the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of
     today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs the batch again."""
+    try:
+        timetable_photo.forget(con)  # retention must catch up even when the statistics window was missed
+    except Exception:  # noqa: BLE001 - retry next round without blocking the other sweeps
+        log.exception("stats_day: timetable photo cleanup failed")
     local = core.now() + TZ
     day = local // 86400 - 1
     if local % 86400 < 3 * 3600 and not one(con, "SELECT 1 FROM meta WHERE key = 'stats_day' AND value = ?", str(day)):  # later in the day today's visits would count too
@@ -314,7 +318,6 @@ def stats_day(con) -> None:
                   outside.sweep,     # who opened an outside event: today only; its unpublished cards: a week
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
-                  timetable_photo.forget,  # what a timetable's pictures said and nobody saved: a day
                   forget_past_weeks,  # a past term's timetable: 14 days after the student's own new term began
                   library.sweep,     # library seats: sits and reports a week
                   research.sweep,    # proposals: 180 days; survey answers: a year after closure

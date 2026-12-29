@@ -755,6 +755,11 @@ def test_newer_portal_week_rejects_old_photo_even_in_the_same_second(photo, monk
         monkeypatch.setattr(tt, "_picture", decode)
     assert send(x).status_code == 200
     body = draft(x)
+    if during_read:
+        assert body["pictures"] == 0  # obsolete revisions no longer enter a fresh review
+        assert saved(photo.con)[0][3] == "Newer course"
+        assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 1
+        return
     if not during_read:
         newer()
     before = saved(photo.con)
@@ -928,3 +933,230 @@ def test_expiry_of_one_picture_invalidates_the_whole_reviewed_snapshot(photo, mo
     assert saved(photo.con) == []
     assert x.put(WEEK, headers=tma(1), json=draft(x)).status_code == 200
     assert [c[0] for c in saved(photo.con)] == [3]
+
+
+@pytest.mark.parametrize("agree_again", [False, True])
+def test_bot_acknowledgement_cannot_revive_withdrawn_consent(photo, monkeypatch, agree_again):
+    _, tap, _, got = bot(photo, monkeypatch)
+    real = bot_timetable._tg
+    v = logic.Viewer(photo.uid, "user", True)
+
+    async def acknowledge(cfg, http, method, body):
+        if method == "answerCallbackQuery":
+            tt.withdraw(photo.con, v)
+            if agree_again:
+                tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+        return await real(cfg, http, method, body)
+
+    monkeypatch.setattr(bot_timetable, "_tg", acknowledge)
+    tap(5, **PHOTO)
+    assert tt.yes(photo.con, photo.uid) is agree_again
+    assert not got
+    assert tuple(photo.con.execute("SELECT pending, sent, draft FROM timetable_reads").fetchone()) == (0, 0, None)
+
+
+def test_restored_copy_requires_new_photo_consent_and_drops_every_draft(photo, tmp_path):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    pending = tt._claim(photo.con, photo.uid, 1)
+    backup = str(tmp_path / "before-withdrawal.db")
+    db.copy(photo.con, backup)
+    tt.withdraw(photo.con, logic.Viewer(photo.uid, "user", True))
+    restored_cfg = dataclasses.replace(photo.cfg, db_path=backup)
+    restored = TestClient(server.create(restored_cfg))
+    with db.connect(backup) as con:
+        assert not tt.yes(con, photo.uid)
+        assert not con.execute("SELECT 1 FROM timetable_reads WHERE draft IS NOT NULL OR pending = 1").fetchone()
+        assert con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 2  # quotas survive
+        tt.agree(con, photo.uid, tt.PHOTO_YES)
+        with pytest.raises(logic.ApiError):
+            tt._ready(backup, photo.uid, pending, 1)
+        tt.withdraw(con, logic.Viewer(photo.uid, "user", True))
+    assert send(restored, q="").status_code == 403
+
+
+def spring_photo(photo, tmp_path, monkeypatch, *answers, day="2027-03-01"):
+    """A real two-day builder plan; the caller decides when to apply it."""
+    import datetime as dt
+    from test_spring import TERM, add, option, save as plan
+
+    at = int(dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc).timestamp())
+    set_clock(monkeypatch, lambda: at)
+    monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: day)
+    catalogue = tmp_path / "subjects.json"
+    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}}]}))
+    x, _ = photo(*answers, enable_spring_builder=True, subjects_file=str(catalogue))
+    payload = option()
+    payload["meetings"].append({**payload["meetings"][0], "weekday": 2})
+    response = add(x, payload, user=1)
+    assert response.status_code == 200
+    state = plan(x, [response.json()["option"]["id"]], user=1).json()
+
+    def apply():
+        assert x.post("/api/spring/apply", params={"term": TERM}, headers=tma(1),
+                      json={"review": state["review"], "replace": state["replace"]}).status_code == 200
+    return x, apply
+
+
+@pytest.mark.parametrize("edit", ["time", "remove"])
+def test_photo_edits_cannot_silently_change_the_chosen_spring_term(photo, tmp_path, monkeypatch, edit):
+    answer = week(cls(1, "09:00", "10:00", kind="lecture"), cls(2, "09:00", "10:00", kind="lecture"),
+                  days=[{"day": 1, "date": "07/06"}, {"day": 2, "date": "08/06"}])
+    x, apply = spring_photo(photo, tmp_path, monkeypatch, answer, day="2027-05-20")
+    apply()
+    assert send(x).status_code == 200
+    body = draft(x)
+    assert (body["term"], body["other"]) == ("2027-spring", "2027-summer")
+    before = [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY id")]
+    if edit == "time":
+        body["classes"][0]["begins"] = "09:05"
+    else:
+        body["classes"].pop(0)
+    response = x.put(WEEK, headers=tma(1), json=body)
+    assert response.status_code == 409 and response.json()["message"] == "old_term"
+    assert [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY id")] == before
+    assert draft(x)["pictures"] == 1
+
+
+@pytest.mark.parametrize("subject", [None, "", "   ", "missing"])
+def test_unreadable_class_rejects_the_entire_recognition(photo, subject):
+    unreadable = cls(1, "11:00", "12:00", subject=subject)
+    if subject == "missing":
+        unreadable.pop("subject")
+    x, got = photo(week(cls(1, "09:00", "10:00"), unreadable))
+    logic.save_schedule(photo.con, photo.uid, [portal.Lesson(1, "11:00", "12:00", "Existing class", None, None, None)])
+    before = saved(photo.con)
+    assert send(x).status_code == 503 and len(got) == 1
+    assert draft(x)["pictures"] == 0 and saved(photo.con) == before
+
+
+def test_fresh_photo_after_builder_apply_excludes_obsolete_drafts(photo, tmp_path, monkeypatch):
+    x, apply = spring_photo(photo, tmp_path, monkeypatch, week(cls()), week(cls(3)))
+    assert send(x).status_code == 200
+    old = draft(x)
+    apply()
+    assert send(x).status_code == 200
+    fresh = draft(x)
+    assert fresh["pictures"] == 1 and fresh["reads"] != old["reads"]
+    assert [c["weekday"] for c in fresh["classes"]] == [3]
+    assert x.put(WEEK, headers=tma(1), json=old).status_code == 409
+    assert x.put(WEEK, headers=tma(1), json=fresh).status_code == 200
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 2
+
+
+def test_saving_later_picture_preserves_and_rebases_earlier_pending_read(photo):
+    x, _ = photo(week(cls(3)))
+    tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+    pending = tt._claim(photo.con, photo.uid, 1)
+    assert send(x).status_code == 200
+    body = draft(x)
+    assert body["reads"] == [pending + 1]
+    assert x.put(WEEK, headers=tma(1), json=body).status_code == 200
+    revision = photo.con.execute("SELECT schedule_revision FROM users WHERE id = ?", (photo.uid,)).fetchone()[0]
+    assert tuple(photo.con.execute("SELECT pending, schedule_revision FROM timetable_reads WHERE id = ?", (pending,)).fetchone()) == (1, revision)
+    tt._ready(photo.cfg.db_path, photo.uid, pending, 1)
+    assert tt._keep(photo.con, photo.uid, pending, tt.parse(json.dumps(week(cls(2)))), 1) == "ok"
+    remaining = draft(x)
+    assert remaining["reads"] == [pending]
+    assert x.put(WEEK, headers=tma(1), json=remaining).status_code == 200
+    assert [c[0] for c in saved(photo.con)] == [2, 3]
+
+
+@pytest.mark.parametrize("field,value", [("room", "306"), ("teacher", "Synthetic Tutor"), ("kind", "lab")])
+def test_partial_photo_detail_correction_requires_explicit_day_replacement(photo, tmp_path, monkeypatch, field, value):
+    lesson = cls(1, "09:00", "10:00", kind="lecture")
+    x, apply = spring_photo(photo, tmp_path, monkeypatch, week(lesson, days=[]), week(lesson))
+    apply()
+    assert send(x).status_code == 200
+    body = draft(x)
+    before = [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY id")]
+    body["classes"][0][field] = value
+    response = x.put(WEEK, headers=tma(1), json=body)
+    assert response.status_code == 409 and response.json()["message"] == "class_conflict"
+    assert [tuple(r) for r in photo.con.execute("SELECT * FROM schedule_classes ORDER BY id")] == before
+    assert draft(x)["pictures"] == 1
+    # The existing review replaces fully visible days: start again with the whole day in view.
+    assert x.delete(DRAFT, headers=tma(1)).status_code == 204
+    assert send(x).status_code == 200
+    body = draft(x)
+    assert body["days"] == [1]
+    body["classes"][0][field] = value
+    response = x.put(WEEK, headers=tma(1), json=body)
+    assert response.status_code == 200
+    assert next(c for c in response.json() if c["weekday"] == 1)[field] == value
+    assert photo.con.execute("SELECT exact_end FROM schedule_classes WHERE weekday = 2").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("command", [["staff-ok", "revoke", "1"], ["dmp", "del", "1"]])
+def test_staff_admission_revocation_erases_photo_consent_and_drafts(photo, command):
+    from kbtu import admin_accounts
+
+    x, _ = photo()
+    photo.con.execute("UPDATE students SET student_id = ? WHERE user_id = ?", (f"staff{photo.uid}", photo.uid))
+    if command[0] == "staff-ok":
+        photo.con.execute("INSERT INTO staff_ok (user_id, granted_at) VALUES (?, ?)", (photo.uid, logic.now()))
+    else:
+        photo.con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (1, ?)", (logic.now(),))
+    assert send(x).status_code == 200
+    tt._claim(photo.con, photo.uid, 1)
+    student = dict(photo.con.execute("SELECT * FROM students WHERE user_id = ?", (photo.uid,)).fetchone())
+    admin_accounts.run(photo.con, command, None, True, None)
+    assert not photo.con.execute("SELECT 1 FROM students WHERE user_id = ?", (photo.uid,)).fetchone()
+    for table in ("timetable_reads", "timetable_yes"):
+        assert not photo.con.execute(f"SELECT 1 FROM {table} WHERE user_id = ?", (photo.uid,)).fetchone()
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_read_budget").fetchone()[0] == 2
+    photo.con.execute(f"INSERT INTO students ({','.join(student)}) VALUES ({','.join('?' for _ in student)})", tuple(student.values()))
+    assert send(x, q="").status_code == 403 and draft(x)["pictures"] == 0
+
+
+@pytest.mark.parametrize("begins", ["09:50", "09:55"])
+def test_photo_rejects_nonpositive_effective_class_duration(photo, begins):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    body = draft(x)
+    body["classes"][0].update(begins=begins, ends="10:00")
+    assert x.put(WEEK, headers=tma(1), json=body).status_code == 400
+    assert saved(photo.con) == [] and draft(x)["pictures"] == 1
+
+
+@pytest.mark.parametrize("cleanup", ["startup", "daytime"])
+def test_photo_retention_catches_up_outside_statistics_window(photo, monkeypatch, cleanup):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    at = logic.now()
+    # Three days later at local noon, without an unfinished statistics sweep to resume.
+    noon = ((at + logic.core.TZ) // 86400 + 3) * 86400 + 12 * 3600 - logic.core.TZ
+    set_clock(monkeypatch, lambda: noon)
+    photo.con.execute("DELETE FROM meta WHERE key IN ('stats_day', 'stats_sweeps')")
+    if cleanup == "startup":
+        server.create(dataclasses.replace(photo.cfg, timetable_photo=False))
+    else:
+        logic.stats_day(photo.con)
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+    assert not photo.con.execute("SELECT 1 FROM meta WHERE key IN ('stats_day', 'stats_sweeps')").fetchone()
+
+
+@pytest.mark.parametrize("removal", ["erase", "unlink"])
+def test_removed_accounts_still_spend_the_global_photo_budget(photo, monkeypatch, removal):
+    from helpers import delete_now
+    from kbtu import admin_accounts
+
+    x, got = photo()
+    at = logic.now()
+    set_clock(monkeypatch, lambda: at)
+    monkeypatch.setattr(tt, "ALL_A_DAY", 1)
+    assert send(x).status_code == 200
+    if removal == "erase":
+        delete_now(x, photo.cfg, tma(1))
+    else:
+        admin_accounts.run(photo.con, ["unlink", "1"], None, True, None)
+    assert not photo.con.execute("SELECT 1 FROM timetable_reads WHERE user_id = ?", (photo.uid,)).fetchone()
+    other = login(x, 2, "bek")
+    photo.con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.CONSENT, other["id"]))
+    blocked = x.post(URL + YES, headers=tma(2), content=picture())
+    assert blocked.status_code == 429 and len(got) == 1
+    assert [r[1] for r in photo.con.execute("PRAGMA table_info(timetable_read_budget)")] == ["at"]
+    set_clock(monkeypatch, lambda: at + 86400)
+    tt.forget(photo.con)
+    assert not photo.con.execute("SELECT 1 FROM timetable_read_budget").fetchone()
+    assert x.post(URL + YES, headers=tma(2), content=picture()).status_code == 200
