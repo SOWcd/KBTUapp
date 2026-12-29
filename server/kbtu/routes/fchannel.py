@@ -66,7 +66,7 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None,
                    tag: str | None = None):
-        # one order, the newest first; `order`: what older app copies still send; tag: one topic's posts (ai.POST_TAGS)
+        # one public order; `order`: what older app copies still send; tag: one topic's posts (ai.POST_TAGS)
         return F.feed_page(con, v, "new", cursor, plus=cfg.forum_plus, tag=tag)
 
     @api.get("/api/forum-posts/feed/post/{pid}")

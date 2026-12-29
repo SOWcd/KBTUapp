@@ -5,10 +5,10 @@
 // come on its first pick, and until they do its posts among the loaded ones stand in (the tap answers in the frame).
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumTag, type ForumWhy } from '../api';
 
-/** the feed whole ('new', the newest first), one topic's, or the Minecraft server's builds ('mc', a post's `topic`:
+/** the feed whole ('new', the server's order), one topic's, or the Minecraft server's builds ('mc', a post's `topic`:
  *  their own place, screens/forum/Smp; the whole feed and the topics leave them out, as the server does) */
 export type FeedKey = ChannelOrder | ForumTag | 'mc';
-const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0, failed: false });
+const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0, failed: false, tail: [] as number[] });
 export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag | 'mc', ReturnType<typeof empty>>>>({ new: empty() });
 /** the feeds held: the whole one, and each topic's picked so far */
 export const feedKeys = () => Object.keys(pages) as FeedKey[];
@@ -58,6 +58,20 @@ export const stamp = () => gen;
 let pendingVisit = $state.raw<{ msg: number } | null>(null);
 export const channelUnread = () => !!channel.visit && channel.visit.latest > Math.max(channel.visit.seen, pendingVisit?.msg ?? 0);
 
+/** Publication watermarks are message numbers, never the ranked list's first or last row. */
+export const latestChannelMsg = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => p.status === 'live' ? Math.max(max, p.msg ?? 0) : max, 0);
+
+/** A lifted already-read post can precede unread ones. The old separator belongs after ALL unread messages. */
+export function channelReadFrom(posts: ChannelFeedPost[], seen: number | null): number | null {
+  if (!seen) return null;
+  let last = -1, other = false;
+  for (const [i, p] of posts.entries()) if (p.status === 'live' && (p.msg ?? 0) > seen) {
+    last = i;
+    other ||= !p.mine || p.anon;
+  }
+  return other ? posts.slice(last + 1).find((p) => p.status === 'live' && !!p.msg && p.msg <= seen)?.id ?? null : null;
+}
+
 export async function markChannelSeen(msg: number): Promise<void> {
   if (!channel.visit || msg <= Math.max(channel.visit.seen, pendingVisit?.msg ?? 0)) return;
   const visit = { msg };
@@ -69,13 +83,18 @@ export async function markChannelSeen(msg: number): Promise<void> {
   finally { if (pendingVisit === visit) pendingVisit = null; }
 }
 
-/** These cards in the list by the channel's order (the newest first; mine not out yet on top), over their older copies. */
+/** Update existing cards in place: a comment or a reaction cannot undo the server's frozen order.
+ * New publications enter by message number until the next feed load supplies their rank. */
 export function place(posts: ChannelFeedPost[], cards: ChannelFeedPost[], gone: Iterable<number> = []): ChannelFeedPost[] {
-  const old = new Map(posts.map((p) => [p.id, p])), off = new Set([...gone, ...cards.map((p) => p.id)]);
-  const next = posts.filter((p) => !off.has(p.id)), at = (p: ChannelFeedPost) => p.msg ?? Infinity;
+  const old = new Set(posts.map((p) => p.id)), updates = new Map(cards.map((p) => [p.id, p])), off = new Set(gone);
+  const next = posts.filter((p) => !off.has(p.id)).map((p) => {
+    const card = updates.get(p.id);
+    return card && JSON.stringify(p) !== JSON.stringify(card) ? card : p;
+  }), at = (p: ChannelFeedPost) => p.msg ?? Infinity;
   for (const card of cards) {
-    const was = old.get(card.id), i = next.findIndex((p) => at(p) < at(card));
-    next.splice(i < 0 ? next.length : i, 0, was && JSON.stringify(was) === JSON.stringify(card) ? was : card); // unchanged: the same row, no redraw
+    if (old.has(card.id) || off.has(card.id)) continue;
+    const i = next.findIndex((p) => at(p) < at(card));
+    next.splice(i < 0 ? next.length : i, 0, card);
   }
   return next;
 }
@@ -124,11 +143,14 @@ async function load(key: FeedKey, landed: () => void): Promise<boolean> {
     if (request !== page.request) return true;
     if (at !== gen) return loadChannel(key);
     if (page.paging && page.posts) {
-      // older pages are open: the fresh first page goes over the list's top, the pages under it and their cursor stay
+      // Keep the loaded tail on overlap, but continue the NEW snapshot. A lifted old post can overlap even when
+      // whole pages of newer posts are missing; neither its message number nor the old cursor can bridge that gap.
       const have = new Set(page.posts.map((p) => p.id)), ids = new Set(got.posts.map((p) => p.id));
-      const end = got.cursor ? Math.min(...got.posts.map((p) => p.msg ?? Infinity)) : 0;
-      if (!got.cursor || got.posts.some((p) => p.msg && have.has(p.id))) {
-        page.posts = place(page.posts, got.posts, page.posts.filter((p) => p.id > 0 && (p.msg ?? Infinity) >= end && !ids.has(p.id)).map((p) => p.id));
+      if (got.cursor && got.posts.some((p) => p.msg && have.has(p.id))) {
+        const tail = page.posts.filter((p) => p.id > 0 && !ids.has(p.id));
+        page.posts = [...page.posts.filter((p) => p.id < 0), ...got.posts, ...tail];
+        page.tail = tail.map((p) => p.id); // ids, so live inserts/deletes cannot shift the next page's insertion point
+        page.cursor = got.cursor;
         landed();
         return true;
       }
@@ -137,6 +159,7 @@ async function load(key: FeedKey, landed: () => void): Promise<boolean> {
     const next = [...(page.posts ?? []).filter((p) => p.id < 0), ...got.posts];
     if (!page.posts || JSON.stringify(next) !== JSON.stringify($state.snapshot(page.posts))) page.posts = next;
     page.cursor = got.cursor;
+    page.tail = [];
     landed();
     return true;
   } catch {

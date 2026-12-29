@@ -48,6 +48,15 @@ def start(con):
     answers.round_due(con)
 
 
+@pytest.mark.parametrize("age, expected", [(2 * 3600 - 1, 0), (2 * 3600, 6)])
+def test_plain_invitations_start_at_two_hours(world, age, expected):
+    con, _, _, _ = world
+    con.execute("UPDATE fchan_posts SET posted_at = ? WHERE id != 90", (T - age,))
+    start(con)
+    assert len(queued(con)) == expected
+    assert answers.WAIT == 2 * 3600 and answers.PLUS_WAIT == 3 * 3600
+
+
 def test_default_off_and_kill_switch_cancel_pending_even_after_reenable(world):
     con, _, _, _ = world
     answers.round_due(con)

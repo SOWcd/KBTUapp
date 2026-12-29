@@ -156,8 +156,12 @@ async function older(key: FeedKey, landed: () => void): Promise<number[]> {
     const got = await api.channelFeed(channel.order, cursor, key === channel.order ? undefined : key);
     if (request !== page.request) return [];
     if (at !== stamp()) { page.paging = wasPaging; return []; }
-    const have = new Set((page.posts ?? []).map((p) => p.id)), add = got.posts.filter((p) => !have.has(p.id));
-    page.posts = [...(page.posts ?? []), ...add];
+    const posts = page.posts ?? [], tail = new Set(page.tail), ids = new Set(got.posts.map((p) => p.id));
+    const prefix = posts.filter((p) => !tail.has(p.id)), have = new Set(prefix.map((p) => p.id));
+    const add = got.posts.filter((p) => !have.has(p.id));
+    const rest = got.cursor ? posts.filter((p) => tail.has(p.id) && !ids.has(p.id)) : [];
+    page.posts = [...prefix, ...add, ...rest];
+    page.tail = rest.map((p) => p.id);
     page.cursor = got.cursor;
     landed();
     return add.map((p) => p.id);

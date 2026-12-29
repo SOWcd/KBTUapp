@@ -3,6 +3,7 @@
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
+import type { ChannelFeedPost } from '../src/lib/api';
 import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -48,6 +49,36 @@ async function openPost(p: Page, text: string) {
   return thread;
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
+
+test('an old lifted row does not mark newer posts below the viewport as seen', async ({ page, qa, open }) => {
+  let seen = 100;
+  const marked: number[] = [];
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      marked.push(msg); seen = Math.max(seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: { seq: 1, posts: [], gone: [], topics: {}, latest: 200 } }));
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    const res = await route.fetch(), feed = await res.json() as { posts: ChannelFeedPost[] };
+    const post = (id: number): ChannelFeedPost => ({ ...feed.posts[0], id, msg: id, status: 'live', mine: false,
+      body: `Synthetic post ${id}`, anon: false, topic: null, comments: id === 101 ? 0 : 1, photos: [], poll: undefined, help: undefined });
+    await route.fulfill({ json: { posts: [post(101), post(200), post(99)], cursor: null } });
+  });
+  const ali = await openAli(page, qa, open);
+  await expect.poll(() => page.locator('[data-compose]').count()).toBe(0);
+  expect(marked).toEqual([]); // prefetch does not read anything
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => marked.includes(101)).toBe(true);
+  expect(marked).not.toContain(200);
+  await expect(page.locator('.read + [data-post]')).toHaveAttribute('data-post', '99');
+  await page.locator('[data-post="200"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => marked.includes(200)).toBe(true);
+  await ali.look('newer publication below lifted row');
+});
 
 /** a small picture drawn in the page, as a file the phone's picker would hand over */
 async function picture(p: Page) {
