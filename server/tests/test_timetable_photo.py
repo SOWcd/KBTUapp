@@ -813,7 +813,7 @@ def test_spring_apply_and_photo_drafts_share_the_week_revision(photo, tmp_path, 
     set_clock(monkeypatch, lambda: at)
     monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: "2027-03-01")
     catalogue = tmp_path / "subjects.json"
-    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}}]}))
+    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}, "alt": []}]}))
     x, _ = photo(enable_spring_builder=True, subjects_file=str(catalogue))
     payload = option()
     payload["meetings"].append({**payload["meetings"][0], "weekday": 2})
