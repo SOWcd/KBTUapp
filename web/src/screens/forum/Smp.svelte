@@ -53,7 +53,7 @@
   {:else if !rows}
     <Skeleton kind="rows" n={4} />
   {:else if !rows.length}
-    <EmptyState title={t('forumb.mc.empty')} text={t('forumb.mc.emptyText')} />
+    <EmptyState title={t('forumb.mc.empty')} />
   {:else}
     <div class="list">
       {#each rows as p (keyOf(p))}
