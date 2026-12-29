@@ -27,7 +27,7 @@
   {:else if !ranking}
     <Skeleton kind="rows" n={8} />
   {:else}
-    <Group>
+    <Group footnote={t('awp.rankingNote')}>
       {#each ranking as row, i (row.person.id)}
         <Row title={row.person.name} subtitle={t('streak.place', { n: i + 1 })}
           value={tn('awp.rankingLevels', row.levels)} accessory="chevron" onclick={() => sheets.person(row.person.id)}>
