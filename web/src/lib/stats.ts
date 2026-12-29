@@ -59,7 +59,9 @@ type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}
   | `lay.web_ios_standalone.x.shift.${0 | 1}`;
 // answers sent from a post opened by its row's "Reply" button or its empty field (server stats.FORUM_ROADS)
 export type ForumRoad = 'button' | 'field';
-type Key = Screen | Action | `forum.${ForumRoad}` | Lock | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
+// why my own post was taken down (server stats.FORUM_DROPS)
+export type ForumDrop = 'unanswered' | 'changed' | 'recognised' | 'other';
+type Key = Screen | Action | `forum.${ForumRoad}` | `forum.drop.${ForumDrop}` | Lock | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join' | 'post' | 'comment'}` // the notifications ask (going askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)

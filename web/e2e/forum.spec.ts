@@ -50,6 +50,52 @@ async function openPost(p: Page, text: string) {
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
 
+test('my delete confirmation: optional reasons, one extra day, and immediate deletion', async ({ page, qa, open }) => {
+  qa.sql(`DELETE FROM fchan_comments WHERE post_id = 1;
+    UPDATE fchan_posts SET comments = 0, anon = 1, nick_a = 3, nick_n = 7 WHERE id = 1;`);
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const dialog = p.getByRole('alertdialog', { name: s('fc.deleteWhy') });
+  const confirm = async (id: number) => {
+    await p.locator(`[data-post="${id}"]`).getByRole('button', { name: s('common.more'), exact: true }).click();
+    await p.getByRole('menuitem', { name: s('fc.delete'), exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: s('fc.delete'), exact: true })).toBeEnabled();
+  };
+  const unanswered = dialog.getByRole('button', { name: s('fc.deleteReason.unanswered'), exact: true });
+  await confirm(1);
+  await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(0);
+  await unanswered.click();
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'true');
+  await unanswered.click();
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'false');
+  await unanswered.click();
+  await ali.back.press();
+  await expect(dialog).toHaveCount(0);
+  await confirm(1);
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'false');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await p.route('**/api/forum-posts/1/keep', async (r) => { await held; await r.continue(); });
+  const kept = p.waitForResponse((r) => r.url().endsWith('/api/forum-posts/1/keep'));
+  await dialog.getByRole('button', { name: s('fc.keepDay'), exact: true }).click();
+  try { await expect(dialog).toHaveCount(0); } finally { release(); }
+  const response = await kept;
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).until).toBeGreaterThan(0);
+  await expect(p.locator('.toast')).toContainText(s('fc.keepUntil').split('{until}')[0]);
+  await confirm(1);
+  await expect(dialog.getByRole('button', { name: s('fc.keepDay'), exact: true })).toHaveCount(0);
+  await unanswered.click();
+  const deleted = p.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/api/forum-posts/1'));
+  await dialog.getByRole('button', { name: s('fc.delete'), exact: true }).click();
+  expect((await deleted).postData()).toBeNull(); // the reason never travels with the post
+  await expect(p.locator('[data-post="1"]')).toHaveCount(0);
+  await confirm(4); // held: no offer; no reason required
+  await expect(dialog.getByRole('button', { name: s('fc.keepDay'), exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: s('fc.delete'), exact: true }).click();
+  await expect(p.locator('[data-post="4"]')).toHaveCount(0);
+});
+
 test('an old lifted row does not mark newer posts below the viewport as seen', async ({ page, qa, open }) => {
   let seen = 100;
   const marked: number[] = [];
