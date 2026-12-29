@@ -228,7 +228,7 @@
   .open .choices-body :global(.rise:not(:disabled)) { opacity: 1; }
   .open .choices-body :global(.rise:disabled) { opacity: .45; }
   .open .choices-body :global(.rise) { transform: none;
-    transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms), transform 560ms var(--spring) calc(var(--i) * 30ms); }
+    transition: opacity 240ms var(--ease) calc(50ms + var(--i) * 25ms), transform 560ms var(--spring) calc(var(--i) * 30ms); }
   /* its dots stay in the pill and fade under the x: there are no tiles for them to become */
   .choice-menu .tile { transition: opacity 160ms var(--ease) 160ms; }
   .choice-menu .open .tile { opacity: 0; transform: translate(var(--x), var(--y)) scale(.125); transition: opacity 120ms var(--ease); }

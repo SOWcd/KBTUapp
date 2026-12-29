@@ -136,18 +136,22 @@ test('the menu opens and closes as one piece with its glass', async ({ open }, i
   await expect(page.locator('.gl canvas.maplibregl-canvas')).toBeVisible();
   await page.waitForTimeout(2500);
   await page.evaluate(() => {
-    const w = window as unknown as { off: number; tall: number }; w.off = w.tall = 0;
+    const w = window as unknown as { off: number; tall: number; at: string }; w.off = w.tall = 0; w.at = '';
     const look = () => {
-      const a = document.querySelector('.shelf')?.getBoundingClientRect(), b = document.querySelector('.clip')?.getBoundingClientRect();
-      if (a && b) { w.off = Math.max(w.off, ...(['x', 'y', 'width', 'height'] as const).map((k) => Math.abs(a[k] - b[k]))); w.tall = Math.max(w.tall, b.height); }
+      const clip = document.querySelector('header .clip'), b = clip?.getBoundingClientRect(), a = clip?.closest('header')?.querySelector('.shelf')?.getBoundingClientRect();
+      if (a && b) {
+        const off = Math.max(...(['x', 'y', 'width', 'height'] as const).map((k) => Math.abs(a[k] - b[k])));
+        if (off > w.off) { w.off = off; w.at = `glass ${JSON.stringify(a)}, rows ${JSON.stringify(b)}`; }
+        w.tall = Math.max(w.tall, b.height);
+      }
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
   });
   await cycle('menu');
-  const { off, tall } = await page.evaluate(() => { const w = window as unknown as { off: number; tall: number }; return { off: w.off, tall: w.tall }; });
+  const { off, tall, at } = await page.evaluate(() => { const w = window as unknown as { off: number; tall: number; at: string }; return { off: w.off, tall: w.tall, at: w.at }; });
   expect(tall, 'the menu was open').toBeGreaterThan(200);
-  expect(off, 'the rows\' box and the glass, px apart').toBeLessThan(1);
+  expect(off, `the rows' box and the glass, px apart: ${at}`).toBeLessThan(1);
 
   // a way asked for on Uni-Q's plan
   await pill.click();
