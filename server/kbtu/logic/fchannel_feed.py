@@ -53,15 +53,25 @@ def _feed_comments(con, ids) -> dict:
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
 
 
+# the founder's and admins' own words under a post, where the thread itself shows their name: a mask or a club's voice
+# is an answer like any other, or a post still on top would tell who is behind it
+_TEAM = "SELECT id FROM users WHERE is_founder = 1 OR role = 'admin'"
+_TEAM_SAID = f"""(SELECT COUNT(*) FROM fchan_comments c WHERE c.post_id = fchan_posts.id AND c.gone = 0 AND c.user_id IN ({_TEAM}))
+    + (SELECT COUNT(*) FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = fchan_posts.id
+       AND r.status = 'live' AND r.tg_msg > 0 AND s.anon = 0 AND s.org_id IS NULL AND s.user_id IN ({_TEAM}))"""
+
+
 def _feed_order(con, v: Viewer, tag: str | None = None):
     """Unanswered public posts get their first day above the rest, each group newest first. My private slots stay put.
-    Only public facts decide the lift, including for a mask. tag: that topic's alone;
+    Only public facts decide the lift, including for a mask; the team's signed words are no answer yet (_TEAM_SAID).
+    tag: that topic's alone;
     'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
     of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
     now = core.now()
-    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN comments = 0 AND posted_at > ? AND posted_at <= ?
+    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN posted_at > ? AND posted_at <= ?
         AND COALESCE(topic, '') NOT IN ('team', '{MC}') AND COALESCE(help_until, 1 << 62) > ?
         AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
+        AND (comments = 0 OR comments <= {_TEAM_SAID})
         THEN 1 ELSE 0 END AS unanswered FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of}
         ORDER BY tg_msg DESC, id DESC LIMIT ?""", now - 86400, now, now, *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
