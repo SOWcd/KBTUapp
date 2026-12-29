@@ -26,8 +26,8 @@ const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ i
 const ZS = [-1, 0, 1, 2, 3, 4].map((n) => Z0 + n);
 // a number never leaves its room's walls and never swells into a giant: the plan's own size (fitted to
 // the room, lib/mapgl.ts) up to a reading size and no further; one too small to read yet waits for the pinch
-// Outdoor landmarks keep a readable floor; staff zones stay quieter than destinations.
-const at = (p: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 12, ['<=', ['get', 'rank'], 1], 17, 14], ['max', ['case', ['to-boolean', ['get', 'landmark']], 11, 0], ['*', ['get', 's'], p / 1000]]];
+// (a zone's name, tier 3, is the one that grows with the plan unbounded: it spans its block)
+const at = (p: number) => ['min', ['case', ['==', ['get', 'tier'], 3], 999, ['<=', ['get', 'rank'], 1], 17, 14], ['*', ['get', 's'], p / 1000]];
 const px = (fr: Frame, z: number) => at(widthAt(fr, z));
 // the size by two stops round every zoom the map goes to: MapLibre sizes a label between the stops round its tile's
 // zoom and holds it past them, so stops a zoom apart froze labels of a tile kept from another zoom at a wrong size.
@@ -54,7 +54,7 @@ const TIERS = [3, 0, 1, 2]; // a zone's name under the rest, in no one's way
 const layout = (weight: string) => ({
   'text-field': ['get', 't'], 'text-font': [`Inter Variable ${weight}`, 'Inter Variable'], 'text-rotate': ['get', 'turn'], 'text-anchor': ['case', ['get', 'left'], 'left', 'center'],
   'text-line-height': 1.1, 'text-justify': 'auto', // two lines beside an icon start under each other
-  'text-letter-spacing': ['get', 'space'], 'text-max-width': ['case', ['to-boolean', ['get', 'landmark']], 10, 60], 'symbol-sort-key': ['get', 'rank'],
+  'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'symbol-sort-key': ['get', 'rank'],
 });
 const paint = { 'text-color': ['get', 'color'], 'text-halo-color': ['case', ['==', ['get', 'halo'], ''], 'rgba(0,0,0,0)', ['to-color', ['get', 'halo']]], 'text-halo-width': 1.3 };
 function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
@@ -75,7 +75,7 @@ function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
     const minzoom = zoomFor(f, w);
     return {
       id: `nums${i}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], NUM_TIER + i], minzoom,
-      layout: { ...layout('Semibold'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 1 },
+      layout: { ...layout('Medium'), 'text-size': ['interpolate', ['exponential', 2], ['zoom'], zoomFor(f, NUM_W[0]), NUM[0], zoomFor(f, NUM_W[1]), NUM[1]], 'text-padding': 2 },
       // Reach zero before the layer stops drawing on zoom-out. Below minzoom it cannot reserve collision space.
       paint: i === 0 ? paint : { ...paint, 'text-opacity': ['interpolate', ['linear'], ['zoom'], minzoom, 0, zoomFor(f, w * 1.02), 1] },
     };

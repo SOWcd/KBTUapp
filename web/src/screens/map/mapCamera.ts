@@ -58,17 +58,13 @@ export function camera(h: CameraHost) {
     const fr = h.fr(), { center: [lng, lat], zoom } = middle(), [u, v] = uvOf(fr, lng, lat), pw = widthAt(fr, zoom);
     lay(W() / 2 - u * pw, H() / 2 - v * pw * fr.ar, pw);
   }
-  // The stage runs under the header; the plan rests below the floors and menu row (.side).
+  // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
   const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
   /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). It
    *  spans .08-.92 of our square */
   const homeK = () => 1.15;
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
-  const middle = (k = homeK()) => {
-    const dock = h.panel().querySelector<HTMLElement>('.dock');
-    const bottom = dock ? H() - dock.offsetTop + 16 : 0;
-    return cam(k, ...across('kbtu', h.ver(), 0.5, 0.5), W() / 2, head() + (H() - head() - bottom) / 2);
-  };
+  const middle = (k = homeK()) => cam(k, ...across('kbtu', h.ver(), 0.5, 0.5), W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
   /** a running glide stops where it is on screen (a finger, a floor, another version came) */
   const halt = () => h.map().stop();
