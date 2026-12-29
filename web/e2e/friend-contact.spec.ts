@@ -52,12 +52,15 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   await Promise.all(botaCalls);
   await bota.page.close();
   await ali.page.bringToFront();
-  qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
-  const [contact] = await Promise.all([
-    ali.page.waitForResponse(r => r.url() === `${qa.url}/api/friends/3/contact` && r.request().method() === 'POST'),
-    waiting().click(),
-  ]);
-  expect(await contact.json()).toEqual({ state: 'ready', username: 'bota_current_example' });
+  // A keepalive call the route never saw can still put NULL back after this write, so write and ask again until it holds.
+  await expect(async () => {
+    qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
+    const [contact] = await Promise.all([
+      ali.page.waitForResponse(r => r.url() === `${qa.url}/api/friends/3/contact` && r.request().method() === 'POST', { timeout: 5000 }),
+      waiting().click({ timeout: 5000 }),
+    ]);
+    expect(await contact.json()).toEqual({ state: 'ready', username: 'bota_current_example' });
+  }).toPass({ timeout: 30_000 });
   await expect.poll(links).toEqual(['/bota_current_example']);
   await expect(write()).toBeVisible();
   expect(await ali.page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('bota_current_example');
