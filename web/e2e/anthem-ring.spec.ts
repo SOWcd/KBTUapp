@@ -33,6 +33,10 @@ test('the anthem: the ring comes with no step, lives before the play and in a pa
   await play.click();
   await page.waitForTimeout(300);
   expect(await draws(), 'paused').toBeGreaterThan(0);
+  // A pause lets the ring settle, then releases the frame loop. The old lights kept moving indefinitely.
+  await expect.poll(() => draws(500), { timeout: 8000 }).toBe(0);
+  expect(await sheet.locator('.aura').evaluate((el) => el.getAnimations({ subtree: true }).some((a) => a.playState === 'running')),
+    'paused lights do not keep the compositor busy').toBe(false);
   await play.click();
   await sheet.locator('.rnd').nth(1).click(); // to the background: the song goes on, the ring does not
   await expect(sheet).toHaveCount(0);

@@ -5,7 +5,7 @@ name: anthem-motion
 # saving and no WebGL in Chromium); the whole song in real time as one recording with a picture at each moment (the wait
 # before the play, a verse, a chorus, the award won and owned), both themes; 320 px; and the frames made and late in the
 # opening on a 4x slower CPU (the ANTHEM lines, in the job's summary and in pace.txt). The artifacts
-# `anthem-motion-<rev>-<set>`; base beside head is the before and after.
+# `anthem-motion-<rev>-<set>`; old is the last sheet before #1364, base is main, head is the joined screen.
 on:
   push:
     branches-ignore: [main]
@@ -18,12 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rev: [base, head]
+        rev: [old, base, head]
         # WebKit takes seconds a picture, a reel is the song's length twice: jobs of their own
         set: [webkit, chromium, reel-dark, reel-light]
         include:
           - { set: webkit, args: '--project=webkit-375-dark --project=webkit-375-light -g "film: "' }
-          - { set: chromium, args: '--project=chromium-375-dark --project=chromium-375-light --project=chromium-320-dark -g "film: |pace |small: "' }
+          - { set: chromium, args: '--project=chromium-375-dark --project=chromium-375-light --project=chromium-320-dark --project=chromium-320-light -g "film: |pace |small: "' }
           - { set: reel-dark, args: '--project=chromium-375-dark -g "reel: "' }
           - { set: reel-light, args: '--project=chromium-375-light -g "reel: "' }
     defaults:
@@ -36,6 +36,9 @@ jobs:
       - if: matrix.rev == 'base'
         # main's code under the branch's film
         run: git checkout origin/main -- src
+      - if: matrix.rev == 'old'
+        # Only the historical screen: today's timing data, player, server and recording harness stay in place.
+        run: git show '711777b5~1:web/src/screens/sheets/AnthemSheet.svelte' > src/screens/sheets/AnthemSheet.svelte
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
