@@ -48,7 +48,7 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 | `--elev-1…4` | The only shadows: a card's hair rim, a raised control, a glass island, a sheet or a menu |
 
 The primary action is ink: `--text` under `--bg` words (`ui/Button` primary). `--accent` is the brand's colour (blue in
-KBTU's build, a client's own in a branded one): only the map's route, the verified ticks and the switches wear it. Links,
+KBTU's build, a client's own in a branded one): only the map's route and the verified ticks wear it. A switch is ink: on, an ink track and a tick in its knob (never told by colour alone). Links,
 picked chips, progress and "now" are ink (`--accent-text`, `--accent-soft` read `--text`, `--fill-2`). Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
 black glass for every club (`--ticket-*`): the event's cover on top, the club named and its logo once, a plain QR.
 
@@ -173,7 +173,7 @@ Every control has a 44×44 hit area.
 |---|---|---|
 | A button | `ui/Button` | `primary` ink, one in sight · `secondary` quiet fill · `destructive` red ink, always confirmed (`ui/Ask`) · `glass` over content · `plain` text. Sizes l / m 44, s 36. Loading keeps its width |
 | An icon button | `ui/IconButton` | Round, the same kinds |
-| A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
+| A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above (`small`: a quiet 13 px word, for a page of several short groups: Settings), a footnote under the group, never under a row. A settings page: short groups, labels of one line, one line under a group only where its labels do not say it. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
 | A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
@@ -229,7 +229,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   black glass, never the live code) and never takes the emblem's place.
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
-  the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status
+  the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`; a pane whose title is the capsule's own
+  word draws no heading (the name stands once). Live activity and transient busy status
   remain separate capsule modes. `web/src/lib/capsule.test.ts` checks the reviewed screen/title mapping and translations.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
