@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Forum tab: the public channel's posts, the newest first, one column under thin lines and nothing else: no
+  // The Forum tab: the public channel's posts in the server's order, one column under thin lines and nothing else: no
   // filters, no rows of other things. The idea: the Forum has no windows. A post rises out of its own row to become the
   // screen (Thread), and every word is written in one glass field with my face on it (Field): a tap on the face flips
   // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research) wait behind the dots by the title, and beside them Telegram's plane opens the Forum's channel
@@ -35,13 +35,14 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { data, loadResearch } from '../../lib/state/data.svelte';
-  import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
-  import { loadOlder } from '../../lib/state/channelActions.svelte';
+  import { channel, latestChannelMsg, markChannelSeen, pages } from '../../lib/state/channel.svelte';
+  import { loadOlder, refreshChannel } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
   import { CHANNEL, gate, keyOf, type PostTranslation } from './shared.svelte';
   import { joinAsk } from '../../lib/state/join.svelte';
   import { lazy } from '../../lib/state/openers';
   import { compose } from './Write.svelte';
+  import { channelReadFrom } from './read';
   import Post from './Post.svelte';
   import Thread from './Thread.svelte';
 
@@ -72,8 +73,7 @@
   let through = $state(0);
   // a build on the Minecraft server lives in that server's own place (Smp): mine on its way is not shown here either
   const feed = $derived(pages.new.posts?.some((p) => p.topic === 'mc') ? pages.new.posts.filter((p) => p.topic !== 'mc') : pages.new.posts);
-  const latestOf = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => (p.status === 'live' ? Math.max(max, p.msg ?? 0) : max), 0);
-  const latest = $derived(latestOf(feed ?? []));
+  const latest = $derived(latestChannelMsg(feed ?? []));
   const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
   const list = $derived((feed ?? []).filter(admitted));
   const waiting = $derived((feed ?? []).filter((p) => up(p) && !admitted(p)).length);
@@ -96,23 +96,35 @@
     untrack(() => { if (page && !atTop && !going) void tick().then(steady(page, 'data-post', stays)); });
   });
 
-  // where I stopped last time: taken once a visit, before this visit moves the mark; the line stands above the first
-  // post I had seen. Prefetches, a covered tab and posts behind the pill do not move the server's mark. A mask's post
+  // where I stopped last time: taken once a visit, before this visit moves the mark. Only rows that enter the viewport
+  // move it: a lifted older post must not mark newer posts below the fold. Prefetches, a covered tab and the pill do not count. A mask's post
   // counts as new even when it is mine: the line must not tell whose it is.
   let seen = $state<number | null>(null);
-  const top = $derived(latestOf(rows));
+  let reader = $state.raw<IntersectionObserver>();
+  const messages = new Map<Element, number>();
+  // Register when the row actually mounts, including pages and pill admissions. An effect's one-time DOM scan
+  // can run before the each block has drawn its new rows. Attachments also follow an observer replaced meanwhile.
+  function readRow(node: HTMLElement, post: ChannelFeedPost) {
+    const io = reader, msg = post.status === 'live' ? post.msg : null;
+    if (!io || !msg) return;
+    messages.set(node, msg);
+    io.observe(node);
+    return () => { io.unobserve(node); messages.delete(node); };
+  }
   $effect(() => {
     const visit = channel.visit;
     if (!here) { seen = null; return; }
-    if (visibility !== 'visible' || overlays.length || ui.gate || session.banned || !visit) return;
+    if (visibility !== 'visible' || overlays.length || ui.gate || session.banned || !visit || !page) return;
     seen ??= visit.seen;
-    if (top > visit.seen) untrack(() => void markChannelSeen(top));
+    const io = new IntersectionObserver((entries) => {
+      if (reader !== io) return;
+      const msg = entries.reduce((max, e) => e.isIntersecting ? Math.max(max, messages.get(e.target) ?? 0) : max, 0);
+      if (msg) void markChannelSeen(msg);
+    }, { root: page });
+    reader = io;
+    return () => { reader = undefined; io.disconnect(); };
   });
-  const readFrom = $derived.by(() => {
-    if (!seen || searching) return null;
-    const i = rows.findIndex((p) => p.status === 'live' && !!p.msg && p.msg <= seen!);
-    return i > 0 && rows.slice(0, i).some((p) => p.status === 'live' && (p.msg ?? 0) > seen! && (!p.mine || p.anon)) ? rows[i].id : null;
-  });
+  const readFrom = $derived(searching ? null : channelReadFrom(rows, seen));
 
   // road: asked for by the row's answer button or empty field: the screen is there before the tap ends, so its field
   // can take the focus in that same tap (or a phone won't bring its keyboard up)
@@ -202,7 +214,7 @@
   {:else}
     {#each rows as p (keyOf(p))}
       {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
-      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road, translation) => thread(p, row, road, translation)} /></div>
+      <div data-post={p.id} {@attach (node) => readRow(node, p)}><Post post={p} {clock} onopen={(row, road, translation) => thread(p, row, road, translation)} /></div>
     {/each}
   {/if}
   {#if feed && channel.more}
