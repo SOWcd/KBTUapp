@@ -94,8 +94,9 @@ export type Phone = {
 };
 
 /** path: open another page; moments: keep the launch's award and home-screen offer (see openPhone); 'offers': the
- *  awards marked seen, the full app's offers kept */
-export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop'; version?: string };
+ *  awards marked seen, the full app's offers kept; beforeOpen: install page hooks before any launch requests */
+export type OpenOpts = { path?: string; moments?: boolean | 'offers'; platform?: 'ios' | 'android' | 'tdesktop'; version?: string;
+  beforeOpen?: (page: Page) => Promise<void> };
 
 const theme = (info: TestInfo) => (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';
 /** a project's fixed clock (Unix seconds; the snapshot projects): the server's and the browser's, so every screen says
@@ -106,6 +107,7 @@ const platform = (info: TestInfo) => info.project.metadata?.platform as string |
 const cpu = (info: TestInfo) => info.project.metadata?.cpu as number | undefined;
 
 async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: Faults, opts: OpenOpts = {}): Promise<Phone> {
+  await opts.beforeOpen?.(page);
   const dark = theme(info) === 'dark';
   if (opts.moments !== true) {
     // The launch's moments (lib/moments.ts) open over whatever is on screen a few seconds in, one at a time: a new
