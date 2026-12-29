@@ -874,8 +874,8 @@ test('the anthem', async ({ open }) => {
 });
 
 // the app's menu in both its homes (the four dots beside the tabs; the web bar's shelf), in each language: every name whole,
-// the rows even (four and three; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
-for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [4, 3]], ['shelf', 'tdesktop', [2, 2, 2]]] as const)
+// the rows even (three and two; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
+for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [3, 2]], ['shelf', 'tdesktop', [2, 2, 1]]] as const)
   test(`the app's menu, ${home}, ${lang}`, async ({ open, page }, info) => {
     await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
     const p = await settled(await open('Ali', { platform }));
