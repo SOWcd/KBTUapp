@@ -124,6 +124,21 @@ test('profile: my week and the psychologist, a tap each; no week yet, the same r
   await expect(page.getByRole('dialog', { name: tr('sched.howTitle'), exact: true })).toBeVisible();
 });
 
+test('settings: what is about the app is there, not on Profile: feedback and who made it', async ({ open, page }) => {
+  const ali = await open('Ali');
+  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await expect(page.getByRole('button', { name: tr('set.schedule'), exact: true })).toBeVisible();
+  const row = (k: Key) => page.getByRole('button', { name: new RegExp(`^${esc(tr(k))}`) });
+  await expect(row('fb.title')).toHaveCount(0);
+  await expect(row('cr.title')).toHaveCount(0);
+  await page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+  await row('cr.title').click();
+  await expect(page.getByRole('region', { name: tr('cr.title') })).toBeVisible();
+  await ali.back.press();
+  await row('fb.title').click();
+  await expect(page.getByRole('dialog', { name: tr('cap.feedback'), exact: true })).toBeVisible();
+});
+
 test('profile: a bio written in About me shows on my profile after a relaunch', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');

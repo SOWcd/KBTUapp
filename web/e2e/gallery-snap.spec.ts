@@ -18,10 +18,7 @@ for (const pills of [false, true]) test(`the Gallery: its page, an album, the vi
     await page.screenshot({ path: `${OUT}/${name}${pills ? '-pills' : ''}-${info.project.metadata.theme}.png`, animations: 'disabled' });
     await p.look(name);
   };
-  if (pills) {
-    await page.locator('header').getByRole('button', { name: ru['web.menu'], exact: true }).click(); // the right pill's shelf
-    await page.getByRole('menuitem', { name: ru['gallery.title'], exact: true }).click();
-  } else await page.getByRole('button', { name: ru['gallery.title'], exact: true }).first().click();
+  await page.getByRole('button', { name: ru['gallery.title'], exact: true }).first().click();
   const home = page.getByRole('region', { name: ru['gallery.title'], exact: true });
   await expect(home.getByRole('button', { name: photo }).first()).toBeVisible();
   await shot('1-home');

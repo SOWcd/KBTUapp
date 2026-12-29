@@ -4,24 +4,17 @@
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
-  import MapIcon from '@lucide/svelte/icons/map';
-  import Play from '@lucide/svelte/icons/play';
-  import Images from '@lucide/svelte/icons/images';
-  import Newspaper from '@lucide/svelte/icons/newspaper';
-  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
-  import Music from '@lucide/svelte/icons/music';
   import Badge from './Badge.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick, untrack, type Component } from 'svelte';
   import { data } from '../lib/state/data.svelte';
-  import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
-  import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
-  import { finder, topAction, ui } from '../lib/state/ui.svelte';
-  import { count } from '../lib/stats';
+  import { gameInvites } from '../lib/state/session.svelte';
+  import { topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, haptic, onAndroid, tg } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
   import { glass } from './glass';
+  import { placeList } from './placeList';
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
@@ -31,24 +24,13 @@
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
   let trigger: HTMLButtonElement;
-  // out of the dots' pill, as the map (a tile folds back into its dot: the screen had come out of a dot and the tile popped out whole on Back)
-  const door = () => irisFrom({ currentTarget: trigger } as unknown as MouseEvent);
-  const iris = (page: 'feed' | 'gallery' | 'news') => () => { door(); sheets[page](); };
   // The top screen's action replaces the menu, its icon turning in as the dots fade into the pill; a screen's menu of
   // tiles (the map's) is this same shelf with its tiles, a lit one for a switch that is on.
   const act = $derived(topAction());
   const one = $derived(act?.tiles ? null : act);
   const tiles = $derived<{ icon?: Component<any>; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean; count?: number }[]>(act?.tiles
     ? act.tiles.map((x) => ({ icon: x.icon, label: x.label, off: x.disabled, on: x.checked, go: () => { haptic.select(); x.onselect(trigger); } }))
-    : [
-      ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => { handingOff = true; openMapFrom(trigger); } }] : []),
-      { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
-      { icon: Images, label: t('gallery.title'), go: iris('gallery') },
-      { icon: Newspaper, label: t('page.news'), go: iris('news') },
-      // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
-      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: () => { door(); sheets.games(chessPlayer()); } }] : []),
-      { icon: Music, label: t('anthem.title'), go: () => { door(); count('do.anthem'); sheets.anthem(); } }, // guests too
-    ]);
+    : placeList().map((x) => ({ ...x, go: () => { if (x.map) handingOff = true; x.go(trigger); } })));
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());
   // whose tiles: another screen's (or the app's again) closes the shelf
@@ -72,7 +54,7 @@
     }
   }
 
-  // Where this bar is, Search is always its field (where it isn't, the phone's mini app, places.ts opens the sheet): the
+  // Where this bar is, Search is always its field (where it isn't, the phone's mini app, the Afisha's pull-down): the
   // field borrows the tab's PullSearch, or on a tab without one (Profile) is the app's global search, its results under it.
   // An overlay temporarily replaces the field with Back, preserving the search underneath.
   let field = $state(false), active = $state.raw<TabSearch | null>(null), tabAt = $state(ui.tab);
@@ -95,8 +77,6 @@
     if (own) active = mine() ?? everywhere;
     active?.node?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
-
-  $effect(() => { finder.open = () => void search(); return () => { finder.open = null; }; });
 
   function shut() {
     if (active) active.value = '';

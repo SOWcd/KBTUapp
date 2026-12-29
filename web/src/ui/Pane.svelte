@@ -95,7 +95,7 @@
     // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
     const from = document.activeElement as HTMLElement | null, wrap = (e: KeyboardEvent) => wrapTab(e, el);
     el.addEventListener('keydown', wrap);
-    requestAnimationFrame(() => { if (el.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { if (el?.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
     return () => { lift?.cancel(); chrome(); undrift(); focusBack(from, iris); };
   });
   function leave() {
