@@ -46,18 +46,19 @@
   // The home-screen app on an iPhone: the launch picture covers the whole screen, the window may not. With the default
   // strip it begins under the status bar, and iOS may keep that strip in dark too (the style it had when the app was
   // added: the owner's dark launch, Nov 25, the emblem 32 px under the picture's), so the window's 45% is never trusted.
-  // In every theme the emblem stands where the picture has it: 55% of the screen above the window's bottom edge, which is
-  // the screen's, whether the window is the whole screen (then this is 45% of it) or not. The CSS works it out from the
-  // window's height at layout. But a cold start's first layouts are told the whole screen and no insets, whichever the
-  // icon, while the window already stands under the strip; the strip is taken off 0.2-1.2 s later (iOS 26.5, measured:
-  // 874 then 812, 667 then 647), and the mark stood that much too low until then. So the height is capped by the strip
+  // In every theme the emblem stands where the picture has it: 45% of the screen, less the strip above the window. The
+  // window's own height cannot say how much that is: a cold start's first layouts are told the whole screen and no
+  // insets, whichever the icon, while the window already stands under the strip; the height comes right 0.2-1.2 s later
+  // (iOS 26.5, measured: 874 then 812, 667 then 647), and the mark stood that much too low until then. So the strip is
   // known beforehand: the last launch's (kb-bar; 0 for an old black-translucent icon, whose window starts at the
-  // screen's top), on the first one the model's. A top inset, once told, gives a translucent icon its strip back.
+  // screen's top), on the first one the model's (measured in the Simulator); a top inset, once told, means there is no
+  // strip. A model not listed: 55% of the screen above the window's bottom edge, right once the height is.
   try { if (navigator.standalone && screen.width < 500) {
     var S = screen.height, bar = null;
     try { bar = localStorage.getItem('kb-bar'); } catch (e) {}
-    if (bar === null) bar = { 667: 20, 736: 20, 812: 50, 844: 47, 852: 59, 874: 62, 896: devicePixelRatio > 2 ? 44 : 48, 912: 68, 926: 47, 932: 59, 956: 62 }[S] || 0;
-    document.documentElement.style.setProperty('--kb-em', 'calc(min(100%, ' + (S - bar) + 'px + var(--win-short)) - ' + S * .55 + 'px)');
+    if (bar === null) bar = { 667: 20, 736: 20, 812: 50, 844: 47, 852: 59, 874: 62, 896: devicePixelRatio > 2 ? 44 : 48, 912: 68, 926: 47, 932: 59, 956: 62 }[S];
+    document.documentElement.style.setProperty('--kb-em', bar === undefined ? 'calc(100% - ' + S * .55 + 'px)'
+      : 'calc(' + S * .45 + 'px - max(0px, ' + bar + 'px - var(--win-short)))');
     setTimeout(function () {
       var b = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--win-short')) > 0 ? 0 : S - innerHeight;
       if (innerWidth < innerHeight && b >= 0 && b < 80) try { localStorage.setItem('kb-bar', b); } catch (e) {}

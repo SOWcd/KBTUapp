@@ -31,6 +31,11 @@ for (const icon of [
   await page.goto(qa.url, { waitUntil: 'commit' });
   const frames = () => page.evaluate(() => (window as unknown as { seen: number[][] }).seen);
   await expect.poll(async () => (await frames()).length, { message: 'frames before the strip is taken off' }).toBeGreaterThan(2);
+  if (icon.inset) { // for a moment iOS says "short, no inset" here too
+    const n = (await frames()).length;
+    await page.setViewportSize({ width: W, height: SCREEN - icon.inset });
+    await expect.poll(async () => (await frames()).length).toBeGreaterThan(n + 2);
+  }
   await page.setViewportSize({ width: W, height: icon.height });
   if (icon.inset) await page.addStyleTag({ content: `:root[data-ios-app]{--win-short:${icon.inset}px}` });
   const before = (await frames()).length;
