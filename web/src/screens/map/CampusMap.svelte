@@ -188,7 +188,7 @@
     { label: t('map.darkMap'), icon: Moon, toggle: true, checked: look === 'dark', instant: true, onselect: flip },
     { label: t('map.freeNow'), icon: Armchair, toggle: true, checked: canFree && rooms.enabled, disabled: !canFree, onselect: rooms.toggle },
     ...VERS.map((v) => ({ label: t(`map.ver.${v}`), icon: { kbtu: MapIcon, main: Layers, old: History }[v],
-      detail: t({ kbtu: 'map.versionCurrent', main: 'map.versionOriginal', old: 'map.versionArchive' }[v]),
+      detail: t(({ kbtu: 'map.versionCurrent', main: 'map.versionOriginal', old: 'map.versionArchive' } as const)[v]),
       preview: { src: overview(look === 'dark', 1, v), invert: look === 'dark' && v !== 'kbtu' },
       checked: ver === v, disabled: ![cur, ...routeFloors].every((f) => HAS[v].includes(f)), onselect: () => void switchTo(v) })),
   ], { align: 'end', look: 'tiles', choices: { title: t('map.versionsTitle'), note: t('map.versionsNote'), switchesLabel: t('map.display') } }));

@@ -4,6 +4,7 @@
   import type { MenuChoices, MenuItem } from './menu';
 
   let { items, title, note, switchesLabel, onpick }: MenuChoices & { items: MenuItem[]; onpick: (item: MenuItem) => void } = $props();
+  const uid = $props.id();
   const versions = $derived(items.filter((item) => !item.toggle));
   const switches = $derived(items.filter((item) => item.toggle));
 </script>
@@ -11,11 +12,11 @@
 <div class="choices-content">
   <div class="heading"><h3>{title}</h3><p>{note}</p></div>
   <div role="group" aria-label={title}>
-    {#each versions as item (item.label)}
-      <button class="choice" class:on={item.checked} role="menuitemradio" aria-label={item.label} aria-description={item.detail} aria-checked={item.checked}
+    {#each versions as item, i (item.label)}
+      <button class="choice" class:on={item.checked} role="menuitemradio" aria-label={item.label} aria-describedby={item.detail ? `${uid}-${i}` : undefined} aria-checked={item.checked}
         disabled={item.disabled} onclick={() => onpick(item)}>
         {#if item.preview}<span class="preview" aria-hidden="true"><img src={item.preview.src} class:inverted={item.preview.invert} alt="" loading="lazy" decoding="async" width="64" height="64" /></span>{/if}
-        <span class="words"><span class="lb">{item.label}</span>{#if item.detail}<span class="detail">{item.detail}</span>{/if}</span>
+        <span class="words"><span class="lb">{item.label}</span>{#if item.detail}<span class="detail" id="{uid}-{i}">{item.detail}</span>{/if}</span>
         <span class="mark" aria-hidden="true">{#if item.checked}<Check size={16} strokeWidth={2.4} />{/if}</span>
       </button>
     {/each}
