@@ -71,14 +71,20 @@ def test_the_teams_signed_words_are_not_an_answer_yet(world):
     for pid in (10, 20, 30):
         post(con, users[0], pid, now - 100, anon=1)
     post(con, users[2], 40, now, comments=1)
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:10', '110'), ('fchcopy:20', '120'), ('fchcopy:30', '130')")
     said(1, 10, users[1])
     said(2, 20, users[1], anon=1, nick_a=1, nick_n=1)  # the founder's mask counts as anyone's: the order must not tell on it
     assert ids(page(c, 3)) == [30, 10, 40, 20]
-    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:30', '130'), ('fchcopy:10', '110')")
     logic.fchannel.commented(con, 130, 230, 2)  # the founder in Telegram
     assert ids(page(c, 3)) == [30, 10, 40, 20]
     logic.fchannel.commented(con, 110, 210, 3)  # a student after the founder
     said(3, 30, users[2])
+    assert ids(page(c, 3)) == [40, 30, 20, 10]
+    # republished: a new copy, the count from 0; the founder's words under the old copy do not hide a student's answer
+    con.execute("UPDATE meta SET value = '1000' WHERE key = 'fchcopy:10'")
+    con.execute("UPDATE fchan_posts SET comments = 0 WHERE id = 10")
+    assert ids(page(c, 3)) == [10, 40, 30, 20]
+    logic.fchannel.commented(con, 1000, 1001, 3)
     assert ids(page(c, 3)) == [40, 30, 20, 10]
 
 
