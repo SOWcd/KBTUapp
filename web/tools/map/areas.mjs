@@ -31,7 +31,7 @@ const inside = (p, x, y) => p.reduce((odd, [ax, ay], i) => {
   return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd;
 }, false);
 
-/** the pieces' union as one outline: filled on the half-unit grid, its edge walked, the stair of strips smoothed */
+/** the pieces' union as one outline: filled on the half-unit grid, its edge walked and read as walls */
 function outline(ps) {
   const xs = ps.flat().map((p) => p[0]), ys = ps.flat().map((p) => p[1]);
   const x0 = Math.floor(Math.min(...xs) * G) - 1, y0 = Math.floor(Math.min(...ys) * G) - 1;
@@ -64,20 +64,45 @@ function outline(ps) {
     if (area > most) { most = area; best = loop; }
   }
   if (best.length < 4) return [];
-  return smooth(best.map(([i, j]) => [(x0 + i) / G, (y0 + j) / G]), 1.5);
+  return walls(best.map(([i, j]) => [(x0 + i) / G, (y0 + j) / G]));
 }
-/** Douglas-Peucker on a closed line: a strip's step under `eps` units is the tracing's noise, not a corner */
-function smooth(loop, eps) {
+/**
+ * The walked edge as walls. The room strips end 2-3 units apart along a wall that is straight, so a stretch of the
+ * edge that stays in a band W units wide is one straight wall through the band's middle; a stretch that leaves the
+ * band is a slanted or round wall, cut where it is `eps` units off its chord. Corners are where two walls meet.
+ * (map.test.ts holds the outcome: an edge is level, upright, or a slanted wall longer than CUT.)
+ */
+export function walls(loop, W = 3.5, eps = 1.5, CUT = 8) {
   const far = (a, b, p) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return l ? Math.abs(dx * (a[1] - p[1]) - dy * (a[0] - p[0])) / l : Math.hypot(p[0] - a[0], p[1] - a[1]); };
+  const span = (pts, k) => { let lo = Infinity, hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return hi - lo; };
+  const mid = (pts, k) => pts.map((p) => p[k]).sort((a, b) => a - b)[pts.length >> 1]; // the grid's points are evenly spaced: the median is by length
+  const wall = (pts, k) => ({ k, c: mid(pts, k), pts });
   const cut = (pts) => {
+    const dx = span(pts, 0), dy = span(pts, 1);
+    if (Math.min(dx, dy) <= W) return [wall(pts, dx < dy ? 0 : 1)];
     let at = 0, most = 0;
     for (let i = 1; i < pts.length - 1; i++) { const d = far(pts[0], pts[pts.length - 1], pts[i]); if (d > most) { most = d; at = i; } }
-    return most > eps ? [...cut(pts.slice(0, at + 1)).slice(0, -1), ...cut(pts.slice(at))] : [pts[0], pts[pts.length - 1]];
+    if (most > eps) return [...cut(pts.slice(0, at + 1)), ...cut(pts.slice(at))];
+    // straight off its chord, yet no slanted wall: a corner the tracing cut (under CUT units), or a wall whose strips drift a unit more
+    return Math.max(dx, dy) <= CUT ? [] : Math.min(dx, dy) <= W + 1 ? [wall(pts, dx < dy ? 0 : 1)] : [{ k: -1, pts }];
   };
   // opened at two far corners, so neither is smoothed away
   const a = loop.reduce((m, p, i) => (p[0] + p[1] < loop[m][0] + loop[m][1] ? i : m), 0);
   const turned = [...loop.slice(a), ...loop.slice(0, a)], b = turned.reduce((m, p, i) => (p[0] + p[1] > turned[m][0] + turned[m][1] ? i : m), 0);
-  return [...cut(turned.slice(0, b + 1)).slice(0, -1), ...cut([...turned.slice(b), turned[0]]).slice(0, -1)];
+  const segs = [...cut(turned.slice(0, b + 1)), ...cut([...turned.slice(b), turned[0]])];
+  // one wall cut in two (a strip's end stood out at the cut) is one wall again; a real step in a wall stays
+  for (let i = 0; segs.length > 1 && i < segs.length;) {
+    const s = segs[i], j = (i + 1) % segs.length, t = segs[j];
+    if (s.k >= 0 && s.k === t.k && Math.abs(s.c - t.c) < W / 2 && span([...s.pts, ...t.pts], s.k) <= 2 * W) { segs[i] = wall([...s.pts, ...t.pts], s.k); segs.splice(j, 1); if (j < i) i--; } else i++;
+  }
+  const out = [], on = (p, s) => (s.k === 0 ? [s.c, p[1]] : [p[0], s.c]);
+  segs.forEach((s, i) => {
+    const t = segs[(i + 1) % segs.length], p = t.pts[0];
+    if (s.k < 0) out.push(t.k < 0 ? p : on(p, t));
+    else if (t.k < 0 || t.k === s.k) { out.push(on(p, s)); if (t.k === s.k) out.push(on(p, t)); }
+    else out.push(s.k === 0 ? [s.c, t.c] : [t.c, s.c]);
+  });
+  return out.filter((p, i) => { const q = out[(i + 1) % out.length]; return p[0] !== q[0] || p[1] !== q[1]; });
 }
 
 /** One floor's rooms: geo is its floor file (the basement's rooms are 1 to 99) */

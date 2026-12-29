@@ -5,6 +5,7 @@
   // requests still waiting. Adding is the AddFriend
   // sheet: a one-time QR or link (friends at once) or a request by @username. Guests get the sign-in card. The data is
   // already there (loaded with the app, kept for the next launch); coming into view only refreshes it quietly.
+  import FriendContactQuestion from './FriendContactQuestion.svelte';
   import X from '@lucide/svelte/icons/x';
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import QrCode from '@lucide/svelte/icons/qr-code';
@@ -199,6 +200,9 @@
       <Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>
     </section>
   {:else if f}
+    {#each f.contactRequests ?? [] as request (request.id)}
+      <FriendContactQuestion id={request.id} asker={request.person.id} name={request.person.name} />
+    {/each}
     <SearchField bind:value={q} placeholder={t('fr.search')} />
     {#if hit}
       <!-- my friends by name; whoever isn't among them is one tap from the lookup by @username -->

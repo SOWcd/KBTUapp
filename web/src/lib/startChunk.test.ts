@@ -69,9 +69,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did.
  *  +200 for the launch without a seam (159,619): the splash's wait for a whole first screen (lib/boot.ts firstScreen) and the
  *  hero's set kept in view (listHero), both the start's own.
- *  +50 for clubs' videos in the Feed (159,708, +32 measured): the Feed is lazy, but Rollup splits the modules it now shares
- *  with News differently, and the start's import map names them. */
-const MAX_START_GZIP = 159_750;
+ *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
+ *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B. */
+const MAX_START_GZIP = 159_800;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

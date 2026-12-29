@@ -241,6 +241,11 @@ describe('the map frame', () => {
     expect(inArea(hall, u + 0.2, v)).toBe(false);
     expect(areasOf(0, '1')).toHaveLength(1); // the basement's rooms are drawn apart too
     expect(areasOf(0, '38')).toHaveLength(2); // two rooms under one number: both lit
+    // a straight wall is drawn straight: no edge leans, but for the two rooms at the round hall, whose walls do
+    const lean: string[] = [];
+    for (const [f, rooms] of Object.entries(made as Record<string, Record<string, number[][]>>)) for (const [r, lines] of Object.entries(rooms)) for (const l of lines)
+      for (let i = 0; i < l.length; i += 2) if (l[i] !== l[(i + 2) % l.length] && l[i + 1] !== l[(i + 3) % l.length]) lean.push(`${f}/${r}`);
+    expect([...new Set(lean)]).toEqual(['3/349a', '3/349b']);
   });
   it('room numbers are labels: found by the room, sized to it, halls first', async () => {
     const { roomAt, labelsOf, shutOf, STEPS, NUM_TIER } = await import('./mapgl');

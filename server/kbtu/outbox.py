@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import bday, birthdays, chess, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
+from .logic import bday, birthdays, chess, friend_contact, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
 from .logic.core import day_start, night
 from .outbox_render import render as _render
 
@@ -37,7 +37,7 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
-QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_new", "friend_request", "friend_invite",
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_contact_ask", "friend_contact_yes", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
@@ -343,6 +343,9 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if m["kind"] in ("birthday", "bday_card") and (birthdays if m["kind"] == "birthday" else bday).render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
+                if m["kind"] in friend_contact.NOTICES and not friend_contact.notice_allowed(con, m):
+                    _mark(con, m, False, "gone")
+                    return None
                 if m["kind"] in chess.GAME_NOTICES:
                     if not one(con, "SELECT 1 FROM bot_outbox WHERE id = ? AND sent_at IS NULL AND error IS NULL", m["id"]):
                         return None
@@ -455,6 +458,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
+        (lambda: friend_contact.notice_allowed(con, m, app=True)) if kind in friend_contact.NOTICES else
         (lambda: newcomer_notices.render(con, m) == msg) if newcomer else
         (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
         (0 if _preview(m) else day_start(now()) + 18 * 3600) if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)
@@ -464,7 +468,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     if newcomer and pushed in ("down", "maybe"):
         await _marked(lock, _mark, con, m, False, "lost")
         return  # one attempt; an uncertain push never becomes a second notice through Telegram
-    if pushed == "maybe" and news:  # the phone may show it already: never a second one from the bot
+    if pushed == "maybe" and (news or kind in friend_contact.NOTICES):  # an uncertain push must not duplicate the notice in Telegram
         await _marked(lock, _mark, con, m, False, "lost")
         return
     if to_app:
@@ -511,7 +515,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday", "bday_card") or news or newcomer or kind.startswith("tgc_")
+    at_most_once = kind in (*friend_contact.NOTICES, "contact_ask", "birthday", "bday_card") or news or newcomer or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
