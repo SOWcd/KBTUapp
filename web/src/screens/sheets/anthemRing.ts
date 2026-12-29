@@ -1,4 +1,5 @@
-// The anthem's ring: 24,000 grains of light in a folded ribbon of threads round the emblem, drawn by hand in WebGL. It
+// The anthem's ring: thirty threads of light (24,000 grains) wound into a folded ribbon round the emblem, as the fine
+// lines engraved on a medal or a banknote, drawn by hand in WebGL. It
 // has a time of its own, which never jumps: it runs with the song while it plays, slower while it waits, and eases to a
 // stop when left alone (AnthemSheet.svelte); the song gives it its folds (a chorus) and its beat (a word). It comes out
 // of nothing by its own clock, from its first frame, whenever that is: so it never lands on the screen at once. At the
@@ -7,7 +8,7 @@
 // (see-through canvas). Loaded only with the anthem's sheet.
 import { ANTHEM, SUNG } from '../../lib/i18n/anthem';
 
-const N = 24000, STRANDS = 72, ROUND = 300; // the last tenth is loose dust
+const N = 24000, STRANDS = 30, ROUND = 720; // the last tenth is loose dust
 const VERTEX = `
 precision highp float;
 attribute vec4 seed;
@@ -115,10 +116,12 @@ export function buildRing(canvas: HTMLCanvasElement): { done: () => boolean; mak
       // the grains lie in the buffer out of order (a stride with no common divisor with N): any first part of it is the
       // whole ring, only thinner
       const at = 4 * ((i * 7919) % N);
-      // threads, not a lattice: a grain lies anywhere along its thread and half a thread across (an even grid of them
-      // made moire, the look of a generated picture)
-      data[at] = Math.PI * 2 * random();
-      data[at + 1] = i < STRANDS * ROUND ? (Math.floor(i / ROUND) + 0.5 * random()) / STRANDS : 1 + random();
+      // lines, not a lattice and not sand: a grain lies right on its thread, a step from the one before it and never
+      // quite even (an even grid of grains made moire, grains strewn across the threads a cloud of dust: both the look
+      // of a generated picture)
+      const thread = i < STRANDS * ROUND;
+      data[at] = Math.PI * 2 * (thread ? ((i % ROUND) + random()) / ROUND : random());
+      data[at + 1] = thread ? Math.floor(i / ROUND) / STRANDS : 1 + random();
       data[at + 2] = random(); data[at + 3] = random();
     }
     g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());

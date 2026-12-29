@@ -318,7 +318,8 @@
     --edge: linear-gradient(transparent, black 28px, black calc(100% - var(--foot-h, 0px) - 56px), transparent calc(100% - var(--foot-h, 0px)));
     -webkit-mask-image: var(--edge); mask-image: var(--edge); }
   /* the light behind the whole page (it doesn't scroll: the sheet's transform holds the fixed layer): two soft white
-     lights drifting, no colour of their own, the low one growing as the song goes on (--prog); a fine grain over them,
+     lights drifting, no colour of their own: one behind the ring, its glow, which the ring's threads come out of as the
+     sheet opens; the low one growing as the song goes on (--prog); a fine grain over them,
      as on a print (it also keeps the gradients from banding on black). Soft by their own gradients (a blur filter cost
      a frame in three: measured), only moved by transforms and faded by opacity, both the compositor's; there from the
      sheet's first frame, as its own paint; lowfx and reduced motion: still. Under the words: the footer gives up its
@@ -327,8 +328,9 @@
   div.aura { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; } /* (div: over the footer's own rule for its children) */
   .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.15; will-change: transform;
     background: radial-gradient(closest-side, white, transparent); animation: drift 26s ease-in-out infinite alternate; }
-  .aura i:nth-child(1) { left: -50%; top: -24%; }
+  .aura i:nth-child(1) { left: 50%; top: calc(14px + var(--stage) / 2); margin: max(-65vw, -360px) 0 0 max(-65vw, -360px); animation-name: sway; }
   .aura i:nth-child(2) { right: -55%; bottom: -40%; opacity: calc(0.05 + 0.13 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
+  @keyframes sway { 33% { transform: translate(7vw, 3vh) scale(1.12); } 66% { transform: translate(-8vw, 5vh) scale(0.94); } 100% { transform: translate(3vw, -2vh) scale(1.06); } }
   .aura::after { content: ''; position: absolute; inset: 0; opacity: 0.07;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
   @keyframes drift { 33% { transform: translate(18vw, 10vh) scale(1.15); } 66% { transform: translate(-8vw, 22vh) scale(0.9); } 100% { transform: translate(10vw, -6vh) scale(1.05); } }

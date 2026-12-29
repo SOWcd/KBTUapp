@@ -93,7 +93,8 @@ test('reel: the opening, the wait, a verse, a chorus, the award won, then owned'
   for (let s = 194; s < LENGTH; s += 2) await until(s, `tail-${s}s`);
   await until(LENGTH - 0.4, 'tail-last');
   await after(900, 'won'); await after(1500, 'won-2s'); await after(2500, 'won-4s');
-  if ((await page.getByRole('dialog').count()) > 1) await p.back.press(); // the award's own moment, over the sheet
+  // the award's own moment, over the sheet: Back until the sheet's play can be pressed again
+  for (let i = 0; i < 3 && !(await play.click({ trial: true, timeout: 1500 }).then(() => true, () => false)); i++) { await p.back.press(); await page.waitForTimeout(900); }
   await after(1500, 'won-after');
   // again, the award mine now: from just before the last line
   await play.click();
