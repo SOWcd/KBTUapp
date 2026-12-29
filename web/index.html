@@ -48,9 +48,20 @@
   // added: the owner's dark launch, Nov 25, the emblem 32 px under the picture's), so the window's 45% is never trusted.
   // In every theme the emblem stands where the picture has it: 55% of the screen above the window's bottom edge, which is
   // the screen's, whether the window is the whole screen (then this is 45% of it) or not. The CSS works it out from the
-  // window's height at layout, never this script: this early innerHeight can still be the whole screen's.
+  // window's height at layout. But a cold start's first layouts are told the whole screen and no insets, whichever the
+  // icon, while the window already stands under the strip; the strip is taken off 0.2-1.2 s later (iOS 26.5, measured:
+  // 874 then 812, 667 then 647), and the mark stood that much too low until then. So the height is capped by the strip
+  // known beforehand: the last launch's (kb-bar; 0 for an old black-translucent icon, whose window starts at the
+  // screen's top), on the first one the model's. A top inset, once told, gives a translucent icon its strip back.
   try { if (navigator.standalone && screen.width < 500) {
-    document.documentElement.style.setProperty('--kb-em', 'calc(100% - ' + screen.height * .55 + 'px)');
+    var S = screen.height, bar = null;
+    try { bar = localStorage.getItem('kb-bar'); } catch (e) {}
+    if (bar === null) bar = { 667: 20, 736: 20, 812: 50, 844: 47, 852: 59, 874: 62, 896: devicePixelRatio > 2 ? 44 : 48, 912: 68, 926: 47, 932: 59, 956: 62 }[S] || 0;
+    document.documentElement.style.setProperty('--kb-em', 'calc(min(100%, ' + (S - bar) + 'px + var(--win-short)) - ' + S * .55 + 'px)');
+    setTimeout(function () {
+      var b = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--win-short')) > 0 ? 0 : S - innerHeight;
+      if (innerWidth < innerHeight && b >= 0 && b < 80) try { localStorage.setItem('kb-bar', b); } catch (e) {}
+    }, 3000);
     // the ceiling, the screen itself (html and #boot below): an icon added while the page asked for black-translucent
     // keeps that style for good, and iOS 26 and 27 then lay the window out a status bar short of the screen
     document.documentElement.dataset.iosApp = '';
@@ -139,8 +150,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-off{from,25%{opacity:1}}
-@keyframes kb-late{0%,50%{opacity:0}}
+@keyframes kb-off{from,57%{opacity:1}}
+@keyframes kb-late{0%,64%{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
    column dims and clears a beat after its neighbour, ~0.5 s of the 3.9 s round */
@@ -151,18 +162,19 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
 /* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
    the same mark in the same place) lies over the boot screen and fades out evenly in 0.3 s, by opacity alone, and only then do
-   the legend and the arcs come up. It stands for 0.1 s first: the clock starts before the heavy first frame is on the
-   screen, and the fade lost its beginning. It runs from the page's first style on, with no delay (the waits are inside the
+   the legend and the arcs come up. It stands for 0.4 s first: on a cold start iOS shows the page 0.2-0.4 s after its first
+   style (measured in films), and what of the fade had run by then was lost. An app ready sooner does not wait for it: the
+   handover (.o) then clears the picture straight into the app. It runs from the page's first style on, with no delay (the waits are inside the
    keyframes), and must stay so: WebKit needs the main thread to give an animation to the compositor, and one that a delay,
    a pause or a script let start while the bundle held that thread came as one step of the whole screen (launch-fade.spec.ts).
    The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
    under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
    With less motion the app's ground is there at once. */
 #boot .was{display:none}
-[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .4s linear}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .7s linear}
 [data-from=light] #boot .was{color:#0B1433;background:linear-gradient(#F2F2F7,#F2F2F7)}
-[data-from] #boot u{animation:kb-late .8s linear}
-[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late .8s linear}
+[data-from] #boot u{animation:kb-late 1.1s linear}
+[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late 1.1s linear}
 @media (prefers-reduced-motion:reduce){#boot .was,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
