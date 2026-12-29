@@ -325,7 +325,7 @@ GUESTS_OK = frozenset({"cybersportkbtu"})
 
 
 TEAM_SEATS = """SELECT e.* FROM registrations r JOIN events e ON e.id = r.event_id WHERE r.user_id = ? AND e.org_id = ?
-    AND e.status = 'published' AND e.visibility = 'public' AND e.team_max IS NULL AND e.starts_at > ? AND e.guest_list = 0
+    AND e.status = 'published' AND e.visibility = 'public' AND e.team_max IS NULL AND e.online IS NULL AND e.starts_at > ? AND e.guest_list = 0
     AND (SELECT slug FROM orgs WHERE id = e.org_id) NOT IN ({}) AND r.checked_in_at IS NULL
     AND (r.status = 'waitlist' OR r.status IN ('going', 'hold') AND e.price IS NULL)
     AND NOT EXISTS (SELECT 1 FROM team_asks a WHERE a.event_id = e.id AND a.user_id = r.user_id AND a.status = 'yes')
