@@ -59,7 +59,7 @@ for (const [i, name] of ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'].entries())
       await page.goto(qa.url, { waitUntil: 'commit' });
       await page.locator('#boot .mk').first().waitFor();
       expect(await page.evaluate(() => document.documentElement.className.match(/kb-(arcs|orbits|dial)/)?.[0] ?? 'planet')).toBe(name);
-      await expect(page.locator('#boot u').first()).toBeVisible({ visible: name !== 'kb-dial' });
+      await expect(page.locator('#boot u').first()).toBeVisible();
       await expect(page.locator('#boot .dl').first()).toBeVisible({ visible: name === 'kb-dial' });
       if (reducedMotion === 'reduce') expect(await page.locator('#boot s').evaluate((s) => s.getAnimations({ subtree: true }).length)).toBe(0);
     }
