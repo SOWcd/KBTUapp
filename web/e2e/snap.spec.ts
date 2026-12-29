@@ -699,13 +699,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('set.schedule')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }

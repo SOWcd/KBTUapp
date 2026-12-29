@@ -26,14 +26,13 @@
   import { loadSkipped } from './lib/state/skips';
   import { opened } from './lib/greet';
   import { ahead, lean } from './lib/lean';
-  import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
   import { backButton, haptic, inTelegram, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
-  import { dayNo, nowTs } from './lib/time';
+  import { nowTs } from './lib/time';
   import { weekNow } from './lib/classes';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -220,7 +219,6 @@
 
   // ---- greeting ----
   opened(nowTs()); // every launch counts for "welcome back", a deep link's too
-  idle(() => visit(dayNo(nowTs()))); // and for the one-time help ask (lib/helpus: this phone's days, kept on it), after the first paint
 
   const { visibility, online } = keepLaunchCopy(() => booted);
   let ratingOwner = $state<string | null>(null);
@@ -345,7 +343,7 @@
     void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
     void account.then(() => setTimeout(() => (unsure = false))); // past the frame that drew the answer: a gate asked later rises
     void account.then(() => {
-      // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
+      // Made together: its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
       // (after the Afisha's answer, in an idle moment: never beside the first screen's request)
       const settled = afishaIn.then(() => new Promise<void>((r) => idle(r)));
