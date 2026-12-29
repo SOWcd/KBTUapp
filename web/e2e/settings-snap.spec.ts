@@ -105,3 +105,33 @@ for (const [width, height] of WIDTHS) test.describe(`${width}: Settings' pages`,
     await page.clock.fastForward(2000);
   });
 });
+
+// Support as it stands on the web: a number to transfer to (a made-up one), the banks, a medal of the second level
+test("Support with a bank number and a medal, to look at", async ({ open }, info) => {
+  const p = await open('Ali', { path: '/' }), page = p.page, theme = info.project.metadata.theme as string;
+  const more = (path: string, extra: object) => page.route((u) => u.pathname === path, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...await r.json(), ...extra } });
+  });
+  await more('/api/me', { donate: '+77000000000' });
+  await more('/api/donate', { total: 7500, tier: 2 });
+  await page.reload();
+  await settled(p);
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: s('me.settings'), exact: true }).click();
+  await page.clock.fastForward(5000);
+  await page.getByRole('button', { name: s('set.donate') }).click();
+  const pane = page.getByRole('region', { name: s('cap.support'), exact: true }).last();
+  await expect(pane.getByText('+7 (700) 000 00 00')).toBeVisible();
+  for (const [width, height] of WIDTHS) {
+    await page.setViewportSize({ width, height });
+    await page.clock.fastForward(1500);
+    for (const end of [false, true]) {
+      await pane.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0; }, end);
+      await page.clock.fastForward(300);
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/settings/${width}-support-bank${end ? '-2' : ''}-${theme}.png`, animations: 'disabled' });
+    }
+    await p.look(`${width} support with a bank`);
+  }
+});
