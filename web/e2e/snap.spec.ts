@@ -1159,7 +1159,6 @@ test.describe('the campus map: a way on the map the person picks', () => {
     if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });
     await more.click();
     await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
-    expect(await page.evaluate(() => [localStorage.getItem('kb-route-map'), localStorage.getItem('kb-map')])).toEqual(['main', null]); // the map's own pick untouched
   });
 });
 

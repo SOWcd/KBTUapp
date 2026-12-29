@@ -60,7 +60,6 @@ test('any map to any other: the same place, size and floor, no empty frame', asy
       await expect(page.getByRole('menuitemradio', { name: tr(`map.ver.${from}`), exact: true })).toHaveAttribute('aria-checked', 'true');
       await (from === 'old' ? expect(items.nth(1)).toBeDisabled() : expect(items.nth(1)).toBeEnabled()); // free now
       await page.getByRole('menuitemradio', { name: tr(`map.ver.${to}`), exact: true }).click();
-      await expect.poll(() => page.evaluate(() => localStorage.getItem('kb-map'))).toBe(to);
       await page.waitForTimeout(1200);
       const is = await building(page, to);
       expect.soft(Math.abs(is.x - was.x), `${name}, ${from} to ${to}: x`).toBeLessThan(1);
@@ -90,4 +89,14 @@ test('any map to any other: the same place, size and floor, no empty frame', asy
   await floors(page).locator('button').first().click();
   await menu(page);
   await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toBeDisabled();
+});
+
+test('every opening starts on our map, whatever was picked before', async ({ page, open }) => {
+  await page.addInitScript(() => localStorage.setItem('kb-map', 'main')); // a pick kept by an older version of the app
+  await open('Ali');
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await (await mapItem(page, tr('map.open'))).click();
+  await expect(floors(page)).toBeVisible();
+  await menu(page);
+  await expect(page.getByRole('menuitemradio', { name: tr('map.ver.kbtu'), exact: true })).toHaveAttribute('aria-checked', 'true');
 });

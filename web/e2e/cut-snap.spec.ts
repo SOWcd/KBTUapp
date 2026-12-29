@@ -85,7 +85,6 @@ test("the map's menu and keypad at large text: names and the hint whole", async 
 });
 
 test('the way over the 2023 map: its missing basement is dimmed there too', async ({ page, open }, info) => {
-  await page.addInitScript(() => localStorage.setItem('kb-route-map', 'old')); // the map this phone picked for its ways (CampusMap KEEP_WAY)
   const p = await settled(await open('Ali'));
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
@@ -99,6 +98,9 @@ test('the way over the 2023 map: its missing basement is dimmed there too', asyn
   await type('305');
   await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
   await page.locator('button.row.best').click();
+  await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true }).click();
+  await expect(page.locator('.panel.paper')).toBeVisible();
   const rail = page.locator('.card .rail');
   await expect(rail).toBeVisible();
   await take(page, info, 'map-way');
