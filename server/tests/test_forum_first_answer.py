@@ -57,6 +57,37 @@ def test_lift_is_public_newest_first_and_ends_at_first_comment(world):
     assert ids(page(c)) == [30, 20, 10]
 
 
+def test_the_teams_signed_words_are_not_an_answer_yet(world):
+    c, con, users, clock = world
+    now = clock[0]
+    con.execute("UPDATE users SET is_founder = 1, role = 'admin' WHERE id = ?", (users[1],))
+
+    def said(rid, pid, uid, **signed):  # a comment from the app that is out in the channel
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, ?, 'words', 'live', ?, ?)", (rid, pid, 900 + rid, now))
+        fields = dict(reply_id=rid, user_id=uid) | signed
+        con.execute(f"INSERT INTO fchan_signed ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})", tuple(fields.values()))
+        con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (pid,))
+
+    for pid in (10, 20, 30):
+        post(con, users[0], pid, now - 100, anon=1)
+    post(con, users[2], 40, now, comments=1)
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:10', '110'), ('fchcopy:20', '120'), ('fchcopy:30', '130')")
+    said(1, 10, users[1])
+    said(2, 20, users[1], anon=1, nick_a=1, nick_n=1)  # the founder's mask counts as anyone's: the order must not tell on it
+    assert ids(page(c, 3)) == [30, 10, 40, 20]
+    logic.fchannel.commented(con, 130, 230, 2)  # the founder in Telegram
+    assert ids(page(c, 3)) == [30, 10, 40, 20]
+    logic.fchannel.commented(con, 110, 210, 3)  # a student after the founder
+    said(3, 30, users[2])
+    assert ids(page(c, 3)) == [40, 30, 20, 10]
+    # republished: a new copy, the count from 0; the founder's words under the old copy do not hide a student's answer
+    con.execute("UPDATE meta SET value = '1000' WHERE key = 'fchcopy:10'")
+    con.execute("UPDATE fchan_posts SET comments = 0 WHERE id = 10")
+    assert ids(page(c, 3)) == [10, 40, 30, 20]
+    logic.fchannel.commented(con, 1000, 1001, 3)
+    assert ids(page(c, 3)) == [40, 30, 20, 10]
+
+
 def test_lift_ends_at_exactly_24_hours_from_publication(world):
     c, con, users, clock = world
     now = clock[0]
