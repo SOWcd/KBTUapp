@@ -43,7 +43,7 @@
   .choice:active { transform: none; background: var(--fill); }
   .choice:disabled, .option.off { opacity: .45; }
   .choice:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-  .preview { flex: none; width: 64px; height: 64px; overflow: hidden; border-radius: var(--r-xs); background: var(--surface-2); }
+  .preview { flex: none; width: 64px; height: 64px; overflow: hidden; border-radius: var(--r-xs); background: var(--surface-2); border: .5px solid var(--separator); }
   .preview img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); }
   .preview img.inverted { filter: invert(1) brightness(.95) hue-rotate(180deg); }
   .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }

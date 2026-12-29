@@ -774,7 +774,7 @@ const ru = {
   'pad.arrived': "Ты на месте",
   'pad.a': "А",
   'pad.b': "Б",
-  'map.freeNow': "Свободные",
+  'map.freeNow': "Свободные аудитории",
   'map.freeHint': "Зелёные свободны сейчас — по расписанию, аудиторию могут занять",
   'map.freeUntil': "Свободна до {time}",
   'map.freeEvening': "Свободна до вечера",
@@ -798,7 +798,7 @@ const ru = {
   'map.versionsNote': "Один кампус. На превью — первый этаж.",
   'map.display': "Отображение",
   'map.darkMap': "Тёмная карта",
-  'map.versionCurrent': "Обновляемая",
+  'map.versionCurrent': "Актуальная",
   'map.versionOriginal': "Исходные планы",
   'map.versionArchive': "Архив · не обновляется",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)

@@ -773,7 +773,7 @@ const kk: Dict = {
   'pad.arrived': "Келдің",
   'pad.a': "А",
   'pad.b': "Б",
-  'map.freeNow': "Бос",
+  'map.freeNow': "Бос аудиториялар",
   'map.freeHint': "Жасылдары қазір бос — кесте бойынша, аудиторияны біреу алып қоюы мүмкін",
   'map.freeUntil': "{time} дейін бос",
   'map.freeEvening': "Кешке дейін бос",

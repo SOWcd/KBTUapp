@@ -173,7 +173,7 @@ export function labelsOf(floor: number, dark: boolean, word: (key: string) => st
   return [...names, ...(drawn.rows[floor] ?? []).flatMap((r, i): Label[] => {
     if (r[7] === 3) return []; // an area's name printed on the plan: the zones name their blocks now
     const room = isRoom(r, floor), street = r[4] >= 30 || r[12] > 0.2, small = !room && !street && (r[4] < 9 || /^(level0|staff)$/.test(r[3]));
-    const landmark = !drawn.paper && /^(amph|yard|garden|entrance|exitKazybek)$/.test(r[3]);
+    const landmark = !drawn.paper && !r[5] && /^(amph|yard|garden|entrance)$/.test(r[3]); // a turned one stands at the screen's edge, cut in the opening view
     const [s, t] = sized(r[3] ? word(r[3]) : r[2].replace(/ street$/i, ''), bx[i], r[4], r[6] === 1, r[12]); // a street is its name alone, as the kmap.st* words are
     const mine = room && roomName(r) === sought;
     if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];

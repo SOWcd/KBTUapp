@@ -772,7 +772,7 @@ const en: Dict = {
   'pad.arrived': "You're there",
   'pad.a': "A",
   'pad.b': "B",
-  'map.freeNow': "Free now",
+  'map.freeNow': "Free rooms",
   'map.freeHint': "Green rooms are free now, by the timetable: someone may still be there",
   'map.freeUntil': "Free until {time}",
   'map.freeEvening': "Free until the evening",
