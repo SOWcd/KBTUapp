@@ -2,8 +2,9 @@
   // A page pushed over another, the phone's own way (Settings' rows, like Apple's; a sheet from below reads
   // as cheap there): it slides in from the right while the page under it (a tab, a sheet, another pane) drifts left;
   // Telegram's Back or a swipe from the left edge takes it away the same road (no "‹ Back" of our own:
-  // Telegram's is the only Back button). Its large title fits its line
-  // (34 down to 24); the capsule shows the live status or nothing until that title scrolls away, then the title.
+  // Telegram's is the only Back button). The capsule names the screen, once: a large title of
+  // its own stands in the page only when it says more than the capsule does (a person's or a club's name; it fits its
+  // line, 34 down to 24).
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
   import { takeIris, takeRise, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
@@ -25,6 +26,7 @@
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
   let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; glow?: boolean; children: Snippet } = $props();
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
+  const headed = $derived(!bare && title !== capsuleTitle);
 
   let el: HTMLDivElement;
   let gone = false, dx = 0, x0: number | null = null, lift: Animation | undefined;
@@ -81,7 +83,7 @@
   }
 
   onMount(() => {
-    overlay.quiet = true; // its own title is in view at first
+    overlay.quiet = bare || headed; // its own title is in view at first
     chrome = hideChrome(false, true);
     if (card && !iris && !calm()) seed = tapped(el, card);
     const opening = seed && grow(seed, ease);
@@ -137,7 +139,7 @@
 <div class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
   onscroll={() => { if (scrolled !== el.scrollTop > 2) scrolled = !scrolled; }}>
   <div class="edge" aria-hidden="true"></div>
-  {#if !bare}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{/if}
+  {#if headed}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{:else if !bare}<div class="lead"></div>{/if}
   {@render children()}
   <div class="tail"></div>
 </div>
@@ -169,5 +171,6 @@
                 radial-gradient(110vw 55vh at 105% 110vh, var(--tint-b), transparent 70%), var(--bg); }
   :global(.theme-light) .glow, :global(.theme-light) .glow .edge { --tint-b: rgba(120, 120, 128, 0.06); --g: 242, 242, 247; }
   .ttl { margin: 8px 4px 18px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
+  .lead { height: var(--s-2); }
   .tail { height: calc(var(--safe-bottom) + 40px); }
 </style>
