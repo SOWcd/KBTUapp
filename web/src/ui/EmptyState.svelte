@@ -4,8 +4,8 @@
   //            title (else text), action { label, onclick }
   //   inline   the same grey line inside a Group or a list ("no new applications", "a free day"): inline + text
   //   error    onretry given: why it failed (or your title) and "Try again"
-  // shortcut: icon, tone and a title's second line (text) are still accepted and not drawn, so 36 callers need no edit;
-  // drop them from a screen's call when that screen is redone, then from Props.
+  // Pass either title or text: essential instructions belong in that one line.
+  // shortcut: icon and tone are still accepted and not drawn; drop them as callers are redone, then from Props.
   import type { Component } from 'svelte';
   import Button from './Button.svelte';
   import { t } from '../lib/i18n/index.svelte';
