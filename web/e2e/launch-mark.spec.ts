@@ -47,3 +47,20 @@ for (const icon of [
   // and the strip of this launch is there for the next one
   await expect.poll(() => page.evaluate(() => localStorage.getItem('kb-bar')), { timeout: 6000 }).toBe(String(icon.inset ? 0 : icon.top));
 });
+
+// Four launch looks, one at random each time (owner, Nov 24 and Dec 30); each draws its rings, in both the usual and the calm motion.
+for (const [i, name] of ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'].entries())
+  test(`the launch look: ${name}`, async ({ page, qa }, info) => {
+    test.skip(!info.project.name.includes('-375-'), 'one phone size is enough');
+    await page.route(/\.js(\?|$)/, (r) => r.abort()); // the boot screen alone
+    await page.addInitScript((r) => { Math.random = () => r; }, i / 4 + .1);
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(qa.url, { waitUntil: 'commit' });
+      await page.locator('#boot .mk').first().waitFor();
+      expect(await page.evaluate(() => document.documentElement.className.match(/kb-(arcs|orbits|dial)/)?.[0] ?? 'planet')).toBe(name);
+      await expect(page.locator('#boot u').first()).toBeVisible({ visible: name !== 'kb-dial' });
+      await expect(page.locator('#boot .dl').first()).toBeVisible({ visible: name === 'kb-dial' });
+      if (reducedMotion === 'reduce') expect(await page.locator('#boot s').evaluate((s) => s.getAnimations({ subtree: true }).length)).toBe(0);
+    }
+  });
