@@ -1,8 +1,8 @@
 <script lang="ts">
   // The campus map's bottom (CampusMap.svelte): the credit line, and under the thumb one small glass pill in the
   // middle, the search. It opens the keypad, where the way out of the building is too. Nothing else down here: the map
-  // closes by the app's one Back. A solid sheet (the room's card, the keypad, the ways) simply covers it; under a glass
-  // card (a route's step, an end being picked) it fades away (`away`). A new credit melts into the old one's place.
+  // closes by the app's one Back. A solid sheet (the keypad, the ways) simply covers it; under a glass card (the room
+  // found, a route's step, an end being picked) it fades away (`away`). A new credit melts into the old one's place.
   import Search from '@lucide/svelte/icons/search';
   import { t } from '../../lib/i18n/index.svelte';
   import { fade } from 'svelte/transition';
