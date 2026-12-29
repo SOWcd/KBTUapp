@@ -10,7 +10,6 @@ const ru = {
 
   'page.feed': 'Лента',
   'page.clubs': 'Клубы',
-  'list.inRow': 'Подряд',
   'clubs.myClub': 'Мой клуб',
   'feed.back': 'К списку',
   'reg.memos': "Служебки за неделю",

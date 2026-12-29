@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Clubs' stories, and before them one more circle, "More": the Feed, the Gallery and the News in one menu, their one
-  // home (owner, Nov 27 and Dec 10; the map has its own button at the top right, KRI's long press has them all).
+  // Clubs' stories, and before them one more circle, "More": the app's places, the one list of ui/placeList.ts.
   // The semester recap's door is the row's first circle while the recap is open (the app's live sphere in it, in its own
   // chunk): one more thing in the row, never a card of its own above it.
   import { SvelteSet } from 'svelte/reactivity';
@@ -8,25 +7,19 @@
   import { data, loadNews } from '../../lib/state/data.svelte';
   import { overlays, ui } from '../../lib/state/ui.svelte';
   import { recapHeld, recapOpen } from '../../lib/recapOpen';
-  import { sheets, openMapFrom } from '../../lib/state/sheets';
-  import { areaOn, kriCorner } from '../../lib/state/session.svelte';
-  import MapIcon from '@lucide/svelte/icons/map';
+  import { sheets } from '../../lib/state/sheets';
   import { nowTs } from '../../lib/time';
   import { storyGroups, seenEv } from '../../lib/posts';
   import OrgLogo from '../../ui/OrgLogo.svelte';
-  import Play from '@lucide/svelte/icons/play';
-  import Images from '@lucide/svelte/icons/images';
-  import Newspaper from '@lucide/svelte/icons/newspaper';
-  import { menuAction } from '../../ui/menu';
-  import { irisFrom } from '../../lib/state/sheets';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { nameOf } from '../../lib/short'; // a school by its abbreviation, a club in full ("EC" looked like a bug)
 
-  // feed: there are events to show in a row; bar: the Afisha's top row has, with no circles, "More"
+  // bar: the Afisha's top row has, with no circles, "More"
   // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
   // the organisations' circles up there, big), so the circles are large with a black-and-white ring, with no More circle.
-  let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
+  let { bar = false, top = false }: { bar?: boolean; top?: boolean } = $props();
 
   // fresh each time List comes into view, quietly (the last copy shows meanwhile); once the page has arrived, never in the switch's own frames
   // (the launch's own load is the app's, lib/state/keep.svelte.ts: this one is for a return)
@@ -53,28 +46,24 @@
   const n = $derived(groups.length + +recap);
   // one or two in the row: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
   const few = $derived(n < 3);
-  // each opens out of this circle (the iris)
-  const more = $derived([
-    ...(top && kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom }] : []),
-    ...(feed ? [{ icon: Play, label: t('list.inRow'), go: (e: MouseEvent) => { irisFrom(e); sheets.feed(); } }] : []),
-    { icon: Images, label: t('gallery.title'), go: (e: MouseEvent) => { irisFrom(e); sheets.gallery(); } },
-    { icon: Newspaper, label: t('page.news'), go: (e: MouseEvent) => { irisFrom(e); sheets.news(); } },
-  ]);
-  const action = $derived(menuAction(more.map((m) => ({
-    label: m.label, icon: m.icon, instant: m.go === openMapFrom, onselect: (anchor) => m.go({ currentTarget: anchor } as unknown as MouseEvent),
-  })), { align: 'end' }));
-  function openMore(e: MouseEvent) { haptic.select(); action?.run(e); }
-  export const soloAction = () => !n && action ? { ...action, run: openMore } : null;
+  // the app's places (ui/places.ts, its chunk on the tap), each out of this circle
+  const action = { label: t('common.more'), icon: Ellipsis, haspopup: 'menu' as const, run: openMore };
+  function openMore(e: MouseEvent) {
+    const b = e.currentTarget as HTMLElement;
+    haptic.select();
+    void import('../../ui/places').then((m) => m.openPlaces(b)).catch(() => {});
+  }
+  export const soloAction = () => !n ? action : null;
 </script>
 
 {#if !n}{#if !bar && !top}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
-  {#if action}<div class="solo"><button class="dot" data-more aria-haspopup={action.haspopup} aria-label={action.label} onclick={openMore}>{#if action.icon}<action.icon size={18} />{/if}</button></div>{/if}
+  <div class="solo"><button class="dot" data-more aria-haspopup="menu" aria-label={action.label} onclick={openMore}><Ellipsis size={18} /></button></div>
 {/if}{:else}
 <div class={['row hscroll', { few, top }]}>
   <!-- first, before the clubs: at the row's end it was off the screen once three clubs had stories -->
-  {#if !top && action}<button class="s more" data-more aria-haspopup={action.haspopup} onclick={openMore}>
-    <span class="ring"><span class="in">{#if (few || !action.haspopup) && action.icon}<action.icon size={18} />{:else}<span class="four" class:three={more.length === 3}>{#each more as m (m.label)}<m.icon size={15} strokeWidth={2} />{/each}</span>{/if}</span></span>
+  {#if !top}<button class="s more" data-more aria-haspopup="menu" onclick={openMore}>
+    <span class="ring"><span class="in"><Ellipsis size={18} /></span></span>
     <b class="ellipsis">{action.label}</b>
   </button>{/if}
   {#if recap}
@@ -118,6 +107,4 @@
   .dot:active { transform: scale(0.94); }
   /* "More": the same circle, a quiet fill in place of a logo, what is inside it drawn small */
   .more .in { background: var(--fill); color: var(--text-2); }
-  .four { display: grid; grid-template-columns: repeat(2, auto); gap: 5px; }
-  .three > :global(:last-child) { grid-column: span 2; justify-self: center; }
 </style>

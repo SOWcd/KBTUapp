@@ -9,7 +9,6 @@ const en: Dict = {
 
   'page.feed': 'Feed',
   'page.clubs': 'Clubs',
-  'list.inRow': 'In a row',
   'clubs.myClub': 'My club',
   'feed.back': 'Back to the list',
   'reg.memos': "Memos this week",

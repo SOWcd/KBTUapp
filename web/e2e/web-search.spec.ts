@@ -1,5 +1,5 @@
 // The web app (a phone's browser, outside Telegram): the side pills are there, so Search is always the bar's own
-// field, on Profile too, never the mini app's sheet (that one is only where the bar isn't). Signed in as the stores'
+// field, on Profile too, never another tab or a sheet. Signed in as the stores'
 // demo account (qa.py --demo), the one browser sign-in without Telegram; Chromium only, as WebKit drops the
 // __Host- session cookie on plain-http 127.0.0.1.
 import type { Page } from '@playwright/test';

@@ -10,7 +10,6 @@ const kk: Dict = {
 
   'page.feed': 'Лента',
   'page.clubs': 'Клубтар',
-  'list.inRow': 'Қатарынан',
   'clubs.myClub': 'Менің клубым',
   'feed.back': 'Тізімге',
   'reg.memos': "Аптадағы қызметтік хаттар",
