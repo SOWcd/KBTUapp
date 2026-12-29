@@ -187,10 +187,9 @@
       <p class="note">{t('pp.privacy')}</p>
     {/if}
   {:else if last.waiting}
-    <EmptyState icon={Mail} title={t('pp.waitT')} text={t(today ? 'pp.waitToday' : 'pp.waitTomorrow', { time: at })} />
+    <EmptyState icon={Mail} title={`${t('pp.waitT')} · ${t(today ? 'pp.waitToday' : 'pp.waitTomorrow', { time: at })}`} />
   {:else if pair?.ended}
-    <EmptyState icon={Mail} title={t(pair.ended === 'left' ? 'pp.left' : 'pp.reported')}
-      text={last.joinsLeft > 0 && last.open ? t('pp.againText') : t('pp.noMore')} />
+    <EmptyState icon={Mail} title={`${t(pair.ended === 'left' ? 'pp.left' : 'pp.reported')}${last.joinsLeft > 0 && last.open ? '' : ' · ' + t('pp.noMore')}`} />
     {#if pair.reveal?.other}{@render handle(pair.reveal.other)}{/if}
   {:else if pair}
     <p class="fs-sub sub">{t('pp.youAre', { mask: mask(pair.me) })}</p>
@@ -215,7 +214,7 @@
       {/if}
     {/if}
     {#if !pair.msgs.length}
-      <EmptyState icon={Mail} title={t('pp.empty')} text={t('pp.emptyText')} />
+      <EmptyState icon={Mail} text={t('pp.emptyText')} />
     {:else}
       <div class="list" bind:this={list} role="log">
         {#each pair.msgs as m (m.id)}<p class="b selectable" class:mine={m.mine}>{m.text}</p>{/each}
