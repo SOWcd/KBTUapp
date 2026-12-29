@@ -46,7 +46,8 @@ export function firstScreen(answers?: Promise<unknown>): Promise<void> {
 
 /** gone: its emblem settles back and dissolves over the stationary app (a signed-in launch; index.html's .o, 0.3 s,
  *  whatever the intro was doing), or at once when the app already covers it. An app ready sooner than 0.4 s after the
- *  first paint waits until then (owner, Nov 22: the intro is seen), never longer. */
+ *  first paint waits until then (owner, Nov 22: the intro is seen), and until the phone's ground has faded into the app's
+ *  where the two themes differ (index.html's .was, 0.3 s from the first frame). */
 export function bootOut(): void {
   const b = el();
   if (!b) return;
@@ -57,5 +58,7 @@ export function bootOut(): void {
   const out = () => { b.classList.add('o'); setTimeout(gone, 340); };
   // the legend's animation began with the first paint: its clock is the time since (none once it has ended, 0.6 s)
   const t = Number(b.querySelector('.lg')?.getAnimations?.()[0]?.currentTime ?? NaN);
-  if (t >= 0 && t < 400) setTimeout(out, 400 - t); else out();
+  const least = t >= 0 && t < 400 ? new Promise((r) => setTimeout(r, 400 - t)) : null;
+  const fade = b.querySelector('.was')?.getAnimations?.()[0]?.finished;
+  if (least || fade) void Promise.all([least, fade]).then(out, out); else out();
 }

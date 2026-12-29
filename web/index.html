@@ -28,9 +28,14 @@
   document.documentElement.dataset.boot = t === 'light' || t === 'dark' ? t : sys;
   // The phone's theme is not the app's: what stood before this page (the home-screen app's launch picture, the native
   // launch screen) is in the phone's, and the platform gives the kept choice no say in it. That picture then lies over the
-  // boot screen and fades out (the CSS's data-from).
+  // boot screen and fades out (the CSS's data-from), let go (data-go) once its first frame is on the screen: the frame after
+  // the first one with #boot in it.
   var light = document.documentElement.dataset.boot === 'light';
-  if (sys !== document.documentElement.dataset.boot) document.documentElement.dataset.from = sys;
+  if (sys !== document.documentElement.dataset.boot) {
+    document.documentElement.dataset.from = sys;
+    var drawn = 0, go = function () { if (drawn) document.documentElement.dataset.go = ''; else { drawn = document.getElementById('boot') ? 1 : 0; requestAnimationFrame(go); } };
+    requestAnimationFrame(go);
+  }
   // the status bar's colour: this theme's ground, whichever the system's is, before the first paint: iOS ignores a later
   // change of content (lib/tg.ts paint)
   var m = document.querySelectorAll('meta[name="theme-color"]');
@@ -139,7 +144,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 @keyframes kb-turn{to{transform:rotate(1turn)}}
 @keyframes kb-on{from{opacity:0}}
 @keyframes kb-round{to{transform:rotate(var(--e))}}
-@keyframes kb-off{from,25%{opacity:1}}
+@keyframes kb-off{from{opacity:1}}
 @keyframes kb-late{0%,50%{opacity:0}}
 @keyframes kb-in{from{opacity:0;transform:rotate(-20deg) scale(.94)}}
 /* a shade crosses the colonnade, first after 2.5 s (a slow line only: a quick start never sees the mark flicker): each
@@ -151,17 +156,19 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 [data-boot=light] #boot:after{background:linear-gradient(#F2F2F7 12%,rgba(242,242,247,.62) 40%,rgba(242,242,247,.2) 72%,rgba(242,242,247,0))}
 /* The phone's theme is not the app's (data-from, the script above): the launch picture itself (.was: the phone's ground and
    the same mark in the same place) lies over the boot screen and fades out evenly in 0.3 s, by opacity alone, and only then do
-   the legend and the arcs come up. It stands for 0.1 s first: the clock starts before the heavy first frame is on the
-   screen, and the fade lost its beginning. No animation here has a delay (the waits are inside the keyframes): WebKit hands
-   an animation to the compositor when its delay is over, so a busy main thread held it back and it came in one step.
+   the legend and the arcs come up. All of it stands still until the first frame is on the screen (data-go): iOS uncovers
+   the page late, and a clock already running left nothing of the fade to see. No animation here has a delay (kb-late waits
+   inside its keyframes): WebKit hands an animation to the compositor when its delay is over, so a busy main thread held
+   it back and it came in one step; a busy start now only leaves the picture standing a little longer.
    The ground of .was is a gradient, never a background-color, and #boot's own is always the app's: iOS 26 paints the strip
    under the status bar in the first background-color it finds at the top of a screen-sized fixed box and keeps it.
    With less motion the app's ground is there at once. */
 #boot .was{display:none}
-[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .4s linear}
+[data-from] #boot .was{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;opacity:0;color:#F4F6FF;background:linear-gradient(#000000,#000000);animation:kb-off .3s linear paused}
 [data-from=light] #boot .was{color:#0B1433;background:linear-gradient(#F2F2F7,#F2F2F7)}
-[data-from] #boot u{animation:kb-late .8s linear}
-[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late .8s linear}
+[data-from] #boot u{animation:kb-late .6s linear paused}
+[data-from] #boot .lg svg{animation:kb-turn 90s linear infinite,kb-late .6s linear paused}
+[data-go] #boot .was,[data-go] #boot u,[data-go] #boot .lg svg{animation-play-state:running}
 @media (prefers-reduced-motion:reduce){#boot .was,#boot b,#boot u,#boot u:before,#boot u:after,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
