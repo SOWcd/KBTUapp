@@ -95,6 +95,9 @@ html[data-boot=light]{background:#F2F2F7}
 #boot{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;overflow:hidden;pointer-events:none;color:#F4F6FF;background:#000000;transition:opacity .3s cubic-bezier(.33,.33,.4,1)}
 [data-boot] #boot{display:block}
 [data-boot=light] #boot{color:#0B1433;background:#F2F2F7}
+/* the ring looks' own light: --g a point's glow, --f a whole orbit under its arc, --lit the emblem's light on the ground, --gr the ground */
+#boot{--g:rgba(244,246,255,.34);--f:rgba(244,246,255,.26);--lit:rgba(214,222,255,.13);--lit0:rgba(214,222,255,0);--gr:#000000}
+[data-boot=light] #boot{--g:rgba(11,20,51,.2);--f:rgba(11,20,51,.26);--lit:#FFFFFF;--lit0:rgba(255,255,255,0);--gr:#F2F2F7}
 /* The home-screen app on an iPhone (the script above): an icon added while the page asked for black-translucent keeps it,
    and iOS 26 and 27 then start the window at the screen's top but lay it out one status bar short (WebKit bug 313800).
    Nothing fixed is painted past that short window, so #app (ui/base.css) never leaves it; but iOS gives the whole screen to a
@@ -126,30 +129,39 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    its edges are the box's own circles, so it is evenly thick and truly round; u fades in, its :before and :after go round together) */
 #boot s{position:absolute;left:50%;top:50%;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .28s}
 #boot.o s,#boot.u s{transform:scale(1.07)}
+/* the emblem lights the ground around it: comes up with the rings, by opacity alone */
+#boot s:before{content:'';position:absolute;left:-190px;top:-190px;width:380px;height:380px;background:radial-gradient(closest-side,var(--lit),var(--lit0));animation:kb-on .6s cubic-bezier(.2,.8,.2,1) backwards}
 #boot u{position:absolute;left:50%;top:50%;width:var(--d);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--d)/-2);animation:kb-on .5s cubic-bezier(.4,0,.2,1) .05s backwards}
 #boot u:before,#boot u:after{position:absolute;transform:rotate(var(--a)) scaleX(var(--s,1));animation:kb-round var(--t) linear infinite}
-#boot u:before{content:'';top:0;right:0;bottom:0;left:0;border:var(--k) solid transparent;border-radius:50%;opacity:var(--o);background:conic-gradient(transparent calc(100% - var(--l)),calc(100% - var(--l)*.35),currentColor calc(100% - var(--h,0%)),transparent) border-box;-webkit-mask:linear-gradient(#000,#000) padding-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask:linear-gradient(#000,#000) padding-box exclude,linear-gradient(#000,#000)}
-#boot u:after{left:50%;top:calc(var(--k)/2 - var(--p)/2);width:var(--p);height:var(--p);margin-left:calc(var(--p)/-2);background:radial-gradient(closest-side,currentColor 68%,transparent);opacity:var(--q);transform-origin:50% calc(var(--d)/2 + var(--p)/2 - var(--k)/2)}
-#boot u:nth-of-type(1){--d:min(66vmin,264px);--k:1.5px;--o:.56;--a:40deg;--e:400deg;--l:54%;--t:7s;--p:5px;--q:1}
+#boot u:before{content:'';top:0;right:0;bottom:0;left:0;border:var(--k) solid transparent;border-radius:50%;opacity:var(--o);background:var(--bg,conic-gradient(var(--fl,transparent) calc(100% - var(--l)),calc(100% - var(--l)*.35),currentColor calc(100% - var(--h,0%)),var(--fl,transparent))) border-box;-webkit-mask:linear-gradient(#000,#000) padding-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask:linear-gradient(#000,#000) padding-box exclude,linear-gradient(#000,#000)}
+#boot u:after{left:50%;top:calc(var(--k)/2 - var(--p)/2);width:var(--p);height:var(--p);margin-left:calc(var(--p)/-2);background:radial-gradient(closest-side,currentColor 20%,var(--g) 26%,transparent);opacity:var(--q);transform-origin:50% calc(var(--d)/2 + var(--p)/2 - var(--k)/2)}
+#boot u:nth-of-type(1){--d:min(66vmin,264px);--k:1.5px;--o:.56;--a:40deg;--e:400deg;--l:54%;--t:7s;--p:24px;--q:1;--fl:var(--f)}
 #boot u:nth-of-type(2){--d:min(79vmin,316px);--k:1.15px;--o:.32;--a:172deg;--e:532deg;--l:20%;--h:.8%;--t:11s;animation-delay:.12s}
-#boot u:nth-of-type(3){--d:min(92vmin,368px);--k:.85px;--o:.3;--a:204deg;--e:564deg;--l:28%;--t:16s;--p:3px;--q:.65;animation-delay:.2s}
+#boot u:nth-of-type(3){--d:min(92vmin,368px);--k:.85px;--o:.3;--a:204deg;--e:564deg;--l:28%;--t:16s;--p:15px;--q:.8;--fl:var(--f);animation-delay:.2s}
 #boot u:nth-of-type(odd):after{content:''}
 /* the other three ring layers (a class on <html>, the script above).
-   kb-arcs: the three hairline arcs before the planet, even and alike, the middle one going round the other way (mirrored).
-   kb-orbits: two calm full hairline orbits, the emblem's circles carried into the screen.
+   kb-arcs: three hairline arcs, each with a finer one just inside it, the middle one going round the other way (mirrored).
+   kb-orbits: two calm full orbits, the emblem's circles carried into the screen, a soft light going round each, one against the other.
    kb-dial: a precision dial (an engineering school's instrument): fine ticks every 3 degrees, a longer one every 30, turning
-   very slowly against the legend; a sparser scale wider than a phone turns the other way (the two svg.dl, hidden otherwise) */
-.kb-arcs #boot u{--k:1.2px;--h:.8%;animation:kb-arc .9s cubic-bezier(.16,1,.3,1) .05s backwards}
-.kb-arcs #boot u:after,.kb-orbits #boot u:before,.kb-orbits #boot u:after,.kb-orbits #boot u:nth-of-type(3),.kb-dial #boot u{display:none}
-.kb-arcs #boot u:nth-of-type(1){--d:324px;--o:.5;--a:20deg;--e:380deg;--l:54%;--t:150s}
-.kb-arcs #boot u:nth-of-type(2){--d:412px;--o:.36;--a:150deg;--e:-210deg;--s:-1;--l:20%;--t:90s;--r:100deg;animation-delay:.11s}
-.kb-arcs #boot u:nth-of-type(3){--d:500px;--o:.28;--a:40deg;--e:400deg;--l:30%;--t:210s;animation-delay:.17s}
-.kb-orbits #boot u{border:1px solid;border-radius:50%;opacity:var(--o);animation:kb-orbit .6s cubic-bezier(.2,.8,.2,1) .05s backwards}
-.kb-orbits #boot u:nth-of-type(1){--d:324px;--o:.11}
-.kb-orbits #boot u:nth-of-type(2){--d:500px;--o:.06;animation-delay:.11s}
+   very slowly against the legend, a light passing over them; a sparser scale wider than a phone turns the other way (the two svg.dl) */
+.kb-orbits #boot u:after,.kb-orbits #boot u:nth-of-type(3),.kb-dial #boot u:not(:first-of-type){display:none}
+.kb-arcs #boot u{--k:1.4px;--h:.6%;--fl:transparent;animation:kb-arc .9s cubic-bezier(.16,1,.3,1) .05s backwards}
+.kb-arcs #boot u:after{content:'';left:7px;top:7px;width:auto;height:auto;right:7px;bottom:7px;margin:0;border:.8px solid transparent;border-radius:50%;opacity:calc(var(--o)*.5);transform-origin:50% 50%;background:conic-gradient(transparent calc(96% - var(--l)*.7),currentColor 96%,transparent 96.6%) border-box;-webkit-mask:linear-gradient(#000,#000) padding-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask:linear-gradient(#000,#000) padding-box exclude,linear-gradient(#000,#000)}
+.kb-arcs #boot u:nth-of-type(1){--d:292px;--o:.72;--a:20deg;--e:380deg;--l:54%;--t:12s}
+.kb-arcs #boot u:nth-of-type(2){--d:384px;--o:.52;--a:150deg;--e:-210deg;--s:-1;--l:30%;--t:17s;--r:100deg;animation-delay:.11s}
+.kb-arcs #boot u:nth-of-type(3){--d:500px;--o:.42;--a:40deg;--e:400deg;--l:34%;--t:26s;animation-delay:.17s}
+.kb-orbits #boot u{--k:1.2px;--bg:conic-gradient(var(--fl),currentColor 24%,var(--fl) 48%);--fl:rgba(128,134,160,.3);animation:kb-orbit .6s cubic-bezier(.2,.8,.2,1) .05s backwards}
+.kb-orbits #boot u:nth-of-type(1){--d:300px;--o:.8;--a:-60deg;--e:300deg;--t:11s}
+.kb-orbits #boot u:nth-of-type(2){--d:440px;--o:.55;--a:130deg;--e:-230deg;--t:18s;animation-delay:.11s}
+.kb-dial #boot s:before{transform:scale(.72)}/* its light ends inside the ticks, whose cover is the bare ground's colour */
+/* the light over the dial's ticks: a ring of the ground's colour that leaves them clear behind its head, going round; its point runs outside them */
+.kb-dial #boot u:first-of-type{--d:302px;--k:14px;--o:.78;--a:-40deg;--e:320deg;--t:9s;--p:18px;--bg:conic-gradient(var(--gr) 0,var(--gr) 52%,transparent 99%,var(--gr));z-index:1}
+.kb-dial #boot u:first-of-type:after{top:-15px;transform-origin:50% calc(var(--d)/2 + 15px)}
 #boot .dl{display:none;position:absolute;left:0;top:0;margin:-250px 0 0 -250px;fill:none;stroke:currentColor;animation:kb-dial .7s cubic-bezier(.2,.8,.2,1) .05s backwards,kb-turn 300s linear .75s infinite reverse}
 #boot .dl+.dl{--r:14deg;animation-delay:.11s,.81s;animation-duration:.7s,420s;animation-direction:normal}
 .kb-dial #boot .dl{display:block}
+/* the legend is lit from one side, and its light turns with it */
+#boot .lg svg{-webkit-mask:conic-gradient(from 40deg,#000,rgba(0,0,0,.56) 50%,#000);mask:conic-gradient(from 40deg,#000,rgba(0,0,0,.56) 50%,#000)}
 #boot .lg{position:absolute;left:0;top:0;transition:opacity .28s;animation:kb-in .6s cubic-bezier(.2,.8,.2,1) backwards}
 #boot .lg svg{display:block;animation:kb-turn 90s linear infinite}
 #boot .lg text{font:600 10.5px/1 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;fill:currentColor;opacity:.78}
@@ -215,7 +227,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 #boot .was .mk i:nth-child(7){animation:kb-ink .475s linear forwards}
 #boot.o .was{opacity:0}
 #boot.u .was{visibility:hidden}
-@media (prefers-reduced-motion:reduce){#boot .was{display:none!important}#boot b,#boot u,#boot u:before,#boot u:after,#boot .dl,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#boot .was{display:none!important}#boot b,#boot u,#boot u:before,#boot u:after,#boot .dl,#boot .lg,#boot .lg svg,#boot .mk i{animation:none!important}#boot s:before{animation:none!important}#boot,#boot .em,#boot b,#boot s,#boot u,#boot .lg{transition:none!important}}
 </style>
 <!-- splash:start -->
 <link rel="apple-touch-startup-image" href="/splash/440x956-3x-dark.png?v=3" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -371,5 +383,5 @@ setTimeout(function () { try { new Intl.DateTimeFormat('ru-RU', { weekday: 'long
 })();
 </script>
 </head>
-<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="142.5" pathLength="360" stroke-width="5" stroke-dasharray=".3 2.7" opacity=".24"/><circle r="144.5" pathLength="360" stroke-width="9" stroke-dasharray=".45 29.55" opacity=".44"/></svg><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="246" pathLength="360" stroke-width="6" stroke-dasharray=".2 5.8" opacity=".13"/></svg></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="was"><div class="em"><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="142.5" pathLength="360" stroke-width="5" stroke-dasharray=".3 2.7" opacity=".6"/><circle r="144.5" pathLength="360" stroke-width="9" stroke-dasharray=".5 29.5" opacity=".95"/></svg><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="246" pathLength="360" stroke-width="6" stroke-dasharray=".2 5.8" opacity=".24"/></svg></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="was"><div class="em"><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
 </html>
