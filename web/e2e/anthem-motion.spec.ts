@@ -4,11 +4,13 @@
 //    e2e/results/motion/anthem/<project>/<kind>/NN.png, and the same side by side: whole.png, and ring.png (the top of
 //    each, where the ring comes). `open`: WebKit and Chromium, both themes; `calm` (reduced motion), `lowfx` (power
 //    saving) and `flat` (no WebGL): Chromium.
+//  - film: language: 40 ms steps around the English verse giving way to the Kazakh chorus, both Chromium themes.
+//    language/times.json names the song second of each frame; the language switches 300 ms ahead of the first word.
 //  - reel: Chromium in real time, the song's whole length (a stand-in clock, e2e/anthem.ts): the opening, ten seconds
 //    before the play, a verse, a chorus, the tail to its last second with the award won, then the tail again with the
 //    award owned. One recording (reel-<theme>.webm), a picture at each moment (reel-<theme>/NN-<moment>.png) and when
 //    each was taken, in seconds of the recording (reel-<theme>/times.json).
-//  - small: 320 px, pictures alone: before the play, a verse, the tail.
+//  - small: 320 px, both themes, pictures alone: before the play, a verse, the tail.
 //  - pace: Chromium, the CPU 4x slower, in real time: the frames the page made in the opening's first 700 ms against a
 //    60 Hz screen's (an ANTHEM line in the log).
 // One worker: a busy machine drops frames. Only where ANTHEM_MOTION is set (its own workflow).
@@ -29,6 +31,7 @@ test.use({ deviceScaleFactor: 2, reducedMotion: 'no-preference', video: { mode: 
 
 /** the app settled, its menu open: the anthem's tile, to tap */
 async function menu(open: (who: Who, o?: OpenOpts) => Promise<Phone>, page: Page) {
+  await page.bringToFront();
   await song(page);
   const p = await settled(await open('Ali', { platform: 'ios' }));
   p.allow(/\/api\/map\/rooms 404$/);
@@ -51,7 +54,7 @@ async function strip(browser: Browser, dir: string, n: number, name: string, top
 
 for (const [kind, frames] of [['open', 36], ['calm', 12], ['lowfx', 12], ['flat', 30]] as const) test(`film: ${kind}`, async ({ open, page, browser }, info) => {
   const name = info.project.name;
-  test.skip(!on || !(kind === 'open' ? /^(webkit|chromium)-375-/ : /^chromium-375-dark$/).test(name), 'the opening: WebKit and Chromium; the quiet ones: Chromium');
+  test.skip(!on || !(kind === 'open' ? /^(webkit|chromium)-375-/ : /^chromium-375-/).test(name), 'the opening: WebKit and Chromium; the quiet ones: Chromium, both themes');
   test.setTimeout(300_000);
   if (kind === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
   if (kind === 'lowfx') await page.addInitScript(() => localStorage.setItem('kb-power', '{"mode":"on"}'));
@@ -68,6 +71,31 @@ for (const [kind, frames] of [['open', 36], ['calm', 12], ['lowfx', 12], ['flat'
   }
   await strip(browser, dir, frames, 'whole');
   await strip(browser, dir, frames, 'ring', 215);
+});
+
+test('film: language', async ({ open, page, browser }, info) => {
+  test.skip(!on || !/^chromium-375-/.test(info.project.name), 'the language transition, both themes');
+  test.setTimeout(300_000);
+  const { tile } = await menu(open, page), dir = `${OUT}/${info.project.name}/language`;
+  const step = await held(page);
+  await tile.click();
+  await step(1200);
+  const sheet = page.getByRole('dialog', { name: TITLE });
+  await sheet.locator('.play').dispatchEvent('click'); // the held clock cannot advance actionability's two frames
+  const chorus = ANTHEM.filter((x) => x.kind === 'chorus')[1].lines[0].t!;
+  const boundary = chorus - 0.3, start = boundary - 1;
+  const track = (await sheet.locator('.track').boundingBox())!;
+  // Seek a second before the recorded interval, then let the ring, chip and lyrics settle on their own clock.
+  await page.mouse.click(track.x + track.width * (start - 1) / LENGTH, track.y + track.height / 2);
+  await step(1000);
+  const times: Record<string, number> = {};
+  for (let i = 0; i < 76; i++) {
+    times[pad(i)] = Math.round((start + i * 0.04) * 1000) / 1000;
+    await page.screenshot({ path: `${dir}/${pad(i)}.png`, scale: 'css' });
+    await step(40);
+  }
+  writeFileSync(`${dir}/times.json`, JSON.stringify(times, null, 1));
+  await strip(browser, dir, 76, 'whole');
 });
 
 test('reel: the opening, the wait, a verse, a chorus, the award won, then owned', async ({ open, page }, info) => {
@@ -90,6 +118,8 @@ test('reel: the opening, the wait, a verse, a chorus, the award won, then owned'
   const chorus = ANTHEM.find((x) => x.kind === 'chorus')!.lines[0].t!;
   await until(0.3, 'play'); await until(12, 'verse'); await until(16, 'verse-2');
   await until(chorus + 5, 'chorus'); await until(chorus + 9, 'chorus-2');
+  const language = ANTHEM.filter((x) => x.kind === 'chorus')[1].lines[0].t! - 0.3;
+  await until(language - 1, 'language-before'); await until(language, 'language-change'); await until(language + 1, 'language-after');
   for (let s = 194; s < LENGTH; s += 2) await until(s, `tail-${s}s`);
   await until(LENGTH - 0.4, 'tail-last');
   await after(900, 'won'); await after(1500, 'won-2s'); await after(2500, 'won-4s');
@@ -111,9 +141,9 @@ test('reel: the opening, the wait, a verse, a chorus, the award won, then owned'
 });
 
 test('small: before the play, a verse, the tail', async ({ open, page }, info) => {
-  test.skip(!on || info.project.name !== 'chromium-320-dark', '320 px, once');
+  test.skip(!on || !/^chromium-320-/.test(info.project.name), '320 px, both themes');
   test.setTimeout(240_000);
-  const { tile } = await menu(open, page), dir = `${OUT}/small`;
+  const { tile } = await menu(open, page), dir = `${OUT}/small-${info.project.metadata.theme}`;
   mkdirSync(dir, { recursive: true });
   const sheet = page.getByRole('dialog', { name: TITLE });
   await tile.click();
