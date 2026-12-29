@@ -3,10 +3,10 @@
   // club's name opens the club, the picture opens the whole post, the round button its place on its network.
   import NewsVideo from './NewsVideo.svelte';
   import type { Post } from '../../lib/api';
-  import { clip } from '../../lib/embed';
+  import { clip, whole } from '../../lib/embed';
   import { videoLinks } from '../../lib/social';
   import { sourceName } from '../../lib/posts';
-  import { focusPos, whole } from '../../lib/photo';
+  import { focusPos } from '../../lib/photo';
   import { sheets } from '../../lib/state/sheets';
   import { openLink } from '../../lib/tg';
   import { ago } from '../../lib/time';

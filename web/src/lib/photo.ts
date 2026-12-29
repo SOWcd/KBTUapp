@@ -6,10 +6,6 @@ import type { CoverFormat } from './api/types';
 export const focusPos = (m: { focus?: [number, number] | null } | null | undefined): string =>
   m?.focus ? `${m.focus[0] * 100}% ${m.focus[1] * 100}%` : '';
 
-/** A post's picture on a full screen is shown whole, not filling it, unless it is about as tall as the screen itself: a
- *  poster or a wide cover would lose its words at the sides. */
-export const whole = (m: { w: number; h: number }): boolean => m.w > m.h * 0.7;
-
 type Framed = { focus?: [number, number] | null; formats?: Partial<Record<CoverFormat, object>> };
 /** An event's cover as one format shows it: that format's own photo or its own crop over the one cover. */
 export function coverFor<M extends Framed>(cover: M | null | undefined, fmt: CoverFormat): M | null {

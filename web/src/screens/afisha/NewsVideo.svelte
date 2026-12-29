@@ -7,8 +7,8 @@
   import Play from '@lucide/svelte/icons/play';
   import SocialIcon from '../../ui/SocialIcon.svelte';
   import type { Post } from '../../lib/api';
-  import type { Player } from '../../lib/embed';
-  import { focusPos, whole } from '../../lib/photo';
+  import { whole, type Player } from '../../lib/embed';
+  import { focusPos } from '../../lib/photo';
   import { t } from '../../lib/i18n/index.svelte';
 
   let { title, label, photo, player, on, full = false, onplay, onfail }: { title: string; label: string; photo: Post['photo']; player: Player;

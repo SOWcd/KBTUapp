@@ -27,3 +27,7 @@ export function clip(p: Pick<Post, 'body' | 'titleFmt' | 'fmt' | 'tg'>): { url: 
   const l = videoLinks(p.body)[0], pl = l && player(l.url);
   return pl ? { url: l.url, label: l.label, player: pl } : null;
 }
+
+/** A post's picture on a full screen is shown whole, not filling it, unless it is about as tall as the screen itself: a
+ *  poster or a wide cover would lose its words at the sides. */
+export const whole = (m: { w: number; h: number }): boolean => m.w > m.h * 0.7;
