@@ -985,7 +985,7 @@ def spring_photo(photo, tmp_path, monkeypatch, *answers, day="2027-03-01"):
     set_clock(monkeypatch, lambda: at)
     monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: day)
     catalogue = tmp_path / "subjects.json"
-    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}}]}))
+    catalogue.write_text(json.dumps({"subjects": [{"id": "MATH101", "codes": ["MATH101"], "names": {"en": "Imaginary Algebra"}, "alt": []}]}))
     x, _ = photo(*answers, enable_spring_builder=True, subjects_file=str(catalogue))
     payload = option()
     payload["meetings"].append({**payload["meetings"][0], "weekday": 2})
