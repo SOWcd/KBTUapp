@@ -29,10 +29,13 @@ test('Studio: the forwarding hint opens the bot chat in ru, kk and en; + still o
     const hint = studio.getByRole('link', { name: staff['studio.forwardHint'], exact: true });
     await expect(hint).toBeVisible();
     await expect(hint).toHaveAttribute('href', `https://t.me/${DEFAULT_LINKS.botUsername}`);
-    const plusBox = await create.boundingBox();
-    const hintBox = await hint.boundingBox();
-    expect(hintBox!.y).toBeGreaterThanOrEqual(plusBox!.y + plusBox!.height);
-    expect(Math.round(hintBox!.height)).toBeGreaterThanOrEqual(44); // a sub-pixel offset reads 43.99998
+    // measured once the screen has come in: while it still grows every box reads a little small
+    await expect(async () => {
+      const plusBox = await create.boundingBox();
+      const hintBox = await hint.boundingBox();
+      expect(hintBox!.y).toBeGreaterThanOrEqual(plusBox!.y + plusBox!.height);
+      expect(Math.round(hintBox!.height)).toBeGreaterThanOrEqual(44); // a sub-pixel offset reads 43.99998
+    }).toPass({ timeout: 5000 });
     await dana.look(`forwarding hint ${lang}`);
 
     await hint.click();
