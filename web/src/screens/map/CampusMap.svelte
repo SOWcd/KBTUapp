@@ -70,11 +70,8 @@
   const title = $derived(cur === 0 ? t('map.basement') : t('map.title', { n: cur }));
   let own = $state<Theme | null>(null); // the map's theme while it is open; null: the app's
   const look = $derived(own ?? theme.current);
-  // which map (the menu): the one picked last time on this device, unless the map opens on the way out (a route opens
-  // on its own pick) on a floor that one hasn't (the 2023 plan's basement) or on the free rooms (it shows none). A route's pick: KEEP_WAY, ours by default
-  const KEEP = 'kb-map', KEEP_WAY = 'kb-route-map';
-  const kept = (key = KEEP): Ver => { try { const v = localStorage.getItem(key); return v === 'main' || v === 'old' ? v : 'kbtu'; } catch { return 'kbtu'; } };
-  let ver = $state<Ver>(untrack(() => { const v = kept(); return exit || !HAS[v].includes(cur) || freeNow && v === 'old' ? 'kbtu' : v; }));
+  // which map (the menu): every opening and every route starts on ours, a pick holds until then (owner, Dec 29)
+  let ver = $state<Ver>('kbtu');
   // the other versions' words (versions.ts): their own chunk, fetched once the map is up, or at once to show one of them
   let vers = $state.raw<typeof import('./versions') | null>(null), versAsk: Promise<unknown> | null = null;
   const loadVers = () => (versAsk ??= import('./versions').then((m) => (vers = m), () => { versAsk = null; }));
@@ -95,7 +92,7 @@
   async function openRoute() {
     if (openingRoute || routing) return;
     haptic.tap();
-    setVer(kept(KEEP_WAY), null); // the map picked for routes (ours unless the person chose another)
+    setVer('kbtu');
     if (!rt.graph) { openingRoute = true; await loadGraph(); openingRoute = false; }
     if (overlay.closing) return;
     if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
@@ -104,7 +101,7 @@
   async function loadGraph() { rt.graph ??= await api.mapGraph().catch(() => null); }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
-    if (!HAS[ver].includes(f)) setVer('kbtu', null); // the 2023 plan has no basement: that step on ours
+    if (!HAS[ver].includes(f)) setVer('kbtu'); // the 2023 plan has no basement: that step on ours
     toFloor(f);
     framed = pts.map((p) => [p.u, p.v]);
     await tick(); // the step's card, not the tall one it replaces (the first step was framed far off)
@@ -192,7 +189,7 @@
   // the one button at the top right: the map's other look (named, with its sun or moon), "free now", then the three
   // maps, the one shown lit. The five stand in one place whatever is shown (a tile that left moved the next one under
   // the finger); what can't be had now is dimmed: "free now" on the 2023 plan, on the way or with no timetable, a map
-  // without this floor or a floor of the way (the way is drawn on the one picked, kept for the next route). Tiles: the app's own
+  // without this floor or a floor of the way (the way is drawn on the one picked). Tiles: the app's own
   // menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
   const canFree = $derived(rooms.available && !rt.route && ver !== 'old');
   const more = $derived(menuAction([
@@ -210,10 +207,9 @@
   });
   const { goTo } = floors;
   /** another map: the same part of the building stays on screen at the same size, on the same floor (ours if that one
-   *  lacks it), and it is kept for the next visit under `keep` (KEEP, a route's KEEP_WAY; null: not kept) */
-  function setVer(v: Ver, keep: string | null = KEEP) {
+   *  lacks it) */
+  function setVer(v: Ver) {
     switching++; // a pick still on its way gives way to this one
-    if (keep) try { localStorage.setItem(keep, v); } catch { /* blocked: this visit only */ }
     if (!HAS[v].includes(cur)) v = 'kbtu';
     if (v === ver) return;
     if (!map) { ver = v; return; } // before MapLibre has started: it starts on this one
@@ -232,7 +228,7 @@
     await Promise.all([next.decode().catch(() => {}), v !== 'kbtu' && loadVers()]);
     if (gone || mine !== switching) return;
     const old = ready ? still() : null;
-    setVer(v, routing ? KEEP_WAY : KEEP);
+    setVer(v);
     if (!old) return;
     const melt = { duration: motion().slow, easing: 'ease-in-out', fill: 'both' } as const;
     turn([old.animate({ opacity: [1, 0] }, melt), plan.animate({ opacity: [0, 1] }, melt)]);
