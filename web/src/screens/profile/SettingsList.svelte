@@ -239,7 +239,7 @@
     <div data-unit class="sec">
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
-        <Row icon={MessageCircleWarning} title={t('fb.title')} value={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
+        <Row icon={MessageCircleWarning} title={t('fb.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
         <Row icon={UsersRound} title={t('cr.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.credits(); }} />
         <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
              session is open: server account.me) -->
