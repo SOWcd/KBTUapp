@@ -47,7 +47,7 @@
   import { i18n, t as text, tn, type Key } from '../../lib/i18n/index.svelte';
   import { ago, dayMonthShort, nowTs, time } from '../../lib/time';
   import { haptic, openLink, shareCard } from '../../lib/tg';
-  import { count, type ForumRoad } from '../../lib/stats';
+  import { count, type ForumDrop, type ForumRoad } from '../../lib/stats';
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
   import { BUILD, spotOf, spotText } from '../../lib/build';
   import { subj } from '../../lib/state/subjects.svelte';
@@ -267,11 +267,28 @@
   }
 
   // ---- the menu behind the dots
+  let kept = $state(false); // asked for here: the sheet offers it no more, whatever card it reads
+  async function keep() {
+    kept = true;
+    try {
+      const { until } = await api.keepChannelPost(post.id);
+      touched(); haptic.ok();
+      say(text('fc.keepUntil', { until: `${dayMonthShort(until)} ${time(until)}` }));
+    } catch (e) { kept = false; fail(e); }
+    void loadChannel();
+  }
   async function remove() {
-    if (!await sheets.ask({ title: t('fc.deleteAsk'), text: t('fc.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
+    let reason: ForumDrop | '' = '';
+    if (!await sheets.ask({ title: post.mine ? text('fc.deleteWhy') : t('fc.deleteAsk'),
+      text: post.mine ? text('fc.deleteWhyText') : t('fc.deleteText'),
+      ok: t('fc.delete'), cancel: t('common.cancel'), danger: true,
+      choices: post.mine ? { label: text('fc.deleteWhy'), items: (['unanswered', 'changed', 'recognised', 'other'] as const).map((value) =>
+        ({ value, label: text(`fc.deleteReason.${value}`) })), done: (value) => { reason = value as ForumDrop | ''; } } : undefined,
+      alternative: post.mine && live && post.canKeep && !kept ? { label: text('fc.keepDay'), run: () => void keep() } : undefined,
+    })) return;
     const undo = removeChannelPost(post.id);
     haptic.ok(); ongone?.();
-    try { await api.deleteChannelPost(post.id); touched(); } catch (e) { undo(); fail(e); }
+    try { await api.deleteChannelPost(post.id); touched(); if (reason) count(`forum.drop.${reason}`); } catch (e) { undo(); fail(e); }
   }
   // my live post's words (and photos) again, in the writing field: the same checks as a new post
   function edit() {

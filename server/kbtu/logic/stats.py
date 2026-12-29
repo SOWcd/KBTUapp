@@ -40,6 +40,9 @@ RECAP = ("do.recap", "do.recapend", "do.recapshare")
 # the Forum's two roads to an answer (web screens/forum/Post.svelte `road`): answers sent from a post opened by the
 # "Reply" button after my reaction, or by the empty field of a post nobody answered; no post and no person in it
 FORUM_ROADS = ("forum.button", "forum.field")
+# why I took my own post down, if I say it (web screens/forum/Post.svelte `remove`): a day's totals like the rest, never
+# in the delete call itself, so no log or row has a reason beside a post
+FORUM_DROPS = tuple(f"forum.drop.{r}" for r in ("unanswered", "changed", "recognised", "other"))
 ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE, *RECAP)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.pick", "from.newcomer")  # a link's class, never its value
 # the Afisha's personal hero (web/src/lib/hero.ts KINDS, the same names): its cards shown and tapped, by kind only
@@ -126,7 +129,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
             "lay.web_ios_standalone.x.shift.0", "lay.web_ios_standalone.x.shift.1")
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
-KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS, *MC_SIGNIN,
+KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *FORUM_DROPS, *SOURCES, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS, *MC_SIGNIN,
                   *(k for k in FLOW_KEYS if not k.startswith("andr.") and k not in (*ENTRY, *ROAD_SERVER)),  # never from the app: page_hit's and the server's own
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),

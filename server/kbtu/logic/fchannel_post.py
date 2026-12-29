@@ -229,7 +229,7 @@ def _wipe(con, p) -> None:
     _unpost(con, p, "author")
     con.execute("""UPDATE fchan_replies SET status = 'gone', why = 'author', body = '', ai_reason = NULL,
         drop_at = CASE WHEN tg_msg >= 0 THEN ? END WHERE post_id = ?""", (core.now(), pid))
-    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, note = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL,
+    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, note = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL, keep_until = NULL,
                    ai_quote = NULL, refused = NULL WHERE id = ?""", (pid,))
     con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id = ?", (pid,))  # the reported words go with them
     con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE post_id = ?", (pid,))  # the group's words the app kept, too

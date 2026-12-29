@@ -24,12 +24,12 @@ def test_timetable_migrates_after_current_main(tmp_path, monkeypatch):
         week = con.execute("SELECT * FROM schedule_classes").fetchall()
         revision = con.execute("SELECT schedule_revision FROM users WHERE id = 9000").fetchone()[0]
         assert con.execute("PRAGMA user_version").fetchone()[0] == 370
-        monkeypatch.setattr(db, "MIGRATIONS", MIGRATIONS)
+        monkeypatch.setattr(db, "MIGRATIONS", [(n, sql) for n, sql in MIGRATIONS if n <= 371])
         db.init(path)
         after = con.execute("""SELECT name, sql FROM sqlite_master
             WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'timetable_%' ORDER BY name""").fetchall()
         assert before == after
-        assert con.execute("PRAGMA user_version").fetchone()[0] == MIGRATIONS[-1][0] == 371
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 371
         assert con.execute("SELECT * FROM schedule_classes").fetchall() == week
         assert con.execute("SELECT schedule_revision FROM users WHERE id = 9000").fetchone()[0] == revision
         assert con.execute("SELECT pending, draft FROM timetable_reads").fetchall() == []

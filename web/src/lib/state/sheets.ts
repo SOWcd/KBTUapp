@@ -19,7 +19,9 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 }
 
 // wait: ms before "ok" can be tapped (a second confirm, so a double tap doesn't go through both)
-export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean };
+export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean;
+  choices?: { label: string; items: { value: string; label: string }[]; done: (value: string) => void };
+  alternative?: { label: string; run: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
 /** The door: a screen opens out of the round button that was pressed and goes back into it (the app's menu and its

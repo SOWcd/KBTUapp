@@ -8,6 +8,8 @@ import { appendFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
+import kk from '../src/lib/i18n/kk';
+import en from '../src/lib/i18n/en';
 import clubWords from '../src/lib/i18n/club.ru';
 import forumWords from '../src/lib/i18n/forumb.ru';
 import { RU_SPOTS } from '../src/lib/i18n/spots';
@@ -87,6 +89,25 @@ async function shot(p: Phone, name: string, part?: Locator, stopped = false, pla
 }
 
 const ali = async (open: (who: 'Ali') => Promise<Phone>) => settled(await open('Ali'));
+
+for (const [lang, words] of [['ru', main], ['kk', kk], ['en', en]] as const) {
+  test(`Forum delete reasons and extra day, ${lang}`, async ({ open, page, qa }) => {
+    qa.sql(`DELETE FROM fchan_comments WHERE post_id = 1;
+      UPDATE fchan_posts SET comments = 0, anon = 1, nick_a = 3, nick_n = 7 WHERE id = 1;`);
+    await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
+    const p = await ali(open);
+    await page.getByRole('navigation', { name: words['nav.label'] }).getByRole('button', { name: words['tab.forum'], exact: true }).click();
+    await page.locator('[data-post="1"]').getByRole('button', { name: words['common.more'], exact: true }).click();
+    await page.getByRole('menuitem', { name: words['fc.delete'], exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: words['fc.deleteWhy'] });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: words['fc.deleteReason.unanswered'], exact: true }).click();
+    for (const [width, height] of [[375, 812], [320, 568], [430, 932]]) {
+      await page.setViewportSize({ width, height });
+      await shot(p, `forum-delete-why-${lang}-${width}`);
+    }
+  });
+}
 
 test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
