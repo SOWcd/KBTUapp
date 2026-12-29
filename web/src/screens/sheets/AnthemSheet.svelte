@@ -46,8 +46,6 @@
   // reduced motion, power saving: the ring is a still engraving and a word lights whole; so it is without WebGL (flat)
   const less = new MediaQuery('prefers-reduced-motion: reduce');
   const still = $derived(less.current || power.lite);
-  // The original palette is intentional here. This one switch makes all four lights white for the owner's review.
-  const WHITE_LIGHTS = false;
   let visible = $state(!document.hidden), resting = $state(false);
   // in sight: nothing over it (the award's own moment, a sheet) and not on its way out
   const seen = $derived(visible && !overlay.closing && !overlays.some((o) => o.id > overlay.id && !o.closing));
@@ -287,7 +285,7 @@
          middle (.lift) and the award's coin stands in the emblem's place (grey under, its colours and its light coming up
          with --c), its words right under them -->
     <div class="aura" class:en={lang === 'en'} class:ru={lang === 'ru'} class:asleep={!ambient}
-      style:--light={WHITE_LIGHTS ? 'white' : undefined} style:--prog={cur / dur} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      style:--prog={cur / dur} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="chiprow" class:calm={still || flat} aria-hidden="true"><span class="chip" class:shown={synced && !tail}>
       {#key chipLang}<b in:fade={{ duration: still || flat ? 0 : 320 }}>{LANG_FULL[chipLang]}</b>{/key}
     </span></div>
@@ -344,17 +342,17 @@
     --edge: linear-gradient(transparent var(--anthem-top), black calc(var(--anthem-top) + 48px), black calc(100% - var(--foot-h, 0px) - 36px), transparent calc(100% - var(--foot-h, 0px)));
     -webkit-mask-image: var(--edge); mask-image: var(--edge); }
   .words { padding-top: max(0px, calc(var(--stage) - 62px)); }
-  /* The original four lights and their original paths, periods and verse opacities. No live blur: their softness is
+  /* The original four lights, now white (the owner, Dec 29), and their original paths, periods and verse opacities. No live blur: their softness is
      painted once, only transform and opacity move. The footer gives up its layer so this lies under the words. */
   :global(.sheet[data-anthem] > .foot) { z-index: auto; }
   div.aura { position: fixed; inset: var(--head-bottom) 0 0; z-index: -1; overflow: hidden; pointer-events: none;
     -webkit-mask-image: linear-gradient(transparent, black 100px); mask-image: linear-gradient(transparent, black 100px); }
   .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.55; will-change: transform;
-    background: radial-gradient(closest-side, var(--light, var(--c)), transparent); animation: drift 26s ease-in-out infinite alternate; transition: opacity 2.4s var(--ease); }
-  .aura i:nth-child(1) { left: -55%; top: -25%; --c: var(--accent); }
-  .aura i:nth-child(2) { right: -60%; top: 10%; --c: var(--accent-2); animation-duration: 31s; animation-delay: -9s; }
-  .aura i:nth-child(3) { left: -35%; bottom: -45%; --c: var(--tile-pink); opacity: calc(0.14 + 0.3 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
-  .aura i:nth-child(4) { right: -45%; bottom: -30%; --c: var(--tile-teal); opacity: 0; animation-duration: 29s; animation-delay: -5s; }
+    background: radial-gradient(closest-side, rgb(255 255 255 / 0.4), transparent); animation: drift 26s ease-in-out infinite alternate; transition: opacity 2.4s var(--ease); }
+  .aura i:nth-child(1) { left: -55%; top: -25%; }
+  .aura i:nth-child(2) { right: -60%; top: 10%; animation-duration: 31s; animation-delay: -9s; }
+  .aura i:nth-child(3) { left: -35%; bottom: -45%; opacity: calc(0.14 + 0.3 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
+  .aura i:nth-child(4) { right: -45%; bottom: -30%; opacity: 0; animation-duration: 29s; animation-delay: -5s; }
   .aura.en i:nth-child(4) { opacity: 0.32; }
   .aura.ru i:nth-child(3) { opacity: 0.5; }
   .aura::after { content: ''; position: absolute; inset: 0; opacity: 0.07;
