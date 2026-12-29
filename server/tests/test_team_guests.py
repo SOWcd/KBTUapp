@@ -98,3 +98,15 @@ def test_member_at_the_door_still_counts(env):
     assert r["status"] == "going" and r["walk_in"] == 1 and r["checked_in_at"]
     team = c.get("/api/orgs/1/team", headers=tma(20))
     assert team.status_code == 200
+
+
+def test_member_plays_in_the_clubs_online_event(env):
+    """An online event has no door to work at: its club's members sign up like anyone, and joining the club keeps the place."""
+    c, cfg = env
+    con = _club(c, cfg)
+    logic.set_role(con, None, uid_of(con, 11), 1, "member", "test")
+    eid = _event(c, online=True, place="")
+    assert _go(c, eid, 11)["my"]["status"] == "going"
+    assert _go(c, eid, 12)["my"]["status"] == "going"
+    logic.set_role(con, None, uid_of(con, 12), 1, "member", "test")
+    assert _reg(con, eid, 12)["status"] == "going"
