@@ -20,17 +20,17 @@
   import { sheets } from '../../../lib/state/sheets';
 
   type Props = { id: Id; e: EventCard; detail: EventFull | null; preview: boolean; crew: boolean; going: boolean; inLine: boolean; full: boolean;
-    cancelled: boolean; started: boolean; over: boolean; shut: boolean; regShut: boolean; teamOnly: boolean; asked: boolean;
+    started: boolean; over: boolean; shut: boolean; regShut: boolean; teamOnly: boolean; asked: boolean;
     adding: number; pick: () => void; all: () => void };
-  let { id, e, detail, preview, crew, going, inLine, full, cancelled, started, over, shut, regShut, teamOnly, asked, adding, pick, all }: Props = $props();
+  let { id, e, detail, preview, crew, going, inLine, full, started, over, shut, regShut, teamOnly, asked, adding, pick, all }: Props = $props();
 
   const st = $derived(e.my?.status);
   const signup = $derived(e.externalUrl ? appStartParam(e.externalUrl) : undefined);
   // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
   // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
-  const noGuest = $derived(teamOnly && !cancelled && !over && !e.externalUrl);
+  const noGuest = $derived(teamOnly && !over && !e.externalUrl);
   // still open and I'm not in: said right over the button (closed: the button itself says so)
-  const regNote = $derived(!!e.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
+  const regNote = $derived(!!e.regUntil && e.regUntil > nowTs() && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
   // a 1st-year takes a paid event's free seat
   const freeMe = $derived(!!e.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
   async function leaveWaitlist() {
@@ -51,9 +51,7 @@
 {:else if noGuest}<p class="tnote">{t('ta.cant')}</p>
 {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
 <div class="actions btns">
-  {#if cancelled}
-    <Button kind="neutral" size="l" full disabled>{t('event.cancelledLong')}</Button>
-  {:else if asked}
+  {#if asked}
     <!-- yes or no, changeable -->
     {@const leaders = e.visibility === 'leaders' && !crew}
     {#if st === 'cancelled'}
