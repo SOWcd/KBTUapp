@@ -202,8 +202,12 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
   background: var(--line-2); transition: background-color var(--t-base); }
 .sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
   box-shadow: var(--elev-2); transition: transform var(--t-base) var(--ease); }
-/* on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
-   track and a blue knob (tokens.css --switch-on, --switch-knob) */
+/* on: the app's own ink (tokens.css --switch-on, --switch-knob), and never told by colour alone: the knob crosses over
+   and carries a tick */
+.sw-on input[role="switch"]::before { content: ''; position: absolute; z-index: 1; left: 12.5px; top: 9px; width: 5px; height: 9px; box-sizing: border-box;
+  border: solid var(--switch-on); border-width: 0 1.75px 1.75px 0; opacity: 0; transform: rotate(45deg);
+  transition: transform var(--t-base) var(--ease), opacity var(--t-fast); }
+.sw-on input[role="switch"]:checked::before { opacity: 1; transform: translateX(20px) rotate(45deg); }
 .sw-on input[role="switch"]:checked { background: var(--switch-on); }
 .sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
 
