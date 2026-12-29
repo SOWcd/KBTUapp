@@ -1980,7 +1980,7 @@ const kk: Dict = {
   'fc.pollResultsNote': "Нәтижелер 5 дауыс жиналғанда немесе сауалнама аяқталғанда көрінеді.",
   'fc.deleteWhy': "Неге өшіріп жатырсың?",
   'fc.deleteReason.unanswered': "Ешкім жауап бермеді",
-  'fc.deleteReason.changed': "Ойымнан айныдым",
+  'fc.deleteReason.changed': "Енді керек емес",
   'fc.deleteReason.recognised': "Танып қоя ма деп қорқамын",
   'fc.deleteReason.other': "Басқа себеп",
   'fc.deleteWhyText': "Ол арнадан да жоғалады. Себебін таңдамауға да болады: біз тек жалпы санды көреміз, жазба мен есім көрінбейді.",

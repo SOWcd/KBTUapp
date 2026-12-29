@@ -1979,7 +1979,7 @@ const en: Dict = {
   'fc.pollResultsNote': "Results are visible after 5 votes or when voting closes.",
   'fc.deleteWhy': "Why are you deleting it?",
   'fc.deleteReason.unanswered': "Nobody answered",
-  'fc.deleteReason.changed': "Changed my mind",
+  'fc.deleteReason.changed': "No longer needed",
   'fc.deleteReason.recognised': "Afraid to be recognised",
   'fc.deleteReason.other': "Other",
   'fc.deleteWhyText': "It will disappear from the channel too. A reason is optional: we only see totals, without the post or a name.",

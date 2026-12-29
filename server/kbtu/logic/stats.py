@@ -40,8 +40,8 @@ RECAP = ("do.recap", "do.recapend", "do.recapshare")
 # the Forum's two roads to an answer (web screens/forum/Post.svelte `road`): answers sent from a post opened by the
 # "Reply" button after my reaction, or by the empty field of a post nobody answered; no post and no person in it
 FORUM_ROADS = ("forum.button", "forum.field")
-# why I took my own post down, if I say it (web screens/forum/Post.svelte `remove`): a day's totals like the rest, never
-# in the delete call itself, so no log or row has a reason beside a post
+# why I took my own post down, if I say it (web screens/forum/Post.svelte `remove`): never in the delete call itself, and
+# kept under the first day of its four weeks: a day with one deleted post and one reason would tell whose it is
 FORUM_DROPS = tuple(f"forum.drop.{r}" for r in ("unanswered", "changed", "recognised", "other"))
 ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE, *RECAP)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.pick", "from.newcomer")  # a link's class, never its value
@@ -202,7 +202,7 @@ def add(con, uid: int, body: dict) -> None:
         if not k.startswith("uniq."):
             _used[uid, k] = _used.get((uid, k), 0) + n
     maybe(con, con.executemany, """INSERT INTO usage_days (day, key, n) VALUES (?, ?, ?)
-        ON CONFLICT (day, key) DO UPDATE SET n = n + excluded.n""", [(day, k, n) for k, n in counts.items()])
+        ON CONFLICT (day, key) DO UPDATE SET n = n + excluded.n""", [(day - day % 28 if k in FORUM_DROPS else day, k, n) for k, n in counts.items()])
 
 
 def page_hit(con, key: str, ip: str = "") -> None:
@@ -416,6 +416,10 @@ def week(con, upto: int | None = None) -> str:
     out.append("  🔥 streak: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in STREAK))
     if any(k in now for k in LOCKS):
         out.append("  🔒 frozen scroll: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in LOCKS))
+
+    drops = {k: n for k, n in _sums(con, 0, upto).items() if k in FORUM_DROPS}  # all that is kept: 180 days
+    if sum(drops.values()) >= MOVED_FLOOR:
+        out.append("  🗑 why posts were deleted, half a year: " + " · ".join(f"{k.rpartition('.')[2]} {drops.get(k, 0)}" for k in FORUM_DROPS))
 
     slow = []
     for s in SCREENS:

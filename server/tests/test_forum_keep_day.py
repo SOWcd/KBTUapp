@@ -64,5 +64,12 @@ def test_an_answer_only_the_author_sees_moves_nothing(world):
     assert ids(page(c, 2)) == [10, 20]
 
 
-def test_reasons_are_plain_totals():
-    assert set(stats.FORUM_DROPS) == {f"forum.drop.{r}" for r in ("unanswered", "changed", "recognised", "other")} <= stats.KEYS
+def test_reasons_are_totals_of_four_weeks_shown_from_ten(world):
+    c, con, users, clock = world
+    today = logic.core.day_of(clock[0])
+    send = lambda who, n: stats.add(con, users[who], {"forum.drop.recognised": n})  # noqa: E731
+    send(0, 4)
+    assert [tuple(r) for r in con.execute("SELECT day, key, n FROM usage_days")] == [(today - today % 28, "forum.drop.recognised", 4)]
+    assert "why posts were deleted" not in stats.week(con, today + 1)  # a few would point at a post
+    send(1, 6)
+    assert "recognised 10" in stats.week(con, today + 1)

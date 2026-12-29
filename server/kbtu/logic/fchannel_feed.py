@@ -73,7 +73,7 @@ _UNANSWERED = f"""COALESCE(topic, '') NOT IN ('team', 'mc')
 _CAN_KEEP = f"""status = 'live' AND tg_msg > 0 AND keep_until IS NULL AND help_until IS NULL AND {_UNANSWERED}
         AND NOT EXISTS (SELECT 1 FROM fchan_private a WHERE a.post_id = fchan_posts.id AND a.deleted = 0)
         AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = fchan_posts.id AND g.body IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = fchan_posts.id AND r.status = 'live' AND COALESCE(r.tg_msg, 0) <= 0)"""
+        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = fchan_posts.id AND +r.status = 'live' AND COALESCE(r.tg_msg, 0) <= 0)"""
 
 
 def keep_day(con, v: Viewer, pid: int) -> dict:
