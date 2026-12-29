@@ -53,6 +53,7 @@
   // known beforehand: the last launch's (kb-bar; 0 for an old black-translucent icon, whose window starts at the
   // screen's top), on the first one the model's (measured in the Simulator); a top inset, once told, means there is no
   // strip. A model not listed: 55% of the screen above the window's bottom edge, right once the height is.
+  // shortcut: 812 is the 12 and 13 mini's 50; an X, XS or 11 Pro (44) stands 6 px off on its very first launch only.
   try { if (navigator.standalone && screen.width < 500) {
     var S = screen.height, bar = null;
     try { bar = localStorage.getItem('kb-bar'); } catch (e) {}
@@ -95,7 +96,7 @@ html[data-boot=light]{background:#F2F2F7}
    Nothing fixed is painted past that short window, so #app (ui/base.css) never leaves it; but iOS gives the whole screen to a
    document as tall as the screen, so <html> asks for that height. The default bar has no top inset: no change; a window
    as tall as the screen: capped, no change and nothing to scroll. The boot ground keeps the full height from the first
-   frame: only its emblem's place is worked out from it (--kb-em), and what is cut off is bare ground. */
+   frame, and what is cut off is bare ground. */
 html[data-ios-app]{--win-short:env(safe-area-inset-top,0px);min-height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 #boot.u{z-index:auto}
