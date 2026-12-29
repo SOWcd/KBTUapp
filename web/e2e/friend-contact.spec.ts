@@ -52,15 +52,14 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   await Promise.all(botaCalls);
   await bota.page.close();
   await ali.page.bringToFront();
-  // A keepalive call the route never saw can still put NULL back after this write, so write and ask again until it holds.
-  await expect(async () => {
-    qa.sql("UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;");
-    const [contact] = await Promise.all([
-      ali.page.waitForResponse(r => r.url() === `${qa.url}/api/friends/3/contact` && r.request().method() === 'POST', { timeout: 5000 }),
-      waiting().click({ timeout: 5000 }),
-    ]);
-    expect(await contact.json()).toEqual({ state: 'ready', username: 'bota_current_example' });
-  }).toPass({ timeout: 30_000 });
+  // The trigger drops any call of hers the route never saw (keepalive): it would put NULL back.
+  qa.sql(`UPDATE users SET tg_username = 'bota_current_example' WHERE id = 3;
+    CREATE TRIGGER keep_handle BEFORE UPDATE OF tg_username ON users WHEN OLD.id = 3 BEGIN SELECT RAISE(IGNORE); END;`);
+  const [contact] = await Promise.all([
+    ali.page.waitForResponse(r => r.url() === `${qa.url}/api/friends/3/contact` && r.request().method() === 'POST'),
+    waiting().click(),
+  ]);
+  expect(await contact.json()).toEqual({ state: 'ready', username: 'bota_current_example' });
   await expect.poll(links).toEqual(['/bota_current_example']);
   await expect(write()).toBeVisible();
   expect(await ali.page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('bota_current_example');
@@ -68,7 +67,7 @@ test('Write asks once, opens only an allowed current handle, and explains a miss
   const again = await open('Ali', { path: '/?startapp=u_3' });
   await expect(again.page.getByRole('dialog', { name: s('cap.person') }).getByText(s('fr.writeAllowed'), { exact: true })).toBeVisible();
 
-  qa.sql('UPDATE users SET tg_username = NULL WHERE id = 3;');
+  qa.sql('DROP TRIGGER keep_handle; UPDATE users SET tg_username = NULL WHERE id = 3;');
   await ali.page.bringToFront();
   await write().click();
   await expect(ali.page.getByText(s('fr.writeUnavailable'), { exact: true })).toBeVisible();
