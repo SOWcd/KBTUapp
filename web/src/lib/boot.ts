@@ -55,10 +55,13 @@ export function bootOut(): void {
   checkLaunchLayout(); // already painted under the splash; observe before its handoff can move the root
   const gone = () => { b.remove(); delete document.documentElement.dataset.boot; }; // (its ground on <html> goes with it: the theme's own from here)
   if (b.classList.contains('u') || still() || !b.offsetWidth) return gone();
-  const out = () => { b.classList.add('o'); setTimeout(gone, 340); };
+  const out = () => {
+    const on = document.documentElement.dataset, fade = b.querySelector('.was')?.getAnimations?.()[0];
+    if (on.from && on.go == null) requestAnimationFrame(out);
+    else if (fade) void fade.finished.then(out, out);
+    else { b.classList.add('o'); setTimeout(gone, 340); }
+  };
   // the legend's animation began with the first paint: its clock is the time since (none once it has ended, 0.6 s)
   const t = Number(b.querySelector('.lg')?.getAnimations?.()[0]?.currentTime ?? NaN);
-  const least = t >= 0 && t < 400 ? new Promise((r) => setTimeout(r, 400 - t)) : null;
-  const fade = b.querySelector('.was')?.getAnimations?.()[0]?.finished;
-  if (least || fade) void Promise.all([least, fade]).then(out, out); else out();
+  if (t >= 0 && t < 400) setTimeout(out, 400 - t); else out();
 }
