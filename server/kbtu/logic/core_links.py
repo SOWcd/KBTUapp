@@ -70,16 +70,9 @@ def share_hold(con, uid: int, tg: int, card: dict) -> str:
     return secret
 
 
-# Cards anyone may pass on, each a link that is public anyway: Telegram on the phone may be open on another account than the
+# Cards anyone may pass on (they mint no right and name nobody their maker did not mean to show): Telegram on the phone may be open on another account than the
 # app's (the owner's friend invite, Dec 30). A card that mints a right (gl, join, pres) or is the person's own (recap) stays theirs.
 PUBLIC_CARDS = ("ev", "rc", "cht", "rf", "aw", "fp")
-
-
-def share_other(con, tg: int, secret: str) -> bool:
-    """Whether the card held under this secret waits for another Telegram account (only the link's holder can ask)."""
-    r = one(con, "SELECT value FROM meta WHERE key = ?", f"share:{secret}")
-    held = json.loads(r[0]) if r else None
-    return bool(held) and held["tg"] != tg and held["at"] >= core.now() - core.SHARE_TTL and "started" not in held
 
 
 def share_card(con, tg: int, secret: str, start: bool = False, *, forum: bool = True) -> dict | None:

@@ -12,7 +12,6 @@ EN = {
     "apple_linked": ("🍏 An Apple ID was linked to your KBTU App account: it can sign in now.\n\nIf that wasn’t you, open your profile → “Sign out of all browsers”: this Apple ID is removed too.", "👤 Open profile"),
     "web_login_gone": ("⏳ This link no longer works. Start sign-in again in your browser.", None),
     "share_gone": ("⏳ This link no longer works.\nTap Share in the app again 👇", "🚀 Open KBTU App"),
-    "share_other": ("🔁 This link is waiting for your other Telegram account, the one you use in KBTU App.\nSwitch to it and tap Share again 👇", "🚀 Open KBTU App"),
     "remind_2h": ("⏰ In 2 hours — <b>{title}</b>\n📍 {place}\nYour ticket is in the app.", "🎟 Open ticket"),
     "ako_linked": ("🔔 Done! I'll remind you of your interview a day and an hour before.", None),
     "ako_gone": ("⏳ This link no longer works.\nOpen your application page and tap “Remind me in Telegram” again.", None),

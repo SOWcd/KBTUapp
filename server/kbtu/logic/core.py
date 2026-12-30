@@ -437,7 +437,7 @@ STAFF_KINDS = {"club_application": "club_application", "club_path": "club_path",
 
 
 # split out by topic (the same names, reached here as before); imported last: each imports this one
-from .core_links import meet_link, online_url, share_card, share_hold, share_other, ONLINE_MAX, _HOST  # noqa: E402,F401
+from .core_links import meet_link, online_url, share_card, share_hold, ONLINE_MAX, _HOST  # noqa: E402,F401
 from .core_people import GONE, _door_ref, _free_seat, academic_year, avatar_of, birthday_today  # noqa: E402,F401
 from .core_people import clean_bio, clean_nick, course_day, course_of, door_at, door_shut, end_of  # noqa: E402,F401
 from .core_people import first_year_free, friend_ids, name_i18n, person_ref, short_name, shown_name  # noqa: E402,F401

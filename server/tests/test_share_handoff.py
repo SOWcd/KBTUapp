@@ -1,6 +1,6 @@
 """Sharing outside the Mini App (a browser, the phone apps): /api/share with handoff holds the server's own card for the
-bot (core.share_hold) and answers with the bot's start link; /start sh_<secret> sends that card to the Telegram account
-that made it, once, with a button that offers it in inline mode to that account alone; an hour, then gone."""
+bot (core.share_hold) and answers with the bot's start link; /start sh_<secret> sends that card once, with a button
+that offers it in inline mode to the account that opened it alone; an hour, then gone. A right goes only to its maker."""
 from __future__ import annotations
 
 import asyncio
@@ -139,7 +139,7 @@ def test_share_from_another_telegram_account(env, con):
         held = "sh_" + logic.share_hold(con, ali["id"], 61, {"id": f"{kind}-1-1", "type": "article", "input_message_content": {
             "message_text": "a right", "link_preview_options": {"is_disabled": True}}})
         out = _start(con, cfg, 62, held)
-        assert out["text"].startswith("🔁") and "sh_" not in str(out) and "a right" not in str(out)
+        assert out["text"].startswith("⏳") and "sh_" not in str(out) and "a right" not in str(out)
         assert _inline(con, cfg, 62, held)["results"] == []
         if kind != "recap":  # off by default
             assert _start(con, cfg, 61, held)["text"] == "a right"  # its maker still gets it
