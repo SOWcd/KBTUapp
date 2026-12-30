@@ -157,7 +157,7 @@ def to_look(con, table: str, rid: int, text: str) -> bool | None:
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue and a message to the founder (fchannel_free.flag), none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
+    moderators' queue, none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
     if verdict is None:
         return None
@@ -167,14 +167,12 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        note = doubt(verdict, not p["anon"] and not p["org_id"])
+        note = doubt(verdict)
         if note in HARM and p["status"] == "live" and guarded(con, note):
             ai_hide(con, p, note)
             return note
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
         con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
-        if note and note != p["note"] and p["status"] == "live":
-            flag(con, "p", pid)
         return None
 
 
@@ -276,5 +274,5 @@ from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
-from .fchannel_free import flag, guarded, on  # noqa: E402
+from .fchannel_free import guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

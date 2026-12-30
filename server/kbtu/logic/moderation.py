@@ -78,7 +78,7 @@ NOTED = "(note IS NOT NULL AND (note != 'check' OR created_at < ?))"  # an unans
 def comment_settle(con, cid: int, verdict: str) -> None:
     """The AI's look at a comment (always signed): HARM hides it, another doubt is a note, none clears it. Never over a
     moderator's decision (the note is gone then)."""
-    note = doubt(verdict, True)
+    note = doubt(verdict)
     with tx(con):
         if not con.execute("UPDATE comments SET note = ? WHERE id = ? AND note = 'check'", (note, cid)).rowcount or note not in HARM:
             return

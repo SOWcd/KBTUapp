@@ -258,9 +258,10 @@ def test_album(env, monkeypatch):
     first = e["photos"][0]["id"]
     assert c.get("/api/events/1", headers=Z).json()["photos"][0]["canDelete"] is False
     assert c.get("/api/events/1", headers=tma(93, "Guest")).json()["photos"] == []           # people's faces: students only
+    monkeypatch.setattr(logic.evextras, "ALBUM_EACH", 10)
     for n in range(1, 10):
         e = c.post("/api/events/1/photos", headers=A, content=jpeg(n)).json()
-    assert len(e["photos"]) == 10 and e["canAddPhotos"] is False                            # ten each
+    assert len(e["photos"]) == 10 and e["canAddPhotos"] is False                            # each one's share
     report = con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'photo_report'").fetchall()
     assert [r["user_id"] for r in report] == [dana["id"]] and outbox._render(con, report[0])[2] == "ph_1"  # once, to who else came
     assert c.post("/api/events/1/photos", headers=A, content=jpeg(11)).status_code == 403

@@ -204,21 +204,17 @@ def comment_edit_input(con, v: Viewer, rid: int, body: dict) -> tuple[int, str, 
 
 
 def comment_edit_save(con, v: Viewer, rid: int, body: dict, rev: int, text: str, verdict: str | None) -> dict:
-    """Only a screened edit replaces the live words. An intervening edit or takedown wins over a late verdict."""
+    """The words replace the live ones unless the look finds harm. An intervening edit or takedown wins over a late verdict."""
     with tx(con):
         current, checked, anon = comment_edit_input(con, v, rid, body)
         core.need_current_student(con, v)
         if current != rev or checked != text:
             raise ApiError("conflict", "editing")
-        if verdict is None:
-            raise ApiError("unavailable")
-        note = doubt(verdict, not anon)
+        note = "check" if verdict is None else doubt(verdict)  # no answer: saved all the same, as a new comment is
         if note in HARM and guarded(con, note):
             raise ApiError("bad_input", "edit_refused")
         con.execute("""UPDATE fchan_replies SET body = ?, note = ?, ai_reason = NULL, explained = NULL,
             edit_rev = edit_rev + 1, edit_sync = ? WHERE id = ?""", (_stored_body(text), note, core.now(), rid))
-        if note:
-            flag(con, "r", rid)
         return {"body": text, "edited": True}
 
 
@@ -250,6 +246,6 @@ from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
-from .fchannel_free import flag, guarded, on  # noqa: E402
+from .fchannel_free import guarded, on  # noqa: E402
 from .fchannel_post import MC, _next_id, _pics, with_head  # noqa: E402
 from .fchannel_replies import _resent, reply_body, reply_sign  # noqa: E402

@@ -344,7 +344,7 @@ def test_comment_gates(env, monkeypatch):
 
 
 def test_a_moderator_never_decides_comments_under_their_own_anonymous_post(env, monkeypatch):
-    w = world(env, monkeypatch, word="person")                                               # a note for the moderators
+    w = world(env, monkeypatch, word="ad")                                                   # a note for the moderators
     clock(monkeypatch)
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (w.ann["id"],))       # the anonymous post's author
     _mod(w.c, w.con, 3, "max"), _mod(w.c, w.con, 4, "zoe")

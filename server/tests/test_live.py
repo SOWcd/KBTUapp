@@ -113,7 +113,7 @@ def test_nothing_about_an_anonymous_author_leaks(env, monkeypatch):
 
 def test_held_comment_is_told_only_once_out(env, monkeypatch):
     quick(monkeypatch)
-    w = world(env, monkeypatch, word="person")
+    w = world(env, monkeypatch, word="ad")
     seq = ask(w.c, 1)["seq"]
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about it", "anon": True}).json()
     assert r["state"] == "soon" and ask(w.c, 1, seq)["seq"] == seq                       # the AI's note on it moves nothing
