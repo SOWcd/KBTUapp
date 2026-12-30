@@ -207,7 +207,7 @@ def test_assistant(env, con, monkeypatch):
     monkeypatch.setattr(llm, "chat", busy)
     assert c.post("/api/assistant", headers=tma(1), json={"q": "and the canteen?"}).status_code == 503
     con.execute("UPDATE assist_uses SET at = ?", (int(time.time()),))
-    for _ in range(30 - con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0]):
+    for _ in range(logic.assistant_quota.A_DAY - con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0]):
         con.execute("INSERT INTO assist_uses (user_id, at) VALUES (?, ?)", (ann["id"], int(time.time())))
     assert c.post("/api/assistant", headers=tma(1), json={"q": "one more?"}).status_code == 429
     con.close()
