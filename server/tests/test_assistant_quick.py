@@ -139,7 +139,7 @@ def test_a_person_never_reaches_the_model(ali, monkeypatch):
 def test_a_question_with_its_own_room_is_not_about_the_last_one(ali):
     _, _, con, v = ali
     past = [{"role": "user", "text": "where is 180"}]
-    for q, about in (("where is 999", []), ("is 305 free", ["305"]), ("and who sits there", []), ("how far", ["180"])):
+    for q, about in (("where is 999", []), ("is 305 free", ["305"]), ("and who sits there", ["180"]), ("how far", ["180"])):
         seen = []
         assistant.prompt(con, v, {"q": q, "history": past}, "en", step=lambda name, x="": seen.append((name, x)))
         assert [x for name, x in seen if name == "places" and x] == about, q
