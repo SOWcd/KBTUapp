@@ -1,7 +1,8 @@
 // The map's pictures as tiles for MapLibre (lib/mapgl.ts has the frame): the map is a square sheet, 8192 px at its
 // finest level, cut in 512 px tiles over five levels (512 px ... 8192 px across), named as web-mercator tiles
 // f<floor>/<z>/<x>_<y>.webp under public/map/<cut>/ (the server caches map/ for a year: a new cut gets a new folder).
-//   k7, k7d  our map, light and dark (kbtu-N.svg), without its words; details come in with the levels (k6 until
+//   k8, k8d  our map, light and dark (kbtu-N.svg), without its words; details come in with the levels (k7 until
+//            Dec 30: the basement as light as the yard level round it; k6 until
 //            Dec 25: floor 2's grand staircase drawn without its columns; k5 until
 //            Dec 11: the basement drawn on floor 1's shell; k4 until
 //            Dec 9: the owner's map flaws on floors 1, 2, 4 and 5 fixed; k3 until
@@ -62,6 +63,6 @@ async function drawn(p, cut, file, q, paper) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { b, p } = await chrome();
-  for (const [cut, dark] of [['k7', ''], ['k7d', '-dark']]) await drawn(p, cut, (f) => `kbtu-${f}${dark}.svg`, +(process.env.Q ?? 1), dark ? '#0A0B10' : '#DCE0EA');
+  for (const [cut, dark] of [['k8', ''], ['k8d', '-dark']]) await drawn(p, cut, (f) => `kbtu-${f}${dark}.svg`, +(process.env.Q ?? 1), dark ? '#0A0B10' : '#DCE0EA');
   await b.close();
 }

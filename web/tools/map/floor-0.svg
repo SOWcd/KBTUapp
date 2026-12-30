@@ -289,6 +289,7 @@ PANFILOV STREET
 <rect x="983" y="328.5" width="51" height="33" fill="$room"/>
 <rect x="983" y="328.5" width="51" height="33" fill="$stairs" fill-opacity="$oWash"/>
 <rect x="550.8" y="863.5" width="49.2" height="43.5" fill="$room"/>
+<path class="sunk" d="M207.5 161L331.5 161L331.5 482L420 482L420 550.5L321 550.5L321 907L920.5 907L920.5 550.5L821.5 550.5L821.5 482L910 482L910 161.5L1034 161.5L1034 975.5L896.5 975.5L896.5 1017.8L344 1017.8L344 976L207.5 976ZM550.8 863.5H690.5V907H550.8Z" fill="$sunk" fill-opacity="$oSunk"/>
 <path d="M459 482H550V344H692V482H782.5V551H710.5V562.5H531V551H459ZM555 482H687V349H555Z" fill="$warm"/>
 <path d="M555 482H687V349H555Z" fill="$warm"/>
 <path d="M585 413H605V418.5H600.5V480H641V413H659V418.5H646V480H659V486H585V480H594.5V418.5H585Z" fill="$floor"/>
@@ -858,6 +859,12 @@ PANFILOV STREET
 <path d="M665.2 497.9L667.5 495.8M661.8 494.2L664.2 492.1M658.4 490.5L660.8 488.4" fill="none" stroke="$wall" stroke-width="0.6"/>
 <path d="M669.7 500.5A9.0 9.0 0 0 1 682.4 501.2" fill="none" stroke="$tread" stroke-width="0.6" stroke-dasharray="1.2 1"/>
 <path d="M675.8 507.2L682.4 501.2" fill="none" stroke="$wall" stroke-width="1.6" stroke-linecap="round"/>
+<text x="621.0" y="384.0" font-size="8" font-weight="600" fill="$label" text-anchor="middle" data-t="yardLevel" stroke="$warm" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+Yard level
+</text>
+<text x="621.0" y="963.4" font-size="8" font-weight="600" fill="$label" text-anchor="middle" data-t="basement">
+Basement
+</text>
 <text x="439.7" y="413.0" font-size="10.5" font-weight="600" fill="$label" text-anchor="middle" data-t="amph" stroke="$asphalt" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
 Student amphitheater
 </text>

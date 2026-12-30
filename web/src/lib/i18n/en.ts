@@ -806,6 +806,8 @@ const en: Dict = {
   'kmap.amph': "Student amphitheater",
   'kmap.yard': "“20 Years of KBTU” Yard",
   'kmap.garden': "Japanese garden",
+  'kmap.yardLevel': "Yard level",
+  'kmap.basement': "Basement",
   'kmap.racks': "Coat racks",
   'kmap.exitKazybek': "Exit to Kazybek bi",
   'kmap.dit': "DIT",
