@@ -9,7 +9,7 @@ import pytest
 
 from kbtu import admin, logic, outbox, texts
 from kbtu.logic import fchannel_notices as N, notifications
-from helpers import it_club
+from helpers import it_club, tma
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_anonymity import REAL_QUIET, masked
 from test_forum_hot import T, comment, queued, world
@@ -316,6 +316,35 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
     assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = 'fch_comments' ORDER BY ref")] == ["fa:2", "fc:1", "fc:2"]
     N.set_enabled(con, False)
     assert N.wait(con) == 0
+
+
+def test_answers_already_read_bring_no_notice(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    a, b, c_ = ids[:3]
+    post(con, 1, a, T)
+    waits = lambda: sorted(r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE sent_at IS NULL AND error IS NULL"))  # noqa: E731
+    F._comment_note(con, 1, c_, False)
+    for ref in ("fa", "fm"):                                             # a comment of theirs answered there: under the name, under a mask
+        F._reply_note(con, 1, a, ref)
+        F._reply_note(con, 1, b, ref)
+    F.read(con, a, 2)                                                    # another post: nothing changes
+    assert waits() == ["fa:1", "fa:1", "fc:1", "fm:1", "fm:1"]
+    F.read(con, a, 1)
+    assert waits() == ["fa:1", "fm:1"]                                   # the other person's stay
+    assert {u for _, u, *_ in run(con, t, .5)} == {b}
+    F._comment_note(con, 1, c_, False)
+    F.read(con, a, 1)
+    F._comment_note(con, 1, c_, False)                                   # one more answer the second after the reading: told
+    assert [(u, r) for _, u, _, r, *_ in run(con, t, .5)] == [(a, "fc:1")]
+
+
+def test_opening_the_post_is_reading_its_answers(env, monkeypatch):
+    c = env[0]
+    con, ids, t = smart(env, monkeypatch)
+    post(con, 1, ids[0], T)
+    F._comment_note(con, 1, ids[1], False)
+    assert c.get("/api/forum-posts/1/thread", headers=tma(1)).status_code == 200
+    assert con.execute("SELECT error FROM bot_outbox WHERE ref = 'fc:1'").fetchone()[0] == "gone"
 
 
 def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):

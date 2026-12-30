@@ -247,6 +247,7 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
             if attached and attached[1]:
                 comment_photos.queue(con, msg_id, u["id"], attached[1], chat, attached[2])
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
+            read(con, u["id"], p["id"])
             under = answer and answer["id"] == p["id"]
             # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
             told = answered(con, p["id"], bot_reply, u["id"]) if under and answer["signed"] else None
@@ -268,6 +269,17 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
             con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_source = ?, photo_retry = -1 WHERE msg_id = ?", (source, msg_id))
             if attached and attached[1]:
                 comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
+
+
+def read(con, uid: int, pid: int) -> None:
+    """They have this post's answers before them (the thread opened or read again, a comment written there in Telegram):
+    a notice of them that has not gone yet goes no more. The name's and the mask's alike. Nothing is kept of the reading,
+    and an answer that comes after it queues the notice again (send_after: now, or _comment_note would take it for waiting)."""
+    t = core.now()
+    where = "user_id = ? AND kind = 'fch_comments' AND ref IN (?, ?, ?) AND sent_at IS NULL AND error IS NULL"
+    who = (uid, f"fc:{pid}", f"fa:{pid}", f"fm:{pid}")
+    if one(con, f"SELECT 1 FROM bot_outbox WHERE {where}", *who):  # most readings find none: no write lock for them
+        con.execute(f"UPDATE bot_outbox SET error = 'gone', send_after = ? WHERE {where}", (t, *who))
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:
