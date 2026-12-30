@@ -26,6 +26,13 @@ for (const pl of PLACES) {
       await page.mouse.move(b.x + pl.at[0] * b.width, b.y + pl.at[1] * b.height);
       for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(150); }
       await page.waitForTimeout(1500);
+      // the plan's edge holds the camera back on the way in: the room dragged to the middle, slowly, so nothing glides on
+      const z = (await page.locator('.first').boundingBox())!, vp = page.viewportSize()!;
+      let [x, y] = [z.x + pl.at[0] * z.width, z.y + pl.at[1] * z.height];
+      const [dx, dy] = [(vp.width / 2 - x) / 20, (vp.height / 2 - y) / 20];
+      await page.mouse.move(x, y); await page.mouse.down();
+      for (let i = 0; i < 20; i++) { x += dx; y += dy; await page.mouse.move(x, y); await page.waitForTimeout(30); }
+      await page.waitForTimeout(400); await page.mouse.up(); await page.waitForTimeout(1500);
     }
     await page.screenshot({ path: `e2e/results/motion/walls/${pl.name}-${info.project.metadata.theme as string}.png` });
   });
