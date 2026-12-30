@@ -30,7 +30,7 @@ async def run(pause: float) -> int:
         for x in cases:
             signed = x["author"] == "signed"
             said = ai.split_tag(await ai.screen_post(cfg, http, x["post"], anon=not signed))[0]
-            note = said and doubt(said, signed)
+            note = said and doubt(said)
             then = "no answer" if said is None else "hidden" if note in HARM else "a note" if note else "passes"
             off += (miss := said != x["want"].lower())
             print("MISS" if miss else "ok  ", f"{x['want']:8}{(said or '-').upper():8}{then:10}{x['author']:10}{x['post']}")

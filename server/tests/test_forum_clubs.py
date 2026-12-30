@@ -149,7 +149,7 @@ def test_the_team_is_that_clubs_alone(env, monkeypatch):
     con.close()
 
 
-def test_rude_words_under_a_clubs_name_reach_a_moderator(env, monkeypatch):
+def test_words_under_a_clubs_name_are_read_as_anonymous(env, monkeypatch):
     c, _, con, ids = club(env, monkeypatch)
     for pid, org in ((1, 1), (2, None)):  # as the club, and under head's own name
         con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, org_id, note) VALUES (?, ?, 'our stage', 0, 'live', ?, 0, 0, ?, 'check')", (pid, ids[HEAD], 500 + pid, org))
@@ -159,7 +159,7 @@ def test_rude_words_under_a_clubs_name_reach_a_moderator(env, monkeypatch):
         F.settle(con, pid, "our stage", "person")
         F.reply_settle(con, 70 + pid, "person")
     notes = lambda t: [r[0] for r in con.execute(f"SELECT note FROM {t} ORDER BY id")]  # noqa: E731
-    assert notes("fchan_posts") == notes("fchan_replies") == ["person", None]
+    assert notes("fchan_posts") == notes("fchan_replies") == [None, None]
     con.close()
 
 

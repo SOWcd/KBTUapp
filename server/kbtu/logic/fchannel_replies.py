@@ -299,17 +299,15 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     if verdict is None:
         return None
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AND s.org_id IS NULL AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r or r["edit_rev"]:  # this look was for the first version; the edit has its own verdict
             return None
-        note = doubt(verdict, bool(r["signed"]))
+        note = doubt(verdict)
         if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
         if note not in HARM or r["status"] == "held" or not guarded(con, note):  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
-            if note and note != r["note"] and r["status"] == "live":
-                flag(con, "r", rid)
             return None
         _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
@@ -630,5 +628,5 @@ from . import apple, core, fchannel_comment_photos as comment_photos, fchannel_n
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
-from .fchannel_free import flag, guarded, on  # noqa: E402
+from .fchannel_free import guarded, on  # noqa: E402
 from .fchannel_post import _next_id, draw_nick, tell_hidden  # noqa: E402
