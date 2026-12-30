@@ -4,7 +4,7 @@ Behind ENABLE_GPAQUEST_SIGNIN on top of ENABLE_GPAQUEST and GPAQUEST_TESTERS: of
 The frame asks, we answer with a pass: a JWT (ES256) the game checks with our public key, valid 120 s, its jti new each
 time, and in it only a number made for this game alone (sub, random, never our user id) and "First L." from the KBTU
 directory's name. Asked inside the feature: its own yes (CONSENT), kept with its version; taken back in Settings, the
-yes and the number go together (a later yes makes a new game account). The pass is never logged or stored.
+yes and the number go together (a later yes makes a new game account), in a restored backup too (the deletion journal). The pass is never logged or stored.
 
 The key is derived from TOKEN_KEY (HKDF-SHA256, its own versioned label), so no new secret exists anywhere; only the
 public half is ever printed (admin gpaquest key)."""
@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from . import account, core
 from ..db import tx
-from .core import ApiError, Viewer, need_student, one, per_minute
+from .core import ApiError, Viewer, need_student, one, per_minute, rows
 
 CONSENT = "gq1"   # the sheet's words (web: gq.signin*); reworded: a new version, everyone is asked again
 LIFE = 120        # a pass's seconds
@@ -79,9 +79,22 @@ def agree(con, v: Viewer, consent: object) -> None:
 
 
 def withdraw(con, v: Viewer) -> None:
-    """The yes taken back, whatever is switched on: the number goes with it."""
+    """The yes taken back, whatever is switched on: the number goes with it, and stays gone in a restored copy (replay)."""
     with tx(con):
-        con.execute("DELETE FROM gpaquest_people WHERE user_id = ?", (v.id,))
+        forget(con, v.id)
+
+
+def forget(con, uid: int) -> None:
+    """The yes and the number gone, in the deletion journal too. Called in the caller's transaction, also before its
+    student row goes or changes its ID: the triggers on students delete the same row, but cannot write the journal."""
+    from .account.journal import gone_log
+    if r := one(con, "SELECT sub FROM gpaquest_people WHERE user_id = ?", uid):
+        gone_log(con, [_gone_id(r["sub"])])
+        con.execute("DELETE FROM gpaquest_people WHERE user_id = ?", (uid,))
+
+
+def _gone_id(sub: str) -> str:
+    return f"gq:{sub}"
 
 
 def game_name(first: str | None, last: str | None) -> str:
@@ -120,6 +133,14 @@ def export_account(con, uid: int) -> dict:
 
 
 def restored(con) -> None:
-    """A backup cannot prove that a yes survived a later withdrawal: everyone is asked again (and gets a new number)."""
+    """A backup cannot prove that a yes still stands: everyone is asked again. The number stays (a new one would be a new,
+    empty game account), but not one taken back since the copy (replay, before this)."""
     with tx(con):
-        con.execute("DELETE FROM gpaquest_people")
+        con.execute("UPDATE gpaquest_people SET version = ''")
+
+
+def replay(con, erased) -> None:
+    """erased(name): the journal has it (account/replay.py)."""
+    for r in rows(con, "SELECT user_id, sub FROM gpaquest_people"):
+        if erased(_gone_id(r["sub"])):
+            con.execute("DELETE FROM gpaquest_people WHERE user_id = ?", (r["user_id"],))
