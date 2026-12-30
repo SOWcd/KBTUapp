@@ -69,9 +69,9 @@
     flushSync(() => { answer = to; });
     if (!calm()) mark.animate({ transform: [`translateY(${was - top()}px)`, 'none'] }, { duration: motion().slow, easing: motion().easeSpring });
   }
-  function leave(node: HTMLElement) { // out of the layout where it stands: the badge has the middle at once
+  function leave(node: HTMLElement) { // out of the layout where it stands: the badge has the middle at once, and they are gone before it comes
     Object.assign(node.style, { position: 'absolute', inset: 'auto 0 var(--safe-bottom)' });
-    return { duration: calm() ? 0 : motion().base, css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * 12}px)` };
+    return { duration: calm() ? 0 : motion().base, css: (t: number, u: number) => `opacity: ${1 - u * 2.5}; transform: translateY(${u * 12}px)` };
   }
   function signIn() {
     go('yes');
