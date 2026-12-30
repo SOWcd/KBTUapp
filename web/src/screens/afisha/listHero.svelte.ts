@@ -78,7 +78,10 @@ export function createListHero(source: Source) {
       if (ui.up && data.eventsReady) drawn = set.map((x) => x.key);
       return set;
     }
-    return drawn.map((k) => all.find((x) => x.key === k)).filter((x): x is Card => !!x);
+    const left = drawn.map((k) => all.find((x) => x.key === k)).filter((x): x is Card => !!x);
+    // the only card called off: the next pick takes its place, never an empty screen
+    if (!left.length && drawn.length) { drawn = set.map((x) => x.key); return set; }
+    return left;
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
   // the card in view; -1 = GPA Quest's card, which stands before the picks for its testers and counts as none of them

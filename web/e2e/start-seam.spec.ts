@@ -52,7 +52,7 @@ async function wire(page: Page, w: Wire) {
       const off = w.cancel?.();
       for (const e of events) if (e.title === off) e.status = 'cancelled';
       return w.one ? events.filter((e) => e.status === 'published' && e.startsAt > now).slice(0, 1) : events;
-    } : w.one && (name === 'news' || name === 'schedule') ? () => [] : null;
+    } : (w.one || w.cancel) && (name === 'news' || name === 'schedule') ? () => [] : null;
     if (!patch) return route.fallback();
     try {
       const response = await route.fetch();
@@ -183,7 +183,7 @@ test('an event called off since the last copy leaves the hero', async ({ page, o
   expect(off).toBeTruthy();
   await reload(page);
   await expect(page.locator('.tab.home .t26 .heroes .title').filter({ hasText: off })).toHaveCount(0);
-  await expect(page.locator('.tab.home .t26')).toBeVisible();
+  await expect(page.locator('.tab.home .t26 .heroes .title').first(), 'the next pick takes its place').toBeVisible();
 });
 
 // a film of every run in this file (it may only be asked for at the top of a file); the films below are the ones kept
