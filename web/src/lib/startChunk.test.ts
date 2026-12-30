@@ -72,8 +72,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
  *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B.
  *  +700 for the Home Screen app's status strip dimming with the page (PR 1530: 160,456 measured): lib/statusColor.ts, which
- *  the shell and every sheet call as they open, so it is the start's own. */
-const MAX_START_GZIP = 160_500;
+ *  the shell and every sheet call as they open, so it is the start's own.
+ *  +600 for the offer of the app's channel and group after an event sign-up (PR 1531: +413 measured): the decision in
+ *  lib/state/join.svelte.ts and the going hook are the start's; the sheet itself is a lazy chunk. */
+const MAX_START_GZIP = 161_100;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
