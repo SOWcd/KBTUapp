@@ -124,7 +124,9 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     school = s["school"] if s else None
     mine = school_keys().get(school.casefold(), {school.casefold()}) if school else set()
     dean = next((r for r in facts if r["kind"] == "dean" and r["school"] and r["school"].casefold() in mine), None)
-    lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty).",
+    # the coming two weeks' dates spelled out: a model counting "Friday" or "the 5th" from today's date alone miscounts
+    ahead = [time.strftime("%a %d %b %Y", time.gmtime(calendar.timegm(local) + d * 86400)) for d in range(1, 14)]
+    lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty). The coming days: tomorrow {ahead[0]}; {'; '.join(ahead[1:])}.",
              f"The student: school {school or 'unknown'}{f' ({_name(dean, lang)})' if dean else ''}, year {s['course'] if s and s['course'] else 'unknown'}"
              f"{f' (so most likely intake {intake(s)})' if intake(s) else ''}, programme unknown."]
     lines.append("KBTU psychological service: consultations are free and confidential.")
@@ -169,6 +171,10 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                             "begin and the first class. Add no date, day or class of your own.")
         elif week and None not in (on(0), on(1)):
             lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
+        if week and not off:  # a later day's classes are our server's words, put in after the model
+            lines.append("Their classes on a later day aren't in these facts. Asked about one (a weekday, a date), write [CLASSES YYYY-MM-DD] "
+                         "exactly so, with that day's date from the coming days, and the timetable button: the app puts that day's classes there. "
+                         "Add no class of your own.")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:
         lines.append("The timetable is unavailable.")
