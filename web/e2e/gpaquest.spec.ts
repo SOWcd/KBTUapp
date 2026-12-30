@@ -114,6 +114,8 @@ test.describe('on, for a tester', () => {
     const ali = await open('Ali', { beforeOpen: (pg) => stub(pg, seen) });
     await page.bringToFront();
     const circle = page.getByRole('button', { name: ru['gq.name'], exact: true });
+    await expect(circle).toBeVisible();
+    await page.locator('.tab.on .page').evaluate((el) => { el.scrollTop = 0; }); // Today still filling in can hold a passing offset
     await openAndBack(ali, () => circle.click(), seen); // its chunk in, as after a first open
     ali.allow(/INTERNET_DISCONNECTED|Failed to fetch|Load failed|network/i);
     await context.setOffline(true);
