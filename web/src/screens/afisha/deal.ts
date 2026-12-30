@@ -23,7 +23,7 @@ export function rank(orgs: Org[], likes: ReadonlySet<OrgCategory>, no: ReadonlyS
       ['going', going.has(o.id) ? 32 : 0],
       ['cast', casts.has(o.id) ? 30 : 0],
       ['due', due > 0 && due < 3 * DAY ? 28 : 0],
-      ['open', o.round || (o.recruiting && o.myRequest !== 'rejected') ? 20 : 0],
+      ['open', o.round || o.recruiting ? 20 : 0],
       ['event', o.upcoming ? 10 : 0],
     ];
     const best = points.reduce((a, b) => (b[1] > a[1] ? b : a));

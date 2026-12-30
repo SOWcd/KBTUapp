@@ -36,13 +36,11 @@ def test_join_requests(env, con):
     c.post("/api/orgs/1/join-requests", headers=A)
     assert pings() == 1
 
-    # declined: the bot tells, and no new application for 30 days
+    # declined: the bot tells, and a new application may go at once
     first = c.get("/api/orgs/1/join-requests", headers=P).json()[0]["id"]
     assert c.post(f"/api/join-requests/{first}/reject", headers=P).status_code == 204
     assert c.post(f"/api/join-requests/{first}/accept", headers=P).status_code == 409   # already answered
-    assert c.get("/api/orgs/1", headers=A).json()["myRequest"] == "rejected"
-    assert c.post("/api/orgs/1/join-requests", headers=A).status_code == 429
-    con.execute("UPDATE join_requests SET decided_at = decided_at - 31 * 86400")
+    assert c.get("/api/orgs/1", headers=A).json()["myRequest"] is None
 
     # closed: nobody can apply
     assert c.patch("/api/orgs/1", headers=A, json={"recruiting": False}).status_code == 403

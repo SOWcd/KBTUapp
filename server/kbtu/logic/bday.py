@@ -22,7 +22,6 @@ SWITCH, SKIP = "bday", "bday_skip"  # meta: the switch; the day a restored copy 
 CONSENT = "2026-12-26"  # the feature's own consent, asked with the date
 WISHES = range(1, 6)    # the ready wishes: numbers here, their words in the app (web/src/lib/i18n/bday.ts w1...)
 BIG, SMALL = 150, 120   # more people than BIG: a big chat; it is small again only under SMALL, or it would flicker
-WAIT = 7                # a date counts this many days after it was set
 YEAR_GAP = 300          # days: no second card for a person sooner than this after the last
 QUIET = 330             # days without a new card for someone who took back a birthday that had one
 WROTE = 60              # days: a big chat greets only who wrote there within them
@@ -153,7 +152,7 @@ def signed(con, uid: int) -> list[dict]:
 
 
 def save(con, v: Viewer, md: object, consent: object) -> dict:
-    """The date, under the feature's own consent. A changed one waits WAIT days as a new one does."""
+    """The date, under the feature's own consent. It counts at once, today too."""
     md = _date(md)
     if consent is not True:
         raise ApiError("bad_input", "consent")
@@ -168,6 +167,7 @@ def save(con, v: Viewer, md: object, consent: object) -> dict:
         if not b or b["md"] != md:
             con.execute("""INSERT INTO bday (user_id, md, consent, at, set_day) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET
                 md = excluded.md, consent = excluded.consent, at = excluded.at, set_day = excluded.set_day""", (v.id, md, CONSENT, core.now(), today()))
+            _card(con, v.id, today())  # set on the day itself: open_today has already run
         con.execute("UPDATE bday_quiet SET no = 0 WHERE user_id = ?", (v.id,))
     return mine(con, v)
 
@@ -341,9 +341,9 @@ def _card(con, uid: int, day: int) -> int | None:
     """The person's card for that birthday, made at its first need; None: not due (inside the caller's transaction)."""
     if c := one(con, "SELECT id FROM bday_cards WHERE user_id = ? AND day = ?", uid, day):
         return c["id"]
-    b = one(con, f"""SELECT b.md, b.set_day FROM bday b JOIN users u ON u.id = b.user_id JOIN students s ON s.user_id = u.id
+    b = one(con, f"""SELECT b.md FROM bday b JOIN users u ON u.id = b.user_id JOIN students s ON s.user_id = u.id
         WHERE b.user_id = ? AND {_HERE}""", uid)
-    if not b or b["md"] not in md_of(day) or day - b["set_day"] < WAIT \
+    if not b or b["md"] not in md_of(day) \
             or one(con, "SELECT 1 FROM bday_cards WHERE user_id = ? AND day > ?", uid, day - YEAR_GAP) \
             or one(con, "SELECT 1 FROM bday_quiet WHERE user_id = ? AND until > ?", uid, day):
         return None
@@ -533,11 +533,11 @@ def _greeted(con, c, day: int) -> list:
         mds = md_of(d)
         for r in rows(con, f"""SELECT b.user_id, u.tg_id FROM bday_yes y JOIN bday b ON b.user_id = y.user_id
                 JOIN users u ON u.id = b.user_id JOIN students s ON s.user_id = u.id
-                WHERE y.chat_id = ? AND y.big = ? AND b.md IN ({', '.join('?' * len(mds))}) AND ? - b.set_day >= {WAIT} AND {_HERE}
+                WHERE y.chat_id = ? AND y.big = ? AND b.md IN ({', '.join('?' * len(mds))}) AND {_HERE}
                   AND (y.big = 0 OR y.wrote >= ?)
                   AND NOT EXISTS (SELECT 1 FROM bday_named n JOIN bday_posts p ON p.id = n.post_id JOIN bday_cards k ON k.id = n.card_id
                     WHERE p.chat_id = y.chat_id AND k.user_id = b.user_id AND k.day = ?)
-                ORDER BY b.user_id""", c["chat_id"], c["big"], *mds, d, day - WROTE, d):
+                ORDER BY b.user_id""", c["chat_id"], c["big"], *mds, day - WROTE, d):
             if not minor(con, r["user_id"]):
                 out.append((r["user_id"], r["tg_id"], d))
     return out

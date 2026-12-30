@@ -224,8 +224,6 @@
           <Button round kind={o.subscribed ? 'neutral' : 'secondary'} size="l" label={sub} icon={bell} onclick={() => toggleSub(id)} />
           {#if o.round}
             <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.applied ? cw('cast.applied') : t('join.apply')}</Button>
-          {:else if o.myRequest === 'rejected'}
-            <Button kind="neutral" size="l" full disabled>{t('join.notNow')}</Button>
           {:else if o.myRequest || o.recruiting}
             <Button kind={o.myRequest ? 'neutral' : 'primary'} size="l" full onclick={() => toggleJoin(id)}>{o.myRequest ? t('join.sent') : t('join.apply')}</Button>
           {:else}
