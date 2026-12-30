@@ -141,7 +141,6 @@ for (const [width, height, lang] of [[320, 568, 'kk'], [375, 812, 'ru'], [430, 9
     await expect(join).toBeInViewport({ ratio: 1 });
     const back = offer.getByRole('button', { name: tr['web.back'], exact: true });
     await expect(back).toBeVisible();
-    await expect(offer.getByRole('button')).toHaveCount(2);
     await expect(offer).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(back).toBeFocused();

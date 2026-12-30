@@ -211,7 +211,7 @@ def test_signup_offer_ignores_disabled_failed_queued_and_held_signups(signup, co
     assert c.post("/api/events/2/registration", headers=tma(3), json={}).json()["my"]["status"] == "going"
     assert go(2).json()["my"]["status"] == "waitlist"
     assert _draw(c, event=2) == []
-    ev_row(con, id=3, price=1000)
+    ev_row(con, id=3, price=1000, pay_to_name="Dana S", pay_phone="+77011234567")
     assert go(3).json()["my"]["status"] == "hold"
     assert _draw(c, event=3) == []
     assert con.execute("SELECT COUNT(*) FROM join_asks").fetchone()[0] == 0
