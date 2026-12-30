@@ -449,6 +449,7 @@
   .panel.paper { background: var(--map-paper); }
   .tint, .was { position: absolute; inset: 0; pointer-events: none; }
   .paper .tint { background: var(--map-tint); }
+  .was { background: black; } /* never seen but through its picture, dimmed as a floor settles on it (liftFrames) */
   .was canvas { display: block; width: 100%; height: 100%; }
   .was :global(.pin) { animation: none !important; } /* a still picture: a flag does not pop in again */
   /* on the picture itself: iOS stopped drawing a filter on its parent once the panel was animated over it (a white
