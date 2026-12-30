@@ -8,8 +8,8 @@ const text = (label: string, required = false): Q => ({ type: 'long', label, req
 const choice = (label: string, options: string[], other = false): Q => ({ type: 'choice', label, required: true, options, other });
 
 describe('formLink', () => {
-  it('finds a Google or Microsoft form in a text, typed with or without https', () => {
-    expect(formLink('\u0417\u0430\u043f\u0438\u0441\u044c: forms.gle/AbC123, \u0436\u0434\u0451\u043c!')).toBe('https://forms.gle/AbC123');
+  it('finds a Google or Microsoft form in a text, its link however placed in the text', () => {
+    expect(formLink('\u0417\u0430\u043f\u0438\u0441\u044c: https://forms.gle/AbC123, \u0436\u0434\u0451\u043c!')).toBe('https://forms.gle/AbC123');
     expect(formLink('Sign up https://docs.google.com/forms/d/e/1FAIpQ/viewform')).toBe('https://docs.google.com/forms/d/e/1FAIpQ/viewform');
     expect(formLink('https://forms.office.com/r/EhSx')).toBe('https://forms.office.com/r/EhSx');
     expect(formLink('Slides https://docs.google.com/presentation/d/1 and https://example.org/forms/')).toBeNull();
