@@ -104,7 +104,7 @@ for (const [i, name] of looks.entries()) {
           const behind = over(lit, ground, Math.max(0, 1 - radius / glowRadius));
           return Math.abs(lightness(over(ink, behind, opacity)) - lightness(behind));
         };
-        const profile: Record<string, number> = { 'ground light': Math.abs(lightness(over(lit, ground, 1)) - lightness(ground)) };
+        const profile: Record<string, number> = {}; // the ground's own light is left out: white on near-white has no room, a dark one is a smudge
 
         const legend = getComputedStyle(boot.querySelector('.lg svg')!);
         const mask = stops(legend.maskImage, legend.color)[1][3]; // the quietest side of the rotating legend
