@@ -65,7 +65,7 @@ def _share_start(cfg: Config, con, chat_id: int, secret: str, lang: str) -> dict
     as it will look, with one button that opens Telegram's chat picker and drops the same card there (inline_answer).
     Not the card's own button: the giver's tap on "Claim" would use up a one-time link."""
     card = logic.share_card(con, chat_id, secret, start=True, forum=cfg.enable_forum)
-    if not card:  # expired, opened already, or another person's link: one answer
+    if not card:  # expired, opened already, or a one-time right made by another account: one answer
         text, button = texts.bot_message(lang, "share_gone")
         return {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
                 "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp"}]]}}
