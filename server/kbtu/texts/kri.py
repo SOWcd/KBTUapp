@@ -122,9 +122,10 @@ LETTER = r"[a-zа-г]"
 SMALL_WORDS = frozenset("до в во к ко на это the a to at on by".split())  # beside a number they don't make it a room
 # a follow-up that names nothing of its own ("а во сколько он начинается?", "ол қайда?", "and is it free?"): a whole word of
 # the folded question; the facts and the documents are then looked up with the student's turn before it too
-FOLLOW = (r"а|и|ещ[её]|он|она|оно|они|его|е[её]|их|него|не[её]|нему|ней|ним|них|там|туда|тут|оттуда|"
-          r"ал|ол|оның|оған|оны|онда|сонда|сол|соның|мұнда|тағы|ше|"
-          r"and|it|its|there|they|them|also|what about|how about")  # never "this" ("this year" names its own)
+FOLLOW = (r"он|она|оно|они|его|е[её]|их|него|не[её]|нему|ней|ним|них|там|туда|тут|оттуда|"
+          r"ол|оның|оған|оны|онда|сонда|сол|соның|мұнда|ше|"
+          r"it|its|there|they|them")  # anywhere; never "this" ("this year" names its own)
+FOLLOW_FIRST = r"а|и|ещ[её]|ал|тағы|and|also|what about|how about"  # only as the first word ("сколько стоит общага и где она": "она")
 WHERE = r"где|как|куда|қай\w*|қалай|where\w*|how|find|qay\w*|qai\w*"
 CODES = {"ru": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"}, "kk": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"},
          "en": {"TB": "TB", "AB": "AB", "PF": "PF", "KB": "KB"}}

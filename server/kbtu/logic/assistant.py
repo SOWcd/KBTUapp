@@ -274,7 +274,7 @@ def docs_query(body: dict) -> str:
     names nothing of its own: with the student's turn before it; one that asks nothing (aside) alone."""
     q = _one_line(redact(str(body.get("q") or "")))
     past = [m["text"] for m in _past(body) if m["role"] == "user"]
-    back = len(q.split()) < 4 or re.search(rf"(?:^| )(?:{kri.FOLLOW})(?= |$)", fold(q))
+    back = len(q.split()) < 4 or re.search(rf"^(?:{kri.FOLLOW_FIRST})(?= |$)|(?:^| )(?:{kri.FOLLOW})(?= |$)", fold(q))
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and back and not aside(q) else q
 
 
