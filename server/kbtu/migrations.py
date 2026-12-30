@@ -1536,6 +1536,19 @@ MIGRATIONS: list[tuple[int, str]] = [
       WHEN NEW.tg_id != OLD.tg_id BEGIN
       DELETE FROM app_chats WHERE user_id = OLD.id;
     END;"""),
+    # Sign in to GPA Quest (logic/gpaquest.py): my yes and the number made for that game alone, gone together, and with
+    # the student behind them (unlinked, or the account confirmed as another student)
+    (374, """CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
+    CREATE TRIGGER gpaquest_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;
+    CREATE TRIGGER gpaquest_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
