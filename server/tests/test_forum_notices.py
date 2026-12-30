@@ -3,6 +3,7 @@ hour, within the limits; a mask's own notices come 1 to 3 minutes late, a name's
 notice, reader, time or omission but the mask's own."""
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import pytest
@@ -366,6 +367,7 @@ def test_answers_already_read_bring_no_notice(env, monkeypatch):
 def test_opening_the_post_is_reading_its_answers(env, monkeypatch):
     c = env[0]
     con, ids, t = smart(env, monkeypatch)
+    c.app.state.cfg = dataclasses.replace(c.app.state.cfg, forum_channel=-100123)
     post(con, 1, ids[0], T)
     F._comment_note(con, 1, ids[1], False)
     row = lambda: tuple(con.execute("SELECT error, send_after FROM bot_outbox WHERE ref = 'fc:1'").fetchone())  # noqa: E731

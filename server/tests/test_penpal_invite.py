@@ -125,7 +125,7 @@ def test_shared_daily_cap_both_directions(invite, kind):
     queue(cfg, con)
     m = outbox._due(con)[0]
     outbox._mark(con, m, True)
-    other = {"kind": kind, "id": m["id"] + 1, "user_id": uid}
+    other = {"kind": kind, "id": m["id"] + 1, "user_id": uid, "ref": "fr:0"}
     assert outbox._hold(con, other, T) == T + 86400
     assert con.execute(f"SELECT {fchannel_hot._CAPPED} FROM users u WHERE id = ?", (T - 86400, uid)).fetchone()[0]
 
