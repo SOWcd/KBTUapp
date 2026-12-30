@@ -86,7 +86,7 @@
         <h2 id="gq-ask">{t('gq.siTitle')}</h2>
         <p>{t('gq.siText')}</p>
         <p class="links">
-          {#each LINKS as [key, url], i}{#if i}<span aria-hidden="true"> · </span>{/if}<a href={url} onclick={(e) => { e.preventDefault(); openLink(url); }}>{t(key)}</a>{/each}
+          {#each LINKS as [key, url], i}{#if i}<span aria-hidden="true">&nbsp;· </span>{/if}<a href={url} onclick={(e) => { e.preventDefault(); openLink(url); }}>{t(key)}</a>{/each}
         </p>
         <div class="acts">
           <Button kind="primary" size="l" full onclick={signIn}>{t('gq.siOk')}</Button>
