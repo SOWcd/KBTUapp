@@ -215,9 +215,9 @@
       <div class="summary"><Section title={sw('att.summary')}>
         <p class="by">{sw('att.summaryGoing', { n: going })}</p>
         {#each summary.questions as question (question.label)}
-          <Group small caption={question.label} footnote={sw('att.answerCount', { n: question.answered, missing: going - question.answered }) + (question.earlier ? ' · ' + sw('att.earlierAnswers') : '')}>
+          <Group small caption={question.label} footnote={[question.bars.length && sw('att.answerCount', { n: question.answered, missing: going - question.answered }), question.earlier && sw('att.earlierAnswers')].filter(Boolean).join(' · ') || undefined}>
             {#if question.bars.length}<CountBars rows={question.bars} total={going} />
-            {:else}<Row dense title={sw('att.answers')} value={String(question.answered)} />{/if}
+            {:else}<Row dense title={sw('att.answers')} value={`${question.answered} / ${going}`} />{/if}
           </Group>
         {/each}
       </Section></div>
@@ -248,7 +248,7 @@
   .col { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
   .summary { min-width: 0; overflow-wrap: anywhere; }
   /* the answers to the event's own questions, under the name, from where the name starts */
-  .ans { display: grid; grid-template-columns: auto 1fr; gap: 3px var(--s-3); margin-left: calc(var(--s-4) + 36px + var(--s-3)); padding: 0 var(--s-4) var(--s-3) 0;
+  .ans { display: grid; grid-template-columns: fit-content(50%) 1fr; gap: 3px var(--s-3); margin-left: calc(var(--s-4) + 36px + var(--s-3)); padding: 0 var(--s-4) var(--s-3) 0;
     font: 450 var(--fs-sub)/1.35 var(--font-text); }
   .ans:not(:last-child) { border-bottom: 0.5px solid var(--separator); }
   .ans dt { color: var(--text-3); }

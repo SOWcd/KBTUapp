@@ -882,7 +882,7 @@ const ru = {
   'att.manual': "вручную",
   'att.free': "1 курс, бесплатно",
   'att.removedFold': "Убраны",
-  'att.summary': "Ответы на регистрацию",
+  'att.summary': "Ответы при записи",
   'att.summaryGoing': "Только те, кто идёт: {n}",
   'att.answerCount': "Ответов: {n} · Без ответа: {missing}",
   'att.earlierAnswers': "Включая ответы до изменения вопроса",
