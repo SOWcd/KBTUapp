@@ -157,3 +157,117 @@ test('switched off: nothing of it, the page never asked for', async ({ open, pag
   await page.locator('.tab.on .page').evaluate((el) => { el.scrollTop = 0; });
   await shots(page, '0-off');
 });
+
+// Its sign-in (ENABLE_GPAQUEST_SIGNIN, qa.py --gpaquest-signin): a stub of the game that says it is ready on load and
+// keeps every message it gets; `ready()` says it again. A second frame of the same site and the app's own window
+// saying "ready" get nothing.
+const READY = `<!doctype html><title>stub</title><p id="stub">GPA Quest (stub)</p><script>
+window.got = []; addEventListener('message', (e) => { window.got.push({ origin: e.origin, data: e.data }); });
+window.ready = () => parent.postMessage({ type: 'gpaquest-ready' }, '*'); ready();</script>`;
+type Got = { origin: string; data: { type: string; pass: string | null } }[];
+const got = (page: Page) => page.frameLocator('iframe[title="GPA Quest"]').locator('#stub').evaluate(() => (window as unknown as { got: Got }).got);
+const claims = (pass: string) => JSON.parse(Buffer.from(pass.split('.')[1], 'base64url').toString()) as Record<string, unknown>;
+
+test.describe('its sign-in on, for a tester', () => {
+  test.use({ qaArgs: ['--gpaquest-signin'] });
+
+  async function opened(open: (who: 'Ali') => Promise<Phone>, page: Page, passes: string[]) {
+    await page.route(/^https:\/\/gpaquest\.web\.app\//, (r) => r.fulfill({ contentType: 'text/html', body: READY }));
+    page.on('request', (r) => { if (r.url().endsWith('/api/gpaquest/pass')) passes.push(r.method()); });
+    const ali = await open('Ali');
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
+    await expect(frame(page), 'nothing of the game under our sheet').toHaveCount(0);
+    return ali;
+  }
+
+  test('ready, after the yes: a pass; again: a new one; another window or site: nothing; later opens ask nothing', async ({ open, page }) => {
+    const passes: string[] = [];
+    const ali = await opened(open, page, passes);
+    await page.getByRole('button', { name: ru['gq.siOk'], exact: true }).click();
+    await expect.poll(async () => (await got(page)).length).toBe(1);
+    const [first] = await got(page);
+    expect(first.origin).toBe(new URL(page.url()).origin);
+    expect(first.data.type).toBe('kbtu-pass');
+    const c1 = claims(first.data.pass!);
+    expect(Object.keys(c1).sort()).toEqual(['aud', 'exp', 'iat', 'iss', 'jti', 'name', 'sub']);
+    expect([c1.iss, c1.aud, c1.name]).toEqual(['kbtuapp', 'gpaquest', 'Ali N.']);
+    // a second ready: a new pass, the same number
+    await page.frameLocator('iframe[title="GPA Quest"]').locator('#stub').evaluate(() => (window as unknown as { ready: () => void }).ready());
+    await expect.poll(async () => (await got(page)).length).toBe(2);
+    const c2 = claims((await got(page))[1].data.pass!);
+    expect(c2.jti).not.toBe(c1.jti);
+    expect(c2.sub).toBe(c1.sub);
+    // "ready" from the app's own window, and from a second frame of the game's own site: no answer, no pass asked for
+    const before = passes.length;
+    await page.evaluate(() => {
+      window.postMessage({ type: 'gpaquest-ready' }, '*');
+      const f = document.createElement('iframe');
+      f.src = 'https://gpaquest.web.app/other'; f.title = 'other'; document.body.append(f);
+    });
+    const other = page.frameLocator('iframe[title="other"]').locator('#stub');
+    await expect(other).toBeAttached();
+    await page.waitForTimeout(800);
+    expect(await other.evaluate(() => (window as unknown as { got: Got }).got)).toEqual([]);
+    expect((await got(page)).length).toBe(2);
+    expect(passes.length).toBe(before);
+    await page.evaluate(() => document.querySelector('iframe[title="other"]')?.remove());
+    // nothing of the pass kept by the page
+    expect(await page.evaluate((p) => JSON.stringify({ ...localStorage }).includes(p) || JSON.stringify({ ...sessionStorage }).includes(p), first.data.pass!)).toBe(false);
+    await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    // later opens: no sheet, a pass at once
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect.poll(async () => (await got(page).catch(() => [])).length).toBe(1);
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toHaveCount(0);
+    expect((await got(page))[0].data.pass).toBeTruthy();
+    await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    // too many asks at a new frame: told "guest", never left waiting
+    ali.allow(/429/);
+    await page.route('**/api/gpaquest/pass', (r) => r.fulfill({ status: 429, json: { error: 'rate_limited' } }));
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect.poll(async () => (await got(page).catch(() => [])).length).toBe(1);
+    expect((await got(page))[0].data.pass).toBeNull();
+    await ali.back.press();
+  });
+
+  test('play without signing in: null, never asked again while open; asked again next time', async ({ open, page }) => {
+    const passes: string[] = [];
+    const ali = await opened(open, page, passes);
+    await page.getByRole('button', { name: ru['gq.siGuest'], exact: true }).click();
+    await expect.poll(async () => (await got(page)).length).toBe(1);
+    expect((await got(page))[0].data).toEqual({ type: 'kbtu-pass', pass: null });
+    await page.frameLocator('iframe[title="GPA Quest"]').locator('#stub').evaluate(() => (window as unknown as { ready: () => void }).ready());
+    await expect.poll(async () => (await got(page)).length).toBe(2);
+    expect((await got(page))[1].data.pass).toBeNull();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toHaveCount(0);
+    expect(passes).toEqual([]);
+    await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
+    await ali.back.press();
+  });
+});
+
+test.describe('its sign-in off (the game on)', () => {
+  test.use({ qaArgs: ['--gpaquest'] });
+
+  test('no sheet, no listener: a ready gets nothing', async ({ open, page }) => {
+    const passes: string[] = [];
+    await page.route(/^https:\/\/gpaquest\.web\.app\//, (r) => r.fulfill({ contentType: 'text/html', body: READY }));
+    page.on('request', (r) => { if (r.url().includes('/api/gpaquest/')) passes.push(r.url()); });
+    const ali = await open('Ali');
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.frameLocator('iframe[title="GPA Quest"]').locator('#stub')).toBeVisible();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toHaveCount(0);
+    await page.waitForTimeout(800);
+    expect(await got(page)).toEqual([]);
+    expect(passes).toEqual([]);
+    expect(await ali.api('/api/me')).not.toHaveProperty('gqSignin');
+    await ali.back.press();
+  });
+});
