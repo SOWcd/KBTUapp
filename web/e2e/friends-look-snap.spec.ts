@@ -135,7 +135,7 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await search.fill('Fixture');
   await search.blur();
   const lookup = list.getByRole('button', { name: en['fr.findMore'].replace('{q}', 'Fixture'), exact: true });
-  const scroll = list.locator('.body');
+  const scroll = list.locator('.body.scroll');
   await lookup.scrollIntoViewIfNeeded();
   const at = await scroll.evaluate((el) => el.scrollTop);
   expect(at).toBeGreaterThan(0);
