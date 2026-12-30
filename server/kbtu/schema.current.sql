@@ -1098,6 +1098,11 @@ CREATE TABLE game_rooms (
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE grant_link_uses (
       id      INTEGER PRIMARY KEY,
       token   TEXT NOT NULL REFERENCES grant_links(token) ON DELETE CASCADE,

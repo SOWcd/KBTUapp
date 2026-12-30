@@ -1528,6 +1528,12 @@ MIGRATIONS: list[tuple[int, str]] = [
       INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
     END;"""),
     (372, "ALTER TABLE fchan_posts ADD COLUMN keep_until INTEGER;"),  # another day on top, asked for by its author
+    # Sign in to GPA Quest (logic/gpaquest.py): my yes and the number made for that game alone, gone together
+    (373, """CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

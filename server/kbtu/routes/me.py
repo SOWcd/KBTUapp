@@ -53,6 +53,9 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # GPA Quest's entries (web screens/afisha/GpaQuest.svelte): absent, none are drawn
                                    **({"gpaquest": True} if cfg.enable_gpaquest and not demo and mine["tg"]["id"] in cfg.gpaquest_testers else {}),
+                                   # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes stands (Settings takes it back)
+                                   **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
+                                   **({"gqConsent": True} if not demo and logic.gpaquest.yes(con, v.id) else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
@@ -260,6 +263,25 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/teams/consent")
     def team_withdraw(con: Con, v: Me):
         return logic.evteams.withdraw(con, v)
+
+    # Sign in to GPA Quest (logic/gpaquest.py): 404 unless its switch is on for me; taking the yes back always works
+    def gq_on(con, v) -> None:
+        if not logic.gpaquest.on(cfg, con, v.id):
+            raise ApiError("not_found")
+
+    @api.post("/api/gpaquest/consent", status_code=204)
+    def gq_agree(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        gq_on(con, v)
+        logic.gpaquest.agree(con, v, body.get("consent"))
+
+    @api.post("/api/gpaquest/pass")
+    def gq_pass(con: Con, v: Me, _: NoStore):
+        gq_on(con, v)
+        return {"pass": logic.gpaquest.issue(con, v, cfg.token_key)}
+
+    @api.delete("/api/gpaquest/consent", status_code=204)
+    def gq_withdraw(con: Con, v: Me):
+        logic.gpaquest.withdraw(con, v)
 
     # who is named changes with a person's own answer: never kept by a cache, the phone's or one on the way
     @api.get("/api/credits")
