@@ -32,6 +32,12 @@ describe('takeover', () => {
     expect(got).toEqual({ phone: true, form: [{ label: '\u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u043a\u043e\u043c\u0430\u043d\u0434\u044b', kind: 'text', opts: '', required: false }] });
   });
 
+  it('keeps a yes-or-no question that is not "will you come?"', () => {
+    const yn = (label: string) => takeover(form([choice(label, ['\u0414\u0430', '\u041d\u0435\u0442'])]), []);
+    for (const q of ['\u0423\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u043b \u043b\u0438 \u0442\u044b \u0440\u0430\u043d\u044c\u0448\u0435?', '\u0411\u0443\u0434\u0435\u0448\u044c \u043b\u0438 \u0442\u044b \u043d\u043e\u0447\u0435\u0432\u0430\u0442\u044c?', '\u041f\u0440\u0438\u0434\u0451\u0448\u044c \u0441 \u0434\u0440\u0443\u0433\u043e\u043c?', 'Will you come with a friend?', '\u0414\u043e\u0441\u0442\u0430\u0440\u044b\u04a3\u043c\u0435\u043d \u043a\u0435\u043b\u0435\u0441\u0456\u04a3 \u0431\u0435?']) expect(yn(q)).toMatchObject({ form: [{ label: q }] });
+    for (const q of ['\u041f\u0440\u0438\u0434\u0451\u0448\u044c?', '\u0412\u044b \u043f\u0440\u0438\u0434\u0451\u0442\u0435 \u043d\u0430 \u043c\u0435\u0440\u043e\u043f\u0440\u0438\u044f\u0442\u0438\u0435?', '\u0421\u043c\u043e\u0436\u0435\u0448\u044c \u043f\u0440\u0438\u0439\u0442\u0438?', '\u0411\u0443\u0434\u0435\u0448\u044c \u043d\u0430 \u0432\u0441\u0442\u0440\u0435\u0447\u0435?', 'Will you come?', 'Are you coming to the event?', '\u041a\u0435\u043b\u0435\u0441\u0456\u04a3 \u0431\u0435?', '\u0406\u0441-\u0448\u0430\u0440\u0430\u0493\u0430 \u049b\u0430\u0442\u044b\u0441\u0430\u0441\u044b\u04a3 \u0431\u0430?']) expect(yn(q)).toEqual({ phone: false, form: [] });
+  });
+
   it('adds to the questions already written, a question asked twice once', () => {
     const have = [{ label: '\u041a\u0443\u0440\u0441', kind: 'text' as const, opts: '', required: false }];
     expect(takeover(form([text('\u043a\u0443\u0440\u0441'), text('\u0424\u0430\u043a\u0443\u043b\u044c\u0442\u0435\u0442')]), have)).toMatchObject({ form: [have[0], { label: '\u0424\u0430\u043a\u0443\u043b\u044c\u0442\u0435\u0442' }] });

@@ -45,4 +45,5 @@ test('a Google Form link pasted into a new event becomes its sign-up questions',
   await expect(p.getByRole('switch', { name: tr('ed.formPhone') })).toBeChecked();
   await expect(p.locator('p.hint', { hasText: tr('ed.formTaken') })).toBeVisible();
   await dana.look('form taken over');
+  if (process.env.PW_WS) await p.screenshot({ path: 'e2e/results/ux/event-form-taken.png' }); // for a person to look at
 });

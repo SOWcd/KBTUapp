@@ -276,7 +276,9 @@ export class Editor {
     this.touch();
     f.form = got.form; f.needsPhone ||= got.phone;
     const undo = () => {
-      haptic.tap(); this.formFrom = null; Object.assign(this.f, was);
+      haptic.tap(); this.formFrom = null;
+      const mine = this.f.form.filter((q) => !got.form.slice(was.form.length).some((x) => x.label === q.label)); // a question written since stays
+      Object.assign(this.f, was, { form: mine });
       if (!has(this.f.description, url)) this.f.description = `${this.f.description.trim()}\n${url}`.trim();
     };
     this.formFrom = { url, undo };
