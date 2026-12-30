@@ -1,6 +1,6 @@
 name: map-motion
 # The campus map's moves on main's code and on a branch's, side by side (run by hand on the branch): each move as a
-# film in WebKit, both themes (web/e2e/map-motion.spec.ts), and floors 1-2-3-1 in real time (map-floors-reel.spec.ts), and its frames counted in Chromium on a 4x slower CPU
+# film in WebKit, both themes (web/e2e/map-motion.spec.ts), and its frames counted in Chromium on a 4x slower CPU
 # (web/e2e/map-moves.perf.ts; the numbers in the job summary). Artifacts: map-film-base, map-film-head,
 # map-frames-base, map-frames-head.
 on:
@@ -41,10 +41,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - if: matrix.what == 'film'
-        run: e2e/linux.sh --project=webkit-375-dark --project=webkit-375-light map-motion map-floors-reel --workers=3 --retries=0
+        run: e2e/linux.sh --project=webkit-375-dark --project=webkit-375-light map-motion --workers=3 --retries=0
         env:
           QA_PYTHON: python
-          MAP_REEL: 1
       - if: matrix.what == 'frames'
         run: |
           npx playwright install --with-deps chromium

@@ -36,6 +36,8 @@ export const MOVES: MapMove[] = [
     move: ({ page }) => page.getByRole('menuitem', { name: s('map.open'), exact: true }).click() },
   { name: 'b-close', ready: toMap, move: ({ back }) => back.press() },
   { name: 'c-floor-rail', ready: toMap, move: ({ page }) => floors(page).locator('button').nth(3).click() },
+  { name: 'c-floor-rail-down', ready: async (p) => { await toMap(p); await floors(p.page).locator('button').nth(3).click(); await p.page.waitForTimeout(1500); },
+    move: ({ page }) => floors(page).locator('button').nth(1).click() },
   // a held mouse goes through the same handlers as a finger (WebKit has no touch to inject)
   { name: 'd-floor-swipe', ready: toMap, move: async ({ page }) => {
     await page.mouse.move(290, 470); await page.mouse.down();

@@ -108,7 +108,7 @@ export function liftFrames(up: number, quiet: boolean, x: number, y: number, h: 
   const t = (dy: number, s: number, u = 1) => `translate(0px, ${dy / u}px) scale(${s})`;
   const come = [0, 1].map((i) => ({ transform: t(d0 * (1 - i), s0 + (1 - s0) * i), offset: i }));
   return {
-    timing: { duration: quiet ? motion().fast : 640, easing: quiet ? 'ease-out' : 'cubic-bezier(.2, .85, .25, 1)', fill: 'both' } as const,
+    timing: { duration: quiet ? motion().fast : 720, easing: quiet ? 'ease-out' : 'cubic-bezier(.45, .05, .2, 1)', fill: 'both' } as const,
     // the floor left: gone by a little past the middle, so the one coming is never under a ghost
     leave: [{ transform: t(0, 1), opacity: 1, offset: 0 }, { opacity: 0, offset: quiet ? 1 : 0.6 }, { transform: t(-d0, s1), opacity: 0, offset: 1 }],
     come: come.map((f, i) => ({ ...f, opacity: [0, 1][i] })),
