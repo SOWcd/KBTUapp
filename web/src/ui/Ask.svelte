@@ -18,10 +18,12 @@
   import { fmtPhone, kzPhone } from '../lib/phone';
   import { openLink } from '../lib/tg';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import Check from '@lucide/svelte/icons/check';
+  import type { Ask } from '../lib/state/sheets';
 
-  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean;
+  type Props = Ask & { overlay: Overlay;
     input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; exact?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
-  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, input, done }: Props = $props();
+  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, choices, alternative, input, done }: Props = $props();
 
   $effect(() => { overlay.title = t('cap.confirmation'); overlay.icon = CircleHelp; });
 
@@ -32,9 +34,15 @@
   let written = $state(untrack(() => input?.value ?? ''));
   const said = $derived(input?.tel ? kzPhone(written) ?? '' : written.trim().replace(/\s+/g, ' '));
   let answered = false;
+  let choice = $state(''); // optional, only in this open confirmation; never saved as a draft
   function answer(yes: boolean) {
-    if (!answered) { answered = true; done(yes, said); }
+    if (!answered) { answered = true; if (yes) choices?.done(choice); choice = ''; done(yes, said); }
     close(overlay.id);
+  }
+  function instead() {
+    if (answered) return;
+    answer(false);
+    alternative?.run();
   }
   // one line of words, seen on one line or several: Enter saves, never breaks it
   function onkeydown(e: KeyboardEvent) {
@@ -80,7 +88,18 @@
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
       {#if text}<p class="t-foot txt" id="{uid}d">{text}</p>{/if}
+      {#if choices}
+        <div class="choices" role="group" aria-label={choices.label}>
+          {#each choices.items as item (item.value)}
+            <button class="choice" class:picked={choice === item.value} aria-pressed={choice === item.value}
+              onclick={() => (choice = choice === item.value ? '' : item.value)}>
+              <span>{item.label}</span><Check size={16} aria-hidden="true" />
+            </button>
+          {/each}
+        </div>
+      {/if}
       {#if link}<button class="t-foot lnk-a" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={14} /></button>{/if}
+      {#if alternative}<div class="offer"><Button full onclick={instead}>{alternative.label}</Button></div>{/if}
     </div>
     <div class="acts" class:stack class:even>
       {#if stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
@@ -145,6 +164,14 @@
   .facts li:first-child { font: 600 var(--fs-t3)/1.25 var(--font-display); letter-spacing: -0.02em; color: var(--text); }
   .facts li + li { margin-top: 2px; }
   .txt { margin-top: 8px; font: var(--type-body); letter-spacing: var(--track-body); white-space: pre-line; overflow-wrap: break-word; }
+  .choices { display: flex; flex-direction: column; gap: var(--s-1); margin-top: var(--s-3); }
+  .choice { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-m);
+    padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--fill); color: var(--text);
+    font: var(--type-body); text-align: start; overflow-wrap: anywhere; }
+  .choice :global(svg) { flex: none; visibility: hidden; }
+  .choice.picked { background: var(--fill-2); font-weight: 600; }
+  .choice.picked :global(svg) { visibility: visible; }
+  .offer { margin-top: var(--s-3); }
   .lnk-a { position: relative; display: inline-flex; align-items: center; gap: 3px; margin-top: 10px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
   .lnk-a::after { content: ''; position: absolute; inset: -13px -8px; } /* 44 to the finger */
   .acts { flex: none; display: flex; gap: 8px; padding: 12px 14px 14px; }

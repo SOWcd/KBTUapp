@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import ai, db, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
-from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus, fchannel_translate
+from ..logic import ApiError, fchannel_feed, fchannel_comment_photos as comment_photos, fchannel_plus, fchannel_translate
 from .shared import Setup
 
 log = logging.getLogger("kbtu.forum")
@@ -163,6 +163,10 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/forum-posts/{pid}", status_code=204)
     def fchan_drop(pid: int, con: Con, v: FChan):
         F.delete(con, v, pid)
+
+    @api.post("/api/forum-posts/{pid}/keep")
+    def fchan_keep(pid: int, con: Con, v: FChanWrite):
+        return fchannel_feed.keep_day(con, v, pid)
 
     @api.get("/api/forum-posts/mod")
     def fchan_mod(con: Con, v: FChan):

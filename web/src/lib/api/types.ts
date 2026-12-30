@@ -106,6 +106,7 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
+  canKeep?: boolean; // mine alone: it can have another day on top (keepChannelPost)
   person: PersonRef | null /* a signed post's author; never on an anonymous one, nor a club's */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** signed as a club (sign: its name); by: who of its team wrote it, to that team and the owner alone */
   org?: OrgRef | null; by?: PersonRef; ours?: boolean /* I may write as that club: edit it if I wrote it, delete it whoever did */

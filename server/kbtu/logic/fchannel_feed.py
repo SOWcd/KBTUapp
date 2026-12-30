@@ -65,19 +65,41 @@ _TEAM_SAID = f"""(SELECT COUNT(*) FROM fchan_comments c WHERE c.post_id = fchan_
         AND +r.status = 'live' AND r.tg_msg > {_COPY} AND s.anon = 0 AND s.org_id IS NULL AND s.user_id IN ({_TEAM}))"""
 
 
+# Public facts alone (and the time, by the caller): a private answer must never move a post, that would tell of it
+_UNANSWERED = f"""COALESCE(topic, '') NOT IN ('team', 'mc')
+        AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
+        AND (comments = 0 OR comments <= {_TEAM_SAID})"""
+# may its author keep it on top for another day (once a post)? Nor while it has an answer only they see, or one on its way
+# the +: by the posts asked for, never through every live one
+_CAN_KEEP = f"""+status = 'live' AND +tg_msg > 0 AND keep_until IS NULL AND help_until IS NULL AND {_UNANSWERED}
+        AND NOT EXISTS (SELECT 1 FROM fchan_private a WHERE a.post_id = fchan_posts.id AND a.deleted = 0)
+        AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = fchan_posts.id AND g.body IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = fchan_posts.id AND +r.status = 'live' AND COALESCE(r.tg_msg, 0) <= 0)"""
+
+
+def keep_day(con, v: Viewer, pid: int) -> dict:
+    """My live post nobody answered: another day above the rest, offered in its delete confirmation. No event and no
+    mark on the card: the order is all anyone else sees."""
+    with tx(con):
+        p = one(con, f"SELECT user_id, org_id, posted_at FROM fchan_posts WHERE id = ? AND user_id = ? AND {_CAN_KEEP}", pid, v.id)
+        if not p or not club.may_delete(con, v, p["user_id"], p["org_id"]):
+            raise ApiError("not_found")
+        until = max(core.now(), (p["posted_at"] or 0) + 86400) + 86400
+        con.execute("UPDATE fchan_posts SET keep_until = ? WHERE id = ?", (until, pid))
+    return {"until": until}
+
+
 def _feed_order(con, v: Viewer, tag: str | None = None):
-    """Unanswered public posts get their first day above the rest, each group newest first. My private slots stay put.
+    """Unanswered public posts get their first day (keep_day: one more) above the rest, each group newest first. My private slots stay put.
     Only public facts decide the lift, including for a mask; the team's signed words are no answer yet (_TEAM_SAID).
     tag: that topic's alone;
     'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
     of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
     now = core.now()
-    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN posted_at > ? AND posted_at <= ?
-        AND COALESCE(topic, '') NOT IN ('team', '{MC}') AND COALESCE(help_until, 1 << 62) > ?
-        AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
-        AND (comments = 0 OR comments <= {_TEAM_SAID})
+    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN (posted_at > ? OR keep_until > ?) AND posted_at <= ?
+        AND COALESCE(help_until, 1 << 62) > ? AND {_UNANSWERED}
         THEN 1 ELSE 0 END AS unanswered FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of}
-        ORDER BY tg_msg DESC, id DESC LIMIT ?""", now - 86400, now, now, *([tag] if tag else []), fchannel.FEED_DEPTH)
+        ORDER BY tg_msg DESC, id DESC LIMIT ?""", now - 86400, now, now, now, *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0) {of}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id, *([tag] if tag else []))
@@ -190,6 +212,8 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     helps = _coming(con, v, [p for p in ps if p["help_until"]])
     polls = _polls(con, v, [p["id"] for p in ps])
     edits = _edit_marks(con, own & live)
+    keep = {r["id"] for r in rows(con, f"SELECT id FROM fchan_posts WHERE id IN (SELECT value FROM json_each(?)) AND {_CAN_KEEP}",
+                                  json.dumps(sorted(own & live)))} if own & live else set()
     hearts = _feed_hearts(con, sorted(live), v.id)
     comments = _feed_comments(con, [p["id"] for p in ps if p["comments"] or p["id"] in live])
     out = []
@@ -201,7 +225,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
              "lang": ai.forum_lang(p["body"]) if p["id"] in live else None,
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None, **({"flame": flame[a["id"]]} if a and a["id"] in flame else {}), **clubs.get((p["org_id"], p["user_id"]), {}),
-             "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
+             "mine": p["user_id"] == v.id, **({"canKeep": True} if p["id"] in keep else {}), **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
              "edited": bool(p["edited_at"]), **({"edit": edits[p["id"]]} if p["id"] in edits else {}),
