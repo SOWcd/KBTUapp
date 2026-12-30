@@ -30,6 +30,7 @@
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
   import { backButton, haptic, inTelegram, onComputer, tg } from './lib/tg';
+  import { statusScene } from './lib/statusColor';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
   import { nowTs } from './lib/time';
@@ -437,7 +438,7 @@
 <svelte:window onkeydown={esc} onwheel={voidWheel} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
-<main class="app">
+<main class="app" use:statusScene>
   {#if session.revoked}
     <div class="banned" role="alert">
       <p>{t('common.expired')}</p>
