@@ -271,15 +271,23 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
                 comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
 
 
+_UNTOLD = "user_id = ? AND kind = 'fch_comments' AND ref IN (?, ?, ?) AND sent_at IS NULL AND error IS NULL"
+
+
+def _of(uid: int, pid: int) -> tuple:
+    return uid, f"fc:{pid}", f"fa:{pid}", f"fm:{pid}"
+
+
+def untold(con, uid: int, pid: int) -> bool:
+    """A notice of an answer under this post still waits for them (most readings find none: no write lock for those)."""
+    return one(con, f"SELECT 1 FROM bot_outbox WHERE {_UNTOLD}", *_of(uid, pid)) is not None
+
+
 def read(con, uid: int, pid: int) -> None:
     """They have this post's answers before them (the thread opened or read again, a comment written there in Telegram):
-    a notice of them that has not gone yet goes no more. The name's and the mask's alike. Nothing is kept of the reading,
-    and an answer that comes after it queues the notice again (send_after: now, or _comment_note would take it for waiting)."""
-    t = core.now()
-    where = "user_id = ? AND kind = 'fch_comments' AND ref IN (?, ?, ?) AND sent_at IS NULL AND error IS NULL"
-    who = (uid, f"fc:{pid}", f"fa:{pid}", f"fm:{pid}")
-    if one(con, f"SELECT 1 FROM bot_outbox WHERE {where}", *who):  # most readings find none: no write lock for them
-        con.execute(f"UPDATE bot_outbox SET error = 'gone', send_after = ? WHERE {where}", (t, *who))
+    a notice of them that has not gone yet goes no more. The name's and the mask's alike. When they read is not kept
+    (send_after 0), and an answer that comes after it queues the notice again."""
+    con.execute(f"UPDATE bot_outbox SET error = 'gone', send_after = 0 WHERE {_UNTOLD}", _of(uid, pid))
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:

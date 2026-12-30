@@ -343,8 +343,15 @@ def test_opening_the_post_is_reading_its_answers(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     post(con, 1, ids[0], T)
     F._comment_note(con, 1, ids[1], False)
+    row = lambda: tuple(con.execute("SELECT error, send_after FROM bot_outbox WHERE ref = 'fc:1'").fetchone())  # noqa: E731
+    queued = row()
+    assert c.get("/api/forum-posts/1/thread?before=5", headers=tma(1)).status_code == 200    # older answers: not the new one
+    con.execute("BEGIN IMMEDIATE")                                       # somebody writes: the post opens all the same
     assert c.get("/api/forum-posts/1/thread", headers=tma(1)).status_code == 200
-    assert con.execute("SELECT error FROM bot_outbox WHERE ref = 'fc:1'").fetchone()[0] == "gone"
+    con.execute("ROLLBACK")
+    assert row() == queued
+    assert c.get("/api/forum-posts/1/thread", headers=tma(1)).status_code == 200
+    assert row() == ("gone", 0)                                          # and no hour of the reading
 
 
 def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
