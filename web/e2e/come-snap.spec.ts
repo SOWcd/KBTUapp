@@ -2,7 +2,6 @@
 // logic/appchats.py), in both looks, at 375 px in both themes (the snap-* projects). Review pictures only
 // (e2e/results/ux: looked at, never compared, never committed). Checks what the asks promise: nothing while the switch
 // is off, never at the entry, a "no" ends it on the server.
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, settled, type Phone, type Qa } from './fixtures';
 import en from '../src/lib/i18n/en';
 import kk from '../src/lib/i18n/kk';
@@ -202,40 +201,5 @@ for (const team of [false, true]) {
     expect(await p.back.shown()).toBe(true);
     await p.back.press();
     await expect(offer).toHaveCount(0);
-  });
-}
-
-if (process.env.JOIN_OFFER_FILM) {
-  test('post-signup offer film', async ({ open, page, qa }, info) => {
-    const theme = info.project.metadata.theme as string;
-    const dir = 'e2e/results/offer-frames';
-    mkdirSync(`${dir}/${theme}`, { recursive: true });
-    postSignup(qa);
-    const p = await settled(await open('Ali', { platform: 'tdesktop' }));
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const offer = await paid(p, qa, info.project.metadata.now as number, false);
-    const cdp = await page.context().newCDPSession(page);
-    const frames: { file: string; time: number }[] = [];
-    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-      void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-      if (metadata.timestamp === undefined) return;
-      const file = `${theme}/${frames.length}.jpg`;
-      writeFileSync(`${dir}/${file}`, Buffer.from(data, 'base64'));
-      frames.push({ file, time: metadata.timestamp });
-    });
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: 375, maxHeight: 812 });
-    await expect.poll(() => frames.length).toBeGreaterThan(0);
-    await p.back.press();
-    await expect(offer.getByRole('button', { name: s('web.back'), exact: true })).toBeVisible();
-    await expect(offer.locator('.back').first()).toHaveCSS('opacity', '1');
-    await page.screenshot({ path: `e2e/results/ux/join-offer-${theme}.png` });
-    await cdp.send('Page.stopScreencast');
-    await cdp.detach();
-    expect(frames.length).toBeGreaterThan(20);
-    expect(frames.at(-1)!.time - frames[0].time).toBeLessThan(6);
-    const timeline = frames.map(({ file, time }, i) =>
-      `file '${file}'\nduration ${Math.max(0.001, (frames[i + 1]?.time ?? time + 0.4) - time).toFixed(4)}`);
-    timeline.push(`file '${frames.at(-1)!.file}'`);
-    writeFileSync(`${dir}/${theme}.ffconcat`, timeline.join('\n') + '\n');
   });
 }
