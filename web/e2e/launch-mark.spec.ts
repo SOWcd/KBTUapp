@@ -49,7 +49,8 @@ for (const icon of [
 });
 
 // Four launch looks, one at random each time (owner, Nov 24 and Dec 30); each draws its rings, in both the usual and the calm motion.
-for (const [i, name] of ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'].entries())
+const looks = ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'] as const;
+for (const [i, name] of looks.entries()) {
   test(`the launch look: ${name}`, async ({ page, qa }, info) => {
     test.skip(!info.project.name.includes('-375-'), 'one phone size is enough');
     await page.route(/\.js(\?|$)/, (r) => r.abort()); // the boot screen alone
@@ -64,3 +65,91 @@ for (const [i, name] of ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'].entries())
       if (reducedMotion === 'reduce') expect(await page.locator('#boot s').evaluate((s) => s.getAnimations({ subtree: true }).length)).toBe(0);
     }
   });
+
+  test(`launch paint has comparable contrast in both themes: ${name}`, async ({ page, qa }, info) => {
+    test.skip(info.project.metadata.theme !== 'dark', 'each comparison opens both themes');
+    await page.route(/\.js(\?|$)/, (r) => r.abort());
+    await page.addInitScript((r) => { Math.random = () => r; }, i / 4 + .1);
+    const measure = async (colorScheme: 'dark' | 'light') => {
+      // Both themes have the same paths and fades. Read their settled paint at named gradient stops and SVG strokes.
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto(qa.url);
+      await expect(page.locator('html')).toHaveAttribute('data-boot', colorScheme);
+      return page.locator('#boot').evaluate((boot, look) => {
+        type Paint = readonly [number, number, number, number];
+        const color = (value: string, current = ''): Paint => {
+          const rgb = (value.toLowerCase() === 'currentcolor' ? current : value).match(/[\d.]+/g)?.map(Number);
+          if (!rgb || rgb.length < 3) throw new Error(`Expected a computed RGB color, got ${value}`);
+          return [rgb[0], rgb[1], rgb[2], rgb[3] ?? 1];
+        };
+        const stops = (gradient: string, ink: string) =>
+          (gradient.match(/rgba?\([^)]*\)|currentcolor/gi) ?? []).map((stop) => color(stop, ink));
+        const over = (ink: Paint, ground: Paint, opacity: number): Paint => {
+          const a = ink[3] * opacity;
+          const channel = (c: number) => ground[c] + (ink[c] - ground[c]) * a;
+          return [channel(0), channel(1), channel(2), 1];
+        };
+        // CIE L* measures the distance in perceived lightness in either direction, after sRGB alpha compositing.
+        const lightness = ([r, g, b]: Paint) => {
+          const linear = (v: number) => v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4;
+          const y = .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+          return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+        };
+        const ground = color(getComputedStyle(boot).backgroundColor);
+        const glow = getComputedStyle(boot.querySelector('s')!, '::before');
+        const [lit] = stops(glow.backgroundImage, glow.color);
+        const scale = glow.transform === 'none' ? 1 : new DOMMatrixReadOnly(glow.transform).a;
+        const glowRadius = parseFloat(glow.width) * scale / 2;
+        const contrast = (ink: Paint, opacity: number, radius: number) => {
+          const behind = over(lit, ground, Math.max(0, 1 - radius / glowRadius));
+          return Math.abs(lightness(over(ink, behind, opacity)) - lightness(behind));
+        };
+        const profile: Record<string, number> = { 'ground light': Math.abs(lightness(over(lit, ground, 1)) - lightness(ground)) };
+
+        const legend = getComputedStyle(boot.querySelector('.lg svg')!);
+        const mask = stops(legend.maskImage, legend.color)[1][3]; // the quietest side of the rotating legend
+        const text = getComputedStyle(boot.querySelector('.lg text')!);
+        const circle = getComputedStyle(boot.querySelector('.lg circle')!);
+        profile['legend text'] = contrast(color(text.fill, text.color), Number(text.opacity) * mask, 80);
+        profile['legend circle'] = contrast(color(circle.stroke, circle.color), Number(circle.opacity) * mask, 60);
+
+        const rings = [...boot.querySelectorAll('u')];
+        for (const [index, ring] of rings.entries()) {
+          if (getComputedStyle(ring).display === 'none') continue;
+          const n = index + 1, radius = ring.getBoundingClientRect().width / 2;
+          const outer = getComputedStyle(ring, '::before'), inner = getComputedStyle(ring, '::after');
+          if (look !== 'kb-dial') {
+            const [tail, head] = stops(outer.backgroundImage, outer.color);
+            profile[`ring ${n}`] = contrast(head, Number(outer.opacity), radius);
+            if (tail[3]) profile[`trail ${n}`] = contrast(tail, Number(outer.opacity), radius);
+          }
+          if (look === 'kb-arcs') {
+            const [, head] = stops(inner.backgroundImage, inner.color);
+            profile[`inner arc ${n}`] = contrast(head, Number(inner.opacity), radius - parseFloat(inner.left));
+          } else if ((look === 'planet' && n % 2 === 1) || look === 'kb-dial') {
+            const [point, halo] = stops(inner.backgroundImage, inner.color);
+            const distance = radius - parseFloat(inner.top) - parseFloat(inner.height) / 2;
+            profile[`point ${n}`] = contrast(point, Number(inner.opacity), distance);
+            profile[`point halo ${n}`] = contrast(halo, Number(inner.opacity), distance);
+          }
+        }
+        if (look === 'kb-dial') {
+          [...boot.querySelectorAll<SVGCircleElement>('.dl circle')].forEach((tick, i) => {
+            const style = getComputedStyle(tick);
+            profile[`dial ticks ${i + 1}`] = contrast(color(style.stroke, style.color), Number(style.opacity), tick.r.baseVal.value);
+          });
+        }
+        return profile;
+      }, name);
+    };
+    const dark = await measure('dark'), light = await measure('light');
+    console.log(`${name} L* distance [dark, light]: ${JSON.stringify(Object.fromEntries(
+      Object.entries(dark).map(([part, value]) => [part, [Number(value.toFixed(1)), Number(light[part].toFixed(1))]]),
+    ))}`);
+    expect(Object.keys(light)).toEqual(Object.keys(dark));
+    for (const [part, value] of Object.entries(dark)) {
+      expect(value, `${part} is visible in dark`).toBeGreaterThan(0);
+      expect.soft(light[part], `${part} keeps at least 95% of the dark theme's lightness difference`).toBeGreaterThanOrEqual(value * .95);
+    }
+  });
+}
