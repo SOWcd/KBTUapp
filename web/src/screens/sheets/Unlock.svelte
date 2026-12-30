@@ -8,7 +8,7 @@
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { achHow, achName, metalOf, tierName, variantName } from '../../lib/awards';
+  import { achHow, achName, isRound, metalOf, tierName, variantName } from '../../lib/awards';
   import { haptic, shareCard } from '../../lib/tg';
   import { burst } from '../../ui/burst';
   import { glass } from '../../ui/glass';
@@ -60,7 +60,7 @@
 <div class="wrap theme-dark" bind:this={wrap} style="--glow:{glow}">
   <div class="page">
   <p class="kicker up">{t('unlock.kicker')}</p>
-  <span class="medal" bind:this={medal}><Medal {a} size={168} /><span class="shine"></span></span>
+  <span class="medal" bind:this={medal}><Medal {a} size={168} />{#if isRound(a)}<span class="shine"></span>{/if}</span>
   <!-- the level first, under the medal it belongs to -->
   {#if tier}<p class="tier up">{t('aw.level', { tier })}</p>{/if}
   <h2 class="name up">{achName(a)}</h2>
@@ -88,12 +88,14 @@
   .page > :global(:first-child) { margin-top: auto; }
   .page > :global(:last-child) { margin-bottom: auto; }
   .kicker { font: 700 13px/1 var(--font-text); letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--glow) 70%, #fff); }
-  .medal { position: relative; display: inline-flex; margin: 14px 0 10px; border-radius: 50%;
-    filter: drop-shadow(0 0 34px color-mix(in srgb, var(--glow) 70%, transparent)) drop-shadow(0 20px 30px rgba(0, 0, 0, 0.5)); }
-  .shine { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: soft-light; overflow: hidden; }
-  .shine::after { content: ''; position: absolute; inset: -30%; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.85) 50%, transparent 62%);
-    transform: translateX(-120%); animation: sweep 2.6s 1.1s ease-in-out infinite; }
-  @keyframes sweep { 55%, 100% { transform: translateX(120%); } }
+  /* the glow and the light are plain round gradients: a drop-shadow filter or a blend mode here made iPhones draw the
+     medal through a square buffer, and the square showed round it */
+  .medal { position: relative; display: inline-flex; margin: 14px 0 10px; }
+  .medal::before { content: ''; position: absolute; inset: -44px; border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 62%, transparent) 60%, transparent); }
+  .shine { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: linear-gradient(115deg, transparent 46%, rgba(255, 255, 255, 0.4) 50%, transparent 54%) 130% 0 / 300% 100% no-repeat;
+    animation: sweep 1.4s 1.1s cubic-bezier(0.4, 0, 0.2, 1) both; }
+  @keyframes sweep { to { background-position: -30% 0; } }
   .name { font: 800 30px/1.1 var(--font-display); letter-spacing: -0.03em; }
   .tier { font: 650 15px/1.2 var(--font-text); color: color-mix(in srgb, var(--glow) 65%, #fff); }
   .how { max-width: 320px; margin-top: 6px; font: 500 15px/1.4 var(--font-text); color: rgba(255, 255, 255, 0.78); text-wrap: balance; }
@@ -102,6 +104,6 @@
   .pill { position: relative; height: 48px; padding: 0 26px; border-radius: var(--r-full); color: #fff; font: 680 16px/1 var(--font-text); background-color: rgba(255, 255, 255, 0.12); }
   .pill.main { background-color: color-mix(in srgb, var(--glow) 55%, rgba(255, 255, 255, 0.1)); }
   .pill:active { transform: scale(0.96); }
-  @media (prefers-reduced-motion: reduce) { .shine::after { animation: none; } }
-  :global(html.lowfx) .shine::after { animation: none; } /* power saving: a sweep under a blend mode */
+  @media (prefers-reduced-motion: reduce) { .shine { animation: none; } }
+  :global(html.lowfx) .shine { animation: none; }
 </style>
