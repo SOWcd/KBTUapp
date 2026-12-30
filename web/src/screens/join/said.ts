@@ -10,7 +10,7 @@ export const JOIN_URL: Record<JoinKind, string> = { channel: 'https://t.me/KBTUa
 /** The server reserves today's place immediately before the ask is drawn. */
 export async function joinDrawn(kind: JoinKind, visible: () => boolean): Promise<boolean> {
   if (!await olderJoinReady() || !visible() || (kind === 'forum' ? !joinAsk.forum : joinAsk.ask !== kind)) return false;
-  const drawn = (await api.joinDraw(kind).catch(() => [])).includes(kind);
+  const drawn = (await api.joinDraw(kind).catch((): string[] => [])).includes(kind);
   if (drawn) {
     if (kind === 'forum') delete joinAsk.ask; else delete joinAsk.forum;
   }
