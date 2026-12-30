@@ -23,7 +23,8 @@
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
   //   grows: it comes out of the card that was tapped (lib/state/sheets riseFrom: my club's badge) and goes back into it:
-  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens
+  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens; a page with a
+  //          part marked data-rise (GPA Quest's badge) comes out with that part on the card, so no copy of the card is needed
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
   let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; glow?: boolean; children: Snippet } = $props();
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
@@ -62,18 +63,21 @@
   let seed: Start | null = null, grown: Animation[] | null = null;
   let copy: HTMLElement | null = null;
   function grow(g: Start, at: (u: number) => number, stay = false): Animation {
+    const same = !!el.querySelector('[data-rise]');
     const kids = [...el.children] as HTMLElement[], src = card as HTMLElement, w = src.offsetWidth, h = src.offsetHeight, top = el.scrollTop;
-    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: 1 }));
+    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: same ? Math.min(1, at(u) / 0.3) : 1 }));
     const last = frames[0].length - 1, mix = (a: number, b: number, o: number) => a + (b - a) * o;
     // the copy keeps the card's shape at the pane's width, whatever the pane's own stretch
     const over = frames[0].map((_, i) => { const o = at(i / last), k = mix(g.w, g.pw, o); return { transform: `scale(${g.pw / w}, ${(k / w) / (mix(g.h, g.ph, o) / g.ph)})`, opacity: Math.max(0, 1 - o * 1.7) }; });
-    copy = src.cloneNode(true) as HTMLElement;
-    copy.inert = true; copy.setAttribute('aria-hidden', 'true');
-    Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
-    el.append(copy);
-    const all = [el, ...kids, copy];
+    if (!same) {
+      copy = src.cloneNode(true) as HTMLElement;
+      copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+      Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
+      el.append(copy);
+    }
+    const all = [el, ...kids, ...(copy ? [copy] : [])];
     el.classList.add('growing');
-    grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(i === all.length - 1 ? over : frames[i], { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
+    grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(frames[i] ?? over, { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
     return grown[0];
   }
   function rest() {
