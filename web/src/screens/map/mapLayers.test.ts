@@ -92,7 +92,7 @@ it('our map: no label crosses its room\'s walls at any zoom, and every readable 
     let seen = 0, unboxed = 0;
     for (const [lang, dict] of Object.entries({ ru, kk, en })) for (const floor of FLOORS) {
       const drawn = (rows as unknown as Record<string, number[][]>)[floor], bx = (boxes as unknown as Record<string, number[][]>)[floor];
-      for (const l of labelsOf(floor, false, (k) => ((dict as Record<string, string>)[wordKey(k)] ?? ru[wordKey(k)]) as string)) {
+      for (const l of labelsOf(floor, false, (k) => ((dict as unknown as Record<string, string>)[wordKey(k)] ?? ru[wordKey(k)]) as string)) {
         if (l.tier === 3) continue;
         const box = bx[drawn.findIndex((r) => r[0] === l.u && r[1] === l.v)];
         const layer = layers.find((y) => y.tier === l.tier);
