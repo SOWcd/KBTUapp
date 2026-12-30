@@ -120,13 +120,12 @@ for (const [i, name] of looks.entries()) {
           const n = index + 1, radius = ring.getBoundingClientRect().width / 2;
           const outer = getComputedStyle(ring, '::before'), inner = getComputedStyle(ring, '::after');
           if (look !== 'kb-dial') {
-            const [tail, head] = stops(outer.backgroundImage, outer.color);
-            profile[`ring ${n}`] = contrast(head, Number(outer.opacity), radius);
-            if (tail[3]) profile[`trail ${n}`] = contrast(tail, Number(outer.opacity), radius);
+            const [tail, more] = stops(outer.backgroundImage, outer.color); // the arc's head is the ink itself; WebKit leaves a clear tail out
+            profile[`ring ${n}`] = contrast(color(outer.color), Number(outer.opacity), radius);
+            if (more && tail[3]) profile[`trail ${n}`] = contrast(tail, Number(outer.opacity), radius);
           }
           if (look === 'kb-arcs') {
-            const [, head] = stops(inner.backgroundImage, inner.color);
-            profile[`inner arc ${n}`] = contrast(head, Number(inner.opacity), radius - parseFloat(inner.left));
+            profile[`inner arc ${n}`] = contrast(color(inner.color), Number(inner.opacity), radius - parseFloat(inner.left));
           } else if ((look === 'planet' && n % 2 === 1) || look === 'kb-dial') {
             const [point, halo] = stops(inner.backgroundImage, inner.color);
             const distance = radius - parseFloat(inner.top) - parseFloat(inner.height) / 2;
