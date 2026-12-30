@@ -74,9 +74,9 @@
 </div>
 
 <style>
-  .scrim { position: absolute; inset: 0; z-index: var(--z-sheet);
-    background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgba(3, 4, 10, 0.86); }
-  :global(html.lowfx) .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgba(3, 4, 10, 0.95); }
+  /* opaque: an event's card showed through round the medal, as a rounded square behind it */
+  .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgb(3, 4, 10); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); color: #fff; text-align: center; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; it fades out above it. Taps on its empty space still reach the scrim (closes) */
@@ -88,11 +88,11 @@
   .page > :global(:first-child) { margin-top: auto; }
   .page > :global(:last-child) { margin-bottom: auto; }
   .kicker { font: 700 13px/1 var(--font-text); letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--glow) 70%, #fff); }
-  /* the glow and the light are plain round gradients: a drop-shadow filter or a blend mode here made iPhones draw the
-     medal through a square buffer, and the square showed round it */
+  /* the glow and the light are plain round gradients: an iPhone may draw a drop-shadow filter or a blend mode through a
+     square buffer (ui/Medal's coins had it) */
   .medal { position: relative; display: inline-flex; margin: 14px 0 10px; }
   .medal::before { content: ''; position: absolute; inset: -44px; border-radius: 50%;
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 62%, transparent) 60%, transparent); }
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 40%, transparent) 58%, transparent); }
   .shine { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: linear-gradient(115deg, transparent 46%, rgba(255, 255, 255, 0.4) 50%, transparent 54%) 130% 0 / 300% 100% no-repeat;
     animation: sweep 1.4s 1.1s cubic-bezier(0.4, 0, 0.2, 1) both; }
   @keyframes sweep { to { background-position: -30% 0; } }
