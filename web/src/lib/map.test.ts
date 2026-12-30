@@ -287,10 +287,8 @@ describe('the map frame', () => {
         expect((1.05 * l.s * w) / 1000, `floor ${floor}, room ${l.t} at ${w}px`).toBeGreaterThanOrEqual(size - 0.01);
       }
     }
-    for (const [floor, room, width] of [[2, '278', 5000], [4, '415', 3800]] as const) {
-      const label = labelsOf(floor, false, word).find((l) => l.t === room);
-      expect(label && STEPS[label.tier - NUM_TIER], room).toBe(width);
-    }
+    // the two that fit only past the closest zoom (5000 and 3800 px) are printed as words, as small as their rooms take
+    for (const [floor, room] of [[2, '278'], [4, '415']] as const) expect(labelsOf(floor, false, word).find((l) => l.t === room)?.tier, room).toBe(0);
   });
   it('a label is printed inside its own room: never wider than the free run round it, two lines when that is bigger', async () => {
     const { fit, ems } = await import('./mapgl');
