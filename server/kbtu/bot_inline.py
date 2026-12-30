@@ -17,7 +17,7 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
     app. A student: my friend link, each club whose team link is live and that I may share (the "team" right; a typing
     pop-up never makes one), my recent signed forum posts live in the channel, and the afisha's upcoming events as an anonymous student sees them. Anyone else: one button."""
     tg = (q.get("from") or {}).get("id")
-    if held := re.fullmatch(r"sh_([\w-]{22})", str(q.get("query") or "").strip()):  # _share_start's button: that card alone, to its maker alone
+    if held := re.fullmatch(r"sh_([\w-]{22})", str(q.get("query") or "").strip()):  # _share_start's button: that card alone, to the account that opened it
         card = logic.share_card(con, tg, held[1], forum=cfg.enable_forum)
         return {"inline_query_id": q["id"], "results": [card] if card else [], "is_personal": True, "cache_time": 0}
     me = bot._student(con, tg)
