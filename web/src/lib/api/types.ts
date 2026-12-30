@@ -1156,7 +1156,7 @@ export type ResearchAnswers = Record<string, string | string[]>;
 export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
 export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
 /** a public Google or Microsoft form read by the server; skipped: questions the builder can't hold, by label */
-export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'scale' | 'limit' }[] }
+export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'file' | 'scale' | 'options' | 'limit' }[] }
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {

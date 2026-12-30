@@ -59,6 +59,7 @@
 {#if page === 'about'}
   <Field label={sw('ed.about')} multiline rows={7} bind:value={ed.f.description} maxlength={2000} placeholder={sw('ed.aboutPh')} />
   {#if !ed.isMeeting && !f.teamOnly && !f.leaders}<p class="hint">{t('ce.aboutHint')}</p>{/if}<!-- only public events go to the AI -->
+  {#if ed.formWhy}<p class="hint">{ed.formWhy}</p>{/if}<!-- why the form's link stays in the text -->
   {#if session.board}
     {#if ed.suggestion}
       <Notice tone="accent" title={sw('ex.aiSuggest')}>

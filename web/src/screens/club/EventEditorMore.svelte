@@ -68,6 +68,9 @@
   <!-- Secret Santa (server santa.py): sign-up asks a wishlist, the draw is in the event's management; fixed once drawn -->
   {#if !f.partner}<Group footnote={t('santa.edHint')}><Row icon={Gift} title={t('santa.title')} accessory="switch" checked={f.santa} disabled={!!ed.saved?.santa?.drawn} onchange={(v) => (f.santa = v)} /></Group>{/if}
   {#if session.board}
+  {#if ed.formFrom?.undo}<p class="hint">{sw('ed.formTaken')}</p>
+    <span class="lone"><Button kind="gray" size="s" onclick={ed.formFrom.undo}>{sw('ed.formBack')}</Button></span>
+  {:else if ed.formWhy}<p class="hint">{ed.formWhy}</p>{/if}
   {#each ed.f.form as q, i (i)}
     <div class="qc">
       <div class="qrow"><Field label={cw('cast.qText')} bind:value={q.label} maxlength={80} placeholder={sw('ed.formQ')} />
