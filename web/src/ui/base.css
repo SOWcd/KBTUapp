@@ -81,7 +81,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       these two classes and tokens.css's --glass-*; nothing draws a glass of its own (lib/design.test.ts). The recipe:
       a body over one backdrop filter, a rim bright only on the arc that faces the light (--hx) with a dim reflection
       opposite (--ox), the glass's thickness and the light it catches inside the edge, a sheen from its top, a lift.
-      Black and white. Static paint: nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector
+      Black and white, but for a hint of colour on the lit arc's two shoulders (--glass-glow-*). Static paint: nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector
       here names a theme: a theme only changes the tokens, so no component's own rule can lose to one.
       Two strengths (tokens.css says what each is for):
       `.glass`             thick: what is read (menus, alerts, panels, cards over the map). Its body stays clear: its
@@ -123,6 +123,8 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass::after {
   padding: var(--glass-rim-w);
   background:
+    radial-gradient(ellipse 14% 60% at calc(var(--hx) - 15%) 0%, var(--glass-glow-a), transparent),
+    radial-gradient(ellipse 14% 60% at calc(var(--hx) + 15%) 0%, var(--glass-glow-b), transparent),
     linear-gradient(var(--glass-rim-base) 0 0),
     radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
     radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%);
@@ -142,8 +144,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   box-shadow: var(--glass-lift);
 }
 .glass-pill::before {
-  background:
-    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
+  background: radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
     radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%),
     linear-gradient(var(--glass-sheen), var(--glass-sheen-lo) 48%); /* the body catches light: glass is seen on pure black */
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
