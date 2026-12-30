@@ -993,6 +993,21 @@ test('an anonymous post is a mask and a nick: no face, no way to a profile, the 
   await ali.look('anonymous post');
 });
 
+test('on a post\'s own screen Share stands by the answers, one tap passes the post on; its dots no longer hold it', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  ali.allow(/\/api\/share 503$/); // qa has no bot to prepare the message with
+  ali.allow(/status of 503/);
+  const p = await forum(ali);
+  const thread = await openPost(p, 'Is the library open on Sunday');
+  const post = thread.locator('article.post'), share = post.locator('footer').getByRole('button', { name: s('event.share'), exact: true });
+  await expect(share).toBeVisible();
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/share');
+  await share.click();
+  expect((await sent).postDataJSON()).toMatchObject({ kind: 'fp' });
+  await post.getByRole('button', { name: s('common.more'), exact: true }).click();
+  await expect(p.getByRole('menu').getByRole('menuitem', { name: s('event.share'), exact: true })).toHaveCount(0);
+});
+
 test('a guest reads the Forum; writing asks to sign in first', async ({ page, qa, open }) => {
   await page.route(/\/api\/me(\?|$)/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), student: null } }); });
   const ali = await openAli(page, qa, open);
