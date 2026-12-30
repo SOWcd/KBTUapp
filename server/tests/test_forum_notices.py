@@ -47,11 +47,11 @@ def hot(con, pid, by, at, anon=0, **cols):
         comment(con, pid, uid, at + 60)
 
 
-def run(con, t, hours, log=None):
+def run(con, t, hours, log=None, step=300):
     """The bot's rounds and its postman; whom it reached, when, with what."""
     log = [] if log is None else log
-    for _ in range(int(hours * 12)):
-        t[0] += 300
+    for _ in range(int(hours * 3600 / step)):
+        t[0] += step
         F.hot_round(con)
         for m in outbox._due(con):
             if msg := outbox._take(con, m, True):
@@ -229,7 +229,7 @@ def scene(con, ids, t, masks):
             con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (rid,))
         con.execute("UPDATE fchan_replies SET comment_msg = ? WHERE id = ?", (to, rid))
         F.reply_sent(con, rid, msg[0])
-        run(con, t, .25, log)
+        run(con, t, .25, log, 30)  # finer than the wait
         return msg[0]
     one = reply(1, masks[0], 1)          # under a's own post, perhaps by a
     two = reply(1, masks[1], 2)
@@ -326,6 +326,21 @@ def test_every_answer_after_a_told_one_is_told_at_night_too(env, monkeypatch):
         F._comment_note(con, 2, c_, False)
         F._reply_note(con, 1, c_)
         assert sorted((u, r) for _, u, _, r, *_ in run(con, t, .1)) == [(a, "fc:1"), (b, "fc:2"), (c_, "fa:1")]
+
+
+def test_whoever_writes_as_a_club_hears_late_as_a_mask_does(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    it_club(con, ids[0])
+    a, b, c_ = ids[:3]
+    post(con, 1, a, T, org_id=1)
+    post(con, 2, b, T)
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (70, 2, 'at six', 'live', 700, ?)", (T,))
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (70, ?, 0, 1)", (a,))
+    assert all(N.wait(con, ref) >= 60 for ref in ("fc:1", "fp:1", "fd:1", "fx:1", "fr:1", "fy:70"))
+    from kbtu.logic.fchannel_replies import answered
+    assert answered(con, 2, 700, c_) is None
+    ref, late = con.execute("SELECT ref, send_after - ? FROM bot_outbox WHERE user_id = ?", (t[0], a)).fetchone()
+    assert ref == "fm:2" and late >= 60
 
 
 def test_answers_already_read_bring_no_notice(env, monkeypatch):

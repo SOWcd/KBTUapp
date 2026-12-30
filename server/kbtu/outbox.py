@@ -1,7 +1,7 @@
 """The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
-Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, a dated important post's and tgc_* lost: Telegram may
+Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, an answer's notice, a dated important post's and tgc_* lost: Telegram may
 already have accepted them (an edit answered 5xx is tried again). Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
 leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
@@ -33,7 +33,6 @@ log = logging.getLogger("kbtu.bot")
 GAP = 0.04                  # the postman's sends start this far apart: ≤ 25 a second overall (Telegram allows about 30)
 SENDERS = 25                # chats the postman writes to at once (one message per chat at a time): its answers take a while
 BATCH = 200                 # queued messages read at once; a full batch is followed by the next in the same round
-COMMENT_LEASE = 3 * 3600    # as LEASE, for an answer's notice: a send whose own answer was lost is not repeated sooner
 LEASE = 60                  # a taken message is free again after this, if its postman died or the network was down
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
@@ -140,11 +139,10 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
     # both postmen see the same queue; whoever moves send_after on gets the message (back after LEASE if lost)
-    lease = COMMENT_LEASE if m["kind"] == "fch_comments" else LEASE  # Telegram may receive a send whose answer is lost
     t = now()
     if not con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                       (t + lease, m["id"], m["user_id"], m["kind"], m["ref"], m["send_after"])).rowcount:
+                       (t + LEASE, m["id"], m["user_id"], m["kind"], m["ref"], m["send_after"])).rowcount:
         return None
     if not enabled:
         return _mark(con, m, False, "gone")
@@ -167,7 +165,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
         if after:
             con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
                         AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
-                        (after, m["id"], m["user_id"], m["kind"], m["ref"], t + lease))
+                        (after, m["id"], m["user_id"], m["kind"], m["ref"], t + LEASE))
             return None
         msg = _render(con, m, plus)
     except sqlite3.OperationalError as exc:  # busy or locked: passing, so it stays taken and goes again after its lease
@@ -516,7 +514,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in (*friend_contact.NOTICES, "contact_ask", "birthday", "bday_card") or news or newcomer or kind.startswith("tgc_")
+    at_most_once = kind in (*friend_contact.NOTICES, "contact_ask", "birthday", "bday_card", "fch_comments") or news or newcomer or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
