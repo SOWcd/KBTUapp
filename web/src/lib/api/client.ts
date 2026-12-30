@@ -104,7 +104,10 @@ const demoRead = (path: string) => {
 };
 export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
-if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+// the Forum's face (screens/forum/shared.svelte.ts who) goes with the session, its code loaded or not: the next person
+// on this phone never writes under a name, or a mask, they did not choose
+const clearFace = () => { try { localStorage.removeItem('kbtu.fb.anon'); localStorage.removeItem('kbtu.fb.face'); } catch { /* blocked: nothing was kept */ } };
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) { addEventListener(event, clearDemo); addEventListener(event, clearFace); }
 
 // exported for the calls kept out of the start bundle: akoTeam.ts (the admissions desk), assistantStream.ts
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
