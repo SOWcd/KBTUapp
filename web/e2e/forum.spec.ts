@@ -1190,7 +1190,7 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(again.getByText('Ali N')).toHaveCount(0);
 });
 
-test('under a masked post everyone starts masked, its author or not; a stranger may sign, for this post alone', async ({ page, qa, open }) => {
+test('under a masked post everyone starts masked, its author or not; a stranger who signs once is asked no more', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open), p = await forum(ali);
   const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch');
   await expect(mask).toBeChecked();
@@ -1199,7 +1199,46 @@ test('under a masked post everyone starts masked, its author or not; a stranger 
   await expect(mask).not.toBeChecked();
   await ali.back.press();
   await expect(thread).toHaveCount(0);
-  await expect((await openPost(p, HACK)).getByRole('switch')).not.toBeChecked();
+  const named = await openPost(p, HACK);
+  await expect(named.getByRole('switch')).not.toBeChecked();
+  await ali.back.press();
+  await expect(named).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask, 'my own face is remembered').not.toBeChecked();
+  await expect(thread.getByRole('textbox')).not.toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, HACK);
+  await named.getByRole('switch').click(); // the mask chosen anywhere is back under the masked post too
+  await ali.back.press();
+  await expect(named).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask).toBeChecked();
+});
+
+test('an answer sent masked never leaves the next one under my name, and my own face goes with the session', async ({ page, qa, open }) => {
+  qa.sql('UPDATE fchan_posts SET anon = 1, sign = NULL, nick_a = 4, nick_n = 9 WHERE id = 3'); // a second stranger's masked post
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const face = () => p.evaluate(() => localStorage.getItem('kbtu.fb.face'));
+  const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch'), box = thread.getByRole('textbox');
+  await box.fill('I think it is open until six'); // under the mask, and put away
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, 'Lost a black umbrella');
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  expect(await face()).toBe('1');
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask, 'the words keep the mask they were typed under').toBeChecked();
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  await expect(box).toHaveValue('');
+  await expect(mask, 'and so does the next answer').toBeChecked();
+  expect(await face()).toBeNull();
+  await mask.click();
+  expect(await face()).toBe('1');
+  expect(await p.evaluate(() => { dispatchEvent(new Event('kb:web-session-ended')); return localStorage.getItem('kbtu.fb.face'); })).toBeNull();
 });
 
 test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {
