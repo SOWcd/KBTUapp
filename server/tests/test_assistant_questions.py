@@ -146,7 +146,9 @@ def test_the_brief_holds_the_answer(world, lang, q, need, button, never):
     con, viewer = world
     msgs, ok = assistant.prompt(con, viewer, {"q": q}, lang)
     facts = msgs[1]["content"]
-    assert len(facts) < assistant.FACTS_MAX + 2500  # the brief's bound, and the rooms and switches after it
+    # the brief's bound, the clubs' own list when asked "which clubs" (every club is in it since CLUB_MIN went), then the rooms and switches
+    listed = assistant_brief.CLUBS_MAX + assistant_brief.CLUBS_MORE if assistant.CLUBS_HEAD in facts else 0
+    assert len(facts) < assistant.FACTS_MAX + listed + 2500
     assert [x for x in need if x not in facts] == []
     assert [x for x in never if x in facts] == []
     if button:  # the model's button for it opens (nothing the brief lacks would)
