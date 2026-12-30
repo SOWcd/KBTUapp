@@ -1,15 +1,16 @@
 """Smart Forum notices (logic/fchannel_notices.py): off nothing changes; on, one post worth joining at a person's own
-hour, within the limits; an author's own notices come 2 to 12 minutes late, and whoever is behind a mask changes no
+hour, within the limits; a mask's own notices come 1 to 3 minutes late, a name's at once, and whoever is behind a mask changes no
 notice, reader, time or omission but the mask's own."""
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import pytest
 
 from kbtu import admin, logic, outbox, texts
 from kbtu.logic import fchannel_notices as N, notifications
-from helpers import it_club
+from helpers import it_club, tma
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_anonymity import REAL_QUIET, masked
 from test_forum_hot import T, comment, queued, world
@@ -31,12 +32,11 @@ def post(con, pid, uid, at, anon=0, body="Some words", **cols):
 
 
 def smart(env, monkeypatch, n=7):
-    """The switch on, nobody in the holdout, everyone last seen yesterday at 11:33, the clock at 11:00."""
+    """The switch on, everyone last seen yesterday at 11:33, the clock at 11:00."""
     con, ids, t = world(env, monkeypatch, n)
     con.execute("DELETE FROM fchan_posts")
     con.execute("UPDATE users SET seen_at = ?, lang = 'ru'", (T - DAY,))
     N.set_enabled(con, True)
-    con.execute("UPDATE forum_notice_state SET control = 0")
     t[0] = T - 33 * 60
     return con, ids, t
 
@@ -48,11 +48,11 @@ def hot(con, pid, by, at, anon=0, **cols):
         comment(con, pid, uid, at + 60)
 
 
-def run(con, t, hours, log=None):
+def run(con, t, hours, log=None, step=300):
     """The bot's rounds and its postman; whom it reached, when, with what."""
     log = [] if log is None else log
-    for _ in range(int(hours * 12)):
-        t[0] += 300
+    for _ in range(int(hours * 3600 / step)):
+        t[0] += step
         F.hot_round(con)
         for m in outbox._due(con):
             if msg := outbox._take(con, m, True):
@@ -145,7 +145,7 @@ def test_three_a_week_and_a_phrasing_rests(env, monkeypatch):
     assert N._best(con, me, N._posts(con, T), T) is None                 # both said this week
 
 
-@pytest.mark.parametrize("why", ["broadcast", "busy", "long_gone", "holdout", "muted", "leaving"])
+@pytest.mark.parametrize("why", ["broadcast", "busy", "long_gone", "muted", "leaving"])
 def test_who_is_left_alone(env, monkeypatch, why):
     con, ids, t = smart(env, monkeypatch)
     me = ids[-1]
@@ -161,8 +161,6 @@ def test_who_is_left_alone(env, monkeypatch, why):
         told("friend_new", "x:1")
     elif why == "leaving":
         con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (T + DAY, me))
-    elif why == "holdout":
-        con.execute("UPDATE forum_notice_state SET control = 1 WHERE user_id = ?", (me,))
     elif why == "muted":
         notifications.set_preference(con, me, "nForumHot", False)
     else:
@@ -194,8 +192,7 @@ def test_checked_again_when_it_is_written(env, monkeypatch):
     for sql, back in (("UPDATE users SET seen_at = seen_at + 86400", "UPDATE users SET seen_at = seen_at - 86400"),
                       ("UPDATE users SET forum_seen_msg = 41", "UPDATE users SET forum_seen_msg = 0"),
                       ("UPDATE fchan_posts SET status = 'hidden'", "UPDATE fchan_posts SET status = 'live'"),
-                      ("UPDATE fchan_comments SET gone = 1", "UPDATE fchan_comments SET gone = 0"),
-                      ("UPDATE forum_notice_state SET control = 1", "UPDATE forum_notice_state SET control = 0")):
+                      ("UPDATE fchan_comments SET gone = 1", "UPDATE fchan_comments SET gone = 0")):
         con.execute(sql)
         assert outbox._render(con, row) is None, sql
         con.execute(back)
@@ -233,7 +230,7 @@ def scene(con, ids, t, masks):
             con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (rid,))
         con.execute("UPDATE fchan_replies SET comment_msg = ? WHERE id = ?", (to, rid))
         F.reply_sent(con, rid, msg[0])
-        run(con, t, .25, log)
+        run(con, t, .25, log, 30)  # finer than the wait
         return msg[0]
     one = reply(1, masks[0], 1)          # under a's own post, perhaps by a
     two = reply(1, masks[1], 2)
@@ -278,10 +275,10 @@ def test_swapping_the_accounts_behind_two_masks_moves_their_own_notices_alone(en
     assert day(a, b)[0] != day(b, a)[0]
 
 
-def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypatch):
+def test_a_masks_wait_is_drawn_anew_and_a_name_hears_at_once(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
-    drawn = [N.wait(con) for _ in range(300)]
-    assert 120 <= min(drawn) and max(drawn) <= 720 and len(set(drawn)) > 100
+    drawn = [N.wait(con, "fm:1") for _ in range(300)]
+    assert 60 <= min(drawn) and max(drawn) <= 180 and len(set(drawn)) > 60
     a, b, c_ = ids[:3]
     post(con, 1, a, T, anon=1)
     post(con, 2, b, T)
@@ -292,15 +289,15 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
         return con.execute("SELECT user_id, send_after - ? FROM bot_outbox WHERE ref = ?", (t[0], ref)).fetchall()[0][:]
     F._comment_note(con, 1, c_, False)
     F._comment_note(con, 2, c_, False)
-    assert (due("fc:1"), due("fc:2")) == ((a, 220), (b, 270))
+    assert (due("fc:1"), due("fc:2")) == ((a, 160), (b, 0))
     F._comment_note(con, 1, c_, False)                                   # within the wait: the same notice, at its time
-    assert due("fc:1") == (a, 220)
+    assert due("fc:1") == (a, 160)
     masked(con, 2, a, T, 1, msg=901)
     name = masked(con, 2, a, T, 1, msg=902)
     con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (name,))
     from kbtu.logic.fchannel_replies import answered
     assert answered(con, 2, 901, c_) is None and answered(con, 2, 902, c_) == a   # the mask's beside the name's
-    assert due("fm:2")[0] == due("fa:2")[0] == a and due("fm:2") != due("fa:2")
+    assert due("fa:2") == (a, 0) and due("fm:2")[0] == a and due("fm:2")[1] > 160
     assert answered(con, 2, 901, a) is None                              # their own answer to their own mask: nothing
     masked(con, 2, b, T, 2, msg=903)
     assert answered(con, 2, 903, c_) is None                             # the post's author under a mask: its fc: says it already
@@ -315,10 +312,76 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
     F.sweep(con)
     assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = 'fch_comments' ORDER BY ref")] == ["fa:2", "fc:1", "fc:2"]
     N.set_enabled(con, False)
-    assert N.wait(con) == 0
+    assert N.wait(con, "fm:1") == 0
 
 
-def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
+def test_every_answer_after_a_told_one_is_told_at_night_too(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
+    a, b, c_ = ids[:3]
+    t[0] = logic.core.day_start(T) + 23 * HOUR
+    post(con, 1, a, t[0])
+    post(con, 2, b, t[0], anon=1)
+    for _ in range(3):
+        F._comment_note(con, 1, c_, False)
+        F._comment_note(con, 2, c_, False)
+        F._reply_note(con, 1, c_)
+        assert sorted((u, r) for _, u, _, r, *_ in run(con, t, .1)) == [(a, "fc:1"), (b, "fc:2"), (c_, "fa:1")]
+
+
+def test_whoever_writes_as_a_club_hears_late_as_a_mask_does(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    it_club(con, ids[0])
+    a, b, c_ = ids[:3]
+    post(con, 1, a, T, org_id=1)
+    post(con, 2, b, T)
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (70, 2, 'at six', 'live', 700, ?)", (T,))
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (70, ?, 0, 1)", (a,))
+    assert all(N.wait(con, ref) >= 60 for ref in ("fc:1", "fp:1", "fd:1", "fx:1", "fr:1", "fy:70"))
+    from kbtu.logic.fchannel_replies import answered
+    assert answered(con, 2, 700, c_) is None
+    ref, late = con.execute("SELECT ref, send_after - ? FROM bot_outbox WHERE user_id = ?", (t[0], a)).fetchone()
+    assert ref == "fm:2" and late >= 60
+
+
+def test_answers_already_read_bring_no_notice(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    a, b, c_ = ids[:3]
+    post(con, 1, a, T)
+    waits = lambda: sorted(r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE sent_at IS NULL AND error IS NULL"))  # noqa: E731
+    F._comment_note(con, 1, c_, False)
+    for ref in ("fa", "fm"):                                             # a comment of theirs answered there: under the name, under a mask
+        F._reply_note(con, 1, a, ref)
+        F._reply_note(con, 1, b, ref)
+    F.read(con, a, 2)                                                    # another post: nothing changes
+    assert waits() == ["fa:1", "fa:1", "fc:1", "fm:1", "fm:1"]
+    F.read(con, a, 1)
+    assert waits() == ["fa:1", "fm:1"]                                   # the other person's stay
+    assert {u for _, u, *_ in run(con, t, .5)} == {b}
+    F._comment_note(con, 1, c_, False)
+    F.read(con, a, 1)
+    F._comment_note(con, 1, c_, False)                                   # one more answer the second after the reading: told
+    assert [(u, r) for _, u, _, r, *_ in run(con, t, .5)] == [(a, "fc:1")]
+
+
+def test_opening_the_post_is_reading_its_answers(env, monkeypatch):
+    c = env[0]
+    con, ids, t = smart(env, monkeypatch)
+    c.app.state.cfg = dataclasses.replace(c.app.state.cfg, forum_channel=-100123)
+    post(con, 1, ids[0], T)
+    F._comment_note(con, 1, ids[1], False)
+    row = lambda: tuple(con.execute("SELECT error, send_after FROM bot_outbox WHERE ref = 'fc:1'").fetchone())  # noqa: E731
+    queued = row()
+    assert c.get("/api/forum-posts/1/thread?before=5", headers=tma(1)).status_code == 200    # older answers: not the new one
+    con.execute("BEGIN IMMEDIATE")                                       # somebody writes: the post opens all the same
+    assert c.get("/api/forum-posts/1/thread", headers=tma(1)).status_code == 200
+    con.execute("ROLLBACK")
+    assert row() == queued
+    assert c.get("/api/forum-posts/1/thread", headers=tma(1)).status_code == 200
+    assert row() == ("gone", 0)                                          # and no hour of the reading
+
+
+def test_a_moderators_word_and_a_night_are_late_for_a_mask_alone(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
     monkeypatch.setattr(logic.fchannel_post, "HIDDEN_NOTICE", True)
@@ -333,11 +396,10 @@ def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
         post(con, pid + 2, a, T, anon=anon, status="held", why="tgno", tg_msg=None)
         logic.fchannel_mod.mod_decide(con, logic.Viewer(mod, "admin", True), pid + 2, False)
     got = dict(con.execute("SELECT ref, send_after - ? FROM bot_outbox", (t[0],)).fetchall())
-    assert got == {"fp:1": 320, "fp:2": 320, "fx:1": 320, "fx:2": 320, "fd:3": 320 + F.UNDO_WINDOW, "fd:4": 320 + F.UNDO_WINDOW}
-    con.execute("DELETE FROM bot_outbox")
-    t[0] = logic.core.day_start(T) + 23 * HOUR + 60                      # at night: late after the morning, not at its first minute
-    F._comment_note(con, 1, ids[2], False)
-    assert [(at - logic.core.day_start(T) - DAY) // 60 for at, *_ in run(con, t, 11)] == [9 * 60 + 6]
+    assert got == {"fp:1": 260, "fp:2": 0, "fx:1": 260, "fx:2": 0, "fd:3": 260 + F.UNDO_WINDOW, "fd:4": F.UNDO_WINDOW}
+    night = logic.core.day_start(T) + 23 * HOUR + 60                     # reactions wait for the morning, a mask's not at its first minute
+    held = lambda pid, more: outbox._hold(con, {"id": 0, "user_id": a, "kind": "fch_reactions", "ref": f"fr:{pid}", "payload": json.dumps({"n": 5} | more)}, night)  # noqa: E731
+    assert held(1, {"anon": 1}) == held(2, {}) + 260 == logic.core.day_start(T) + DAY + 9 * HOUR + 260
 
 
 def test_a_mask_deleted_takes_its_note_along(env, monkeypatch):
@@ -373,7 +435,7 @@ def test_the_switch_itself_sends_nothing_at_once(env, monkeypatch):
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'fch_declined', 'fd:9', ?)", (a, t[0] + 9 * HOUR))
     N.set_enabled(con, True)
     late = dict(con.execute("SELECT ref, send_after - ? FROM bot_outbox WHERE kind != 'fch_hot'", (t[0],)).fetchall())
-    assert set(late) == {"fc:2", "fp:2", "fd:9"} and all(120 <= s - 9 * HOUR * (r == "fd:9") <= 720 for r, s in late.items())
+    assert set(late) == {"fc:2", "fp:2", "fd:9"} and all(60 <= s - 9 * HOUR * (r == "fd:9") <= 180 for r, s in late.items())
     assert sorted(r for _, _, _, r, *_ in run(con, t, .5)) == ["fc:2", "fp:2", "fr:2"]   # the hot post and the row that hides a mask: dropped
     assert con.execute("SELECT COUNT(*) FROM forum_notice_state").fetchone()[0] == len(ids)
     N.set_enabled(con, False)
@@ -382,19 +444,18 @@ def test_the_switch_itself_sends_nothing_at_once(env, monkeypatch):
 
 def test_the_cli_counts_and_names_nobody(env, monkeypatch, capsys):
     con, ids, t = smart(env, monkeypatch, 12)
-    con.execute("UPDATE forum_notice_state SET control = 1 WHERE user_id = ?", (ids[-1],))
     hot(con, 1, ids, T - 2 * HOUR, body="A secret post", tag="study")
     post(con, 2, ids[0], T - 3 * HOUR, body="Where is it?", reactions='{"x": 9}', tag="campus")
     con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (T - HOUR, ids[-2]))
     monkeypatch.setattr(admin.config, "load", lambda: env[1])
     admin.main(["forum-notices", "dry"])
-    assert capsys.readouterr().out.strip() == "would go today: 9 (poll 0, ask 9, talk 0); nothing good enough for 1; posts to pick from 2"
+    assert capsys.readouterr().out.strip() == "would go today: 10 (poll 0, ask 10, talk 0); nothing good enough for 1; posts to pick from 2"
     assert queued(con, "fch_pick") == []                                 # a dry run writes nothing
     con.execute("INSERT INTO visits (day, user_id) SELECT ?, id FROM users UNION ALL SELECT ?, id FROM users",
                 (logic.core.day_of(T) - 1, logic.core.day_of(T) - 2))
     admin.main(["forum-notices", "stats"])
     said = capsys.readouterr().out
-    assert "1 week(s) back, with notices: 11 students, back on 2+ days 11 (100.0%), wrote 0" in said and "without notices: 1 students" in said
+    assert "1 week(s) back: 12 students, back on 2+ days 12 (100.0%), wrote 0" in said
     assert "secret" not in said and "s1" not in said
 
 
@@ -411,10 +472,3 @@ def test_a_clubs_post_calls_as_any_and_is_nobodys_own(env, monkeypatch):
     assert wrote() == "0"
     con.execute("UPDATE fchan_posts SET org_id = NULL WHERE id = 2")
     assert wrote() == "1"
-
-
-def test_the_holdout_is_about_a_fifth(env, monkeypatch):
-    con, ids, t = world(env, monkeypatch, 1)
-    monkeypatch.setattr(N.secrets, "randbelow", lambda n: 0 if n == 5 else 1)
-    N.set_enabled(con, True)
-    assert con.execute("SELECT control FROM forum_notice_state").fetchone()[0] == 1

@@ -200,7 +200,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con, ref))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
