@@ -213,11 +213,11 @@ async def screen(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[
 
 
 # The AI's look at words that are already out: a forum post or comment, a comment under an event or news. Ordinary talk
-# passes; what each word does, and that a signed author's banter leaves no note, is the code's (logic/fchannel.doubt).
+# passes; what each word does, and that rude words leave no note, is the code's (logic/fchannel.doubt).
 HARM_RULES = ("Answer THREAT only for a real threat of violence against a person or a group, or a call to attack them. "
               "Swearing, insults, wishing someone ill, dark humor and an obvious exaggeration are not threats. "
               "Answer SEXUAL only for sexual talk about a particular person: describing them sexually, sexual rumors "
-              "about them, pressing them for sex or for nude pictures; and for any sexual content about children. A curse built from sexual words is not SEXUAL, and "
+              "about them, pressing them for sex or for nude pictures; and for content that sexualises children (a personal story of abuse, news or a discussion of it is not). A curse built from sexual words is not SEXUAL, and "
               "neither is a crude joke or a flirt a signed author throws at a friend by name (\"\u043e\u0442\u0434\u0430\u0439\u0441\u044f \u043c\u043d\u0435\", \"marry me, you bitch\"). "
               "Answer PRIVATE only when it gives another person's private data: a home address, a phone number (also in "
               "words or broken up), a document or a card number, their health, their grades. A name, a nickname, a course, "
