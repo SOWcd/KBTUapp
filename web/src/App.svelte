@@ -12,6 +12,7 @@
   import { setLucideProps } from '@lucide/svelte/context';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { joinAsk, takeJoin } from './lib/state/join.svelte';
+  import { openJoinAsk } from './screens/join/said';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
@@ -243,7 +244,7 @@
   $effect(() => {
     if (joinQueued || joinAsk.look !== 'b' || !joinAsk.ask || !overlays.length) return;
     joinQueued = true;
-    moment(() => (joinAsk.ask ? lazy(() => import('./screens/join/JoinSheet.svelte'), { kind: joinAsk.ask }) : undefined));
+    moment(() => (joinAsk.ask ? openJoinAsk(joinAsk.ask) : undefined));
   });
 
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----

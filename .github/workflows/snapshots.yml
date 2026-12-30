@@ -46,7 +46,7 @@ jobs:
           name: snapshots
           path: web/e2e/snapshots
           retention-days: 14
-      # upload the review pictures before the next Playwright run clears results/
+      # upload the review pictures (including the post-signup offer at 320/375 px) before the next run clears results/
       - if: always()
         uses: actions/upload-artifact@v7
         with:

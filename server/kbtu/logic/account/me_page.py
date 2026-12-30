@@ -171,6 +171,7 @@ def me(con, v: Viewer) -> dict:
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
         **({"join": j} if (j := appchats.asks(con, v.id)) else {}),  # an ask to come into one, when one is due (off by default)
+        **({"joinOffer": True} if s and appchats.offer_on(con) else {}),
         "skin": _skin(con, v.id) if s else None,
         "looks": granted(con, v.id) if s else [],  # the archived lanyards unlocked for me (the picker's lock)
         "frame": u["frame"] if s and u["frame"] in FRAMES else None,

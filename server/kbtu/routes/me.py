@@ -87,7 +87,7 @@ def add(api: APIRouter, s: Setup) -> None:
         got = await logic.appchats.look(lambda m, p: bot._call(cfg, ai_http(), m, p, 0), tg)
         if got:
             with app.state.pool.conn() as con:
-                await run_in_threadpool(logic.appchats.save, con, uid, got)
+                await run_in_threadpool(logic.appchats.save, con, uid, got, tg)
 
     @api.get("/api/me")
     def get_me(request: Request, con: Con, v: Me, response: Response, later: BackgroundTasks,
@@ -192,7 +192,16 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/me/join", status_code=204)  # an ask to come into the app's channel, group or the Forum's channel: drawn, answered
     def join_said(request: Request, con: Con, v: Me, body: dict = Body(...)):
         if not is_demo(request):
-            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")))
+            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")), body.get("offer") is True)
+
+    @api.post("/api/me/join/show")
+    def join_show(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        if is_demo(request):
+            return []
+        eid, kind = body.get("event"), body.get("kind")
+        if type(eid) is int and 0 < eid < 2**63 and v.student:
+            return logic.appchats.draw_offer(con, v.id, eid)
+        return [kind] if isinstance(kind, str) and kind in logic.appchats.CHATS and logic.appchats.draw(con, v.id, kind) else []
 
     @api.post("/api/me/dmp-hi", status_code=204)  # DMP's one-time hello left for Microsoft (me.dmpHi)
     def dmp_hi(con: Con, v: Me):

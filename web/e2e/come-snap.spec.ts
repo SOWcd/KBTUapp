@@ -111,3 +111,70 @@ test('look B: a sheet once the screen is free, for the channel, the group and th
   await expect(d.getByText(s('come.group1'))).toBeVisible();
   await shot(p, 'b-group', theme);
 });
+
+for (const width of [320, 375]) {
+  test(`post-signup offer at ${width}px`, async ({ open, qa }, info) => {
+    qa.sql(`INSERT INTO meta (key, value) VALUES ('join_offer', 'on');
+      INSERT INTO app_chats (user_id, known) VALUES (${ALI}, 27);
+      DELETE FROM registrations WHERE event_id = 2 AND user_id = ${ALI};`);
+    const p = await settled(await open('Ali'));
+    await p.page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
+    await p.page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+    const event = p.page.getByRole('dialog', { name: s('cap.event'), exact: true });
+    const offer = p.page.getByRole('dialog', { name: s('come.cap'), exact: true });
+    await expect(offer).toHaveCount(0);
+    await event.getByRole('button', { name: s('event.go'), exact: true }).click();
+    await expect(event.getByRole('button', { name: s('event.ticket'), exact: true })).toBeVisible();
+    await expect(p.page.locator('.toast')).toBeVisible();
+    await expect(offer.getByRole('button', { name: new RegExp(`^${s('come.channel')}`) })).toBeVisible();
+    await expect(offer.getByRole('button', { name: new RegExp(`^${s('come.group')}`) })).toBeVisible();
+    await shot(p, `offer-${width}`, info.project.metadata.theme as string);
+    await offer.getByRole('button', { name: s('come.no'), exact: true }).click();
+    await expect(offer).toHaveCount(0);
+    expect(await p.api('/api/me/join/show', { event: 2 })).toEqual([]);
+    await expect(event.getByRole('button', { name: s('event.ticket'), exact: true })).toBeVisible();
+  });
+}
+
+for (const team of [false, true]) {
+  test(`post-signup offer after ${team ? 'a paid team' : 'an individual paid'} sign-up`, async ({ open, qa }, info) => {
+    const now = info.project.metadata.now as number;
+    qa.sql(`INSERT INTO meta (key, value) VALUES ('join_offer', 'on');
+      INSERT INTO app_chats (user_id, known, channel) VALUES (${ALI}, 27, 1);
+      ${team ? `UPDATE events SET team_min = 2, team_max = 4 WHERE id = 1;
+        INSERT INTO team_consents (user_id, version, at) VALUES (${ALI}, 'tm1', ${now});` : ''}`);
+    const p = await settled(await open('Ali'));
+    const { page } = p;
+    await page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+    const event = page.getByRole('dialog', { name: s('cap.event'), exact: true });
+    const price = s('event.goPrice').split('{')[0];
+    await event.getByRole('button', { name: new RegExp(`^${price}`) }).click();
+    const payment = page.getByRole('dialog', { name: s('pay.title'), exact: true });
+    const offer = page.getByRole('dialog', { name: s('come.cap'), exact: true });
+    await expect(payment).toBeVisible();
+    await page.clock.fastForward(2000);
+    await expect(offer).toHaveCount(0);
+
+    // An accepted receipt arriving through the bot while the pay sheet was open. On return it reads the server.
+    qa.sql(`INSERT INTO files (sha256, kind, mime, bytes, path, created_at)
+        VALUES ('qa-offer', 'receipt', 'image/webp', 1, 'qa-offer', ${now + 60});
+      INSERT INTO receipts (registration_id, file_id, via, reviewed_at, created_at)
+        SELECT id, last_insert_rowid(), 'bot', created_at, created_at FROM registrations WHERE event_id = 1 AND user_id = ${ALI};
+      UPDATE registrations SET status = 'going', hold_until = NULL WHERE event_id = 1 AND user_id = ${ALI};`);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(payment).toHaveCount(0);
+    if (team) {
+      await expect(event.getByRole('button', { name: s('event.ticket'), exact: true })).toBeVisible();
+    } else {
+      const ticket = page.getByRole('group', { name: s('event.ticket'), exact: true });
+      await expect(ticket.getByText(s('tk.code'), { exact: true })).toBeVisible();
+      await page.clock.fastForward(2000);
+      await expect(offer).toHaveCount(0);
+      await p.back.press();
+    }
+    await expect(offer.getByRole('button', { name: new RegExp(`^${s('come.group')}`) })).toBeVisible();
+    await expect(offer.getByText(s('come.channel'), { exact: true })).toHaveCount(0);
+    await p.back.press();
+    await expect(offer).toHaveCount(0);
+  });
+}
