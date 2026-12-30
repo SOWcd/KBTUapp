@@ -995,6 +995,8 @@ test('an anonymous post is a mask and a nick: no face, no way to a profile, the 
 
 test('on a post\'s own screen Share stands by the answers, one tap passes the post on; its dots no longer hold it', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
+  ali.allow(/\/api\/share 503$/); // qa has no bot to prepare the message with
+  ali.allow(/status of 503/);
   const p = await forum(ali);
   const thread = await openPost(p, 'Is the library open on Sunday');
   const post = thread.locator('article.post'), share = post.locator('footer').getByRole('button', { name: s('event.share'), exact: true });
