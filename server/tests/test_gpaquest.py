@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from cryptography.exceptions import InvalidSignature
@@ -210,7 +211,7 @@ def test_withdrawal_takes_the_yes_and_the_number_even_switched_off(env):
     con.close()
 
 
-def test_account_deletion_and_a_restored_copy_take_it(env):
+def test_account_deletion_takes_it_a_restored_copy_asks_again(env):
     c, cfg = env
     on = _on(cfg)
     login(c, 7, "ali"), login(c, 8, "bob")
@@ -223,9 +224,31 @@ def test_account_deletion_and_a_restored_copy_take_it(env):
     assert set(out) == {"sub", "version", "at"} and out["version"] == gpaquest.CONSENT
     delete_now(c, cfg, tma(7))
     assert [r[0] for r in con.execute("SELECT user_id FROM gpaquest_people")] == [uid]
-    gpaquest.restored(con)
-    assert not con.execute("SELECT 1 FROM gpaquest_people").fetchone()
+    gpaquest.restored(con)  # the number stays, the yes is asked again
+    assert gpaquest.yes(con, uid) is False
+    assert on.post("/api/gpaquest/pass", headers=tma(8)).status_code == 403
+    assert on.post("/api/gpaquest/consent", headers=tma(8), json=YES).status_code == 204
+    assert _claims(on.post("/api/gpaquest/pass", headers=tma(8)).json()["pass"])[1]["sub"] == out["sub"]
     con.close()
+
+
+def test_a_yes_taken_back_does_not_return_with_an_older_copy(env):
+    c, cfg = env
+    on = _on(cfg)
+    login(c, 7, "ali"), login(c, 8, "bob")
+    for h in (tma(7), tma(8)):
+        assert on.post("/api/gpaquest/consent", headers=h, json=YES).status_code == 204
+    con = db.connect(cfg.db_path)
+    snapshot = Path(cfg.db_path).with_name("before.db")
+    con.execute("VACUUM INTO ?", (str(snapshot),))
+    bob = con.execute("SELECT sub FROM gpaquest_people g JOIN users u ON u.id = g.user_id WHERE u.tg_id = 8").fetchone()[0]
+    assert on.delete("/api/gpaquest/consent", headers=tma(7)).status_code == 204
+    con.close()
+    old = db.connect(str(snapshot))
+    logic.account.replay_deletions(old)
+    gpaquest.restored(old)
+    assert [tuple(r) for r in old.execute("SELECT sub, version FROM gpaquest_people")] == [(bob, "")]
+    old.close()
 
 
 def test_admin_prints_the_public_key_alone(env, monkeypatch, capsys):
