@@ -116,7 +116,7 @@ export const shutOf = (floor: number, dark: boolean) => zonesOn(floor).map((z) =
 // ---- a label printed inside its own room (labels "pasted on top" ran over walls) ----
 export type Box = number[]; // tools/map/boxes.mjs: [l, r] free along the words for each band of half-height BANDS[i]
 const BOXES = boxes as unknown as Record<string, Box[]>;
-const BANDS = [3, 5, 8, 12, 18];
+export const BANDS = [3, 5, 8, 12, 18];
 /** a text's width in em, Inter Semibold near enough (no font to measure in the tests): a margin covers the rest */
 export function ems(t: string, space = 0): number {
   let w = 0;
