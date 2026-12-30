@@ -7,7 +7,7 @@ import type { Page, Request } from '@playwright/test';
 import { test, expect, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
-const URL = 'https://gpaquest.web.app/';
+const FULL = /^https:\/\/gpaquest\.web\.app\/\?top=(\d+)&bottom=(\d+)$/; // the two insets, nothing else
 const OUT = 'e2e/results/gpaquest';
 const STUB = `<!doctype html><meta name="viewport" content="width=device-width"><title>stub</title>
 <body style="margin:0;background:#101733;color:#fff;font:600 20px system-ui;display:grid;place-items:center;height:100vh">
@@ -79,9 +79,9 @@ test.describe('on, for a tester', () => {
     await row.scrollIntoViewIfNeeded();
     await openAndBack(ali, () => row.click(), seen);
 
-    // nothing of ours reaches the page: the bare address, no referrer, no message, a sandbox without the app's window
+    // nothing of ours reaches the page: two insets in the address, no referrer, no message, a sandbox without the app's window
     for (const r of seen) {
-      expect(r.url()).toBe(URL);
+      expect(r.url()).toMatch(FULL);
       expect(r.headers()['referer'], 'no referrer').toBeUndefined();
     }
     await circle.click();
@@ -90,13 +90,15 @@ test.describe('on, for a tester', () => {
     await expect(el).toHaveAttribute('referrerpolicy', 'no-referrer');
     await expect(el).toHaveAttribute('allow', 'clipboard-write; web-share; autoplay; fullscreen');
     await expect(el).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
-    const inside = page.frame({ url: URL })!;
+    const inside = page.frame({ url: FULL })!;
     await page.waitForTimeout(300);
-    expect(await inside.evaluate(() => [document.referrer, location.href, (window as unknown as { got?: number }).got ?? 0])).toEqual(['', URL, 0]);
-    // the game's bar at the screen's edge (8 px over it at most, for the home line), its top right under the capsule
-    const box = (await el.boundingBox())!, view = page.viewportSize()!;
-    expect(view.height - box.y - box.height).toBeLessThanOrEqual(8);
-    expect(box.y).toBeLessThan(130);
+    expect(await inside.evaluate(() => [document.referrer, location.href, (window as unknown as { got?: number }).got ?? 0])).toEqual(['', inside.url(), 0]);
+    // the game has the whole screen, and is told where our capsule ends
+    const box = (await el.boundingBox())!, view = page.viewportSize()!, cap = (await page.locator('.cap').first().boundingBox())!;
+    expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, view.width, view.height]);
+    const top = +FULL.exec(inside.url())![1];
+    expect(top).toBeGreaterThanOrEqual(Math.floor(cap.y + cap.height));
+    expect(top).toBeLessThanOrEqual(cap.y + cap.height + 12);
     await ali.look('GPA Quest window');
     await shots(page, '3-window');
     await ali.back.press();
