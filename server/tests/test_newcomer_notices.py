@@ -26,7 +26,6 @@ def newcomer(env, monkeypatch):
     con.execute("UPDATE users SET n_forum_hot = 1 WHERE id = ?", (me,))
     con.execute("UPDATE meta SET value = ? WHERE key = ?", (str(T - 2 * DAY), N.SINCE))
     smart.set_enabled(con, True)
-    con.execute("UPDATE forum_notice_state SET control = 0")
     N.set_enabled(con, True)
     it_club(con, ids[0], official=1)
     ev_row(con, start=T + DAY, title="Words that must never leave the app")
@@ -77,7 +76,6 @@ def test_day_two_once_with_translated_truth_and_an_app_button(newcomer):
     "UPDATE users SET n_new_events = 0",
     "UPDATE students SET manual = 1",
     "DELETE FROM students",
-    "UPDATE forum_notice_state SET control = 1",
     "UPDATE forum_notice_state SET unopened = 4",
     "UPDATE users SET seen_at = created_at + 86400",
     "UPDATE users SET created_at = created_at + 1, seen_at = seen_at + 1",
