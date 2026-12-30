@@ -55,7 +55,7 @@
     /** what holds Send from outside (the pace), said on the field */
     held?: string | null;
     /** under a masked post the field starts masked for everyone until they take it off once (who.face): its author's
-     *  always is, and must not stand out */
+     *  always is (on the author's own phone alone, once they took it off elsewhere, that tells whose post it is) */
     veil?: boolean;
     canPrivate?: boolean; noPhotos?: boolean; revealed?: number | null; ontyped?: () => void;
     /** the phone's photo picker is about to cover the screen (and take the keyboard) */
@@ -102,8 +102,8 @@
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
-  // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { if (!lent) face(!next); if (own !== undefined || lent) own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  // under my own masked post the switch is there as under anyone's, and stays on
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { if (!lent) face(!next); if (own !== undefined) own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function speak(o: OrgRef | null) {
     if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
     haptic.select(); picked = o;
@@ -226,6 +226,7 @@
     const m: Message = { body: text.trim(), anon, org: club, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
+    if (anon && !as) face(false); // sent masked: the next one never drops to my name by itself
     if (!lent) own = undefined; // the next one follows the phone's choice again
     if (id != null) draft.set(id, null);
     onsend(m);

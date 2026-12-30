@@ -21,7 +21,7 @@ const get = (k: string) => { try { return localStorage.getItem(k); } catch { ret
 const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
 
 /** Who I write as: one choice for the post field and every answer field, kept on this phone. face: under masked posts,
- *  where everyone starts masked, I took the mask off once and it stays off; writing masked anywhere puts it back. */
+ *  where everyone starts masked, I took the mask off once and it stays off; choosing it or sending under it anywhere puts it back. */
 export const who = $state({ anon: get('kbtu.fb.anon') === '1', face: get('kbtu.fb.face') === '1' });
 export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); if (who.anon) face(false); }
 export function face(on: boolean): void { who.face = on; put('kbtu.fb.face', on ? '1' : null); }
