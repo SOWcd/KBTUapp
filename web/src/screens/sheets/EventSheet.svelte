@@ -384,8 +384,9 @@
   {/if}
 
   {#snippet footer()}
-    {#if e && soon}
-      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {cancelled} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
+    <!-- called off: nothing to tap; the page says it once, in red under the title -->
+    {#if e && soon && !cancelled}
+      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
         {adding} pick={() => albumBox?.pick()} all={() => albumBox?.all()} />
     {/if}
   {/snippet}
