@@ -1,17 +1,16 @@
 """Smart Forum notices (fchannel.py is the map): at most one live post a day worth joining, around the hour of the
 person's last visit. Behind one switch, `admin forum-notices on` (meta forum_notices), off by default; off, nothing here runs.
-On, it takes the place of the hot post to everyone (fchannel_hot), and an author's own notices come late (`wait`).
+On, it takes the place of the hot post to everyone (fchannel_hot), and a mask's own notices come late (`wait`).
 
 - What: a live post of the last day they have not seen, scored by _posts and _best; under FLOOR nothing goes.
 - Words: fixed templates (texts FCH_TOPICS, fch_pick_*): the topic's name, never a quote, a name or a number.
 - When: _slot; never at night, over the evening's rest, soon after a visit or on a day with enough other messages.
 - How much: WEEK a week; TIRED unopened in a row slow it to one a week, SILENT stop it until they open the Forum.
-- A random fifth of students (forum_notice_state.control) gets none of it: `admin forum-notices stats` compares the two.
 
 Masks: every read here is of a signed act or of what everyone sees. A masked voice counts by its nick, a masked
-author is a reader like all. What a mask is told (an answer, reactions, a moderator's decision) comes LATE at random, as
-a name is told, in words that never say "anonymous", and has a budget of its own: it holds back, moves or replaces no
-other notice of that person, and none of theirs moves it (fm:<post> beside fa:<post>, fchannel_hot._queue, outbox._hold).
+author is a reader like all. What a mask is told (an answer, reactions, a moderator's decision) comes LATE at random, what
+a name is told at once (owner, Dec 30), both in words that never say "anonymous"; and the mask's has a budget of its own:
+it holds back, moves or replaces no other notice of that person, and none of theirs moves it (fm:<post> beside fa:<post>, fchannel_hot._queue, outbox._hold).
 What stays (the owner's choice, Dec 26): a phone that lights up LATE after an answer, again and again, still points at its
 owner; who reads the phone itself sees more (reactions beyond the day's one, two notes about one post); and the last
 visit is any visit, one that wrote under a mask too."""
@@ -31,8 +30,7 @@ FLOOR = 3
 HOUR, DAY = 3600, 86400
 WEEK, TIRED, SILENT = 3, 2, 4   # a week; unopened in a row before one a week; before none
 AWAY = (6 * HOUR, 14 * DAY)     # since the last visit: neither someone just here nor someone long gone
-LATE = (60, 180)                # an author's own notice: this many seconds after what it tells (wait)
-TOLD = ("fch_comments", "fch_reactions")  # held for a while (outbox._hold), they are late anew after it
+LATE = (60, 180)                # a mask's own notice: this many seconds after what it tells (wait)
 OPEN = 1800                     # how long a slot stays open; twice that from the queue to the send
 SHAPES = {"poll": ("poll1", "poll2"), "ask": ("ask1", "ask2"), "talk": ("talk1", "talk2")}
 
@@ -58,16 +56,21 @@ def set_enabled(con, on: bool) -> None:
             _enroll(con)
 
 
-def wait(con) -> int:
-    """Seconds before an author hears of an answer, reactions or a moderator's decision: LATE, drawn anew for each notice
-    from nothing that repeats, the same for a name and a mask (an instant one would say "this was the signed one")."""
-    return LATE[0] + secrets.randbelow(LATE[1] - LATE[0] + 1) if enabled(con) else 0
+def wait(con, ref: str) -> int:
+    """Seconds before an author hears of an answer, reactions or a moderator's decision (ref: the notice's own, what it
+    tells of): none for words under their name, LATE for a mask's, drawn anew for each notice from nothing that repeats."""
+    what, n = ref.split(":")
+    if what == "fa" or not enabled(con):
+        return 0
+    signed = what != "fm" and one(con, "SELECT 1 FROM fchan_signed WHERE reply_id = ? AND anon = 0" if what == "fy"
+                                  else "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0", int(n))
+    return 0 if signed else LATE[0] + secrets.randbelow(LATE[1] - LATE[0] + 1)
 
 
 def _enroll(con) -> None:
     for (uid,) in rows(con, """SELECT s.user_id FROM students s LEFT JOIN forum_notice_state n ON n.user_id = s.user_id
             WHERE s.manual = 0 AND n.user_id IS NULL"""):
-        con.execute("INSERT INTO forum_notice_state (user_id, control) VALUES (?, ?)", (uid, int(secrets.randbelow(5) == 0)))
+        con.execute("INSERT INTO forum_notice_state (user_id, control) VALUES (?, ?)", (uid, 0))  # control: the holdout till Dec 30, read by nothing now
 
 
 def _resting(t: int) -> bool:
@@ -147,13 +150,13 @@ def _optional() -> str:
 
 
 def _readers(con, t: int, only: tuple[int, int] | None = None, newcomers: bool = False) -> list:
-    """Everyone a pick could go to today, whatever the hour. No arm drawn yet (a dry run): counted as a reader."""
+    """Everyone a pick could go to today, whatever the hour."""
     today = core.day_start(t)
     live = f"b.user_id = u.id AND {fchannel_hot._LIVE}"
     sent = f"(SELECT COUNT(*) FROM bot_outbox b WHERE {live} AND b.kind IN ('{KIND}', 'newcomer_day2') AND b.send_after > {t - 7 * DAY} AND b.id != :row)"
     return con.execute(f"""SELECT u.id, u.seen_at FROM users u JOIN students s ON s.user_id = u.id
         LEFT JOIN forum_notice_state n ON n.user_id = u.id
-        WHERE s.manual = 0 AND COALESCE(n.control, 0) = 0 AND {fchannel_hot._reader(t)} AND u.delete_at IS NULL
+        WHERE s.manual = 0 AND {fchannel_hot._reader(t)} AND u.delete_at IS NULL
         AND u.seen_at BETWEEN {t - AWAY[1]} AND {t} AND COALESCE(n.unopened, 0) < {SILENT}
         AND {sent} < CASE WHEN COALESCE(n.unopened, 0) >= {TIRED} THEN 1 ELSE {WEEK} END
         AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE {live} AND b.kind = 'app_broadcast' AND COALESCE(b.sent_at, {t}) >= {today})
@@ -205,7 +208,7 @@ def opened(con, uid: int) -> None:
 
 
 def report(con) -> str:
-    """`admin forum-notices stats`: the last four weeks of 7 whole days, both arms, counts only. Wrote: under their name."""
+    """`admin forum-notices stats`: the last four weeks of 7 whole days, counts only. Wrote: under their name."""
     out, end = [f"switch: {'on' if enabled(con) else 'off'}"], core.day_of(core.now())
     for last in range(end, end - 28, -7):
         lo, hi = (last - 7) * DAY - core.TZ, last * DAY - core.TZ
@@ -214,10 +217,10 @@ def report(con) -> str:
               UNION SELECT g.user_id FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id
                 WHERE g.anon = 0 AND g.org_id IS NULL AND r.created_at >= :lo AND r.created_at < :hi AND r.status = 'live'),
             v AS (SELECT user_id, COUNT(*) AS days FROM visits WHERE day >= :first AND day < :last GROUP BY user_id)
-            SELECT n.control, COUNT(*) AS n, SUM(c.user_id IS NOT NULL) AS wrote, SUM(COALESCE(v.days, 0) >= 2) AS again
+            SELECT COUNT(*) AS n, SUM(c.user_id IS NOT NULL) AS wrote, SUM(COALESCE(v.days, 0) >= 2) AS again
             FROM forum_notice_state n LEFT JOIN c ON c.user_id = n.user_id LEFT JOIN v ON v.user_id = n.user_id
-            GROUP BY n.control ORDER BY n.control""", {"lo": lo, "hi": hi, "first": last - 7, "last": last}).fetchall():
-            out.append(f"{(end - last) // 7 + 1} week(s) back, {'without' if a['control'] else 'with'} notices: {a['n']} students, "
+            HAVING COUNT(*) > 0""", {"lo": lo, "hi": hi, "first": last - 7, "last": last}).fetchall():
+            out.append(f"{(end - last) // 7 + 1} week(s) back: {a['n']} students, "
                        f"back on 2+ days {a['again']} ({100 * a['again'] / a['n']:.1f}%), wrote {a['wrote']} ({100 * a['wrote'] / a['n']:.1f}%)")
         sent = dict(rows(con, """SELECT substr(json_extract(payload, '$.words'), 1, length(json_extract(payload, '$.words')) - 1), COUNT(*)
             FROM bot_outbox WHERE kind = ? AND sent_at >= ? AND sent_at < ? GROUP BY 1""", KIND, lo, hi))
@@ -225,9 +228,9 @@ def report(con) -> str:
         taps = one(con, "SELECT COALESCE(SUM(n), 0) FROM usage_days WHERE key = 'from.pick' AND day >= ? AND day < ?", last - 7, last)[0]
         out.append(f"{(end - last) // 7 + 1} week(s) back, sent: " + ", ".join(f"{s} {sent.get(s, 0)}" for s in SHAPES)
                    + f"; opened {taps}; bot blocked on one {blocked}")
-    for a in rows(con, """SELECT n.control, SUM(u.n_forum_hot = 0) AS off, SUM(u.can_dm = 0) AS shut FROM forum_notice_state n
-            JOIN users u ON u.id = n.user_id GROUP BY n.control ORDER BY n.control"""):
-        out.append(f"now, {'without' if a['control'] else 'with'} notices: switched off {a['off']}, the bot can't write to {a['shut']}")
+    a = one(con, """SELECT COALESCE(SUM(u.n_forum_hot = 0), 0) AS off, COALESCE(SUM(u.can_dm = 0), 0) AS shut FROM forum_notice_state n
+        JOIN users u ON u.id = n.user_id""")
+    out.append(f"now: switched off {a['off']}, the bot can't write to {a['shut']}")
     return "\n".join(out)
 
 
@@ -247,6 +250,4 @@ def dry(con) -> str:
                 n[got[0]["shape"]] += 1
             else:
                 quiet += 1
-    drawn = one(con, "SELECT 1 FROM forum_notice_state LIMIT 1")
-    return (f"would go today: {sum(n.values())} (" + ", ".join(f"{s} {k}" for s, k in n.items()) + f"); nothing good enough for {quiet}; posts to pick from {len(posts)}"
-            + ("" if drawn else "; the fifth without notices is not drawn yet, so about a fifth fewer"))
+    return (f"would go today: {sum(n.values())} (" + ", ".join(f"{s} {k}" for s, k in n.items()) + f"); nothing good enough for {quiet}; posts to pick from {len(posts)}")

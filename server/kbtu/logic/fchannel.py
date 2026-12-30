@@ -13,7 +13,7 @@ This module is the map; each part lives in its own file beside it, and every nam
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
 - fchannel_hot.py      a hot post to students who missed it while the smart notices are off, reactions to the author
-- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often, the holdout
+- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
@@ -51,7 +51,6 @@ def doubt(verdict: str, signed: bool) -> str | None:
 
 
 MOD_RECENT = 7 * 86400   # live posts the moderators' list shows, to take one down
-COMMENT_GAP = 3 * 3600   # per post, measured from delivery
 UNDO_WINDOW = 60         # a moderator's take-down leaves the channel after it: Undo inside keeps the message and its comments
 # what Telegram turns into a link or a ping even in plain text, looked for in the text NFKC-normalised (fullwidth
 # letters and dots fold to ASCII; the ideographic dots count as dots): a scheme, www., a domain (Latin or IDN labels,

@@ -9,7 +9,7 @@ from .. import texts
 from . import profiles
 from ..db import tx
 from .core import PERSON, one, rows, short_name
-from .fchannel import COMMENT_GAP, HARM
+from .fchannel import HARM
 
 
 # ---- the bot's side (tgc.py): what to send, what was sent, what to take down
@@ -92,7 +92,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
                         AND EXISTS (SELECT 1 FROM audit_log WHERE action IN ('fchan_release', 'fchan_undo', 'fchan_restore', 'fchan_republish')
                                     AND target = 'fchan:' || f.id)""", pid)
         if a:
-            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con))
+            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con, f"fp:{pid}"))
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
         if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.org_id IS NULL AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
@@ -291,7 +291,7 @@ def read(con, uid: int, pid: int) -> None:
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:
-    """One private outbox row per post. While delivery is pending, further comments are covered by that row.
+    """One private outbox row per post. While delivery is pending, further comments are covered by that row; after it, each tells anew.
     masked: as fchannel_replies.answered (a signed post's author hears even of their own mask)."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
@@ -299,13 +299,13 @@ def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = Fa
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND (u.id != ? OR ? AND p.anon = 0) AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-          sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con), pid, commenter, masked, t - COMMENT_GAP, t))
+          sent_at = NULL, error = NULL WHERE sent_at IS NOT NULL OR (error IS NOT NULL AND send_after <= ?)""",
+        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con, f"fc:{pid}"), pid, commenter, masked, t))
 
 
 def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
     """Someone answered my comment under this post (fchannel.answered): one private outbox row per post, as _comment_note
-    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
+    (the same kind and switch; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
     ref fm: my comment under a mask, while smart notices are on: a row of its own, the name's never waits for it."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
@@ -313,8 +313,8 @@ def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after,
-          sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        (f"{ref}:", t + fchannel_notices.wait(con), uid, pid, t - COMMENT_GAP, t))
+          sent_at = NULL, error = NULL WHERE sent_at IS NOT NULL OR (error IS NOT NULL AND send_after <= ?)""",
+        (f"{ref}:", t + fchannel_notices.wait(con, f"{ref}:{pid}"), uid, pid, t))
 
 
 def reacted(con, upd: dict) -> None:

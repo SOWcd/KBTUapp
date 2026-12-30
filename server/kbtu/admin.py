@@ -118,9 +118,9 @@
   .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
                                 comment in the Forum (never masked words); medal: its medal too; off (the default)
   .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
-                                by default: on (after the owner's yes) one post worth joining to four students in five, in
-                                place of the hot post, and authors hear 1 to 3 minutes late; off drops what waits.
-                                stats: four weeks, both groups, counts only; dry: how many would go today, by shape
+                                by default: on (after the owner's yes) one post worth joining a day at most, in
+                                place of the hot post, and masked authors hear 1 to 3 minutes late; off drops what waits.
+                                stats: four weeks, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
   .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group

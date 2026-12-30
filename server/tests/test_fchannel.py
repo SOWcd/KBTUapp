@@ -928,7 +928,7 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
         assert m["user_id"] == owner["id"] and m["payload"] == "{}"
         assert outbox._render(con, dict(m) | {"user_id": other["id"]}) is None
         assert outbox._render(con, dict(m) | {"tg_id": 522}) is None
-    # Both posts waited in the queue across a three-hour boundary. One DM each, measured from actual delivery.
+    # Both posts waited in the queue across a three-hour boundary. One DM each.
     t += 10801
     hear(cfg, tg, comment(63))
     postman(cfg, tg)
@@ -938,12 +938,13 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
         (411, [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{pid}", "style": "primary"}]]) for pid in posts]
     assert all(b["reply_markup"]["inline_keyboard"][1][0]["callback_data"].startswith("nf:off:nForumComments:") for b in sent)
     assert all("Private commenter words" not in str(b) for b in sent)
-    t += 10799
-    hear(cfg, tg, comment(64))
-    assert not pending()
+    t += 1
+    hear(cfg, tg, comment(64))  # told a second ago: the next comment is told all the same
+    assert [m["ref"] for m in pending()] == [f"fc:{posts[0]}"]
+    postman(cfg, tg)
     t += 1
     hear(cfg, tg, first, comment(65, who=411))
-    assert not pending()  # even after the cooldown, replays and my own comments stay quiet
+    assert not pending()  # replays and my own comments stay quiet
     nested = comment(66)["message"]
     del nested["message_thread_id"]
     nested["reply_to_message"] = first["message"]

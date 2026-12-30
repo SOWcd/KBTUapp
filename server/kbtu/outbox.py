@@ -33,11 +33,12 @@ log = logging.getLogger("kbtu.bot")
 GAP = 0.04                  # the postman's sends start this far apart: ≤ 25 a second overall (Telegram allows about 30)
 SENDERS = 25                # chats the postman writes to at once (one message per chat at a time): its answers take a while
 BATCH = 200                 # queued messages read at once; a full batch is followed by the next in the same round
+COMMENT_LEASE = 3 * 3600    # as LEASE, for an answer's notice: a send whose own answer was lost is not repeated sooner
 LEASE = 60                  # a taken message is free again after this, if its postman died or the network was down
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
-# reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
-QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_contact_ask", "friend_contact_yes", "friend_new", "friend_request", "friend_invite",
+# reminders, door and tickets, codes, replies to the person's own action, an answer to their words (owner, Dec 30), staff work, the broadcast itself.
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_pick", "friend_contact_ask", "friend_contact_yes", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
@@ -139,7 +140,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     pushable: the app may get it (push.on and a live device), so no Telegram is no reason to drop it yet."""
     # take it first: during a deploy the old and the new container run side by side for a few seconds, and
     # both postmen see the same queue; whoever moves send_after on gets the message (back after LEASE if lost)
-    lease = logic.fchannel.COMMENT_GAP if m["kind"] == "fch_comments" else LEASE  # Telegram may receive a send whose answer is lost
+    lease = COMMENT_LEASE if m["kind"] == "fch_comments" else LEASE  # Telegram may receive a send whose answer is lost
     t = now()
     if not con.execute("""UPDATE bot_outbox SET send_after = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
                        AND send_after = ? AND sent_at IS NULL AND error IS NULL""",
@@ -185,9 +186,9 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
 
 
 def _hold(con, m, t: int) -> int:
-    """_held, and an author's own notice late anew after it: the night's end is the same minute for all."""
+    """_held, and a mask's reactions late anew after it: the night's end is the same minute for all."""
     until = _held(con, m, t)
-    return until + fchannel_notices.wait(con) if until and m["kind"] in fchannel_notices.TOLD else until
+    return until + fchannel_notices.wait(con, m["ref"]) if until and m["kind"] == "fch_reactions" else until
 
 
 def _held(con, m, t: int) -> int:

@@ -1,4 +1,4 @@
-"""One day-two Afisha notice inside the smart notices' queue, preferences, holdout and limits.
+"""One day-two Afisha notice inside the smart notices' queue, preferences and limits.
 Only an approval switch enables it; the migration fixes the earliest account creation time.
 The outbox's permanent (user, kind, ref) key remembers the one attempt, including failed sends.
 """
@@ -71,7 +71,7 @@ def is_preview(m) -> bool:
 def render(con, m) -> tuple[str, str, str] | None:
     t, uid = core.now(), m["user_id"]
     if is_preview(m):
-        # Preview has no age/holdout gate and never enables the round or spends a real newcomer's one notice.
+        # Preview has no age gate and never enables the round or spends a real newcomer's one notice.
         if not one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NULL AND delete_at IS NULL", uid):
             return None
     elif not enabled(con) or not daytime(t) or not _fresh(con, uid, t, m["id"]) \
