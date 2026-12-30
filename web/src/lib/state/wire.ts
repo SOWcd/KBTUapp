@@ -74,7 +74,7 @@ function tell(news: LiveNews, recovery: boolean): void {
 /** Starts asking; returns the end of it. */
 export function wire(): () => void {
   live = true;
-  let since: number | undefined, over = false, fails = 0, asking: AbortController | undefined, wake = () => {};
+  let since: number | undefined, over = false, away = false, fails = 0, asking: AbortController | undefined, wake = () => {};
   const nap = (ms?: number) => new Promise<void>((done) => {
     const timer = ms === undefined ? undefined : setTimeout(done, ms);
     wake = () => { clearTimeout(timer); done(); };
@@ -92,7 +92,7 @@ export function wire(): () => void {
   }
   void (async () => {
     while (!over && !accountClosed()) {
-      if (document.hidden) { await nap(); continue; }
+      if (document.hidden || away) { await nap(); continue; }
       const at = Date.now();
       try {
         const news = await ask();
@@ -107,12 +107,15 @@ export function wire(): () => void {
       }
     }
   })();
-  document.addEventListener('visibilitychange', again);
+  // Telegram minimized, which may never hide the page: nobody reads what would come (an open post read again counts as
+  // read, and its notice goes no more: server fchannel_bot.read)
+  const left = on('deactivated', () => { away = true; again(); }), back = () => { away = false; again(); };
+  document.addEventListener('visibilitychange', back);
   addEventListener('online', again);
-  const off = on('activated', again); // Telegram's own "back", when the page never went hidden
+  const off = on('activated', back); // Telegram's own "back", when the page never went hidden
   return () => {
-    over = true; live = false; again(); off();
-    document.removeEventListener('visibilitychange', again); removeEventListener('online', again);
+    over = true; live = false; again(); off(); left();
+    document.removeEventListener('visibilitychange', back); removeEventListener('online', again);
     for (const timer of due.values()) clearTimeout(timer);
     due.clear();
   };

@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ loadEvents: vi.fn(async () => {}), loadPublicPosts: vi.fn(async () => {}), loadNews: vi.fn(async () => {}), loadCastings: vi.fn(async () => true),
-  channelFeed: vi.fn(), activated: () => {} }));
+  channelFeed: vi.fn(), activated: () => {}, deactivated: () => {} }));
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { channelFeed: h.channelFeed } }));
 vi.mock('../api/client', () => ({ authHeaders: () => ({ Authorization: 'tma x' }) }));
-vi.mock('../tg', () => ({ on: (_: string, f: () => void) => { h.activated = f; return () => {}; } }));
+vi.mock('../tg', () => ({ on: (e: 'activated' | 'deactivated', f: () => void) => { h[e] = f; return () => {}; } }));
 vi.mock('./data.svelte', () => ({ loadEvents: h.loadEvents, loadPublicPosts: h.loadPublicPosts, loadNews: h.loadNews, loadCastings: h.loadCastings }));
 vi.mock('./recovery', () => ({ accountClosed: () => false, accountRequest: () => new AbortController().signal }));
 import { channel, pages } from './channel.svelte';
@@ -80,6 +80,16 @@ it('drops the line in the background and asks from the same number the moment it
   await settle();
   expect(asks[2].signal.aborted).toBe(true);
   expect(asks[3].url).toBe('/api/live?since=10');
+});
+
+it('asks nothing while Telegram is minimized with the page never hidden', async () => {
+  h.deactivated();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asks[1].signal.aborted).toBe(true);
+  expect(asks).toHaveLength(2);
+  h.activated();
+  await settle();
+  expect(asks[2].url).toBe('/api/live?since=10');
 });
 
 it('asks further and further apart while the server is down, and at once when the network is back', async () => {

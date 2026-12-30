@@ -200,8 +200,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
-        if not before and not cursor:  # before the answers are read: one that lands in between queues its notice anew
-            F.read(con, v.id, pid)
+        if not before and not cursor and F.untold(con, v.id, pid):  # before the answers are read: one that lands in between queues its notice anew
+            db.maybe(con, F.read, con, v.id, pid)
         return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
     @api.post("/api/forum-posts/{pid}/translate")
