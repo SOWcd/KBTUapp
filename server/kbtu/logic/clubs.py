@@ -8,7 +8,7 @@ import sqlite3
 from ..db import tx
 
 from .core import (ApiError, PERSON_COLS, RANK, Viewer, _by_id, _may, _org, _qs, _roles, log_action,
-    _once, need_student, one, org_ref, overseer, person_ref, role_in, rows)
+    need_student, one, org_ref, overseer, person_ref, role_in, rows)
 from .orgnames import RESERVED, SLUG, _looks_ok, _rename_ok, _slug_free, org_name
 
 
@@ -131,45 +131,24 @@ def set_award(con, actor: int | None, oid: int, year: object, title: object, on:
     return bool(n)
 
 
-def hidden_day(con) -> None:
-    """11:00 (Almaty) daily: the president of a club under CLUB_MIN hears once that the registry doesn't show it
-    (notify's unique key is the once). Two days' grace: a new club is still gathering its people."""
-    local = core.now() + core.TZ
-    if local % 86400 < 11 * 3600 or not _once(con, "club_hidden_day", str(local // 86400)):
-        return
-    for uid, oid in rows(con, """SELECT m.user_id, o.id FROM orgs o JOIN org_members m ON m.org_id = o.id AND m.role = 'president'
-            WHERE o.kind = 'club' AND o.status = 'active' AND o.created_at < ?
-            AND (SELECT COUNT(*) FROM org_members x WHERE x.org_id = o.id) < ?""", core.now() - 2 * 86400, CLUB_MIN):
-        notify(con, uid, "club_hidden", f"chid:{oid}")
-
-
 def _join_qs(o: sqlite3.Row) -> list[dict]:
     """The always-open applications' questions (types.ts RoundQuestion; the id is the position)."""
     return [{"id": i, "kind": k, "text": t, "options": opts or None, "required": req, "tagId": None}
             for i, (k, t, opts, req, _) in enumerate(json.loads(o["join_questions"] or "[]"))]
 
 
-CLUB_MIN = 5  # a club of fewer isn't in the registry (official ones too)
 CLUB_QUIET = 30 * 86400  # no event, post or round this long: "quiet" (_org_parts), folded at the end of Initiatives; new clubs get this long too
 CATEGORIES = ("it", "art", "sport", "business", "science", "volunteer")  # types.ts OrgCategory; the Clubs tab's tiles
 
 
-def listed(con, v: Viewer, small: bool = False) -> list[sqlite3.Row]:
-    """The clubs the registry shows me (orgs(), search.clubs). A club under CLUB_MIN people isn't a club yet:
-    off the registry for everyone but its own (the admin too: one interface); its page (org) and its events
-    stay reachable, and search finds it (small=True, every club not hidden). One subquery for all, never per card.
-    The open round's id rides along: core.shared() keys a club's cached part by its row, so a round opened or closed
-    shows at once in every worker, not SHARED_TTL later (a student's "Apply" sent a join request meanwhile)."""
+def listed(con) -> list[sqlite3.Row]:
+    """Active organizations in the Clubs list and student search. The open round's id keeps cached cards current."""
     return rows(con, """SELECT *, (SELECT MAX(r.id) FROM rounds r WHERE r.org_id = o.id AND r.status = 'open') AS open_round
-        FROM orgs o WHERE status = 'active' AND kind NOT IN ('office','app')
-        AND (kind != 'club' OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = o.id AND m.user_id = ?)
-             OR (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) >= ?)""", v.id, 0 if small else CLUB_MIN)
+        FROM orgs o WHERE status = 'active' AND kind NOT IN ('office','app')""")
 
 
 def orgs(con, v: Viewer) -> list[dict]:
-    # the registry's own, and those under its size bar marked `small`: the app keeps them for search alone
-    shown = {o["id"] for o in listed(con, v)}
-    found = [{**o, "small": o["id"] not in shown} for o in org_shapes(con, v, listed(con, v, small=True), share=True)]
+    found = org_shapes(con, v, listed(con), share=True)
     return sorted(found, key=lambda o: (not o.get("gov"), not o["subscribed"], -o["subscribers"]))
 
 
@@ -360,6 +339,6 @@ from .clubs_setup import drop_link, fill_abbrs, org_links, seed_schools, start_b
 from . import core, oversight  # noqa: E402,F401
 from .chatlist import org_chats  # noqa: E402
 from .oversight import DMP_COLS  # noqa: E402,F401
-from .seats import joined, notify, notify_staff  # noqa: E402,F401
+from .seats import notify, notify_staff  # noqa: E402,F401
 from .teams import _ordered, banned  # noqa: E402,F401
 from .account.settings import retire  # noqa: E402,F401

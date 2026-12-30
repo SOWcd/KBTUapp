@@ -7,7 +7,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import FULL_TOOLS, ApiError, Viewer, _org, at_least, can, full, log_action, one, rights_of, role_in, rows, taken
+from .core import ApiError, Viewer, _org, at_least, can, full, log_action, one, rights_of, role_in, rows, taken
 
 
 DRAFTS_A_DAY = 5  # a member's own (without the "events" right): each one is the President's and the Vices' to read
@@ -279,7 +279,7 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it
     from .. import roll  # imports logic: here, not at the top
     roll.seatless(con, eid)
-    told = None
+    told = False
     if announce:
         if e["visibility"] == "leaders":  # every invited leader hears at once (always on)
             for (uid,) in _invited_leaders(con, e, exclude=v.id):
@@ -289,47 +289,22 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
                 if uid != v.id:
                     notify(con, uid, "meeting_invite", f"mi:{eid}")
         if e["visibility"] == "public" and not e["guest_host"]:  # subscribers hear about it (can be turned off); a partner's: the feed only
-            after = _tell_after(con, e)
-            told = after is None
-            if told:
-                tell_followers(con, e, e["org_id"], v.id)
-        cohost_tell(con, one(con, "SELECT * FROM events WHERE id = ?", eid), v.id)  # an accepted co-host's followers, by its own week
+            tell_followers(con, e, e["org_id"], v.id)
+            told = True
+        cohost_tell(con, one(con, "SELECT * FROM events WHERE id = ?", eid), v.id)
     out = full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
-    # Studio's toast says whether the followers heard, and if not, from when a next event may tell them
-    return out if told is None else {**out, "told": told, "tellAfter": after}
-
-
-TELL_EVERY = 7 * 86400  # a student initiative's followers hear of a new event once a week at most; an official club's of each
+    return {**out, "told": True} if told else out
 
 
 def tell_followers(con, e, oid: int, actor: int, payload: str = "{}") -> None:
     q = """SELECT s.user_id FROM subscriptions s JOIN users u ON u.id = s.user_id
         WHERE s.org_id = ? AND u.n_new_events = 1 AND s.user_id != ?"""
     if e["school"]:  # a school's own event: each follower's school checked one by one
-        subscribers = rows(con, q, oid, actor)
-        for (uid,) in subscribers:
+        for (uid,) in rows(con, q, oid, actor):
             if sees_school(con, uid, e):
                 notify(con, uid, "new_event", f"event:{e['id']}", payload)
     else:
-        subscribers = one(con, q + " LIMIT 1", oid, actor)
         notify_many(con, "new_event", f"event:{e['id']}", q, oid, actor, payload=payload)
-    # The cooldown depends on the subscriber list before school filtering. Zero overrides the historical fallback.
-    if subscribers:
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (f"told:{oid}", str(core.now())))
-    else:
-        con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '0')", (f"told:{oid}",))
-
-
-def _tell_after(con, e: sqlite3.Row) -> int | None:
-    """None: an event published now may tell the club's followers; else when the next one may. A club without the ✓:
-    once per rolling week, from the last time they were told (meta told:<org>, so deleting a cancelled event buys no
-    other), or before that was kept, its last public event published (cancelled ones too)."""
-    if one(con, f"SELECT {FULL_TOOLS} FROM orgs WHERE id = ?", e["org_id"])[0]:  # a club at the top too; an office (DMP, the app's) is KBTU's own
-        return None
-    t = one(con, """SELECT COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = ?), (SELECT MAX(published_at) FROM events
-        WHERE org_id = ? AND id != ? AND visibility = 'public' AND guest_host IS NULL AND status != 'draft' AND silent_publish = 0))""",
-            f"told:{e['org_id']}", e["org_id"], e["id"])[0]
-    return t + TELL_EVERY if t and t + TELL_EVERY > core.now() else None
 
 
 def set_reg_until(con, v: Viewer, eid: int, until: object) -> dict:

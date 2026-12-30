@@ -35,7 +35,7 @@
     {#if vo.mine === 'asked' || vo.mine === 'yes'}
       <Row dense title={t(vo.mine === 'yes' ? 'vol.youAre' : 'vol.sent')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={leave}>{t(vo.mine === 'yes' ? 'vol.stepDown' : 'vol.leave')}</Button>{/snippet}</Row>
     {:else if vo.mine === 'no'}
-      <Row dense title={t('vol.notThisTime')} />
+      <Row dense title={t('vol.notThisTime')}>{#snippet trailing()}<Button kind="gray" size="s" onclick={leave}>{t('vol.leave')}</Button>{/snippet}</Row>
     {:else if canAsk && !writing}
       <Row tone="action" title={t('vol.want')} onclick={() => { haptic.tap(); writing = true; }} />
     {/if}

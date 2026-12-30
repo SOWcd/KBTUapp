@@ -13,7 +13,7 @@ import { dayNo, dayMonth, soon, time } from '../../lib/time';
 import { classesLeft } from '../../lib/classes';
 import { floorOf } from '../../lib/map';
 import { shortOf } from '../../lib/short';
-import { inner, onTeam } from '../../lib/perms';
+import { inner } from '../../lib/perms';
 import { coverFor } from '../../lib/photo';
 
 export type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
@@ -128,7 +128,7 @@ export function createListHero(source: Source) {
   // one tap signs up from the hero when there is nothing to ask first that this card can't say: a plain open event
   // (the sheet's own rule is longer: a partner's link, a guest list, a club's own event keep the whole-card tap)
   const canGo = (e: EventCard) => e.status === 'published' && (!e.my || e.my.status === 'cancelled') && e.startsAt > now && !(e.regUntil && e.regUntil <= now)
-    && !e.externalUrl && !e.guestHost && !e.guestList && !inner(e) && !e.santa && !(e.seats != null && e.taken >= e.seats) && !onTeam(e, session.me?.memberships);
+    && !e.externalUrl && !e.guestHost && !e.guestList && !inner(e) && !e.santa && !(e.seats != null && e.taken >= e.seats);
   return {
     get cards() { return cards; }, get atCard() { return atCard; },
     get leadEv() { return leadEv; }, get rest() { return rest; },

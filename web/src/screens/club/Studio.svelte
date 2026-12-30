@@ -185,7 +185,6 @@
   const giveBack = (ev: MouseEvent, e: EventCard) => { haptic.tap(); menu(ev.currentTarget as Element, WHY.map((r) => ({ label: t(`rv.why.${r}`), onselect: () => void answer(e, r) })), 'end'); };
   const checking = $derived(events.filter((e) => e.status !== 'cancelled' && (e.toCheck ?? 0) > 0));
   const volunteering = $derived(upcoming.filter((e) => (e.volunteersAsked ?? 0) > 0)); // volunteers waiting for an answer
-  const guesting = $derived(presVice && staff ? upcoming.filter((e) => (e.teamAsks ?? 0) > 0) : []); // our own people asking to come as guests: the President's and the Vices' to answer
   // drafts found in our channel's posts (server autoev.py): check and publish, one tap into the editor
   const found = $derived(staff ? drafts.filter((e) => e.fromPost && !over(e)) : []);
   // the week the coming Wednesday's memo to DMP covers (from Thursday on, the week after next; as the server's _next_week)
@@ -234,7 +233,7 @@
   let all = $state(false);
   const going = (e: EventCard) => `${e.taken}${e.seats ? ' / ' + e.seats : ''}`;
   const when = (e: EventCard) => `${relDay(e.startsAt)}, ${time(e.startsAt)} · ${placeOf(e.place, e.online)}`;
-  const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length + guesting.length
+  const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length
     + (claims ? 1 : 0) + (alone ? 1 : 0) + (memoDue ? 1 : 0) + (askRecruit ? 1 : 0) + (noUser ? 1 : 0));
   // a club made by mistake (club presidents): its President deletes it while nobody else is in it and no event
   // went out (the server checks it too, logic.delete_org); otherwise the row says why
@@ -303,9 +302,6 @@
               {#snippet trailing()}<span class="yn"><IconButton icon={Eye} size="s" label={t('ed.preview')} onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} />
                 <IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => openRow(e)} /></span>{/snippet}
             </Row>
-          {/each}
-          {#each guesting as e (e.id)}
-            <Row icon={UsersRound} title={e.title} subtitle={t('ta.caption')} count={e.teamAsks} accessory="chevron" onclick={() => sheets.manage(e.id)} />
           {/each}
         </Group>
       </Section>

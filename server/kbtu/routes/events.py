@@ -142,19 +142,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def volunteer_leave(eid: int, con: Con, v: Me):
         return logic.volunteer_leave(con, v, eid)
 
-    # a host club's member asks to come as a guest; its President or a Vice answers (seats.team_ask)
-    @api.post("/api/events/{eid}/team-ask")
-    def team_ask(eid: int, con: Con, v: Me):
-        return logic.team_ask(con, v, eid)
-
-    @api.delete("/api/events/{eid}/team-ask")
-    def team_unask(eid: int, con: Con, v: Me):
-        return logic.team_unask(con, v, eid)
-
-    @api.get("/api/events/{eid}/team-asks")
-    def team_asks(eid: int, con: Con, v: Me):
-        return logic.team_asks(con, v, eid)
-
     @api.delete("/api/events/{eid}", status_code=204)
     def delete_event(eid: int, con: Con, v: Me):
         if v.role == "admin":  # the app's admin: hidden now, gone in a day, audited, with its Undo (Admin → Done)

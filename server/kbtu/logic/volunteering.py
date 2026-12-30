@@ -44,8 +44,7 @@ def volunteer_leave(con, v: Viewer, eid: int) -> dict:
     """Taking my application back (or stepping down): the place opens again."""
     with tx(con):
         e = _event(con, v, eid)
-        # a "no" holds: deleting it would let them apply again into the organizer's queue (Inkar's review, Nov 23)
-        con.execute("DELETE FROM volunteers WHERE event_id = ? AND user_id = ? AND status != 'no'", (eid, v.id))
+        con.execute("DELETE FROM volunteers WHERE event_id = ? AND user_id = ?", (eid, v.id))
     return full(con, v, e)
 
 

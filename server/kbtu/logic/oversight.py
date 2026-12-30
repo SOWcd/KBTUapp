@@ -331,7 +331,6 @@ def set_role(con, actor: int | None, uid: int, oid: int, role: str, by: str) -> 
             hold_rights(con, uid, oid, role)
         con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id""", (oid, uid, role, core.now(), _official(con, oid, role)))
-        joined(con, oid, uid)
         log_action(con, actor, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "by": by}))
 
 
@@ -447,4 +446,4 @@ from . import clubs, core, penpal, santa, search, teams  # noqa: E402
 from .account.signin import hold_rights  # noqa: E402
 from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
 from .orgnames import no_emoji  # noqa: E402
-from .seats import joined, notify  # noqa: E402
+from .seats import notify  # noqa: E402

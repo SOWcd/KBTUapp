@@ -251,16 +251,15 @@ def _castings(con) -> dict[int, tuple[int, str]]:
 
 
 def clubs_list(con, q: str) -> tuple[str, set[int]]:
-    """The registry's clubs (clubs.listed: CLUB_MIN people) as any student sees them, for "who recruits now?" and "which
+    """The registry's clubs as any student sees them, for "who recruits now?" and "which
     club suits me?": each one's interest, whether and till when it recruits, its own words, its public events; and their
     ids. Nothing of whether the student applied. Who recruits first, the soonest date on top; past the bound the clubs
     the question's words don't find go by name and state alone, those that don't recruit first."""
-    from .clubs import CLUB_MIN
     t = now()
-    got = rows(con, """SELECT * FROM (SELECT o.id, o.name, o.category, o.description, o.i18n, o.recruiting,
+    got = rows(con, """SELECT o.id, o.name, o.category, o.description, o.i18n, o.recruiting,
           (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
           (SELECT MIN(closes_at) FROM rounds r WHERE r.org_id = o.id AND r.status = 'open' AND r.closes_at > ?) AS round
-        FROM orgs o WHERE o.kind = 'club' AND o.status = 'active') WHERE members >= ?""", t, CLUB_MIN)
+        FROM orgs o WHERE o.kind = 'club' AND o.status = 'active'""", t)
     if not got:
         return "", set()
     cast, events = _castings(con), {}

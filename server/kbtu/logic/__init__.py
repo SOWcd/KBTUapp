@@ -17,8 +17,8 @@ from .core import (NAME, STUDENT_ID, ApiError, DOOR_AUTO, DOOR_LATE, door_at, do
 from .seats import (_visible, add_receipt, add_seats, cal_feed, calendar_owner, cal_token,
     reset_cal_token, channel_discussion, channel_due, channel_gone, chat_claim, chat_join, chat_set, chat_start, end_of, event,
     guard_join, guard_read, guard_token, event_ics, events, ics_sig, notify, notify_staff, past_events, promote, receipt_open,
-    receipt_path, register, remove_seats, review_receipt, joined, signup_open, team_ask, team_asks,
-    team_decide, team_unask, set_saved, sweep_holds, title_in, unregister, volunteer_apply, volunteer_decide,
+    receipt_path, register, remove_seats, review_receipt, signup_open,
+    set_saved, sweep_holds, title_in, unregister, volunteer_apply, volunteer_decide,
     volunteer_leave, volunteers_list)  # noqa: F401
 from .queues import (AI_LIMIT, ai_failed, ai_next, ai_note, ai_save, my_video, new_video, next_video, stale_videos,
     video_done, video_shape, video_uploaded)  # noqa: F401
@@ -50,7 +50,7 @@ from .profiles import (ACHIEVEMENTS, GRANTABLE, ONE_BY_ONE, PRIVATE, _grant, ach
     badge_sessions, my_links, revoke_link, undo_batch, person, seen_unlock, sync_levels, take_back,
     take_back_request, unfriend, ungrant, unlocked, use_grant_link)  # noqa: F401
 from . import bday, sunday  # noqa: F401
-from .organizing import (ALBUM_FOR, _asking, add_album_photo, attendee_ask, attendee_contact, attendees,
+from .organizing import (_asking, add_album_photo, attendee_ask, attendee_contact, attendees,
     attendees_export, can_add_album_photo, cancel_event, change_place, checkin, checkin_by_name, admin_delete_event,
     create_event, decline, delete_event, events_gone, delete_update, door, event_invites, invite_friend, kz_phone,
     leaders_answers, meeting_answers, org_events, post_update, publish_event, review_event, submit_event, rate_event,

@@ -239,7 +239,7 @@ def clubs(con, v: Viewer, q: object, n: int = 20) -> list[dict]:
     if len(fold(q)) < 2:
         return []
     matcher = _Search(str(q or ""))
-    found = rows(con, "SELECT * FROM orgs") if v.role == "admin" else listed(con, v, small=True)
+    found = rows(con, "SELECT * FROM orgs") if v.role == "admin" else listed(con)
     found = sorted((o for o in found if matcher.score(names(o, "name", "short", "abbr"))), key=lambda o: fold(o["name"]))[:n]
     logos = _by_id(con, "files", (o["logo_file_id"] for o in found))
     return [org_ref(con, o, logos) for o in found]

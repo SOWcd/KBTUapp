@@ -65,7 +65,7 @@
   let asked = $state(false), broke = $state(false);
   function ask(): void {
     broke = false; asked = false;
-    api.orgs().then((orgs) => { if (!data.orgs.length) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); } }, () => { broke = true; })
+    api.orgs().then((orgs) => { if (!data.orgs.length) data.orgs = orgs; }, () => { broke = true; })
       .finally(() => { asked = true; });
   }
   onMount(() => { if (!data.orgs.length) ask(); });
@@ -157,7 +157,7 @@
   // search answers in place, under its field; the field goes to the top as it is tapped, clear of the keyboard
   let q = $state(''), typing = $state(false);
   const seeking = $derived(!!q.trim());
-  const found = $derived(seeking ? [...data.orgs, ...data.small].filter((o) => clubHit(o, q.trim())).sort(byName) : []);
+  const found = $derived(seeking ? data.orgs.filter((o) => clubHit(o, q.trim())).sort(byName) : []);
   function seek(e: FocusEvent): void {
     const field = e.currentTarget as HTMLElement, page = field.closest('.scroll');
     typing = true;
