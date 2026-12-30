@@ -913,9 +913,15 @@ def test_event_questions(env, con, monkeypatch):
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": A("  Bugs  Bunny ", "M")}).json()["my"]["status"] == "going"
     seen = c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()
     assert seen[0]["answers"] == [{"q": "Your team?", "a": "Bugs Bunny"}, {"q": "T-shirt", "a": "M"}]
+    # The client summary uses this same protected roster, never the public event or its headcounts.
+    assert c.get(f"/api/events/{eid}/attendees", headers=tma(10)).status_code == 403
+    assert c.get(f"/api/events/{eid}/attendees").status_code == 403
+    public = c.get(f"/api/events/{eid}", headers=tma(10)).json()
+    assert "Bugs Bunny" not in json.dumps(public) and "answers" not in public and "summary" not in public
     assert "answers" not in c.get(f"/api/events/{eid}", headers=tma(10)).json().get("my", {})       # nobody else's view
     # an edit later leaves what was answered as it was asked
     c.patch(f"/api/events/{eid}", headers=tma(20), json={**base, "form": [{"label": "Team name", "kind": "text", "required": True}]})
+    assert c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()[0]["answers"] == seen[0]["answers"]
     rows_ = texts.attendees_csv("en", "Hackathon", logic.attendees_export(con, logic.Viewer(pres["id"], "user", True), eid)[1])[1].decode()
     assert "Your team?" in rows_.splitlines()[0] and "Bugs Bunny" in rows_
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (int(time.time()) - 31 * 86400, eid))
