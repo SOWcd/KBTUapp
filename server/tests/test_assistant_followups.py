@@ -32,7 +32,7 @@ def test_a_follow_up_finds_what_the_turn_before_asked_about(env, con, monkeypatc
         assert "Hackathon" not in alone
         msgs, ok = assistant.prompt(con, v, {"q": q, "history": first}, "en")
         assert "Hackathon" in msgs[1]["content"] and 7 in ok["event"], q  # before: only a question under 4 words was
-        assert [m["content"] for m in msgs[2:]] == ["when is the hackathon?", "On 23 December.", q]  # the model reads the talk too
+        assert [m["content"] for m in msgs[2:]] == ["when is the hackathon?", '{"text": "On 23 December."}', q]  # the talk too, its answers in the form asked of it
     # Russian and Kazakh: "and where will it be?", "where is it?" point back; "where is the library?" doesn't
     ru = "\u0430 \u0433\u0434\u0435 \u043e\u043d \u0431\u0443\u0434\u0435\u0442 \u0432 \u0438\u0442\u043e\u0433\u0435?"
     kk = "\u043e\u043b \u049b\u0430\u0439 \u0436\u0435\u0440\u0434\u0435 \u04e9\u0442\u0435\u0434\u0456 \u0435\u043a\u0435\u043d?"

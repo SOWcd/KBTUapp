@@ -207,7 +207,10 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs = [{"role": "system", "content": SYSTEM.format(lang=LANGS.get(lang, "Russian"), not_care=_NOT_CARE, hate=_HATE)
              + (f"\n{CLUBS_RULE}" if f"\n{CLUBS_HEAD}: " in facts else "") + f"\nsupportOffered: {body.get('supportOffered') is True}."},
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
-    msgs += [{"role": m["role"], "content": m["text"][:Q_MAX * 2]} for m in past]
+    # its own earlier answers in the answer's JSON: shown as plain words, the strong models went on in plain words, every such
+    # answer was thrown away as unusable, and the weakest link of the chain spoke from the second message on
+    msgs += [{"role": m["role"], "content": m["text"][:Q_MAX * 2] if m["role"] == "user" else
+              json.dumps({"text": m["text"][:Q_MAX * 2]}, ensure_ascii=False)} for m in past]
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)

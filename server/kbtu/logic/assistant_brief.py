@@ -172,9 +172,10 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         elif week and None not in (on(0), on(1)):
             lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
         if week and not off:  # a later day's classes are our server's words, put in after the model
-            lines.append("Their classes on a later day aren't in these facts. Asked about one (a weekday, a date), write [CLASSES YYYY-MM-DD] "
-                         "exactly so, with that day's date from the coming days, and the timetable button: the app puts that day's classes there. "
-                         "Add no class of your own.")
+            lines.append("Their classes on any day after tomorrow: the app has them and puts them in itself. Asked about such a day (a weekday, a "
+                         "date, \"what do I have on the 5th\", a bare \"and on Tuesday?\"), your text is [CLASSES YYYY-MM-DD], exactly so, with that day's date from the coming "
+                         "days, and the timetable button (known true). Never write yourself that such a day has classes, has none or isn't loaded, even if another day had none: you can't see it. "
+                         "Today's and tomorrow's are above: no placeholder for them.")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:
         lines.append("The timetable is unavailable.")
