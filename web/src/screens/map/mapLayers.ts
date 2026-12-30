@@ -141,7 +141,7 @@ export function styleSync(map: () => GLMap) {
       fadeVer = ver;
       for (const tier of TIERS) {
         for (const [k, v] of Object.entries(fadeOf(fr, ver, tier))) m.setPaintProperty(`words${tier}`, k as 'text-opacity', v as number);
-        m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr) as unknown as number);
+        m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr, ver) as unknown as number);
       }
     }
     if (w.wk !== wordsKey) { wordsKey = w.wk; (m.getSource('words') as GeoJSONSource).setData(w.words()); }
