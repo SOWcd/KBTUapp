@@ -6,6 +6,7 @@
   // `island` (the room found): what is glanced at while the map is read, so a low glass island where the search pill
   // stood, of one family with the floors above it and a way's step (RouteUI .card), never a slab.
   // It comes and goes with the map's other bottom pieces, one mover at a time (mapRise.ts).
+  import { statusLayer } from '../../lib/statusColor';
   import { onMount, type Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import IconButton from '../../ui/IconButton.svelte';
@@ -34,7 +35,7 @@
   });
 </script>
 
-{#if label}<div class="scrim" onclick={onclose} aria-hidden="true" out:held|global></div>{/if}
+{#if label}<div class="scrim" use:statusLayer onclick={onclose} aria-hidden="true" out:held|global></div>{/if}
 <div class="msheet" class:over={!!label} class:low={island} class:glass={island} bind:this={el} tabindex="-1" data-cover role={label ? 'dialog' : undefined} aria-modal={label ? 'true' : undefined} aria-label={label} inert={under} use:lit use:rises out:sinks|global>
   <div class="head">{@render head()}<IconButton icon={X} label={t('common.close')} size="s" onclick={onclose} /></div>
   {@render children?.()}
