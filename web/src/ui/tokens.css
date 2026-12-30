@@ -316,8 +316,8 @@
   --line: rgba(60, 60, 67, 0.13);
   --line-2: rgba(60, 60, 67, 0.2);
   --separator: rgba(60, 60, 67, 0.22);
-  --fill: rgba(60, 60, 67, 0.14); /* a grey button is this over white: at half of it, it was the ground's own colour and vanished */
-  --fill-2: rgba(60, 60, 67, 0.2);
+  --fill: rgba(60, 60, 90, 0.14); /* a grey button is this over white: at half of it, it was the ground's own colour and vanished; the blue in it keeps it one grey with --surface-2 */
+  --fill-2: rgba(60, 60, 90, 0.2);
   --field: #FFFFFF; --field-rim: inset 0 0 0 1px rgba(60, 60, 67, 0.18); /* on the grey ground a grey field looks switched off: white paper with a hair edge, seen on a white card too */
   --lens: rgba(255, 255, 255, 0.92);
   --lens-top: rgba(255, 255, 255, 0);
