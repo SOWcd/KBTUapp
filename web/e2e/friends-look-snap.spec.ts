@@ -151,7 +151,7 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   const menu = page.locator('header.bar').getByRole('button', { name: en['web.menu'], exact: true });
   const toFeed = page.locator('header.bar').getByRole('menuitem', { name: en['page.feed'], exact: true });
   await expect(async () => {
-    if (!await toFeed.isVisible()) await menu.click();
+    if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click(); // a shut menu's tiles stay laid out, inert
     await toFeed.click({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
   const feed = page.getByRole('dialog', { name: en['page.feed'], exact: true });
