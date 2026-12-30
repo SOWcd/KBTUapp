@@ -4,10 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<!-- the browser's own bars and the iPhone's status bar strip (the home-screen app in light; dark draws under it, the
-     status-bar-style meta the script below adds) take this colour: each theme's ground, the very colour of the page's
-     top edge, so the bar and the page are one surface. The system's theme until the script below and the app
-     (lib/tg.ts paint) put the person's own -->
+<!-- The browser's own bars and the iPhone Home Screen app's status strip start with the page's ground. The script
+     below applies the person's theme before first paint. Once the app is up, lib/statusColor.ts follows full-page dims. -->
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7">
 <meta name="apple-mobile-web-app-capable" content="yes">

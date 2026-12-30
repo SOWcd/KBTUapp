@@ -27,7 +27,8 @@
   import Layers from '@lucide/svelte/icons/layers';
   import History from '@lucide/svelte/icons/history';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
-  import { haptic, paint } from '../../lib/tg';
+  import { haptic, iosHomeScreen, paint } from '../../lib/tg';
+  import { statusLayer } from '../../lib/statusColor';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot, wordKey } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, VERS, GROUND, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
@@ -397,7 +398,7 @@
   });
 
   // The native header uses the same ground as the plan, after the opening has covered the page.
-  function paintGround(next: Theme = look) { paint(GROUND[next === 'dark' ? 1 : 0]); }
+  function paintGround(next: Theme = look) { if (!iosHomeScreen) paint(GROUND[next === 'dark' ? 1 : 0]); }
 
   function leave() {
     if (gone) return; gone = true;
@@ -409,7 +410,7 @@
 </script>
 
 <div class="map-shell">
-  <div class="panel theme-{look}" style:--map-ground={GROUND[look === 'dark' ? 1 : 0]} class:paper={ver !== 'kbtu'} class:failed bind:this={panel} tabindex="-1">
+  <div class="panel theme-{look}" use:statusLayer={'page'} style:--map-ground={GROUND[look === 'dark' ? 1 : 0]} style:--status-ground="var(--map-ground)" class:paper={ver !== 'kbtu'} class:failed bind:this={panel} tabindex="-1">
     <div class="stage" bind:this={stage} role="img" aria-label={title} inert={failed} use:gestures>
       <div class="first" bind:this={first}>{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
