@@ -123,8 +123,8 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass::after {
   padding: var(--glass-rim-w);
   background:
-    radial-gradient(ellipse 14% 60% at calc(var(--hx) - 15%) 0%, var(--glass-glow-a), transparent),
-    radial-gradient(ellipse 14% 60% at calc(var(--hx) + 15%) 0%, var(--glass-glow-b), transparent),
+    radial-gradient(ellipse 24% 90% at calc(var(--hx) - 18%) 0%, var(--glass-glow-a), transparent),
+    radial-gradient(ellipse 24% 90% at calc(var(--hx) + 20%) 0%, var(--glass-glow-b), transparent),
     linear-gradient(var(--glass-rim-base) 0 0),
     radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
     radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%);
