@@ -1,4 +1,4 @@
-"""Access audit (Dec 22): a Vice whose role lost "events" no longer runs the door crew or the club's guest asks; a door
+"""Access audit (Dec 22): a Vice whose role lost "events" no longer runs the door crew; a door
 helper is a Microsoft-confirmed student; a moderator never lets their own held find-people request out."""
 from __future__ import annotations
 
@@ -21,20 +21,14 @@ def _vice_without_events(con, tg):
     con.execute("UPDATE org_members SET role_id = ? WHERE org_id = 1 AND user_id = ?", (rid, uid))
 
 
-def test_a_vice_without_events_runs_neither_crew_nor_team_asks(env):
+def test_a_vice_without_events_runs_no_crew(env):
     c, cfg = env
     con = _club(c, cfg)
     _vice_without_events(con, 11)
-    logic.set_role(con, None, uid_of(con, 10), 1, "member", "test")
     eid = _event(c)
-    assert c.post(f"/api/events/{eid}/team-ask", headers=tma(10)).status_code == 200
     crew = {"userId": uid_of(con, 12), "kind": "scan"}
     assert c.put(f"/api/events/{eid}/crew", headers=tma(11), json=crew).status_code == 403
-    assert c.put(f"/api/events/{eid}/team-asks/{uid_of(con, 10)}", headers=tma(11), json={"yes": True}).status_code == 403
-    assert c.get(f"/api/events/{eid}/team-asks", headers=tma(11)).status_code == 403
-    # the President still does both
-    assert c.put(f"/api/events/{eid}/crew", headers=tma(20), json=crew).status_code == 200
-    assert c.put(f"/api/events/{eid}/team-asks/{uid_of(con, 10)}", headers=tma(20), json={"yes": True}).status_code in (200, 204)
+    assert c.put(f"/api/events/{eid}/crew", headers=tma(20), json=crew).status_code == 200  # the President still does
 
 
 def test_a_door_helper_is_a_confirmed_student(env):

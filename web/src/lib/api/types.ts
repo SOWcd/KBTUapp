@@ -629,8 +629,6 @@ export interface EventBracket {
   teams: { id: Id; name: string }[]; winner: Id | null;
 }
 
-/** A host club's member asking to come to its public event as a guest (server seats.team_asks) */
-
 /** An event's one document (server organizing.put_doc): the PDF's pages rendered to pictures; title null: "Rules". */
 interface EventDoc { title: string | null; pages: Media[] }
 
@@ -661,7 +659,7 @@ export interface EventFull extends EventCard {
   photos: AlbumPhoto[];          // the guests' album (students only), oldest first by when each was taken (EXIF), else uploaded
   wideVideo?: Video | null;      // a horizontal muted clip behind the sheet
   doc?: EventDoc | null;         // its rules (a PDF the club attached), as its pages' pictures
-  canAddPhotos: boolean;        // came (checked in) or the team, from the start until a week after the end, room left
+  canAddPhotos: boolean;        // came (checked in) or the team, from the start, room left
   updates: EventUpdate[];       // the organizer's updates, newest first (pinned under the title)
   comments: number;             // questions and comments under the event
   commentsOn: boolean;

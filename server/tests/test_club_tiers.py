@@ -50,9 +50,9 @@ def test_channel_is_official_clubs(env):
     assert [r[0]["id"] for r in logic.channel_due(con)] == [e["id"]]  # its post still says "cancelled"
 
 
-def test_followers_told_weekly(env, monkeypatch):
-    """Rule 2: an initiative tells its followers of one event a rolling week; the others still show in the app; deleting
-    a cancelled event buys no extra message; an official club tells of each."""
+def test_followers_told_of_each_event(env, monkeypatch):
+    """Rule 2 (owner, Dec 30: the initiative's one-a-week bar is gone): an initiative's followers hear of each public
+    event, as an official club's do; a team-only event tells nobody outside the team; earlier events send nothing again."""
     c, cfg = env
     t0 = int(time.time())
     clock = [t0]
@@ -60,19 +60,13 @@ def test_followers_told_weekly(env, monkeypatch):
     con, oid = _club(c, cfg, False)
     told = lambda: con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'new_event'").fetchone()[0]  # noqa: E731
     a = _publish(c, oid, "One")
-    assert a["told"] is True and a["tellAfter"] is None and told() == 1
+    assert a["told"] is True and "tellAfter" not in a and told() == 1
     clock[0] += 3600
     b = _publish(c, oid, "Two")
-    assert b["told"] is False and b["tellAfter"] == t0 + 7 * 86400 and told() == 1
-    assert {x["id"] for x in c.get("/api/events", headers=tma(31), params={"org": oid}).json()} >= {a["id"], b["id"]}  # its page (not the afisha: test_afisha)
-    for x in (a, b):  # cancelled and deleted: the week still counts
-        c.post(f"/api/events/{x['id']}/cancel", headers=tma(20)); c.delete(f"/api/events/{x['id']}", headers=tma(20))
-    assert _publish(c, oid, "Three")["told"] is False and told() == 1
-    clock[0] = t0 + 7 * 86400 + 1
-    assert _publish(c, oid, "Four")["told"] is True and told() == 2
-    assert "told" not in _publish(c, oid, "Team", visibility="members")  # nobody outside the team is told of it
+    assert b["told"] is True and told() == 2  # the old rule held this one back a week
+    assert _publish(c, oid, "Team", visibility="members")["told"] is False and told() == 2
     con.execute("UPDATE orgs SET official = 1 WHERE id = ?", (oid,))
-    assert _publish(c, oid, "Five")["told"] is True and _publish(c, oid, "Six")["told"] is True and told() == 4
+    assert _publish(c, oid, "Three")["told"] is True and told() == 3
 
 
 def test_news_for_everyone_is_official(env):

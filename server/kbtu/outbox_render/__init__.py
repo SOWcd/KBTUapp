@@ -118,7 +118,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return None
         tier = f" · {texts.tier_name(lang, level, len(a[2]))}" if len(a[2]) > 1 else ""
         return (*texts.bot_message(lang, kind, name=texts.pick(texts.ACH_NAMES, lang)[code], tier=tier), f"aw_{logic.BADGE_OF.get(code, code)}")  # a variant opens its badge
-    if kind in ("usage_week", "sid_page_clash"):  # retired: a row still queued from before goes nowhere
+    if kind in ("usage_week", "sid_page_clash", "club_hidden", "team_ask", "team_ask_yes", "team_ask_no"):  # retired: a row still queued from before goes nowhere
         return None
     if kind == "friend_new":  # fn:<the other one>:<day>; gone if they're no longer friends by then
         other = int(ref[1])

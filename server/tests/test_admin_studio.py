@@ -98,7 +98,7 @@ def test_his_own_actions_stay_his(env):
     """Saving, volunteering, a team, a rating, a seat on the club's event: his as any student's, never lent; the header refused there."""
     c, con, ids = _full_setup(env)
     for method, path in (("PUT", "/api/events/1/saved"), ("POST", "/api/events/1/volunteer"), ("POST", "/api/events/1/team"),
-                         ("POST", "/api/events/1/team/join"), ("POST", "/api/events/1/team-ask"), ("POST", "/api/events/1/decline"),
+                         ("POST", "/api/events/1/team/join"), ("POST", "/api/events/1/decline"),
                          ("PUT", "/api/events/1/rating"), ("POST", "/api/events/1/seats"), ("POST", "/api/events/1/invites")):
         assert c.request(method, path, headers=_org(60), json={}).status_code == 403, path
     assert c.put("/api/events/1/saved", headers=tma(60)).status_code == 204  # as himself

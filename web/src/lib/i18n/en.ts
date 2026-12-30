@@ -1416,7 +1416,7 @@ const en: Dict = {
   'give.phone': "The scanner works in Telegram on a phone",
   'give.linkDead': "The link was already used or has expired",
   'nc.title': "Your own club",
-  'nc.lead': "Clubs open after the creator of KBTU App checks them: tell us the idea. Until {dmp} marks the club official, it's a “student initiative”: everything is allowed except paid events, the events channel and a message to followers about every event — those come with the mark (until then, followers hear about one event a week).",
+  'nc.lead': "Clubs open after the creator of KBTU App checks them: tell us the idea. Until {dmp} marks the club official, it's a “student initiative”: everything is allowed except paid events and the events channel — those come with the mark.",
   'nc.name': "Name",
   'nc.namePh': "Chess Club",
   'nc.about': "About the club",

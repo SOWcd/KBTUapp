@@ -34,6 +34,7 @@ def volunteer_apply(con, v: Viewer, eid: int, note: object) -> dict:
             raise ApiError("forbidden", "first_year")
         if one(con, "SELECT COUNT(*) FROM volunteers WHERE event_id = ? AND status = 'yes'", eid)[0] >= e["volunteers"]:
             raise ApiError("closed", "full")
+        core.rate_attempt(con, v.id, "volunteer_apply", 6)  # withdraw and apply again is free, but cannot flood the organizer
         if con.execute("INSERT OR IGNORE INTO volunteers (event_id, user_id, status, note, created_at) VALUES (?, ?, 'asked', ?, ?)",
                        (eid, v.id, text, core.now())).rowcount == 0:
             raise ApiError("conflict")
