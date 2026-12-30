@@ -92,6 +92,12 @@ def card(con, v: Viewer, e: sqlite3.Row) -> dict:
     return cards(con, v, [e])[0]
 
 
+def receipt_warnings(receipt: sqlite3.Row | None) -> list[str]:
+    if not receipt or receipt["status"] != "accepted" or receipt["reviewed_at"] is not None:
+        return []
+    return [x for x in receipt["flags"].split(",") if x and x not in ("spot", "partial", "resent")]
+
+
 def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[dict]:
     """Event cards (types.ts EventCard). A list asks each thing once for all its events: card by card, the Afisha of a
     few hundred events is 1200 queries and the slowest call of the app's start. share: the lists everyone
@@ -120,7 +126,7 @@ def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[d
         if reg:
             my = {"status": reg["status"], "cancelReason": reg["cancel_reason"], "ticketCode": reg["ticket_code"].partition("-")[2] if reg["status"] == "going" else None,
                   "holdUntil": reg["hold_until"], "checkedInAt": reg["checked_in_at"], "receipt": c["status"] if (c := receipts.get(reg["id"])) else "none",
-                  "receiptFlags": [x for x in c["flags"].split(",") if x and x not in ("spot", "partial", "resent")] if c and c["status"] == "accepted" and c["reviewed_at"] is None else [],
+                  "receiptFlags": receipt_warnings(c),
                   "free": bool(reg["free"]),
                   "ics": f"/api/events/{e['id']}/ics?k={core.ics_sig(e['id'])}" if reg["status"] == "going" and e["visibility"] == "public" and not e["school"] else None,
                   "rating": rated.get(e["id"]) if reg["checked_in_at"] is not None else None,

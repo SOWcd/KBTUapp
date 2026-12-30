@@ -21,7 +21,7 @@
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
   // them has a look of its own (the map's switch, a story), and the pills are that look's, as the capsule is.
-  let { back, tint = null, theme, backOnly = false, inert = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean; inert?: boolean } = $props();
+  let { back, tint = null, theme, backOnly = false, inert = false, hidden = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean; inert?: boolean; hidden?: boolean } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
@@ -118,15 +118,16 @@
 
   $effect(() => { if (field && ui.tab !== tabAt) shut(); }); // another tab: its own search, not this one's words
   $effect(() => {
+    if (backOnly) return;
     document.documentElement.toggleAttribute('data-search', shown); // the capsule steps aside (ui/Capsule.svelte)
     return () => document.documentElement.removeAttribute('data-search');
   });
 </script>
 
 <!-- the global search's results, once typed: over the page, under the bar and the tabs; a result's sheet puts Back in the field, and they step aside -->
-{#if shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
+{#if !hidden && shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
 
-<header class={['bar', theme && `theme-${theme}`]} class:handingOff class:choice-menu={!!act?.choices} style:--choices-height={`${choiceHeight}px`} class:full={ui.full} class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert}>
+<header class={['bar', theme && `theme-${theme}`]} class:handingOff class:choice-menu={!!act?.choices} style:--choices-height={`${choiceHeight}px`} class:full={ui.full} class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert} {hidden}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill bar-body top-glass side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
@@ -177,6 +178,7 @@
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .found { position: fixed; inset: 0; z-index: calc(var(--z-nav) - 1); background: var(--bg);
     padding: var(--page-top) var(--gutter) max(var(--bottom), calc(var(--keyboard-h, 0px) + var(--gutter))); }
+  .bar[hidden] { display: none; }
   /* a computer: the tabs' own column (AppTabs), clear of the side rail */
   @media (min-width: 800px) { :global(html:not([data-ntabs])) .found { width: min(100% - 224px, 600px); margin-inline: auto; } }
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;

@@ -1528,6 +1528,14 @@ MIGRATIONS: list[tuple[int, str]] = [
       INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
     END;"""),
     (372, "ALTER TABLE fchan_posts ADD COLUMN keep_until INTEGER;"),  # another day on top, asked for by its author
+    (373, """ALTER TABLE join_asks ADD COLUMN offer_at INTEGER;
+    ALTER TABLE join_asks ADD COLUMN offer_shown INTEGER NOT NULL DEFAULT 0 CHECK (offer_shown IN (0, 1));
+    ALTER TABLE join_asks ADD COLUMN offer_said TEXT CHECK (offer_said IN ('go', 'no'));
+    ALTER TABLE join_asks ADD COLUMN offer_joined INTEGER NOT NULL DEFAULT 0 CHECK (offer_joined IN (0, 1));
+    CREATE TRIGGER app_chats_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM app_chats WHERE user_id = OLD.id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

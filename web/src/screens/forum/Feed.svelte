@@ -40,7 +40,7 @@
   import { withTerms } from '../../lib/state/terms';
   import { CHANNEL, gate, keyOf, type PostTranslation } from './shared.svelte';
   import { joinAsk } from '../../lib/state/join.svelte';
-  import { lazy } from '../../lib/state/openers';
+  import { openJoinAsk } from '../join/said';
   import { compose } from './Write.svelte';
   import { channelReadFrom } from './read';
   import Post from './Post.svelte';
@@ -60,7 +60,7 @@
   // look B: the same offer as a sheet, one of the launch's moments, the first time the tab is in sight
   $effect(() => {
     if (!here || joinAsk.look !== 'b' || !joinAsk.forum || me?.demo || !CHANNEL) return;
-    untrack(() => moment(() => (joinAsk.forum ? lazy(() => import('../join/JoinSheet.svelte'), { kind: 'forum' }) : undefined)));
+    untrack(() => moment(() => (joinAsk.forum ? openJoinAsk('forum') : undefined)));
   });
 
   // an ask for help leaves on its minute, before the next refresh says so
