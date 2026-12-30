@@ -4,6 +4,7 @@
   // rounded square. Choose sends that square (≤1024 px, JPEG; the server keeps 1600). Back cancels.
   // The photo is decoded off the main thread, upright by its EXIF, and shrunk to ≤3000 px first (a 48 MP photo would
   // freeze the phone); a gesture writes one transform per frame, no layout. The math: lib/crop.ts.
+  import { statusLayer } from '../../lib/statusColor';
   import { onMount } from 'svelte';
   import Button from '../../ui/Button.svelte';
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
@@ -139,7 +140,7 @@
   });
 </script>
 
-<div class="crop">
+<div class="crop" use:statusLayer={'page'}>
   <div class="stage" bind:this={stage} style:width="{box}px" style:height="{box}px" role="presentation"
        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     <canvas bind:this={pic} class:easing class:ready={w > 0} style:width="{w * base}px" style:height="{h * base}px"></canvas>

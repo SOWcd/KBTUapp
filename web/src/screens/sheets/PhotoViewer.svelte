@@ -9,6 +9,7 @@
   // delete (mine, or any for the club's Head+): in the web app they are under the top-right pill's ⋯ (Overlay.action),
   // inside Telegram they are the island's. Telegram's Back (or the app's own Back) or the pull down leaves. A person's lone photo
   // opens here too: a tap closes it. Every move is transform and opacity (clip-path in the flight).
+  import { statusLayer } from '../../lib/statusColor';
   import { calm } from '../../ui/fold';
   import Images from '@lucide/svelte/icons/images';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -395,7 +396,7 @@
 </script>
 
 <div class="viewer theme-dark" bind:this={root}>
-  <div class="bd" bind:this={bd} style:opacity={1 - Math.min(dy, 300) / 360}></div>
+  <div class="bd" use:statusLayer bind:this={bd} style:opacity={1 - Math.min(dy, 300) / 360}></div>
   <div class="strip" class:zoomed={z > 1} role="presentation" bind:this={strip} onscroll={scrolled}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     {#each list as p, i (p.id)}
