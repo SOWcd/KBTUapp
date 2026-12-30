@@ -277,6 +277,8 @@
   --glass-sheen: rgba(255, 255, 255, 0.13); --glass-sheen-lo: rgba(255, 255, 255, 0.045); /* a regular body's own light: from its top, down to a rest */
   --glass-edge-hi: rgba(255, 255, 255, 0.5); --glass-edge-lo: rgba(255, 255, 255, 0.24);   /* the thickness, inside the lit edge; the light leaving at the foot */
   --glass-bevel: rgba(255, 255, 255, 0.13); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.34); /* light caught all round inside the edge; the body's own shade at its foot */
+  --glass-glow-a: rgba(255, 70, 120, 0.62); --glass-glow-b: rgba(60, 150, 255, 0.72);     /* the light split at the rim's left and right ends, and its faint reach into the body */
+  --glass-glow-in-a: rgba(255, 70, 120, 0.15); --glass-glow-in-b: rgba(60, 150, 255, 0.18);
   --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
   --gpaquest-head: #0F2738; --gpaquest-foot: #FFFFFF; /* the outside game's own header and bottom bar, the same in both themes (afisha/GpaQuest.svelte) */
   --sheet: #131314;
@@ -357,6 +359,8 @@
   --glass-sheen: rgba(255, 255, 255, 0.3); --glass-sheen-lo: rgba(255, 255, 255, 0.1);
   --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.12);
   --glass-bevel: rgba(255, 255, 255, 0.9); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.14);
+  --glass-glow-a: rgba(255, 60, 120, 0.42); --glass-glow-b: rgba(30, 130, 255, 0.5);
+  --glass-glow-in-a: rgba(255, 60, 120, 0.1); --glass-glow-in-b: rgba(30, 130, 255, 0.13);
   --glass-lift: 0 18px 36px -14px rgba(0, 0, 0, 0.34), 0 3px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --sheet: #F2F2F7; /* Apple's grouped grey: the white cards stand on it as they do on the page */
   --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 1px 3px rgba(0, 0, 0, 0.06), 0 10px 24px -12px rgba(0, 0, 0, 0.18);
