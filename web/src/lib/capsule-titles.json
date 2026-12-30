@@ -26,6 +26,7 @@
     "screens/admin/StatsPane.svelte": [{"title": "sw('adm.stats')", "icon": "ChartNoAxesColumn"}],
     "screens/afisha/Feed.svelte": [{"title": "t('page.feed')", "icon": "IconFeed"}],
     "screens/afisha/Gallery.svelte": [{"title": "t('gallery.title')", "icon": "Images"}],
+    "screens/afisha/GpaQuest.svelte": [{"title": "t('gq.name')", "icon": "Gamepad2"}],
     "screens/afisha/News.svelte": [{"title": "t('page.news')", "icon": "Newspaper"}],
     "screens/appeals/Appeals.svelte": [{"title": "t('cap.question')", "icon": "MessageCircleQuestion"}],
     "screens/appeals/HelpAppeal.svelte": [{"title": "t('ask.queue')", "icon": "Inbox"}],

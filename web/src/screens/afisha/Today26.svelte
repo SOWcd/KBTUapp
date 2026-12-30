@@ -35,6 +35,8 @@
   import ListGroup from '../../ds/ListGroup.svelte';
   import ListRow from '../../ds/ListRow.svelte';
   import MediaCard from '../../ds/MediaCard.svelte';
+  import gqBanner from '../../assets/gpaquest/banner.webp';
+  import gqBadge from '../../assets/gpaquest/badge.webp';
 
   // List.svelte's own shapes
   type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
@@ -77,11 +79,16 @@
       room: x.room, read: !x.room, open: () => x.open() };
   }));
   const leadId = $derived(views[0]?.e?.id ?? null);
+  // GPA Quest, an outside study game, for testers (me.gpaquest): the first card and the first row; absent, nothing of it
+  const gq = $derived(!!session.me?.gpaquest);
+  const slots = $derived(views.length + +gq);
   let at = $state(0); // the card in view (the dots)
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
     const i = b ? cardAt(el.scrollLeft, b.offsetLeft - a.offsetLeft) : 0; // one card's step
-    if (i !== at) seen((at = i));
+    if (i === at) return;
+    at = i;
+    seen(i - +gq); // `seen` counts the day's picks alone: GPA Quest's card is none of them (-1)
   }
   // the row comes back at its start after a search (List.svelte resets its own)
   $effect(() => { if (searching) at = 0; });
@@ -119,8 +126,14 @@
     {#if ui.acted && onAndroid}{#await import('./PlayBanner.svelte') then m}<m.default />{/await}{/if}
     <!-- an ask to come into the app's Telegram channel or group, look A: its own chunk, only when one is due (lib/state/join.svelte.ts) -->
     {#if joinAsk.look === 'a' && joinAsk.ask}{#await import('../join/JoinCard.svelte') then m}<m.default kind={joinAsk.ask} />{/await}{/if}
-    {#if views.length}
+    {#if slots}
       <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
+        {#if gq}
+          <div class="slot">
+            <HeroCard look={hero} src={gqBanner} shape={1000 / 562} eyebrow={t('gq.eyebrow')} title={t('gq.title')}
+              meta={t('gq.name')} sub={t('gq.kind')} face={{ name: t('gq.name'), src: gqBadge }} onclick={() => sheets.gpaQuest()} />
+          </div>
+        {/if}
         {#each views as m, i (m.c.key)}
           {#snippet action()}
             {#if m.e}{@render act(m.e)}
@@ -129,7 +142,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i + +gq > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
               long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
               onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
               action={m.e ? (acts(m.e) ? action : undefined) : action} />
@@ -137,14 +150,19 @@
         {/each}
       </div>
       <!-- the dots' room is there with one card too: a card that joins later moves nothing under it -->
-      <div class="dots" aria-hidden="true">{#if views.length > 1}{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}{/if}</div>
+      <div class="dots" aria-hidden="true">{#if slots > 1}{#each { length: slots } as _, i (i)}<i class:on={i === Math.min(at, slots - 1)}></i>{/each}{/if}</div>
     {/if}
 
     <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
          that asks), my finals in their days, my ticket -->
-    {#if near.length || askSched || finals}
+    {#if near.length || askSched || finals || gq}
       <div class="mine">
         <ListGroup>
+          {#if gq}
+            <ListRow thumb={{ src: gqBadge, alt: '' }} title={t('gq.name')} subtitle={t('gq.row')} chevron onclick={() => sheets.gpaQuest()}>
+              {#snippet trailing()}<Badge label={t('gq.new')} />{/snippet}
+            </ListRow>
+          {/if}
           {#if askSched}
             <ListRow icon="calendar-plus" title={t('sched.cardTitle')} subtitle={t('sched.howLead')} chevron onclick={() => sheets.schedHowTo()} />
           {/if}

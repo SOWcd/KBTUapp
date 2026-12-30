@@ -30,6 +30,8 @@ interface WebApp {
   requestFullscreen?(): void;
   exitFullscreen?(): void;
   disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
+  isVerticalSwipesEnabled?: boolean;
   lockOrientation?(): void;
   setHeaderColor?(c: string): void;
   setBackgroundColor?(c: string): void;
@@ -159,6 +161,15 @@ export function boot(bg: string): void {
   // portrait only: the phone turned sideways keeps the app upright; Telegram on phones, 8.0+
   if (can('8.0') && !onComputer) tgTry((w) => w.lockOrientation?.());
   paint(bg);
+}
+
+/** Vertical swipes off while a page that needs every drag is open (GPA Quest's window); the undo puts them back as
+ *  they were (boot already turns them off: then it changes nothing). */
+export function holdSwipes(): () => void {
+  if (!can('7.7') || !W) return () => {};
+  const was = !!W.isVerticalSwipesEnabled;
+  tgTry((w) => w.disableVerticalSwipes?.());
+  return () => { if (was) tgTry((w) => w.enableVerticalSwipes?.()); };
 }
 
 /** Telegram's own surfaces (under the webview, the bottom bar) follow the app background, so nothing flashes white. */

@@ -148,6 +148,10 @@ class Config:
     timetable_photo: bool = False
     timetable_photo_model: str = ""  # TIMETABLE_PHOTO_MODEL: deployment's image reader on the EU host; no default
     enable_mc_smp: bool = False  # ENABLE_MC_SMP=1: the seasonal Minecraft applications
+    # ENABLE_GPAQUEST=1: GPA Quest, an outside study game, opens inside the app (web screens/afisha/GpaQuest.svelte), only
+    # for the Telegram ids in GPAQUEST_TESTERS (space or comma separated); off or not listed: no entry, nothing loaded
+    enable_gpaquest: bool = False
+    gpaquest_testers: frozenset[int] = frozenset()
     mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
@@ -236,6 +240,7 @@ def load() -> Config:
         bot_username=env.get("BOT_USERNAME", Config.bot_username),
         events_channel=env.get("NEWS_CHANNEL") or env.get("EVENTS_CHANNEL") or "@KBTUevents",  # Accept EVENTS_CHANNEL so existing deployments can keep their configuration.
         admins=frozenset(int(x) for x in env.get("ADMIN_TG_IDS", "").replace(",", " ").split()),
+        gpaquest_testers=frozenset(int(x) for x in s("GPAQUEST_TESTERS").replace(",", " ").split() if x.isdigit()),  # a typo is left out, never a crash
         old_dir=env.get("OLD_DIR") or None,
         background=env.get("BACKGROUND", "1") != "0",  # 0: no postman (tools/loadtest.py)
         **{f: s(f.upper()) != "0" for f in ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum",
@@ -244,7 +249,7 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org", "timetable_photo_model")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_spring_builder", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news", "timetable_photo")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_spring_builder", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news", "timetable_photo", "enable_gpaquest")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},

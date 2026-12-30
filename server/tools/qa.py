@@ -538,6 +538,7 @@ def main() -> None:
     ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
     ap.add_argument("--forum-mc", action="store_true", help="--mc, and its place in the Forum with a few builds (FORUM_MC=1, builds)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
+    ap.add_argument("--gpaquest", action="store_true", help="GPA Quest's entries on, for Ali alone (ENABLE_GPAQUEST=1, GPAQUEST_TESTERS=1002)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
     ap.add_argument("--bday", action="store_true", help="the birthday card on: Dana's birthday today, two greeted chats (bday)")
     ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
@@ -589,6 +590,8 @@ def main() -> None:
         env["QA_BDAY"] = "1"
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"
+    if a.gpaquest:
+        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
     if a.mutual_names:
         env["ENABLE_MUTUAL_NAMES"] = "1"
     if a.important_news:

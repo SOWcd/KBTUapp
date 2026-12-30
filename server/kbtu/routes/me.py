@@ -38,7 +38,8 @@ def add(api: APIRouter, s: Setup) -> None:
                 reports = {"reports": summary}
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
-        return logic.me(con, v) | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
+        mine = logic.me(con, v)
+        return mine | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
                                    **({"consentAccepted": True, "demo": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
@@ -50,6 +51,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"off": off} if off else {}),
                                    **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
+                                   # GPA Quest's entries (web screens/afisha/GpaQuest.svelte): absent, none are drawn
+                                   **({"gpaquest": True} if cfg.enable_gpaquest and not demo and mine["tg"]["id"] in cfg.gpaquest_testers else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
