@@ -1015,6 +1015,9 @@ Japanese garden
 <text x="673.5" y="731.0" font-size="10" font-weight="600" fill="$label" text-anchor="start" data-t="canteen" stroke="$warm" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
 Canteen
 </text>
+<text x="616.0" y="806.0" font-size="8" font-weight="600" fill="$label" text-anchor="middle" data-t="coworking" stroke="$warm" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+Coworking
+</text>
 <g transform="translate(578.5 528.5)">
 <g transform="scale(0.75) rotate(0)">
 </g>

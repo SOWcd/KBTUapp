@@ -809,6 +809,7 @@ const kk: Dict = {
   'kmap.garden': "Жапон бағы",
   'kmap.yardLevel': "Аула деңгейі",
   'kmap.basement': "Цоколь қабат",
+  'kmap.coworking': "Коворкинг",
   'kmap.racks': "Ілгіштер",
   'kmap.exitKazybek': "Қазыбек би көшесіне шығу",
   'kmap.dit': "ДИТ",

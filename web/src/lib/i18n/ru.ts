@@ -811,6 +811,7 @@ const ru = {
   'kmap.garden': "Японский сад",
   'kmap.yardLevel': "Уровень двора",
   'kmap.basement': "Цоколь",
+  'kmap.coworking': "Коворкинг",
   'kmap.racks': "Вешалки",
   'kmap.exitKazybek': "Выход на Казыбек би",
   'kmap.dit': "ДИТ",
