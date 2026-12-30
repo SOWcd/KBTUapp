@@ -53,9 +53,9 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # GPA Quest's entries (web screens/afisha/GpaQuest.svelte): absent, none are drawn
                                    **({"gpaquest": True} if cfg.enable_gpaquest and not demo and mine["tg"]["id"] in cfg.gpaquest_testers else {}),
-                                   # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes stands (Settings takes it back)
+                                   # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes kept (false: to older words; Settings takes it back)
                                    **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
-                                   **({"gqConsent": True} if not demo and logic.gpaquest.yes(con, v.id) else {}),
+                                   **({"gqConsent": x} if not demo and (x := logic.gpaquest.yes(con, v.id)) is not None else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)

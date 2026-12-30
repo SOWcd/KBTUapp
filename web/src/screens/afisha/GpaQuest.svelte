@@ -13,7 +13,7 @@
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import { onMount } from 'svelte';
   import badge from '../../assets/gpaquest/badge.webp';
-  import { api } from '../../lib/api';
+  import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { session } from '../../lib/state/session.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
@@ -30,8 +30,9 @@
   let { overlay }: { overlay: Overlay } = $props();
   let el: HTMLDivElement, frame = $state<HTMLIFrameElement>(), src = $state('');
   const signin = !!session.me?.gqSignin; // as the pane opened
-  let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.me?.gqConsent ? 'yes' : 'ask');
+  let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.me?.gqConsent === true ? 'yes' : 'ask');
   let agreed: Promise<unknown> = Promise.resolve();
+  let asking: Promise<string | null> | null = null; // readies close together share one pass request
 
   onMount(() => { // this phone's own insets, as .gq's padding resolves them; once: a new address would start the game over
     const c = getComputedStyle(el), px = (v: string, max: number) => Math.min(max, Math.ceil(parseFloat(v) || 0));
@@ -50,8 +51,12 @@
   async function give(win: Window) {
     let pass: string | null = null;
     if (answer === 'yes') {
-      try { await agreed; pass = (await api.gqPass()).pass; } catch { pass = null; } // any failure: a guest
+      try { pass = await (asking ??= agreed.then(() => api.gqPass()).then((r) => r.pass).finally(() => { asking = null; })); } catch (e) {
+        if (e instanceof ApiErr && e.code === 'rate_limited') return; // too many asks: the pass already given stands, never a guest after it
+        pass = null; // any other failure: a guest
+      }
     }
+    // the same frame, the pane open (a navigation inside the frame keeps its window: postMessage's origin is the guard)
     if (frame?.contentWindow === win) win.postMessage({ type: 'kbtu-pass', pass }, ORIGIN);
   }
   function signIn() {

@@ -208,8 +208,8 @@
       </Group>{/if}
       <!-- signing in to GPA Quest with the app, my own yes (given on the game's own sheet): here only to take it back, the
            game's number with it; shown whatever is switched on -->
-      {#if me.gqConsent}<Group footnote={t('gq.siFoot')}>
-        <Row title={t('gq.siRow')} accessory="switch" checked onchange={() => { delete me.gqConsent; api.gqWithdraw().catch(() => { me.gqConsent = true; }); }} />
+      {#if me.gqConsent != null}<Group footnote={t('gq.siFoot')}>
+        <Row title={t('gq.siRow')} accessory="switch" checked onchange={() => { const was = me.gqConsent; delete me.gqConsent; api.gqWithdraw().catch(() => { me.gqConsent = was; }); }} />
       </Group>{/if}
       <Group small caption={t('set.gFriends')} footnote={t('set.suggestFoot')}>
         <!-- off, nobody can send me a friend request (my friends and the requests waiting stay) -->

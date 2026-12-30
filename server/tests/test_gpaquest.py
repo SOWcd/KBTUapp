@@ -213,3 +213,35 @@ def test_admin_prints_the_public_key_alone(env, monkeypatch, capsys):
     d = gpaquest.key(cfg.token_key).private_numbers().private_value
     assert '"d"' not in out and str(d) not in out
     assert gpaquest.key(cfg.token_key).private_numbers().private_value == d  # derived the same every time: nothing stored
+
+
+def test_the_number_never_passes_to_another_student(env):
+    """Unlinked, or the same account confirmed as another student: the yes and the number go (the trigger on students)."""
+    c, cfg = env
+    on = _on(cfg)
+    ali = login(c, 7, "ali")
+    con = db.connect(cfg.db_path)
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
+    first = _claims(on.post("/api/gpaquest/pass", headers=tma(7)).json()["pass"])[1]["sub"]
+    con.execute("UPDATE students SET student_id = '24Bother' WHERE user_id = ?", (ali["id"],))  # confirmed as someone else
+    assert not con.execute("SELECT 1 FROM gpaquest_people").fetchone()
+    assert on.post("/api/gpaquest/pass", headers=tma(7)).status_code == 403
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
+    assert _claims(on.post("/api/gpaquest/pass", headers=tma(7)).json()["pass"])[1]["sub"] != first
+    con.execute("DELETE FROM students WHERE user_id = ?", (ali["id"],))  # admin unlink
+    assert not con.execute("SELECT 1 FROM gpaquest_people").fetchone()
+    con.close()
+
+
+def test_a_yes_to_older_words_is_asked_again_and_can_be_taken_back(env):
+    c, cfg = env
+    on = _on(cfg)
+    login(c, 7, "ali")
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE gpaquest_people SET version = 'gq0'")
+    assert on.get("/api/me", headers=tma(7)).json()["gqConsent"] is False  # Settings still shows it
+    assert on.post("/api/gpaquest/pass", headers=tma(7)).status_code == 403
+    assert on.delete("/api/gpaquest/consent", headers=tma(7)).status_code == 204
+    assert "gqConsent" not in on.get("/api/me", headers=tma(7)).json()
+    con.close()

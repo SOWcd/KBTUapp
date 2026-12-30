@@ -57,8 +57,10 @@ def on(cfg, con, uid: int) -> bool:
     return bool(r) and r[0] in cfg.gpaquest_testers
 
 
-def yes(con, uid: int) -> bool:
-    return one(con, "SELECT 1 FROM gpaquest_people WHERE user_id = ? AND version = ?", uid, CONSENT) is not None
+def yes(con, uid: int) -> bool | None:
+    """True: my yes to today's words; False: a yes to older words (asked again, still taken back in Settings); None: none."""
+    r = one(con, "SELECT version FROM gpaquest_people WHERE user_id = ?", uid)
+    return None if not r else r[0] == CONSENT
 
 
 def agree(con, v: Viewer, consent: object) -> None:
