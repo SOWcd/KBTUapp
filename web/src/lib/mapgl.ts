@@ -92,6 +92,8 @@ export const INK = ['#1c1c1e', '#e5e5ea'];
 export const NUM = [8, 12], NUM_W = [368, 872], NUM_INK = ['#565d72', '#b4bacb'];
 /** the plan's widths at which more numbers come in, from the smallest phone's plans to the closest zooms */
 export const STEPS = [320, 368, 412, 430, 448, 472, 494, 540, 600, 680, 780, 900, 1050, 1250, 1500, 1950, 3000, 3800, 5000];
+/** the plan's width at our map's closest zoom on a 375 px phone (mapCamera MAX = 8) */
+export const CLOSEST = 3000;
 export const NUM_TIER = 10; // a number's tier: NUM_TIER + its step (a layer a step: CampusMap's mapLayers.ts)
 /** the step from which a number of fit size s (units of a 1000-wide plan) is no bigger than its room takes */
 export function stepOf(s: number): number {
@@ -178,7 +180,9 @@ export function labelsOf(floor: number, dark: boolean, word: (key: string) => st
     if (room && !mine && shut.some((z) => inBox(z.box, r[0], r[1]))) return [];
     const step = room && !mine ? stepOf(s) : 0;
     if (step < 0) return [];
-    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? NUM_TIER + step : small ? Math.max(1, r[7]) : r[7],
+    // our number that fits its room only past the closest zoom: a word as small as its room takes, never lost for good
+    const word = room && !drawn.paper && STEPS[step] >= CLOSEST;
+    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? (word ? 0 : NUM_TIER + step) : small ? Math.max(1, r[7]) : r[7],
       color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || drawn.paper?.[d] || '',
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1 }];
   })];
