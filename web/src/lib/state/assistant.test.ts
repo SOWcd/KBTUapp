@@ -1,5 +1,8 @@
-import { expect, it, vi } from 'vitest';
-import { conversation, endConversation, heard, holdConversation, inSight, keepConversation, supportOffered, rememberConversation } from './assistant.svelte';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { AGAIN, conversation, endConversation, heard, holdConversation, inSight, keepConversation, supportOffered, rememberConversation } from './assistant.svelte';
+
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+afterEach(() => { vi.setSystemTime(Date.now() + AGAIN + 1); }); // each test's last conversation, closed, is past coming back to
 
 it('remembers the offer after six turns and reopening, but not in a different conversation', () => {
   const ctx = { kind: 'club', id: 900, title: 'Made-up club' } as const;
@@ -17,18 +20,23 @@ it('remembers the offer after six turns and reopening, but not in a different co
   endConversation(next);
 });
 
-it('ends when I close it: the next one is clean, the leaving sheet keeps its words, the answer on its way stops', () => {
+it('closed by my hand it goes on if I open it again soon, answer on its way and all; later the next one is clean', () => {
   const chat = conversation(), stop = vi.fn(), left = holdConversation(chat);
   chat.turns.push({ role: 'user', text: 'Where is the library?' });
   chat.draft = 'and the';
   chat.stop = stop;
   endConversation(chat);
-  expect([chat.turns.length, chat.draft, stop.mock.calls.length]).toEqual([1, 'and the', 0]); // nothing vanishes in sight
-  const next = conversation(); // opened again before the first has left
-  expect([next.turns.length, next.draft, next.ctx]).toEqual([0, '', null]);
   left();
+  vi.setSystemTime(Date.now() + AGAIN - 1);
+  const back = conversation(); // "and when is it open?" still has the question before it
+  expect(back).toBe(chat);
+  expect([back.turns.length, back.draft, stop.mock.calls.length]).toEqual([1, 'and the', 0]);
+  rememberConversation(back);
+  endConversation(back);
+  vi.setSystemTime(Date.now() + AGAIN + 1);
+  const next = conversation();
+  expect([next.turns.length, next.draft, next.ctx]).toEqual([0, '', null]); // its unsent words don't come along either
   expect(stop).toHaveBeenCalledExactlyOnceWith(true);
-  expect(conversation().turns).toHaveLength(0);
 });
 
 it('is still there after a button of its answer led away, its draft and its answer on the way too', () => {
@@ -98,9 +106,8 @@ it('a sheet that leaves does not let go of what the next one, already open, show
   first();
   expect(inSight(chat)).toBe(true);
   endConversation(chat);
-  expect([inSight(chat), stop.mock.calls.length]).toEqual([false, 0]); // closed by hand: silent, its words stand till it is gone
   second();
-  expect(stop).toHaveBeenCalledExactlyOnceWith(true);
+  expect([inSight(chat), stop.mock.calls.length]).toEqual([false, 0]); // closed by hand: silent, it may be opened again
 });
 
 it.each(['kb:signedOut', 'kb:web-session-ended', 'kb:banned', 'kb:revoked'])('nothing of it outlives the account (%s)', async (end) => {

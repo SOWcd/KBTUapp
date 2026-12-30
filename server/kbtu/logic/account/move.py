@@ -32,7 +32,7 @@ def fold_into(con, uid: int, frm: int, back: bool = False) -> None:
     """back: a move undone (signin.ms_move): everything the old Telegram's row got meanwhile, its owner's; whoever held the
     account could write rows about it, so none may refuse the undo: what can't come stays on the row."""
     from . import deletion
-    fold = sorted({x for x in deletion._DEL_GONE if x[0] not in _CACHES} | {*_FOLD}) if back else _FOLD
+    fold = sorted({x for x in deletion._DEL_GONE if x[0] not in (*_CACHES, "gpaquest_people")} | {*_FOLD}) if back else _FOLD  # a game number is never handed on
     for t, c in fold:
         try:
             con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (uid, frm))

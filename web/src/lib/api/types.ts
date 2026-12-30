@@ -447,6 +447,8 @@ export interface Me {
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
   recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
   gpaquest?: true;              // GPA Quest's entries are mine (server ENABLE_GPAQUEST + GPAQUEST_TESTERS): absent, none
+  gqSignin?: true;              // its sign-in is on for me (server ENABLE_GPAQUEST_SIGNIN, logic/gpaquest.py): the frame may get a pass
+  gqConsent?: boolean;          // my yes to that sign-in is kept: true to today's words, false to older ones (asked again); Settings takes it back, whatever is switched on
   outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
@@ -1150,7 +1152,7 @@ export type ResearchAnswers = Record<string, string | string[]>;
 export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
 export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
 /** a public Google or Microsoft form read by the server; skipped: questions the builder can't hold, by label */
-export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'scale' | 'limit' }[] }
+export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'file' | 'scale' | 'options' | 'limit' }[] }
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {

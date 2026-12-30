@@ -194,6 +194,7 @@ _DEL_GONE = {
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
     ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
     ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
+    ("gpaquest_people", "user_id"),  # my yes to signing in to GPA Quest and its number (gpaquest.py)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
 

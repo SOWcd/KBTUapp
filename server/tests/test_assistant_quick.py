@@ -139,7 +139,7 @@ def test_a_person_never_reaches_the_model(ali, monkeypatch):
 def test_a_question_with_its_own_room_is_not_about_the_last_one(ali):
     _, _, con, v = ali
     past = [{"role": "user", "text": "where is 180"}]
-    for q, about in (("where is 999", []), ("is 305 free", ["305"]), ("and who sits there", []), ("how far", ["180"])):
+    for q, about in (("where is 999", []), ("is 305 free", ["305"]), ("and who sits there", ["180"]), ("how far", ["180"])):
         seen = []
         assistant.prompt(con, v, {"q": q, "history": past}, "en", step=lambda name, x="": seen.append((name, x)))
         assert [x for name, x in seen if name == "places" and x] == about, q
@@ -294,7 +294,7 @@ def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
     ask = lambda q, **kw: c.post("/api/assistant", headers=tma(1), json={"q": q, "history": past, **kw}).json()  # noqa: E731
     got = ask(q)
     assert got["text"] == "Noted, no hard feelings." and got["actions"] == []
-    assert [m["content"] for m in asked[-1][0][2:]] == ["shit", "Rough day?", q]
+    assert [m["content"] for m in asked[-1][0][2:]] == ["shit", '{"text": "Rough day?"}', q]
     assert assistant.docs_query({"q": q, "history": past}) == q
     r = c.post("/api/assistant/stream", headers=tma(1), json={"q": q, "history": past})
     assert asked[-1][1] is None and "room 262" not in r.text  # nothing goes out early to be taken back (a random token may hold "262")

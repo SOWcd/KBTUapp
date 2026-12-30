@@ -1,56 +1,162 @@
 <script lang="ts">
   // GPA Quest, an outside study game, whole over the app in a frame (its entries on Today, for testers: me.gpaquest).
   // A pane like any other: the capsule names it, Back (Telegram's, else ours) closes it and lands where it was opened.
-  // The page gets two numbers in its address and nothing else of ours, no referrer, no messages either way: how many px of
-  // its top our capsule covers and of its foot the home line (it reads up to 140 and 80). The sandbox leaves it its own
-  // storage and its sign-in window, never the app's own window (no top navigation), `allow` only what its maker asked for.
+  // The page gets two numbers in its address, no referrer: how many px of its top our capsule covers and of its foot the
+  // home line (it reads up to 140 and 80). The sandbox leaves it its own storage and its sign-in window, never the app's
+  // own window (no top navigation), `allow` only what its maker asked for.
+  // Its sign-in (me.gqSignin, server logic/gpaquest.py): our sheet asks once, before the game loads (nothing of it behind,
+  // no guest account flashing); then to each {type:'gpaquest-ready'} from that frame's window at that exact origin the
+  // answer is {type:'kbtu-pass', pass}, a new pass for me after my yes, else null, posted to that origin alone. The pass
+  // is never kept. "Play without signing in" holds while the pane is open. Off: no listener, no sheet, nothing sent.
   // The game has the whole screen, edge to edge, and keeps its own words clear of both; Telegram's row and the status bar
   // take its header's colour (owner, Dec 30).
+  // One scene from the tap to the game: the badge tapped on Today is the badge here (data-rise, ui/rise.ts), on the game's
+  // own colour from the first frame; the answer sends the words away and the badge to the middle, its dots hop while the
+  // game loads under it, then the scene fades off the game. Back: the scene again, into the badge on Today.
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
-  import { onMount } from 'svelte';
+  import { flushSync, onMount } from 'svelte';
+  import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { paintFor, theme } from '../../lib/state/theme.svelte';
-  import { holdSwipes, paint } from '../../lib/tg';
+  import { holdSwipes, openLink, paint } from '../../lib/tg';
+  import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
+  import { calm } from '../../ui/fold';
+  import { motion } from '../../ui/motion';
   import Pane from '../../ui/Pane.svelte';
-  import Skeleton from '../../ui/Skeleton.svelte';
 
   const GPAQUEST_URL = 'https://gpaquest.web.app/';
+  const ORIGIN = 'https://gpaquest.web.app';
+  const LINKS = [['gq.siPrivacy', `${GPAQUEST_URL}privacy/`], ['gq.siRules', `${GPAQUEST_URL}pravila/`]] as const;
   let { overlay }: { overlay: Overlay } = $props();
-  let el: HTMLDivElement, src = $state('');
+  let el: HTMLDivElement, mark: HTMLDivElement, frame = $state<HTMLIFrameElement>(), src = $state('');
+  const signin = !!session.me?.gqSignin; // as the pane opened
+  let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.me?.gqConsent === true ? 'yes' : 'ask');
+  let agreed: Promise<unknown> = Promise.resolve();
+  let held: Window | null = null; // the frame that already has a pass
+  let asking: Promise<string | null> | null = null; // readies close together share one pass request
+
   onMount(() => { // this phone's own insets, as .gq's padding resolves them; once: a new address would start the game over
     const c = getComputedStyle(el), px = (v: string, max: number) => Math.min(max, Math.ceil(parseFloat(v) || 0));
     src = `${GPAQUEST_URL}?top=${px(c.paddingTop, 140)}&bottom=${px(c.paddingBottom, 80)}`;
   });
+  onMount(() => { // before the frame exists, gone with the pane
+    if (!signin) return;
+    const onMessage = (e: MessageEvent) => {
+      const win = frame?.contentWindow;
+      if (e.origin !== ORIGIN || !win || e.source !== win || (e.data as { type?: unknown } | null)?.type !== 'gpaquest-ready') return;
+      void give(win);
+    };
+    addEventListener('message', onMessage);
+    return () => removeEventListener('message', onMessage);
+  });
+  async function give(win: Window) {
+    let pass: string | null = null;
+    if (answer === 'yes') {
+      try { pass = await (asking ??= agreed.then(() => api.gqPass()).then((r) => r.pass).finally(() => { asking = null; })); } catch (e) {
+        if (e instanceof ApiErr && e.code === 'rate_limited' && held === win) return; // too many asks: the pass already given stands, never a guest after it
+        pass = null; // any other failure: a guest
+      }
+    }
+    // the same frame, the pane open (a navigation inside the frame keeps its window: postMessage's origin is the guard)
+    if (frame?.contentWindow === win) { if (pass) held = win; win.postMessage({ type: 'kbtu-pass', pass }, ORIGIN); }
+  }
+  /** the answer: the words leave and the badge glides to the middle, in one movement */
+  function go(to: 'yes' | 'no') {
+    const top = () => mark.getBoundingClientRect().top, was = top();
+    flushSync(() => { answer = to; });
+    if (!calm()) mark.animate({ transform: [`translateY(${was - top()}px)`, 'none'] }, { duration: motion().slow, easing: motion().easeSpring });
+  }
+  function leave(node: HTMLElement) { // out of the layout where it stands: the badge has the middle at once, and they are gone before it comes
+    Object.assign(node.style, { position: 'absolute', inset: 'auto 0 var(--safe-bottom)' });
+    return { duration: calm() ? 0 : motion().base, css: (t: number, u: number) => `opacity: ${1 - u * 2.5}; transform: translateY(${u * 12}px)` };
+  }
+  function signIn() {
+    go('yes');
+    if (session.me) session.me.gqConsent = true;
+    agreed = api.gqAgree().catch(() => { if (session.me) delete session.me.gqConsent; });
+  }
+
   let phase = $state<'loading' | 'ready' | 'failed'>(globalThis.navigator?.onLine === false ? 'failed' : 'loading');
   // a frame from another site tells no failure (its error page loads too): no network, or no load in 20 s, is "could not open"
   $effect(() => {
-    if (phase !== 'loading') return;
+    if (phase !== 'loading' || answer === 'ask') return;
     const id = setTimeout(() => { if (phase === 'loading') phase = 'failed'; }, 20_000);
     return () => clearTimeout(id);
   });
   function retry() { phase = globalThis.navigator?.onLine === false ? 'failed' : 'loading'; } // the frame comes back new
-  $effect(() => { if (phase === 'ready') { const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim(); paint(of('--gpaquest-head'), of('--gpaquest-foot')); return () => paintFor(theme.current); } });
+  // the capsule and our pills: dark, on its colour; the phone's own bars take it with the tap and give it back as Back starts
+  $effect(() => { overlay.theme = 'dark'; overlay.tint = 'var(--gpaquest-head)'; });
+  $effect(() => {
+    if (overlay.closing) { paintFor(theme.current); return; }
+    const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim();
+    paint(of('--gpaquest-head'), of(phase === 'ready' ? '--gpaquest-foot' : '--gpaquest-head'));
+  });
+  onMount(() => () => paintFor(theme.current)); // taken away without a Back
   onMount(holdSwipes); // every drag is the game's while it is open
 </script>
 
-<Pane {overlay} title={t('gq.name')} icon={Gamepad2}>
-  <div class="gq" class:on={phase === 'ready'} bind:this={el}>
-    {#if src && phase !== 'failed'}
-      <iframe {src} title={t('gq.name')} allow="clipboard-write; web-share; autoplay; fullscreen" referrerpolicy="no-referrer"
+<Pane {overlay} title={t('gq.name')} icon={Gamepad2} grows>
+  <div class="gq theme-dark" bind:this={el}>
+    {#if answer !== 'ask' && src && phase !== 'failed'}
+      <iframe {src} title={t('gq.name')} allow="clipboard-write; web-share; autoplay; fullscreen" referrerpolicy="no-referrer" bind:this={frame}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         class:on={phase === 'ready'} onload={() => { if (phase === 'loading') phase = 'ready'; }}></iframe>
     {/if}
-    {#if phase === 'loading'}<div class="wait"><Skeleton kind="lines" n={6} /></div>
-    {:else if phase === 'failed'}<EmptyState title={t('gq.failed')} onretry={retry} />{/if}
+    <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={phase === 'ready' && !overlay.closing}>
+      <div class="room"><div class="mark" data-rise aria-hidden="true" bind:this={mark}><i class="bar"></i><i class="stem"></i><i class="dot"></i><i class="dot two"></i></div></div>
+      {#if answer === 'ask'}
+        <section class="ask stagger" aria-labelledby="gq-ask" out:leave>
+          <!-- the two names never break over a line -->
+          <h2 id="gq-ask">{t('gq.siTitle').replace(/(GPA|KBTU) /g, '$1\u00a0')}</h2>
+          <p>{t('gq.siText')}</p>
+          <p class="links">{#each LINKS as [key, url]}<a href={url} onclick={(e) => { e.preventDefault(); openLink(url); }}>{t(key)}</a>{/each}</p>
+          <div class="acts">
+            <Button kind="primary" size="l" full onclick={signIn}>{t('gq.siOk')}</Button>
+            <Button kind="secondary" size="l" full onclick={() => go('no')}>{t('gq.siGuest')}</Button>
+          </div>
+        </section>
+      {:else if phase === 'failed'}<div class="failed"><EmptyState title={t('gq.failed')} onretry={retry} /></div>{/if}
+    </div>
   </div>
 </Pane>
 
 <style>
-  .gq { position: absolute; inset: 0; padding: calc(var(--head-bottom) + 6px) 0 var(--safe-bottom); display: flex; flex-direction: column; justify-content: center; }
-  :global(.pane:has(.gq.on)) { --status-ground: var(--gpaquest-head); } /* the Home Screen app's strip (lib/statusColor.ts) */
-  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity var(--t-base) var(--ease); }
-  iframe.on { opacity: 1; }
-  .wait { position: absolute; inset: var(--page-top) 0 0; padding: 0 var(--gutter); }
+  .gq { position: absolute; inset: 0; padding: calc(var(--head-bottom) + 6px) 0 var(--safe-bottom); }
+  :global(.pane:has(.gq)) { --status-ground: var(--gpaquest-head); background: var(--gpaquest-head); } /* the Home Screen app's strip (lib/statusColor.ts) */
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; }
+  iframe.on { opacity: 1; } /* whole at once: the scene over it is what fades */
+  /* quiet fills lie on the scene's own ground */
+  .scene { --mark: clamp(64px, 16vh, 132px); --surface-solid: var(--gpaquest-head); position: absolute; inset: 0; padding: inherit; display: flex; flex-direction: column; overflow: hidden auto;
+    background: var(--gpaquest-head); transition: opacity var(--t-base) var(--ease); }
+  .scene.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
+  .room { flex: 1 0 auto; display: grid; place-items: center; padding: var(--s-2); }
+  .off .room { transform: scale(1.12); transition: transform var(--t-slow) var(--ease-spring); } /* back at once: Pane measures the badge as Back starts */
+  /* the game's badge in its own parts, so its dots can move */
+  .mark { position: relative; width: var(--mark); aspect-ratio: 1; border-radius: 26%; background: var(--gpaquest-tile); box-shadow: var(--elev-4); }
+  .mark i { position: absolute; background: var(--gpaquest-gold); }
+  .mark .bar { left: 25.8%; top: 26.6%; width: 48.4%; height: 9%; }
+  .mark .stem { left: 45.3%; top: 26.6%; width: 9.4%; height: 46.9%; }
+  .mark .dot { left: 28.5%; top: 49.6%; width: 14.1%; height: 14.1%; border-radius: 50%; background: var(--gpaquest-dot); }
+  .mark .two { left: 57.4%; }
+  .busy .dot { animation: hop 1s var(--t-base) infinite; }
+  .busy .two { animation-delay: calc(var(--t-base) + 0.5s); }
+  :global(html.lowfx) .dot { animation: none; }
+  @keyframes hop {
+    0%, 50%, 100% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+    25% { transform: translateY(-85%); animation-timing-function: cubic-bezier(.6, 0, .8, .3); }
+  }
+  .ask { flex: none; padding: 0 var(--s-6) var(--s-6); display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
+  h2 { font: var(--type-title); letter-spacing: var(--track-title); text-wrap: balance; }
+  .ask p { max-width: 340px; font: var(--type-body); letter-spacing: var(--track-body); color: var(--text-2); text-wrap: pretty; }
+  .ask .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-5); }
+  .links a { padding: var(--s-4) 0; font: var(--type-label); color: var(--text); text-decoration: none; }
+  .acts { width: min(100%, 280px); display: flex; flex-direction: column; gap: var(--s-2); }
+  .failed { position: absolute; inset: calc(50% + (var(--head-bottom) + var(--mark)) / 2) 0 auto; }
+  @media (max-height: 640px) {
+    h2 { font: var(--type-section); letter-spacing: var(--track-section); }
+    .ask { gap: var(--s-2); padding-bottom: var(--s-4); }
+  }
 </style>

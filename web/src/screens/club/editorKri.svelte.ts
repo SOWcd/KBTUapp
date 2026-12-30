@@ -6,6 +6,7 @@ import { api, ApiErr } from '../../lib/api';
 import { say } from '../../lib/state/ui.svelte';
 import { data } from '../../lib/state/data.svelte';
 import { session } from '../../lib/state/session.svelte';
+import { SANTA_ON } from '../../lib/santa';
 import { sw } from '../../lib/i18n/staff';
 import { haptic } from '../../lib/tg';
 import { marked, missing, nextQuestion, updateDraft, type ChatFill, type Differs, type Marked } from '../../lib/eventFill';
@@ -76,7 +77,7 @@ export class Kri {
       seats: (v) => { f.cap = v ? 'limited' : v === 0 ? 'unlimited' : ''; f.seats = num(v); },
       registration: (v) => { f.late = v === 'end'; ed.deadlineOn(v === 'date'); }, regDate: (v) => { if (v) f.regDate = v; }, regTime: (v) => { if (v) f.regTime = v; },
       teams: (v) => { f.teams = !!v; }, teamMin: (v) => { f.teamMin = String(v ?? 2); }, teamMax: (v) => { f.teamMax = String(v ?? 5); }, teamCap: (v) => { f.teamCap = num(v); },
-      needsPhone: (v) => { f.needsPhone = !!v; }, santa: (v) => { f.santa = !!v; },
+      needsPhone: (v) => { f.needsPhone = !!v; }, santa: (v) => { f.santa = SANTA_ON && !!v; },
       volunteers: (v) => { f.vol = !ed.plain && !!v; f.volN = String(v ?? 5); }, volSenior: (v) => { f.volSenior = !ed.plain && !!v; },
       form: (v) => { f.form = (v ?? []).map((q) => ({ label: q.label, kind: q.kind, opts: (q.options ?? []).join(', '), required: q.required })); },
       visibility: (v) => { f.teamOnly = !ed.plain && v === 'members'; f.leaders = !ed.plain && ed.oversee && v === 'leaders'; },

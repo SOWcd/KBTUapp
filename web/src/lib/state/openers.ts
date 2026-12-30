@@ -8,6 +8,7 @@ import { t, type Key } from '../i18n/index.svelte';
 import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
+import { SANTA_ON } from '../santa';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
@@ -57,6 +58,7 @@ export const chunks = {
   // the event, person and club sheets are chunks warmed during startup so subsequent taps open in the same frame
   event: () => import('../../screens/sheets/EventSheet.svelte'),
   person: () => import('../../screens/sheets/PersonSheet.svelte'),
+  gpaQuest: () => import('../../screens/afisha/GpaQuest.svelte'),
   club: () => import('../../screens/sheets/ClubSheet.svelte'),
   myQr: () => import('../../screens/profile/MyQr.svelte'),
   ticket: () => import('../../screens/sheets/TicketView.svelte'), // the ticket brings the QR encoder: its own chunk, fetched once the app is idle
@@ -312,7 +314,11 @@ export const openers = {
   /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
   anthem: () => lazy(chunks.anthem, {}),
   /** GPA Quest, an outside study game, full screen over the app (its entries on Today, for testers: `me.gpaquest`) */
-  gpaQuest: () => lazy(() => import('../../screens/afisha/GpaQuest.svelte'), {}),
+  gpaQuest: (e: MouseEvent) => { // out of the game's badge on what was tapped (a circle, a row; a Today card's button lies beside it)
+    const b = e.currentTarget as Element;
+    riseFrom(b.querySelector('img') ?? b.parentElement?.querySelector('.av img'));
+    return lazy(chunks.gpaQuest, {});
+  },
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -429,10 +435,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio');
   };
   // sn_<club>: the bot's Secret Santa announcement: that club's Studio and over it the game's welcome; no longer one
-  // who may start it (a stale link): the Studio alone, or the club's page (as st_)
+  // who may start it (a stale link) or out of season (lib/santa.ts): the Studio alone, or the club's page (as st_)
   const santaHi = (org: number) => {
     const mm = session.me?.memberships.find((x) => x.org.id === org);
-    if (!may(mm, 'events')) { studio(org); return; }
+    if (!SANTA_ON || !may(mm, 'events')) { studio(org); return; }
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.santaHi(org));
   };
   const table: Record<string, Link> = {

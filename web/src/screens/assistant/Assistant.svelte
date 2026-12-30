@@ -79,8 +79,8 @@
   let { overlay, ctx, opener }: { overlay: Overlay; ctx?: AskCtx; opener?: HTMLElement | null } = $props();
   const chat = untrack(() => conversation(ctx));
   $effect(() => holdConversation(chat));
-  // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
-  // Closed by an answer's button (a tab, a sheet under this one) it waits for me to come back.
+  // Closed by my own hand it waits a few minutes (AGAIN), then the next opening is a clean one. Closed by an answer's
+  // button (a tab, a sheet under this one) it waits for me to come back.
   $effect(() => {
     if (overlay.closing) (overlay.byUser ? endConversation : keepConversation)(chat);
     else if (!overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);

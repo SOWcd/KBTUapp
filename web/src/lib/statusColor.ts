@@ -5,6 +5,7 @@ const layers = new Map<HTMLElement, Layer>();
 let ground = '';
 let frame = 0;
 let strip = '';
+let sampled = '';
 
 export function replaceThemeColor(color: string): void {
   // iOS ignores edits to content after launch. Both media variants must get a fresh tag.
@@ -22,10 +23,21 @@ export function statusGround(color: string): void {
   else paint(ground);
 }
 
-function paint(color: string) {
-  if (color === strip) return;
-  strip = color;
-  replaceThemeColor(color);
+function paint(color: string, settled = true) {
+  if (color !== strip) replaceThemeColor(strip = color);
+  if (settled && color !== sampled) sample();
+}
+
+/** iOS 26 ignores theme-color: it reads the strip's colour off a fixed box at the top edge, and looks again only when
+ *  one comes or goes (WebKit wants it opaque, full width and over 10 px tall). Lend it one for two frames. */
+function sample() {
+  if (!sampled) document.addEventListener('visibilitychange', () => { if (!document.hidden) sample(); });
+  sampled = strip;
+  const box = document.createElement('div');
+  box.dataset.statusSample = strip;
+  box.style.cssText = `position:fixed;top:0;left:0;right:0;height:16px;z-index:2147483647;background:${strip}`;
+  document.body.append(box);
+  requestAnimationFrame(() => requestAnimationFrame(() => box.remove()));
 }
 
 /** The shell's full-page scrims sit at its edge, either alone or in an overlay wrapper.
@@ -107,6 +119,6 @@ function draw() {
     const alpha = (channels[3] ?? 1) * Number(style.opacity) * Number(outer?.opacity ?? 1);
     color = color.map((under, i) => under + (channels[i] - under) * alpha);
   }
-  paint(hex(color));
+  paint(hex(color), !animating);
   if (animating) refreshStatusColor();
 }

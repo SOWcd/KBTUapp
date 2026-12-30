@@ -55,7 +55,7 @@ def replay_deletions(con) -> tuple[int, int]:
         files = []
         gone = {h for h, changes in records.items() if any(scope == "dmp" for _, scope, _ in changes)}
         erased = lambda *names: any(_deletion_hash(salt, x) in gone for x in names)  # noqa: E731
-        from .. import apple, evreports
+        from .. import apple, evreports, gpaquest
         for u in rows(con, "SELECT id, created_at, delete_at FROM users"):  # deletions asked for or called off since the copy
             if waits := sorted(records.get(_deletion_hash(salt, wait_id(u["id"], u["created_at"])), []), key=lambda r: r[0]):
                 asked, scope, _ = waits[-1]
@@ -110,6 +110,7 @@ def replay_deletions(con) -> tuple[int, int]:
         if shut:
             log.warning("restored copy: accounts nobody can open until their owner confirms KBTU again or the support moves them: %s", sorted(shut))
         bday.replay(con, erased)  # a birthday, its yeses and a chat's greetings taken back since
+        gpaquest.replay(con, erased)  # a yes to the game's sign-in taken back since: its number too
         # an erased person's DMP grant, also in a copy from before their first open (no account in it to match)
         for d in rows(con, "SELECT * FROM dmp_list"):
             if erased(*dmp_ids(d)):

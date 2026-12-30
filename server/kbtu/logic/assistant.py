@@ -35,7 +35,8 @@ from .assistant_care import _KK, care, distress, reply_language
 from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_BYTES, VOICE_YES,  # noqa: F401
                                  dislike_choice, dislike_withdraw, google_agree, google_withdraw, google_yes,
                                  google_yes_now, voice_agree, voice_withdraw, voice_yes)
-from .assistant_quick import aside, filler, hard, quick, redact  # noqa: F401
+from ..texts import kri
+from .assistant_quick import aside, filler, fold, hard, quick, redact  # noqa: F401
 from .assistant_quota import A_DAY, _spend  # noqa: F401
 from .assistant_votes import _sign, _topic, _week_stamp, seen, sweep, vote  # noqa: F401
 
@@ -206,7 +207,10 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs = [{"role": "system", "content": SYSTEM.format(lang=LANGS.get(lang, "Russian"), not_care=_NOT_CARE, hate=_HATE)
              + (f"\n{CLUBS_RULE}" if f"\n{CLUBS_HEAD}: " in facts else "") + f"\nsupportOffered: {body.get('supportOffered') is True}."},
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
-    msgs += [{"role": m["role"], "content": m["text"][:Q_MAX * 2]} for m in past]
+    # its own earlier answers in the answer's JSON: shown as plain words, the strong models went on in plain words, every such
+    # answer was thrown away as unusable, and the weakest link of the chain spoke from the second message on
+    msgs += [{"role": m["role"], "content": m["text"][:Q_MAX * 2] if m["role"] == "user" else
+              json.dumps({"text": m["text"][:Q_MAX * 2]}, ensure_ascii=False)} for m in past]
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
@@ -269,11 +273,12 @@ def _asides(past: list) -> list:
 
 
 def docs_query(body: dict) -> str:
-    """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it; one that
-    asks nothing (aside) alone."""
+    """What to search for: the question; a short one ("and when?") or one that points back ("and what time does it start?")
+    names nothing of its own: with the student's turn before it; one that asks nothing (aside) alone."""
     q = _one_line(redact(str(body.get("q") or "")))
     past = [m["text"] for m in _past(body) if m["role"] == "user"]
-    return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 and not aside(q) else q
+    back = len(q.split()) < 4 or re.search(rf"^(?:{kri.FOLLOW_FIRST})(?= |$)|(?:^| )(?:{kri.FOLLOW})(?= |$)", fold(q))
+    return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and back and not aside(q) else q
 
 
 def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None,

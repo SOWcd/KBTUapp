@@ -1098,6 +1098,11 @@ CREATE TABLE game_rooms (
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE grant_link_uses (
       id      INTEGER PRIMARY KEY,
       token   TEXT NOT NULL REFERENCES grant_links(token) ON DELETE CASCADE,
@@ -3066,6 +3071,12 @@ CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
     END;
 CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
       UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
+    END;
+CREATE TRIGGER gpaquest_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;
+CREATE TRIGGER gpaquest_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
     END;
 CREATE TRIGGER kri_consents_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM kri_consents WHERE user_id = OLD.user_id;

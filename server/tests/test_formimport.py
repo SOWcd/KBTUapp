@@ -46,14 +46,14 @@ def test_google_types_scales_and_the_cap():
              [3, "Gadgets", None, 4, [[13, opt("Phone", "Phone", "Laptop") + [["", None, None, None, 1]], 0]]],
              [4, "Rested?", None, 5, [[14, [["1"], ["2"], ["3"], ["4"], ["5"]], 1, ["Not", "Very"]]]],
              [5, "0 to 10", None, 5, [[15, [[str(n)] for n in range(11)], 0]]],
-             [6, "Birthday", None, 9, [[16, None, 0]]],
+             [6, "Birthday", None, 9, [[16, None, 0]]], [10, "CV", None, 13, [[18, None, 1]]],
              [7, "Intro", None, 6, None], [8, "Photo", None, 11, None],
              [9, "x" * 400 + "\u202e", None, 0, [[17, None, 0]]]]
     d = formimport.google(_page(items))
     assert [q["type"] for q in d["questions"]] == ["long", "choice", "multi", "scale", "long"]
     assert d["questions"][2] == {"type": "multi", "label": "Gadgets", "required": False, "options": ["Phone", "Laptop"], "other": True}
     assert d["questions"][4]["label"] == "x" * 300
-    assert d["skipped"] == [{"label": "0 to 10", "why": "scale"}, {"label": "Birthday", "why": "type"}]
+    assert d["skipped"] == [{"label": "0 to 10", "why": "scale"}, {"label": "Birthday", "why": "type"}, {"label": "CV", "why": "file"}]
     many = formimport.google(_page([[n, f"Q{n}", None, 0, [[n, None, 0]]] for n in range(25)]))
     assert len(many["questions"]) == 20 and [s["why"] for s in many["skipped"]] == ["limit"] * 5
 
@@ -149,6 +149,8 @@ def test_fetch_refuses_other_hosts_and_hops(dns):
         calls.append(req.headers["host"])
         if req.headers["host"] == "forms.gle":
             return httpx.Response(302, headers={"location": "https://evil.example/forms/d/e/x/viewform"})
+        if req.headers["host"] == "accounts.google.com":
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html>Sign in</html>")
         return httpx.Response(302, headers={"location": "https://accounts.google.com/login"})
     for url in ("http://docs.google.com/forms/d/e/" + G_ID + "/viewform", "https://docs.google.com/document/d/" + G_ID,
                 "https://evil.example/forms", "https://docs.google.com.evil.example/forms/d/x", "https://evil.forms.gle/x",
@@ -158,8 +160,10 @@ def test_fetch_refuses_other_hosts_and_hops(dns):
         assert _code(lambda: _run(handler, url)) == "bad_input", url
     assert calls == []
     assert _code(lambda: _run(handler, "https://forms.gle/x")) == "not_found"  # the hop to evil.example is never made
-    assert _code(lambda: _run(handler, f"https://docs.google.com/forms/d/e/{G_ID}/viewform")) == "not_found"  # private form
-    assert calls == ["forms.gle", "docs.google.com"]
+    with pytest.raises(ApiError) as e:  # a form for signed-in people: the sign-in page is the one hop out allowed
+        _run(handler, f"https://docs.google.com/forms/d/e/{G_ID}/viewform")
+    assert (e.value.code, str(e.value.message)) == ("not_found", "signin")
+    assert calls == ["forms.gle", "docs.google.com", "accounts.google.com"]
 
 
 def test_fetch_refuses_private_addresses(monkeypatch):

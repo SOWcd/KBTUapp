@@ -16,6 +16,7 @@ from .logic.core import ApiError
 from .logic.forms import OTHER
 
 GOOGLE = ("docs.google.com", "forms.gle")  # forms.gle redirects only to docs.google.com: any other hop is refused
+SIGN_IN = ("accounts.google.com",)  # a form for signed-in people redirects there: that hop alone is made, to say so
 MICROSOFT = ("forms.office.com", "forms.microsoft.com", "forms.cloud.microsoft")
 DEADLINE = 8      # seconds for the whole import, redirects included
 BYTES = 2 << 20   # a form page or its JSON
@@ -26,6 +27,7 @@ _BAD = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u
 # Google's item type numbers in FB_PUBLIC_LOAD_DATA_; 6 text, 8 section, 11 image, 12 video are not questions
 _G_TYPES = {0: "long", 1: "long", 2: "choice", 3: "choice", 4: "multi", 5: "scale", 18: "scale"}
 _G_SKIP = {6, 8, 11, 12}
+_G_FILE = 13  # a file upload
 
 
 def _clean(s: object, cap: int) -> str:
@@ -39,7 +41,7 @@ def _text(s: object, cap: int) -> str:
 
 
 def _question(kind: str, label: str, required: bool, options: list[str] = (), other: bool = False, points: int = 5) -> dict | str:
-    """The builder's question, or why not: 'type' (no builder kind), 'scale' (not 1 to 5), 'options' (not 2 to 30
+    """The builder's question, or why not: 'type' (no builder kind; 'file' for an upload), 'scale' (not 1 to 5), 'options' (not 2 to 30
     different ones: forms.check_spec's rule)."""
     if kind == "scale" and points != 5:
         return "scale"
@@ -82,7 +84,7 @@ def google(page: str) -> dict:
         kind = _G_TYPES.get(it[3])
         entry = it[4][0] if len(it) > 4 and isinstance(it[4], list) and it[4] and isinstance(it[4][0], list) else []
         if not kind or not entry:
-            found.append((label, "type"))
+            found.append((label, "file" if it[3] == _G_FILE else "type"))
             continue
         opts = [o for o in (entry[1] if len(entry) > 1 and isinstance(entry[1], list) else []) if isinstance(o, list) and o]
         other = any(len(o) > 4 and o[4] for o in opts)
@@ -140,7 +142,7 @@ def ms_api(form_id: str) -> str | None:
 
 async def fetch(http: httpx.AsyncClient, link: object) -> dict:
     """The draft for a pasted link. bad_input url: not a Google or Microsoft form link; not_found form: unreachable,
-    private, closed or not a form."""
+    private, closed or not a form; not_found signin: a Google form for signed-in people only."""
     try:
         url = httpx.URL(link.strip()) if isinstance(link, str) and len(link) <= 2000 else None
     except (ValueError, httpx.InvalidURL):
@@ -156,10 +158,12 @@ async def fetch(http: httpx.AsyncClient, link: object) -> dict:
             if not m:
                 raise ApiError("bad_input", "url")
             url = httpx.URL(f"https://docs.google.com/forms/d/{m[1] or ''}{m[2]}/viewform")  # an /edit link opens no form
-        page = await download.fetch(http, str(url), GOOGLE, BYTES, types=("text/html",), seconds=left())
-        if page is None:
+        got = await download.fetch_at(http, str(url), GOOGLE + SIGN_IN, BYTES, types=("text/html",), seconds=left())
+        if got is None:
             raise ApiError("not_found", "form")
-        return _parsed(google, page.decode("utf-8", "replace"))
+        if download.host_allowed(httpx.URL(got[1]).host, SIGN_IN):
+            raise ApiError("not_found", "signin")
+        return _parsed(google, got[0].decode("utf-8", "replace"))
     form_id = url.params.get("id")
     if not form_id:  # a short /r/ or /e/ link: its redirect names the form; the page itself is not read
         try:

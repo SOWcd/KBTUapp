@@ -27,6 +27,7 @@
   import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { teamSize } from '../../lib/teams';
+  import { SANTA_ON } from '../../lib/santa';
   import { dropCo, dropDoc, pickCo, pickDoc } from './editorActions';
   import type { Editor } from './editorState.svelte';
 
@@ -65,9 +66,13 @@
   <!-- what a participant is asked, in one place: the phone first, a ready-made one; then the event's
        own questions (Oct 30): up to five, text or a choice; with the forum's policy section -->
   <Group footnote={sw('ed.formPhoneHint')}><Row icon={Phone} title={sw('ed.formPhone')} accessory="switch" checked={f.needsPhone} onchange={(v) => (f.needsPhone = v)} /></Group>
-  <!-- Secret Santa (server santa.py): sign-up asks a wishlist, the draw is in the event's management; fixed once drawn -->
-  {#if !f.partner}<Group footnote={t('santa.edHint')}><Row icon={Gift} title={t('santa.title')} accessory="switch" checked={f.santa} disabled={!!ed.saved?.santa?.drawn} onchange={(v) => (f.santa = v)} /></Group>{/if}
+  <!-- Secret Santa (server santa.py): sign-up asks a wishlist, the draw is in the event's management; fixed once drawn.
+       Out of season (owner, Dec 30) only an event that already has it shows it -->
+  {#if !f.partner && (SANTA_ON || ed.saved?.santa)}<Group footnote={t('santa.edHint')}><Row icon={Gift} title={t('santa.title')} accessory="switch" checked={f.santa} disabled={!!ed.saved?.santa?.drawn} onchange={(v) => (f.santa = v)} /></Group>{/if}
   {#if session.board}
+  {#if ed.formFrom?.undo}<p class="hint">{sw('ed.formTaken')}</p>
+    <span class="lone"><Button kind="gray" size="s" onclick={ed.formFrom.undo}>{sw('ed.formBack')}</Button></span>
+  {:else if ed.formWhy}<p class="hint">{ed.formWhy}</p>{/if}
   {#each ed.f.form as q, i (i)}
     <div class="qc">
       <div class="qrow"><Field label={cw('cast.qText')} bind:value={q.label} maxlength={80} placeholder={sw('ed.formQ')} />

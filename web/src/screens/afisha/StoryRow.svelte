@@ -71,7 +71,7 @@
     <b class="ellipsis">{action.label}</b>
   </button>{/if}
   {#if gq}
-    <button class="s new" onclick={() => sheets.gpaQuest()}>
+    <button class="s new" onclick={sheets.gpaQuest}>
       <span class="ring"><span class="in"><img class="gq" src={gqBadge} alt="" /></span></span>
       <b class="ellipsis">{t('gq.name')}</b>
     </button>
