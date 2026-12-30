@@ -136,7 +136,13 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await search.blur();
   const lookup = list.getByRole('button', { name: en['fr.findMore'].replace('{q}', 'Fixture'), exact: true });
   const scroll = list.locator('.body.scroll');
-  await lookup.scrollIntoViewIfNeeded();
+  // the search's answer can still change the rows above: the place counts once the list stands still for half a second
+  await expect(async () => {
+    await lookup.scrollIntoViewIfNeeded();
+    const place = () => scroll.evaluate((el) => `${el.scrollTop} ${el.scrollHeight}`), was = await place();
+    await page.waitForTimeout(500);
+    expect(await place()).toBe(was);
+  }).toPass({ timeout: 10_000 });
   const at = await scroll.evaluate((el) => el.scrollTop);
   expect(at).toBeGreaterThan(0);
   await lookup.click();
