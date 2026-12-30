@@ -95,7 +95,7 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen
             # (the note stays: an Undo must not make unread words look read)
             con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         if not ok and p["status"] != "live":  # it waited for this word: its author hears, after the undo minute (outbox.py checks it still is)
-            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW + fchannel_notices.wait(con))
+            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW + fchannel_notices.wait(con, f"fd:{pid}"))
         log_action(con, v.id, "fchan_hide" if not ok else "fchan_keep" if p["status"] == "live" else "fchan_release", f"fchan:{pid}",
                    _before(p) if not ok else "{}")
 

@@ -123,7 +123,7 @@ def test_shared_allowance_in_both_directions(world, kind):
     assert ids[1] not in {r["user_id"] for r in queued(con)}
     m = first(con)
     assert outbox._take(con, m, True)
-    other = {"id": m["id"] + 100, "user_id": m["user_id"], "kind": kind}
+    other = {"id": m["id"] + 100, "user_id": m["user_id"], "kind": kind, "ref": "fr:0"}
     assert outbox._hold(con, other, T) == T + 86400
     assert con.execute(f"SELECT {fchannel_hot._CAPPED} FROM users u WHERE u.id = ?", (T - 86400, m["user_id"])).fetchone()[0]
 
