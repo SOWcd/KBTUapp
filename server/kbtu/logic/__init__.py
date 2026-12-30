@@ -13,7 +13,7 @@ from __future__ import annotations
 from .core import (NAME, STUDENT_ID, ApiError, DOOR_AUTO, DOOR_LATE, door_at, door_shut, NO_END, PERSON, PERSON_COLS,
     PROFILE_QR, RANK, Viewer, _may, _once, _qs, _rights, academic_year, add_photo, can, card, course_day, course_of,
     decided, log_action, need_student, now, one, organizes, overseer, person_ref, rights_of, role_in, rows, short_name,
-    shown_name, share_card, share_hold, taken)  # noqa: F401
+    shown_name, share_card, share_hold, share_other, taken)  # noqa: F401
 from .seats import (_visible, add_receipt, add_seats, cal_feed, calendar_owner, cal_token,
     reset_cal_token, channel_discussion, channel_due, channel_gone, chat_claim, chat_join, chat_set, chat_start, end_of, event,
     guard_join, guard_read, guard_token, event_ics, events, ics_sig, notify, notify_staff, past_events, promote, receipt_open,

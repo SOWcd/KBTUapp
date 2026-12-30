@@ -39,8 +39,10 @@ A share card of a forum post live in the channel (`/api/share` kind `fp`, inline
 escaped, never a signature; inline offers only my own signed posts. A card already sent stays in its chat after a
 take-down, as a forward of the channel's post would. Outside the Mini App (a browser, the phone apps) the same card,
 built by `/api/share` (`handoff`), waits an hour in `meta` under a one-time secret (`core.share_hold`): the bot sends it
-only to the Telegram account that made it, in its private chat (`/start sh_<secret>`), and its "Send to a chat" button
-offers it in inline mode to that account alone; no new words.
+once, in the private chat that opens it (`/start sh_<secret>`), and its "Send to a chat" button offers it in inline mode to
+that account alone; no new words. A card anyone may pass on (`PUBLIC_CARDS`: an event, a friend invite, an award, a forum
+post) goes to whichever account opens the link first, since Telegram may be on another one than the app; a card that mints
+a right or is the person's own only to the account that made it, another is told to switch (`share_other`).
 
 Also: in a group, a TikTok, YouTube Shorts or Instagram link is answered with the video file itself, or the post's photos and videos as one album (`TIKTOK=1`, `kbtu/tiktok.py`; an Instagram story's video only with `INSTAGRAM_COOKIES`), no caption, no words of the bot's own.
 

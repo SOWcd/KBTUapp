@@ -36,9 +36,7 @@ def test_share_handoff(env, con, monkeypatch):
     held = con.execute("SELECT value FROM meta WHERE key = ?", (f"share:{secret}",)).fetchone()
     assert held and '"tg": 61' in held[0]
 
-    # someone else's Telegram (a forwarded link): nothing, and the link still works for its maker
-    out = _start(con, cfg, 62, "sh_" + secret)
-    assert out["text"].startswith("⏳") and "sh_" not in str(out)
+    # another account's inline query, before any start: nothing
     assert _inline(con, cfg, 62, "sh_" + secret)["results"] == []
 
     # the maker: the card as it will look, one button into Telegram's chat picker carrying the secret
@@ -120,3 +118,29 @@ def test_share_preparation_stays_off_the_event_loop(env, monkeypatch, mode):
     assert ("hold" in calls) == (mode == "handoff")
     assert con.execute("SELECT COUNT(*) FROM org_invites WHERE org_id = ?", (org,)).fetchone()[0] == 1
     con.close()
+
+
+def test_share_from_another_telegram_account(env, con):
+    """Telegram on the phone may be open on another account than the app's (the friend invite, Dec 30): a card anyone may
+    pass on goes to whoever opens it first, a card that mints a right waits for its maker."""
+    c, cfg = env
+    ali = login(c, 61, "ali")
+    r = c.post("/api/share", headers=tma(61, "Ali"), json={"kind": "rf", "id": "0", "handoff": True}).json()
+    start = r["open"].split("start=")[1]
+    out = _start(con, cfg, 62, start)
+    [[button]] = out["reply_markup"]["inline_keyboard"]
+    assert button["switch_inline_query_chosen_chat"]["query"] == start
+    [card] = _inline(con, cfg, 62, start)["results"]  # the button works on the account that opened it
+    assert card["id"].startswith("rf-")
+    assert _inline(con, cfg, 61, start)["results"] == []
+    assert _start(con, cfg, 61, start)["text"].startswith("⏳")  # once
+
+    for kind in ("join", "gl", "pres", "recap"):
+        held = "sh_" + logic.share_hold(con, ali["id"], 61, {"id": f"{kind}-1-1", "type": "article", "input_message_content": {
+            "message_text": "a right", "link_preview_options": {"is_disabled": True}}})
+        out = _start(con, cfg, 62, held)
+        assert out["text"].startswith("🔁") and "sh_" not in str(out) and "a right" not in str(out)
+        assert _inline(con, cfg, 62, held)["results"] == []
+        if kind != "recap":  # off by default
+            assert _start(con, cfg, 61, held)["text"] == "a right"  # its maker still gets it
+            assert _start(con, cfg, 62, held)["text"].startswith("⏳")  # used: says nothing more

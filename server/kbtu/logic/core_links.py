@@ -59,7 +59,8 @@ def meet_link(text: str) -> str | None:
 def share_hold(con, uid: int, tg: int, card: dict) -> str:
     """Outside the Mini App (a browser, the phone apps) there is no shareMessage: the card the server built waits here
     for the bot under a one-time secret in its start link (t.me/<bot>?start=sh_<secret>). The secret carries nothing
-    itself; only the Telegram account signed in here gets the card, within SHARE_TTL (bot._share_start, inline_answer)."""
+    itself; the Telegram account signed in here gets the card, within SHARE_TTL (bot._share_start, inline_answer), and one
+    of PUBLIC_CARDS whichever account opens the link first."""
     with tx(con):
         if one(con, """SELECT COUNT(*) FROM meta WHERE key >= 'share:' AND key < 'share;'
                 AND json_extract(value, '$.uid') = ? AND json_extract(value, '$.at') >= ?""", uid, core.now() - core.SHARE_TTL)[0] >= core.SHARE_AN_HOUR:
@@ -69,20 +70,33 @@ def share_hold(con, uid: int, tg: int, card: dict) -> str:
     return secret
 
 
+# Cards anyone may pass on, each a link that is public anyway: Telegram on the phone may be open on another account than the
+# app's (the owner's friend invite, Dec 30). A card that mints a right (gl, join, pres) or is the person's own (recap) stays theirs.
+PUBLIC_CARDS = ("ev", "rc", "cht", "rf", "aw", "fp")
+
+
+def share_other(con, tg: int, secret: str) -> bool:
+    """Whether the card held under this secret waits for another Telegram account (only the link's holder can ask)."""
+    r = one(con, "SELECT value FROM meta WHERE key = ?", f"share:{secret}")
+    held = json.loads(r[0]) if r else None
+    return bool(held) and held["tg"] != tg and held["at"] >= core.now() - core.SHARE_TTL and "started" not in held
+
+
 def share_card(con, tg: int, secret: str, start: bool = False, *, forum: bool = True) -> dict | None:
     """The card held for this Telegram account, or None (unknown, expired, someone else's: one answer for all).
-    start: the bot's /start, once per secret; the Share button's inline query may ask again until SHARE_TTL."""
+    start: the bot's /start, once per secret, and a public card becomes this account's; the Share button's inline query may
+    ask again until SHARE_TTL."""
     if not re.fullmatch(r"[\w-]{22}", secret):
         return None
     r = one(con, "SELECT value FROM meta WHERE key = ?", f"share:{secret}")
     held = json.loads(r[0]) if r else None
-    if not held or held["tg"] != tg or held["at"] < core.now() - core.SHARE_TTL:
+    if not held or held["tg"] != tg and not (start and held["card"]["id"].split("-")[0] in PUBLIC_CARDS) or held["at"] < core.now() - core.SHARE_TTL:
         return None
     if not forum and held["card"]["id"].startswith("fp-"):
         return None
     if held["card"]["id"].startswith("recap-") and not one(con, "SELECT 1 FROM meta WHERE key = 'recap'"):  # recap.SWITCH: off since
         return None
-    if start and not con.execute("UPDATE meta SET value = json_set(value, '$.started', 1) WHERE key = ? AND json_extract(value, '$.started') IS NULL",
-                                 (f"share:{secret}",)).rowcount:
+    if start and not con.execute("UPDATE meta SET value = json_set(value, '$.started', 1, '$.tg', ?) WHERE key = ? AND json_extract(value, '$.started') IS NULL",
+                                 (tg, f"share:{secret}")).rowcount:
         return None
     return held["card"]
