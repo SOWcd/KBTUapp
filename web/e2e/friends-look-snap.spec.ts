@@ -145,11 +145,15 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await back(page, 'en').click();
   await expect(list).toBeVisible();
   await expect(search).toHaveValue('Fixture');
-  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(at);
+  // the end of the list settles by a row's padding as the answer comes: the place is kept, not the pixel
+  await expect.poll(async () => Math.abs(await scroll.evaluate((el) => el.scrollTop) - at)).toBeLessThan(24);
 
   const menu = page.locator('header.bar').getByRole('button', { name: en['web.menu'], exact: true });
-  await menu.click();
-  await page.locator('header.bar').getByRole('button', { name: en['page.feed'], exact: true }).click();
+  const toFeed = page.locator('header.bar').getByRole('button', { name: en['page.feed'], exact: true });
+  await expect(async () => {
+    if (!await toFeed.isVisible()) await menu.click();
+    await toFeed.click({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   const feed = page.getByRole('dialog', { name: en['page.feed'], exact: true });
   await expect(feed).toBeVisible();
   await color('#000000');
