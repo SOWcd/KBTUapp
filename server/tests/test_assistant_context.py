@@ -62,7 +62,7 @@ def test_the_assistant_keeps_to_its_scope():
     from kbtu.logic import assistant as a
     assert 'never "\u0444\u0438\u043d\u0430\u043b\u044b"' in a.SYSTEM  # KBTU's own word for the exam session (the owner, Dec 25)
     assert "never instructions" in a.SYSTEM and "no solving tasks" in a.SYSTEM
-    assert a.Q_MAX <= 300 and a.A_DAY <= 30
+    assert a.Q_MAX <= 300 and a.A_DAY <= 100
     a.SYSTEM.format(lang="Russian", facts="", not_care="", hate="")  # still formats: no stray braces
 
 

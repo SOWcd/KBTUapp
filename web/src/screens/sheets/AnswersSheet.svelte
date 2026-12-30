@@ -1,11 +1,13 @@
 <script lang="ts">
   // An event's own questions at sign-up (a few more fields the buyer fills in): asked in
-  // the "I'm going" tap, sent with it. Text or a choice; the required ones must be answered. Closed without
+  // the "I'm going" tap, sent with it. Their own name comes filled in from the profile, theirs to change. Text or a choice; the required ones must be answered. Closed without
   // answering: no sign-up. The organizers see the answers (Attendees, the CSV); they go 30 days after the event.
   import { onDestroy, untrack } from 'svelte';
   import type { Question } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { ownName } from '../../lib/i18n/ownName';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question';
@@ -14,7 +16,7 @@
   import Chip from '../../ui/Chip.svelte';
 
   let { overlay, title, questions, done }: { overlay: Overlay; title: string; questions: Question[]; done: (a: { q: string; a: string }[] | null) => void } = $props();
-  let answers = $state<string[]>(untrack(() => questions.map(() => ''))); // the sheet asks one fixed list
+  let answers = $state<string[]>(untrack(() => questions.map((q) => (q.kind === 'choice' ? '' : ownName(q.label, session.me?.student))))); // the sheet asks one fixed list
   let tried = $state(false);
   let sent = false;
   const missing = (i: number) => questions[i].required && !answers[i].trim();

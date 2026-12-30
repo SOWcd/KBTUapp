@@ -2003,7 +2003,6 @@ const ru = {
   'studio.create': 'Создать',
   'join.apply': "Подать заявку",
   'join.sent': "Заявка отправлена",
-  'join.notNow': "Не в этот раз",
   'join.write': "Написать клубу",
   'join.dm': "Привет! Пишу из KBTU App по поводу «{club}». ",
   'join.dmFrom': "Привет! Пишу из KBTU App. Я из «{from}», пишу по поводу «{club}». ",

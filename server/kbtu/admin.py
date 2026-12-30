@@ -103,9 +103,9 @@
                                 <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
-                                repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
+                                repeats, and nobody is messaged about a doubt; off: every old rule is
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
-                                about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
+                                about a person hide at once (off: they stay up with a note in Admin); help: no AI answer to a
                                 person in distress
   .venv/bin/python -m kbtu.admin bday [on | off]   the birthday card, off by default (logic/bday.py): the card, its signing and
                                 the greetings in the chats that asked; alone: on or off, and how many chats greet

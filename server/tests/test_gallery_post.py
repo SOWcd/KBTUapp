@@ -94,7 +94,7 @@ def test_a_block_takes_posts_out_of_both_feeds(env):
     assert len(_ids(c, CY)) == 3
 
 
-def test_attach_on_the_albums_rules(env):
+def test_attach_on_the_albums_rules(env, monkeypatch):
     c, con, oid = _app(env)
     went, other = _event(con, c, oid, "Went"), _event(con, c, oid, "Other")
     ahead = _event(con, c, oid, "Ahead", starts_at=NOW + 86400, ends_at=NOW + 90000)
@@ -113,7 +113,8 @@ def test_attach_on_the_albums_rules(env):
     album = c.get(f"/api/events/{went}", headers=tma(CY)).json()["photos"]
     assert [(x["id"], x["uid"]) for x in album] == [(p["id"], c.ids[AL])]  # in its album too
     assert _ids(c, CY) == [p["id"]]  # once in the feed
-    # the guest's album share (10) counts these too
+    # the guest's album share counts these too
+    monkeypatch.setattr(logic.evextras, "ALBUM_EACH", 10)
     con.execute("UPDATE meta SET value = '0' WHERE key LIKE 'gal:%'")
     for n in range(2, 11):
         assert _post(c, AL, n, event=went).status_code == 200

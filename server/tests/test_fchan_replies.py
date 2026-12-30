@@ -111,7 +111,7 @@ def test_reply_flow_and_once(env, monkeypatch):
 
 
 def test_reply_ai_doubt_is_a_note_and_kept(env, monkeypatch):
-    w = world(env, monkeypatch, word="person")
+    w = world(env, monkeypatch, word="ad")
     t = clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
@@ -120,7 +120,7 @@ def test_reply_ai_doubt_is_a_note_and_kept(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     assert len(group_sends(w.tg)) == 1
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
-    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["live"]] == [("Ask Prof. Abenov, he knows", "person")]
+    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["live"]] == [("Ask Prof. Abenov, he knows", "ad")]
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(1), json={"ok": True}).status_code == 403  # not staff
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     assert w.con.execute("SELECT note FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()[0] is None

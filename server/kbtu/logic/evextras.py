@@ -113,7 +113,7 @@ def invite_friend(con, v: Viewer, eid: int, uid: object) -> list[dict]:
     return event_invites(con, v, eid)
 
 
-ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX = 10, 40, 300  # a guest's photos, the organizing team's (the photographer's set), all
+ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX = 50, 50, 1000  # a guest's photos, the organizing team's (the photographer's set), all
 ALBUM_FOR = 7 * 86400                            # photos are added from the start until a week after the end
 PHOTO_REPORT_AT = 3                              # the third photo tells everyone who came (an hour after the end at the earliest)
 

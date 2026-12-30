@@ -1999,7 +1999,6 @@ const en: Dict = {
   'studio.create': 'Create',
   'join.apply': "Apply",
   'join.sent': "Application sent",
-  'join.notNow': "Not this time",
   'join.write': "Message the club",
   'join.dm': "Hi! I'm writing from KBTU App about “{club}”. ",
   'join.dmFrom': "Hi! I'm writing from KBTU App. I'm from “{from}”, writing about “{club}”. ",

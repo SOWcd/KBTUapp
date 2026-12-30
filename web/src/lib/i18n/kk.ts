@@ -2000,7 +2000,6 @@ const kk: Dict = {
   'studio.create': 'Құру',
   'join.apply': "Өтінім беру",
   'join.sent': "Өтінім жіберілді",
-  'join.notNow': "Бұл жолы емес",
   'join.write': "Клубқа жазу",
   'join.dm': "Сәлем! KBTU App-тан «{club}» бойынша жазып отырмын. ",
   'join.dmFrom': "Сәлем! KBTU App-тан жазып отырмын. Мен «{from}» ұйымынанмын, «{club}» бойынша жазып отырмын. ",
