@@ -74,6 +74,7 @@
     else if (launching) launching = false;
     else {
       handingOff = false;
+      grid?.querySelector('.clip')?.scrollTo(0, 0);
       flushSync(() => { launching = true; });
       (grid?.querySelector<HTMLElement>('.choices-body [aria-checked="true"]:not(:disabled)') ?? grid?.querySelector<HTMLElement>(act?.choices ? '.choices-body button:not(:disabled)' : 'button:not(:disabled)'))?.focus({ preventScroll: true });
     }
@@ -158,15 +159,16 @@
     <span class="tone-base" aria-hidden="true"></span>{#if ui.full}<Minimize2 size={15} strokeWidth={2.4} />{:else}<Maximize2 size={15} strokeWidth={2.4} />{/if}
   </button>
   {/if}
-  <div class="grid" class:choice-mode={!!act?.choices && launching} class:open={launching} class:away={shown} class:hid={!!one} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc} style:--rows={Math.ceil(tiles.length / 2)}>
-    {#if act?.choices && launching}<div class="choices-body" use:measureChoices><ChoiceContent {...act.choices} onpick={pickChoice} /></div>{/if}
+  <div class="grid" class:open={launching} class:away={shown} class:hid={!!one} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc} style:--rows={Math.ceil(tiles.length / 2)}>
     {#each tiles as x, i (i)}
-      <button class="tile" inert={!!act?.choices && launching} aria-hidden={act?.choices && launching ? true : undefined} class:on={x.on} type="button" role={x.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={x.on} disabled={x.off} style:--i={i}
+      <button class="tile" inert={!!act?.choices} aria-hidden={act?.choices ? true : undefined} class:on={x.on} type="button" role={x.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={x.on} disabled={x.off} style:--i={i}
         onclick={(e) => { launching = false; x.go(e); }}>
         <span class="chip">{#if x.icon}<x.icon size={20} strokeWidth={2} />{/if}{#if x.count}<span class="n" aria-hidden="true"><Badge n={x.count} /></span>{/if}</span>
         <span class="lb">{x.label}</span>
       </button>
     {/each}
+    <!-- there and measured before the first opening: the glass knows its size, and the words never stand outside it; after the tiles, which are placed by their number -->
+    {#if act?.choices}<div class="clip"><div class="choices-body" use:measureChoices><ChoiceContent {...act.choices} onpick={pickChoice} /></div></div>{/if}
   </div>
   {/if}
 </header>
@@ -213,13 +215,24 @@
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
   .shelf.open { width: 208px; height: calc(var(--rows) * 80px + 12px); /* two tiles of 94 and their 4, a row 76 + 4, the shelf's 8 round them */ transform: translateY(42px); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
-  .choice-menu .shelf.open, .grid.choice-mode { width: min(344px, calc(100vw - var(--side) - 12px)); }
-  .choice-menu .shelf.open { height: var(--choices-height); max-height: calc(100vh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); max-height: calc(100dvh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); }
-  .grid.choice-mode { height: auto; max-height: calc(100vh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); max-height: calc(100dvh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-  .choice-mode .tile { visibility: hidden; }
-  .choices-body { animation: choices-in var(--t-spring) var(--ease-glass); transform-origin: top right; }
-  :global(html.lowfx) .choices-body { animation: none; }
-  @keyframes choices-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+  /* a menu of choices: its rows are cut to the glass, a second box moving with it on the same clock; they fan down out
+     of the pill as the tiles do, and draw back into it */
+  .bar { --choices-w: min(344px, calc(100vw - var(--side) - 12px)); }
+  .clip { position: absolute; right: 0; top: -42px; width: var(--more); height: 34px; border-radius: var(--r-xl); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+    transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring); }
+  .open .clip { transform: translateY(42px); transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring); }
+  .choice-menu .shelf.open, .open .clip { width: var(--choices-w); }
+  .choices-body { position: absolute; right: 0; top: 0; width: var(--choices-w); }
+  .choices-body :global(.rise) { opacity: 0; transform: translateY(calc(-12px - var(--i) * 10px)) scale(.94); transform-origin: 100% 0;
+    transition: opacity 120ms var(--ease), transform 420ms var(--ease-spring); }
+  .open .choices-body :global(.rise:not(:disabled)) { opacity: 1; }
+  .open .choices-body :global(.rise:disabled) { opacity: .45; }
+  .open .choices-body :global(.rise) { transform: none;
+    transition: opacity 240ms var(--ease) calc(50ms + var(--i) * 25ms), transform 560ms var(--spring) calc(var(--i) * 30ms); }
+  /* its dots stay in the pill and fade under the x: there are no tiles for them to become */
+  .choice-menu .tile { transition: opacity 160ms var(--ease) 160ms; }
+  .choice-menu .open .tile { opacity: 0; transform: translate(var(--x), var(--y)) scale(.125); transition: opacity 120ms var(--ease); }
+  .choice-menu .shelf.open, .open .clip { height: var(--choices-height); max-height: calc(100vh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); max-height: calc(100dvh - var(--safe-top) - var(--tg-head) - var(--safe-bottom) - 68px); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
@@ -293,8 +306,7 @@
   .x { position: relative; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: var(--r-full); color: var(--text-2); }
   .x::after { content: ''; position: absolute; inset: -7px; } /* a 44 px target */
   @media (prefers-reduced-motion: reduce) {
-    .choices-body { animation: none; }
-    .side, .ico > i, .txt > i, .fld, .shelf, .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
-    .ico > i, .txt > i, .more.away, .expand.away, .grid.away, .grid.hid, .more > :global(svg) { transform: none !important; }
+    .side, .ico > i, .txt > i, .fld, .shelf, .clip, .choices-body :global(.rise), .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
+    .ico > i, .txt > i, .more.away, .expand.away, .grid.away, .grid.hid, .choices-body :global(.rise), .more > :global(svg) { transform: none !important; }
   }
 </style>

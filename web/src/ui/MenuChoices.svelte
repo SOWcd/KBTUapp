@@ -3,17 +3,18 @@
   import Check from '@lucide/svelte/icons/check';
   import type { MenuChoices, MenuItem } from './menu';
 
-  let { items, title, note, switchesLabel, onpick }: MenuChoices & { items: MenuItem[]; onpick: (item: MenuItem) => void } = $props();
+  let { items, title, switchesLabel, onpick }: MenuChoices & { items: MenuItem[]; onpick: (item: MenuItem) => void } = $props();
   const uid = $props.id();
   const versions = $derived(items.filter((item) => !item.toggle));
+  // each row's place, for the shelf that brings them in one after another (StandaloneBar .rise)
   const switches = $derived(items.filter((item) => item.toggle));
 </script>
 
 <div class="choices-content">
-  <div class="heading"><h3>{title}</h3><p>{note}</p></div>
+  <div class="heading rise" style:--i={0}><h3>{title}</h3></div>
   <div role="group" aria-label={title}>
     {#each versions as item, i (item.label)}
-      <button class="choice" class:on={item.checked} role="menuitemradio" aria-label={item.label} aria-describedby={item.detail ? `${uid}-${i}` : undefined} aria-checked={item.checked}
+      <button class="choice rise" style:--i={i + 1} class:on={item.checked} role="menuitemradio" aria-label={item.label} aria-describedby={item.detail ? `${uid}-${i}` : undefined} aria-checked={item.checked}
         disabled={item.disabled} onclick={() => onpick(item)}>
         {#if item.preview}<span class="preview" aria-hidden="true"><img src={item.preview.src} class:inverted={item.preview.invert} alt="" loading="lazy" decoding="async" width="64" height="64" /></span>{/if}
         <span class="words"><span class="lb">{item.label}</span>{#if item.detail}<span class="detail" id="{uid}-{i}">{item.detail}</span>{/if}</span>
@@ -21,7 +22,7 @@
       </button>
     {/each}
   </div>
-  <div class="settings" role="group" aria-label={switchesLabel}>
+  <div class="settings rise" style:--i={versions.length + 1} role="group" aria-label={switchesLabel}>
     <h3>{switchesLabel}</h3>
     {#each switches as item (item.label)}
       <label class="option sw-on" class:off={item.disabled}>
@@ -38,7 +39,6 @@
   .choices-content { padding: var(--s-2); color: var(--text); }
   .heading { padding: var(--s-2) var(--s-2) var(--s-3); }
   h3 { margin: 0; font: var(--type-body); font-weight: 600; }
-  p { margin: var(--s-1) 0 0; font: var(--type-sub); color: var(--text-2); }
   .choice { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: var(--ctl-m); padding: var(--s-2); border-radius: var(--r-m); text-align: left; }
   .choice.on { background: var(--fill-2); }
   .choice:active { transform: none; background: var(--fill); }

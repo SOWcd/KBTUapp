@@ -1146,40 +1146,39 @@ test('the campus map: a way on one floor', async ({ open }) => {
   await shot(p, 'map-way-one-320');
 });
 
-// a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the
-// tile lit, the plan's tiles asked for, the way on it, and the next route opens on it. This way goes through the
-// basement, so the 2023 plan (no basement) is dimmed. At 390x844, saved as a review
-// artifact (e2e/results/ux: looked at, never compared, never committed)
-test.describe('the campus map: a way on the map the person picks', () => {
+// a way asked for while Uni-Q's plan is shown: ours comes back by itself with the way on it, and until the way is over the
+// two old maps wait in the menu with the reason. At 390x844, saved as a review artifact (e2e/results/ux: looked at,
+// never compared, never committed)
+test.describe('the campus map: a way is drawn on ours only', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  test('Uni-Q\'s plan', async ({ open }, info) => {
+  test('asked for on Uni-Q\'s plan', async ({ open }, info) => {
     const p = await ali(open), { page } = p;
     await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
-    const old: string[] = [];
-    page.on('request', (r) => { if (/\/map\/u\d\/f\d\/(?!6\/)/.test(r.url())) old.push(r.url()); });
     const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
     await (await mapItem(page, tr('map.open'))).click();
+    const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
+    const version = (v: 'kbtu' | 'main' | 'old') => page.getByRole('menuitemradio', { name: tr(`map.ver.${v}`), exact: true });
+    await more.click();
+    await version('main').click();
+    await expect(page.locator('.panel.paper')).toBeVisible();
+    // a room is still found on it
     await page.getByRole('button', { name: tr('map.find') }).click();
     await type('251');
     await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+    await expect(page.locator('.panel.paper')).toBeVisible();
     await page.getByRole('button', { name: tr('map.routeHere') }).click();
-    await type('47');
+    await expect(page.locator('.panel:not(.paper)')).toBeVisible();
+    await type('305');
     await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
     await page.locator('button.row.best').click();
     await expect(page.locator('.was ~ .plan svg.way path.now')).toBeVisible();
-    expect(old).toEqual([]); // ours by default
-    const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toBeDisabled();
-    await page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
-    await expect(page.locator('.panel.paper')).toBeVisible();
-    await expect(page.locator('.was ~ .plan svg.way path.now')).toBeVisible();
-    await expect.poll(() => old.length).toBeGreaterThan(0);
-    await page.waitForTimeout(1200); // the plan's tiles in
-    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });
-    await more.click();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(version('kbtu')).toHaveAttribute('aria-checked', 'true');
+    for (const v of ['main', 'old'] as const) {
+      await expect(version(v)).toBeDisabled();
+      await expect(version(v)).toHaveAccessibleDescription(tr('map.versionRoute'));
+    }
+    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-menu-${info.project.name}.png`, animations: 'disabled' });
   });
 });
 
