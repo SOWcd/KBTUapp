@@ -32,6 +32,7 @@
   const signin = !!session.me?.gqSignin; // as the pane opened
   let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.me?.gqConsent === true ? 'yes' : 'ask');
   let agreed: Promise<unknown> = Promise.resolve();
+  let held: Window | null = null; // the frame that already has a pass
   let asking: Promise<string | null> | null = null; // readies close together share one pass request
 
   onMount(() => { // this phone's own insets, as .gq's padding resolves them; once: a new address would start the game over
@@ -52,12 +53,12 @@
     let pass: string | null = null;
     if (answer === 'yes') {
       try { pass = await (asking ??= agreed.then(() => api.gqPass()).then((r) => r.pass).finally(() => { asking = null; })); } catch (e) {
-        if (e instanceof ApiErr && e.code === 'rate_limited') return; // too many asks: the pass already given stands, never a guest after it
+        if (e instanceof ApiErr && e.code === 'rate_limited' && held === win) return; // too many asks: the pass already given stands, never a guest after it
         pass = null; // any other failure: a guest
       }
     }
     // the same frame, the pane open (a navigation inside the frame keeps its window: postMessage's origin is the guard)
-    if (frame?.contentWindow === win) win.postMessage({ type: 'kbtu-pass', pass }, ORIGIN);
+    if (frame?.contentWindow === win) { if (pass) held = win; win.postMessage({ type: 'kbtu-pass', pass }, ORIGIN); }
   }
   function signIn() {
     answer = 'yes';

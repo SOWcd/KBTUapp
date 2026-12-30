@@ -221,6 +221,13 @@ test.describe('its sign-in on, for a tester', () => {
     await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toHaveCount(0);
     expect((await got(page))[0].data.pass).toBeTruthy();
     await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    // too many asks at a new frame: told "guest", never left waiting
+    await page.route('**/api/gpaquest/pass', (r) => r.fulfill({ status: 429, json: { error: 'rate_limited' } }));
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect.poll(async () => (await got(page).catch(() => [])).length).toBe(1);
+    expect((await got(page))[0].data.pass).toBeNull();
+    await ali.back.press();
   });
 
   test('play without signing in: null, never asked again while open; asked again next time', async ({ open, page }) => {

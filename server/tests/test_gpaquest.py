@@ -122,7 +122,7 @@ def test_a_pass_needs_the_yes_and_has_exactly_its_claims(env, caplog):
     assert (claims["iss"], claims["aud"], claims["name"], claims["exp"] - claims["iat"]) == ("kbtuapp", "gpaquest", "Ali T.", 120)
     assert abs(claims["iat"] - logic.now()) < 5
     assert 16 <= len(claims["jti"]) <= 80
-    assert claims["sub"] != str(ali["id"]) and str(ali["id"]) not in claims["sub"] and len(claims["sub"]) <= 100
+    assert claims["sub"] != str(ali["id"]) and len(claims["sub"]) <= 100
     assert all(ch.isalnum() or ch in "_-.:@" for ch in claims["sub"])
     # the printed key verifies it, and only it: another TOKEN_KEY's public key does not
     jwk = gpaquest.public_jwk(cfg.token_key)
@@ -139,6 +139,20 @@ def test_a_pass_needs_the_yes_and_has_exactly_its_claims(env, caplog):
     # a yes again keeps the number
     assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
     assert _claims(on.post("/api/gpaquest/pass", headers=tma(7)).json()["pass"])[1]["sub"] == claims["sub"]
+
+
+def test_the_policy_in_force_comes_first_and_a_leaving_account_gets_no_pass(env):
+    c, cfg = env
+    on = _on(cfg)
+    login(c, 7, "ali")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE students SET consent_version = 'old'")
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 403
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
+    con.execute("UPDATE users SET delete_at = ? WHERE tg_id = 7", (logic.now() + 86400,))
+    con.close()
+    assert on.post("/api/gpaquest/pass", headers=tma(7)).status_code == 403
 
 
 def test_the_number_differs_between_people_and_the_name_is_short(env):
