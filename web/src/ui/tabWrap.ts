@@ -2,7 +2,7 @@
 // the page behind it.
 // tabindex="-1", hidden and inert are out of the Tab order (a file input, a scrim, a folded part): never the first or the
 // last stop. Nothing to stop at (My QR): Tab stays where it is
-const FOCUSABLE = ['a[href]', 'button:not(:disabled)', 'input:not(:disabled)', 'textarea:not(:disabled)', '[tabindex]'].map((s) => `${s}:not([tabindex="-1"])`).join(', ');
+const FOCUSABLE = ['a[href]', 'button:not(:disabled)', 'input:not(:disabled)', 'textarea:not(:disabled)', 'iframe', '[tabindex]'].map((s) => `${s}:not([tabindex="-1"])`).join(', ');
 
 export function wrapTab(e: KeyboardEvent, panel: HTMLElement | undefined): void {
   if (e.key !== 'Tab' || !panel) return;

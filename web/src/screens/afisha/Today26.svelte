@@ -88,7 +88,7 @@
     const i = b ? cardAt(el.scrollLeft, b.offsetLeft - a.offsetLeft) : 0; // one card's step
     if (i === at) return;
     at = i;
-    if (i >= +gq) seen(i - +gq); // `seen` counts the day's picks alone: GPA Quest's card is none of them
+    seen(i - +gq); // `seen` counts the day's picks alone: GPA Quest's card is none of them (-1)
   }
   // the row comes back at its start after a search (List.svelte resets its own)
   $effect(() => { if (searching) at = 0; });

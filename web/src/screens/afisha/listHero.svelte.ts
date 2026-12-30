@@ -81,10 +81,12 @@ export function createListHero(source: Source) {
     return drawn.map((k) => all.find((x) => x.key === k)).filter((x): x is Card => !!x);
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
-  let at = $state(0); // the card in view
+  // the card in view; -1 = GPA Quest's card, which stands before the picks for its testers and counts as none of them
+  const start = () => (session.me?.gpaquest ? -1 : 0);
+  let at = $state(start());
   const atCard = $derived(Math.min(at, cards.length - 1));
   // the row comes back at its start after a search: its dot and the shown card with it
-  $effect(() => { if (searching) at = 0; });
+  $effect(() => { if (searching) at = start(); });
   $effect(() => {
     const i = atCard, c = cards[i];
     if (!c || !data.eventsReady || searching || ui.tab !== 'afisha') return;
