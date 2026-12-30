@@ -119,12 +119,17 @@ def _attach(con, uid: int, pid: int, pics: list[int]) -> None:
 NICK_FRESH = 800  # a new nick is none of the last this many anonymous posts' (no false links, no drawing another's)
 
 
+def draw_nick(taken: set[tuple[int, int]]) -> tuple[int, int]:
+    """A random nick nobody in `taken` holds: a funny student one (texts.NICK_STUDENT on) while any is free, else any."""
+    free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
+    return secrets.choice([x for x in free if min(x) >= texts.NICK_STUDENT] or free)
+
+
 def pick_nick(con) -> tuple[int, int]:
     """A fresh random nick for an anonymous post (texts.NICK_*): secrets over the ones no recent anonymous post holds, the
     same for every author; nothing of the person goes in. ponytail: past NICK_FRESH posts an old one's nick can return"""
     taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY created_at DESC LIMIT ?", NICK_FRESH)}
-    free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
-    return secrets.choice(free)
+    return draw_nick(taken)
 
 
 def signature(p) -> str:
@@ -195,7 +200,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con, ref))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:

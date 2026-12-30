@@ -12,6 +12,6 @@ it('words a nick in ru, kk and en, the Russian adjective agreeing', () => {
   expect(said('kk', [0, 0])).toBe('Тыныш Түлкі');
   expect(said('en', [11, 24])).toBe('Night Comet');
   expect(said('en', null)).toBeNull();
-  expect(said('en', [40, 0])).toBeNull();
-  expect(said('ru', [0, 40])).toBeNull();
+  expect(said('en', [70, 0])).toBeNull();
+  expect(said('ru', [0, 70])).toBeNull();
 });

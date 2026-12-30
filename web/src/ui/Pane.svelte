@@ -6,6 +6,7 @@
   // its own stands in the page only when it says more than the capsule does (a person's or a club's name; it fits its
   // line, 34 down to 24).
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
+  import { statusLayer } from '../lib/statusColor';
   import { takeIris, takeRise, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
@@ -136,7 +137,7 @@
   }
 </script>
 
-<div class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
+<div use:statusLayer={'page'} class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
   onscroll={() => { if (scrolled !== el.scrollTop > 2) scrolled = !scrolled; }}>
   <div class="edge" aria-hidden="true"></div>
   {#if headed}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{:else if !bare}<div class="lead"></div>{/if}

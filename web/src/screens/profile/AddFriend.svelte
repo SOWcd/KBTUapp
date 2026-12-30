@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Add a friend. My invite QR on the badge's material, the one link (lib/friends): a friend points
+  // Add a friend. My invite QR uses the same link as sharing (lib/friends): a friend points
   // the camera, taps "Add as a friend" on my card and we're friends. While the sheet is open it watches for a new friend,
   // shows them and celebrates. The same invite goes out as our bot's card (a line and a button; no bare links). Or:
   // look someone up by @username and send a request they answer.
@@ -12,7 +12,6 @@
   import { haptic } from '../../lib/tg';
   import { inviteUrl, shareInvite, watchFriends } from '../../lib/friends';
   import { session } from '../../lib/state/session.svelte';
-  import { QR_TONE } from '../../lib/awards';
   import { burst } from '../../ui/burst';
   import Sheet from '../../ui/Sheet.svelte';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -23,10 +22,9 @@
   import Field from '../../ui/Field.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import KbtuMark from '../../ui/KbtuMark.svelte';
   import { schoolShort } from '../../lib/short';
 
-  let { overlay, share = false, find: asked = '' }: { overlay: Overlay; share?: boolean; find?: string } = $props();
+  let { overlay, share = false, find: asked = '', replaces }: { overlay: Overlay; share?: boolean; find?: string; replaces?: number } = $props();
 
   const code = $derived(session.me?.referrals?.code ?? null);
   let joined = $state<PersonRef | null>(null); // who has just become my friend: on the plate for a few seconds
@@ -54,9 +52,10 @@
   let looking = $state(false);
   let asking = $state(false);
   const line = $derived(found ? [found.course ? t('person.course', { n: found.course }) : '', schoolShort(found.school)].filter(Boolean).join(' · ') : '');
-  async function find(ev?: Event) {
+  async function find(ev?: SubmitEvent) {
     ev?.preventDefault();
-    if (!q.trim()) return;
+    if (!q.trim()) { (ev?.currentTarget as HTMLFormElement | undefined)?.querySelector('input')?.focus(); return; }
+    if (looking) return;
     looking = true; miss = ''; found = null;
     try { found = await api.findFriend(q.trim()); }
     catch (e) { miss = e instanceof ApiErr && e.code === 'bad_input' ? t('fr.badName') : e instanceof ApiErr && e.code === 'not_found' ? t('fr.notFound') : t('common.error'); }
@@ -86,63 +85,46 @@
   }
 </script>
 
-<Sheet {overlay} icon={UserPlus} title={t('cap.addFriend')}>
-  <div class="pass">
-    <div class="plate">
+<Sheet {overlay} {replaces} icon={UserPlus} title={t('cap.addFriend')}>
+  <div class="invite">
+    <div class="plate theme-light">
       {#if joined}
         <span class="joined"><Avatar person={joined} size={72} tappable={false} /><b>{joined.name}</b><i>{t('fr.nowFriend')}</i></span>
       {:else if code}
-        <span class="code"><Qr text={inviteUrl(code)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr></span>
+        <Qr text={inviteUrl(code)} />
       {:else}
         <span class="wait" aria-hidden="true"></span>
       {/if}
     </div>
-    <p class="cap">{t('ref.qr')}</p>
+    <p class="cap fs-sub">{t('ref.qr')}</p>
+    <Button kind="primary" size="l" onclick={send}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('fr.send')}</Button>
   </div>
 
-  <div class="acts">
-    <Button kind="primary" size="l" full onclick={send}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('fr.send')}</Button>
-  </div>
-
-  <!-- engine: Field has no autocapitalize / spellcheck (a username wants both off) -->
   <form class="find" onsubmit={find}>
-    <span class="fl"><Field label={t('fr.orUsername')} bind:value={q} placeholder="@username" autocomplete="off" enterkeyhint="search" maxlength={33} error={miss || undefined} /></span>
-    <Button kind="secondary" size="m" type="submit" loading={looking} disabled={!q.trim()}>{t('fr.find')}</Button>
+    <Field label={t('fr.orUsername')} bind:value={q} placeholder="@username" autocomplete="off" enterkeyhint="search" maxlength={33} error={miss || undefined} exact>
+      {#snippet trailing()}<Button kind="secondary" size="m" type="submit" loading={looking}>{t('fr.find')}</Button>{/snippet}
+    </Field>
   </form>
   {#if found}
     {@const st = found.me ? t('fr.isMe') : found.friendship === 'friends' ? t('fr.already') : found.friendship === 'requested' ? t('person.requestSent') : found.closed ? t('fr.closed') : ''}
     <div class="hit"><Group>
       {#if st}<Row dense title={found.person.name} subtitle={line} value={st}>{#snippet lead()}<Avatar person={found!.person} size={40} />{/snippet}</Row>
       {:else}<Row dense title={found.person.name} subtitle={line}>{#snippet lead()}<Avatar person={found!.person} size={40} />{/snippet}
-        {#snippet trailing()}<Button kind="primary" size="s" loading={asking} onclick={ask}>{found!.friendship === 'incoming' ? t('fr.accept') : t('fr.add')}</Button>{/snippet}</Row>{/if}
+        {#snippet trailing()}<Button kind="secondary" size="s" loading={asking} onclick={ask}>{found!.friendship === 'incoming' ? t('fr.accept') : t('fr.add')}</Button>{/snippet}</Row>{/if}
     </Group></div>
   {/if}
 </Sheet>
 
 <style>
-
-  /* the badge's own material (MyQr), smaller: the code a friend scans across a table */
-  .pass { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 18px 16px; border-radius: 26px; color: #fff;
-    background: radial-gradient(110% 70% at 0% 0%, rgba(124, 77, 255, 0.6), transparent 55%), linear-gradient(160deg, #2A4FD6, #121A3D 70%);
-    box-shadow: 0 26px 46px -26px rgba(18, 26, 61, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
-  .plate { width: 196px; height: 196px; padding: 12px; border-radius: 22px; background: #fff; display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.6); }
-  .code { display: block; width: 100%; animation: turn 520ms cubic-bezier(.2, .9, .25, 1.1) backwards; }
-  @keyframes turn { from { opacity: 0; transform: perspective(600px) rotateY(-80deg) scale(0.9); } }
-  .wait { width: 100%; height: 100%; border-radius: 12px; background: #EEF1F8; animation: pulse 1.1s ease-in-out infinite; }
-  .joined { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #0B1433; text-align: center; animation: pop 560ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
-  .joined b { font: 700 var(--fs-row)/1.2 var(--font-display); letter-spacing: -0.02em; }
-  .joined i { font: 600 var(--fs-sub)/1.25 var(--font-text); font-style: normal; color: #13884A; }
-  @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
-  @keyframes pulse { 50% { opacity: 0.55; } }
-  .cap { margin-top: 8px; font: 600 var(--fs-body)/1.3 var(--font-text); text-align: center; text-wrap: balance; }
-
-  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .acts :global(.btn.full) { flex: 1 1 140px; width: auto; min-width: 0; } /* side by side, stacked on a 320-px phone */
-
-  /* the field and its button on one line, the button level with the box (the label sits above) */
-  .find { display: flex; align-items: flex-end; gap: var(--s-2); margin-top: var(--s-6); }
-  .fl { flex: 1; min-width: 0; }
-  .find > :global(.btn) { margin-bottom: 3px; }
+  .invite { display: grid; justify-items: center; gap: var(--s-3); padding-block: var(--s-2) var(--s-5); }
+  /* The white quiet zone is part of the code's scanning surface in both themes. */
+  .plate { width: min(100%, 184px); aspect-ratio: 1; padding: var(--s-5); border-radius: var(--r-l); background: var(--on-accent);
+    box-shadow: var(--elev-1); display: grid; place-items: center; }
+  .wait { width: 100%; height: 100%; border-radius: var(--r-xs); background: var(--fill); }
+  .joined { display: grid; justify-items: center; gap: var(--s-2); color: var(--text); text-align: center; overflow-wrap: anywhere; }
+  .joined b { font: var(--type-heading); letter-spacing: var(--track-heading); }
+  .joined i { font: var(--type-sub); font-style: normal; color: var(--success-text); }
+  .cap { color: var(--text-2); text-align: center; text-wrap: balance; }
+  .find { border-top: 0.5px solid var(--separator); padding-top: var(--s-4); }
   .hit { margin-top: var(--s-3); }
 </style>
