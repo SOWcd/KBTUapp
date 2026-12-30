@@ -95,24 +95,39 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
   return { swipeable, swiped: () => swiped };
 }
 
-/** the floor changing (a bare swap of the picture doesn't feel like a floor changing): a lift's depth. Going up
- *  (up > 0), the floor you leave (`was`: a still picture of it as it stood, words and marks too) sinks away under you
- *  and the new one comes down from above, settling to size; going down, the other way. The new floor's picture, the
- *  canvas with its tiles and labels and its marks scale about the screen's middle (x, y on the stage) as one; opacity
- *  and transform only, one clock and one curve. Reduced motion, power saving: a short fade, nothing scales.
- *  Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
-export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number): Animation[] {
-  const quiet = calm(), from = quiet ? 1 : up > 0 ? 1.08 : 0.93;
-  const ease = { duration: quiet ? motion().fast : 480, easing: quiet ? 'ease-out' : 'cubic-bezier(.3, .75, .25, 1)', fill: 'both' } as const;
-  const come = { transform: [`scale(${from})`, 'scale(1)'], opacity: [0, 1] };
+/** the floor changing as a lift does: going up (up > 0) the floor you leave (`was`: a still picture of it as it stood,
+ *  words and marks too) sinks below you, smaller and lower, and the next one comes down from above, nearer, settling to
+ *  size; going down, the other way round. Pure numbers (floorSwipe.test.ts): every part scales about the screen's middle
+ *  (x, y on the stage) and travels the same height, so the picture, the words and the marks stay one; each ends exactly
+ *  where it stands (no jump at the end). `k`: the floor picture's own scale (its moves are in its own units). Reduced
+ *  motion, power saving: a short fade, nothing moves */
+export function liftFrames(up: number, quiet: boolean, x: number, y: number, h: number, k = 1) {
+  const near = 1.3, far = 0.78, rise = 0.14 * h; // a storey's depth: the owner did not notice 1.08 / 0.93 without travel
+  const s0 = quiet ? 1 : up > 0 ? near : far, s1 = quiet ? 1 : up > 0 ? far : near;
+  const d0 = quiet ? 0 : up > 0 ? -rise : rise; // the new floor starts above (going up) or below
+  const t = (dy: number, s: number, u = 1) => `translate(0px, ${dy / u}px) scale(${s})`;
+  const come = [0, 1].map((i) => ({ transform: t(d0 * (1 - i), s0 + (1 - s0) * i), offset: i }));
+  return {
+    timing: { duration: quiet ? motion().fast : 640, easing: quiet ? 'ease-out' : 'cubic-bezier(.2, .85, .25, 1)', fill: 'both' } as const,
+    // the floor left: gone by a little past the middle, so the one coming is never under a ghost
+    leave: [{ transform: t(0, 1), opacity: 1, offset: 0 }, { opacity: 0, offset: quiet ? 1 : 0.6 }, { transform: t(-d0, s1), opacity: 0, offset: 1 }],
+    come: come.map((f, i) => ({ ...f, opacity: [0, 1][i] })),
+    img: [0, 1].map((i) => ({ transform: t(d0 * (1 - i), s0 + (1 - s0) * i, k), opacity: i, offset: i })),
+    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
+    marks: [0, 1].map((i) => { const s = s0 + (1 - s0) * i; return { scale: `${s}`, translate: `${(1 - s) * x}px ${(1 - s) * y + d0 * (1 - i)}px`, opacity: i, offset: i }; }),
+  };
+}
+
+/** the lift (liftFrames) on the map's parts. Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
+export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number, h: number): Animation[] {
   const fresh = first.querySelector<HTMLImageElement>('img:not(.q)'), m = new DOMMatrix(getComputedStyle(first).transform);
+  const f = liftFrames(up, calm(), x, y, h, m.a);
   if (fresh) fresh.style.transformOrigin = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
   return [
-    was.animate({ transform: ['scale(1)', `scale(${quiet ? 1 : up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, ease),
-    canvas.animate(come, ease),
-    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
-    plan.animate({ scale: [from, 1], translate: [`${(1 - from) * x}px ${(1 - from) * y}px`, '0px 0px'], opacity: [0, 1] }, ease),
-    ...(fresh ? [fresh.animate(come, ease)] : []),
+    was.animate(f.leave, f.timing),
+    canvas.animate(f.come, f.timing),
+    plan.animate(f.marks, f.timing),
+    ...(fresh ? [fresh.animate(f.img, f.timing)] : []),
   ];
 }
 

@@ -69,7 +69,7 @@ export function mapFloors(host: FloorHost) {
     host.pick(n);
     if (!was) return;
     await tick(); // the new floor's picture is on the page
-    if (mine === lifts) host.turn(liftFloor(host.first(), was, host.canvas(), host.plan(), up, host.W() / 2, host.H() / 2));
+    if (mine === lifts) host.turn(liftFloor(host.first(), was, host.canvas(), host.plan(), up, host.W() / 2, host.H() / 2, host.H()));
   }
   // the floors next to this one decoded ahead, and once the map is up this floor on the other maps and in the other
   // theme, so the new one is there the moment the floor, the map or its theme changes (floorSwipe.ts)
