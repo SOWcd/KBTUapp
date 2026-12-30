@@ -227,7 +227,7 @@ if (process.env.JOIN_OFFER_FILM) {
     await expect.poll(() => frames.length).toBeGreaterThan(0);
     await p.back.press();
     await expect(offer.getByRole('button', { name: s('web.back'), exact: true })).toBeVisible();
-    await expect(offer.locator('.back')).toHaveCSS('opacity', '1');
+    await expect(offer.locator('.back').first()).toHaveCSS('opacity', '1');
     await page.screenshot({ path: `e2e/results/ux/join-offer-${theme}.png` });
     await cdp.send('Page.stopScreencast');
     await cdp.detach();
