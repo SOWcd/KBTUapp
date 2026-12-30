@@ -194,7 +194,7 @@ def add(api: APIRouter, s: Setup) -> None:
             hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) and not logic.assistant.aside(msgs[-1]["content"]) else None
             try:
                 text, _ = await llm.chat(cfg, ai_http(), logic.assistant.with_lang(msgs), con=con, only=only,
-                                         chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0.3,
+                                         chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0,  # one question, one answer: the same words asked again get the same answer
                                          check=lambda text: logic.assistant.usable(text, ok.get("facts", "")),
                                          timeout=KRI_TRY, race=True, effort="none", exhaustive=True, log_response=False,
                                          lead=llm.GOOGLE if yes else None,

@@ -23,7 +23,7 @@ from .clubs import SCHOOLS
 from .core import TZ, Viewer, now, one, rows
 
 MARK, END = "\u2063", "\u2064"        # invisible, round what is filled in: a model's own are stripped (_answer_text), so it can't forge them
-OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES|CLASSES)\]", re.I)
+OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES|CLASSES)(?:[ :]+(\d{4}-\d\d-\d\d))?\]", re.I)  # [CLASSES 2027-01-08]: that day's
 _HELD = re.compile(f"{MARK}[^{END}]*{END}?|(?<![^{MARK}{END}])[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start (looked for from there alone: from each letter, a long text took minutes)
 MOST = 6                              # clubs or awards named in a line; the rest as a number
 SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress, nor beside a sad face
@@ -303,9 +303,34 @@ def _classes(con, uid: int, lang: str) -> list[str]:
     return out
 
 
-def own(con, v: Viewer, kind: str, lang: str) -> list[str]:
-    """One of the student's own facts, read by their own id alone."""
-    if kind == "NAME":
+def _day(con, uid: int, day: date, lang: str) -> list[str]:
+    """One day's classes (a day after tomorrow never goes to the model: our server writes them in), by the calendar too."""
+    from ..texts import MONTHS
+    from .account import class_ends, my_week
+    s = one(con, "SELECT school, course, student_id FROM students WHERE user_id = ?", uid)
+    term, week = my_week(con, uid)
+    t = kri.CLASSES[lang]
+    head = {"day": t["days"].split()[day.weekday()], "date": f"{day.day} {MONTHS[lang][day.month - 1]}"}
+    if not week:
+        return [t["unknown"]]
+    if not has_classes(s, str(day)):
+        return [t["free"].format(**head)]
+    if term_of(s, str(day)) != term:
+        return [t["other"].format(**head)]
+    got = [c for c in week if c["weekday"] == day.isoweekday()]
+    return [t["on"].format(**head), *(f"{c['begins']}-{c['ends'] if c['exact_end'] else class_ends(c['ends'])} {c['subject']}"
+                                      + (t["room"].format(c["room"]) if c["room"] else "") for c in got)] if got else [t["free"].format(**head)]
+
+
+def own(con, v: Viewer, kind: str, lang: str, day: str | None = None) -> list[str]:
+    """One of the student's own facts, read by their own id alone; day: [CLASSES YYYY-MM-DD]'s date."""
+    try:
+        on = date.fromisoformat(day) if kind == "CLASSES" and day else None
+    except ValueError:
+        on = None
+    if on:
+        got = _day(con, v.id, on, lang)
+    elif kind == "NAME":
         r = one(con, "SELECT first_name, first_lat FROM students WHERE user_id = ?", v.id)
         got = [(lang == "en" and r["first_lat"] or r["first_name"]) if r else ""]
     else:
@@ -315,13 +340,13 @@ def own(con, v: Viewer, kind: str, lang: str) -> list[str]:
 
 
 def filler(con, v: Viewer, lang: str) -> Callable[[str], str]:
-    """Puts the student's own facts where a text says [NAME], [CLUBS], [TICKETS], [BADGES] or [CLASSES], each between marks; each read
+    """Puts the student's own facts where a text says [NAME], [CLUBS], [TICKETS], [BADGES], [CLASSES] or [CLASSES YYYY-MM-DD], each between marks; each read
     at most once (an answer on its way is filled again with every piece of it)."""
-    read = cache(lambda kind: own(con, v, kind, lang))
+    read = cache(lambda kind, day: own(con, v, kind, lang, day))
 
     def put(m: re.Match) -> str:
         kind = m[1].upper()
-        got = read(kind)
+        got = read(kind, m[2])
         if not got:
             return "" if kind == "NAME" else f"{MARK}{kri.MINE[lang]['none']}{END}"
         more = [kri.MINE[lang]["more"].format(n=len(got) - MOST)] if len(got) > MOST else []
