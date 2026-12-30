@@ -111,9 +111,22 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
       INSERT INTO friendships (a, b, created_at) VALUES (1, ${id}, 1);`;
   }).join('\n'));
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+  // iOS 26 takes the strip's colour from a fixed box at the top edge, there for two frames (lib/statusColor.ts sample)
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { samples: string[] }).samples = seen;
+    new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n instanceof HTMLElement && n.dataset.statusSample) {
+      const box = n.getBoundingClientRect();
+      seen.push(box.top === 0 && box.width === innerWidth && box.height > 10 ? n.dataset.statusSample : 'wrong box');
+    } }).observe(document, { childList: true, subtree: true });
+  });
   await start(page, qa, 'en');
   const metas = page.locator('meta[name="theme-color"]');
-  const color = (expected: string) => expect.poll(() => metas.evaluateAll((tags) => tags.map((tag) => (tag as HTMLMetaElement).content))).toEqual([expected, expected]);
+  const color = async (expected: string) => {
+    await expect.poll(() => metas.evaluateAll((tags) => [...tags.map((tag) => (tag as HTMLMetaElement).content),
+      (window as unknown as { samples: string[] }).samples.at(-1)])).toEqual([expected, expected, expected]);
+    await expect(page.locator('[data-status-sample]')).toHaveCount(0);
+  };
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'default');
   await color(GROUND[theme]);
   const original = await metas.first().elementHandle();
