@@ -166,6 +166,8 @@ window.got = []; addEventListener('message', (e) => { window.got.push({ origin: 
 window.ready = () => parent.postMessage({ type: 'gpaquest-ready' }, '*'); ready();</script>`;
 type Got = { origin: string; data: { type: string; pass: string | null } }[];
 const got = (page: Page) => page.frameLocator('iframe[title="GPA Quest"]').locator('#stub').evaluate(() => (window as unknown as { got: Got }).got);
+const header = (page: Page) => page.evaluate(() => (window as unknown as { __tg: { events: [string, { color?: string } | null][] } }).__tg.events
+  .filter(([type]) => type === 'web_app_set_header_color').at(-1)?.[1]?.color?.toUpperCase());
 const claims = (pass: string) => JSON.parse(Buffer.from(pass.split('.')[1], 'base64url').toString()) as Record<string, unknown>;
 
 test.describe('its sign-in on, for a tester', () => {
@@ -179,6 +181,7 @@ test.describe('its sign-in on, for a tester', () => {
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
     await expect(frame(page), 'nothing of the game under our sheet').toHaveCount(0);
+    expect(await header(page), "Telegram's own bar is the scene's colour before any answer").toBe('#0F2738');
     return ali;
   }
 
@@ -249,6 +252,8 @@ test.describe('its sign-in on, for a tester', () => {
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
     await ali.back.press();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toHaveCount(0);
+    expect(await header(page), "Telegram's bar is the app's again").not.toBe('#0F2738');
   });
 });
 

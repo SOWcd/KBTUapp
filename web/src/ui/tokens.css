@@ -280,6 +280,7 @@
   --glass-glow-a: rgba(255, 120, 155, 0.22); --glass-glow-b: rgba(120, 175, 255, 0.26); /* a hint of split light on the lit arc's two shoulders, never round the rim (owner Dec 30: a full outline read as neon) */
   --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
   --gpaquest-head: #0F2738; --gpaquest-foot: #FFFFFF; /* the outside game's own header and bottom bar, the same in both themes (afisha/GpaQuest.svelte) */
+  --gpaquest-tile: linear-gradient(#214478, #122951); --gpaquest-gold: #EBC453; --gpaquest-dot: #7DA8F8; /* its badge (assets/gpaquest/badge.webp), drawn there in parts */
   --sheet: #131314;
   /* ---- light: there are no lighting effects (owner, Nov 28) ----
      Nothing glows and nothing has a halo: a card stands out by its content (a real cover, its words, its place on the

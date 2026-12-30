@@ -131,7 +131,7 @@
         {#if gq}
           <div class="slot">
             <HeroCard look={hero} src={gqBanner} shape={1000 / 562} eyebrow={t('gq.eyebrow')} title={t('gq.title')}
-              meta={t('gq.name')} sub={t('gq.kind')} face={{ name: t('gq.name'), src: gqBadge }} onclick={() => sheets.gpaQuest()} />
+              meta={t('gq.name')} sub={t('gq.kind')} face={{ name: t('gq.name'), src: gqBadge }} onclick={sheets.gpaQuest} />
           </div>
         {/if}
         {#each views as m, i (m.c.key)}
@@ -159,7 +159,7 @@
       <div class="mine">
         <ListGroup>
           {#if gq}
-            <ListRow thumb={{ src: gqBadge, alt: '' }} title={t('gq.name')} subtitle={t('gq.row')} chevron onclick={() => sheets.gpaQuest()}>
+            <ListRow thumb={{ src: gqBadge, alt: '' }} title={t('gq.name')} subtitle={t('gq.row')} chevron onclick={sheets.gpaQuest}>
               {#snippet trailing()}<Badge label={t('gq.new')} />{/snippet}
             </ListRow>
           {/if}
