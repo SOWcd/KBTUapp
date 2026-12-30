@@ -67,15 +67,15 @@ it('our map: no label crosses its room\'s walls at any zoom, and every readable 
     makeMap({ container: {} as HTMLElement, fr: FRAME, ver: 'kbtu', dark: false, cur: 1, view: { center: [0, 0], zoom: 6 },
       constrain: (center, zoom) => ({ center, zoom }), words: { type: 'FeatureCollection', features: [] }, pins: pinData(FRAME, []), found: { type: 'FeatureCollection', features: [] } });
     type Expr = { kind: string; zoomStops: number[]; interpolationType: never; evaluate: (g: { zoom: number }, f?: unknown) => number };
-    const expr = (v: unknown, spec: unknown) => {
-      const r = createPropertyExpression(v, '', spec as never);
+    const expr = (v: unknown, spec: unknown, key: string) => {
+      const r = createPropertyExpression(v, key, spec as never);
       if (r.result !== 'success') throw new Error(JSON.stringify(r.value));
       return r.value as unknown as Expr;
     };
     const layers = (style.mock.calls.at(-1)![0] as StyleSpecification).layers.filter((l) => /^(words|nums)\d/.test(l.id))
       .map((l) => l as unknown as { filter: unknown[]; minzoom?: number; layout: Record<string, unknown>; paint: Record<string, unknown> })
-      .map((l) => ({ tier: l.filter[2] as number, min: l.minzoom ?? 0, size: expr(l.layout['text-size'], latest.layout_symbol['text-size']),
-        fade: expr(l.paint['text-opacity'] ?? 1, latest.paint_symbol['text-opacity']) }));
+      .map((l) => ({ tier: l.filter[2] as number, min: l.minzoom ?? 0, size: expr(l.layout['text-size'], latest.layout_symbol['text-size'], 'layers.layout.text-size'),
+        fade: expr(l.paint['text-opacity'] ?? 1, latest.paint_symbol['text-opacity'], 'layers.paint.text-opacity') }));
     const sizeAt = (e: Expr, zoom: number, f: unknown) => {
       if (e.kind !== 'composite') return e.evaluate({ zoom }, f);
       const st = e.zoomStops, z = Math.floor(zoom);
