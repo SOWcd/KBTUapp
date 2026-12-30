@@ -149,7 +149,7 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await expect.poll(async () => Math.abs(await scroll.evaluate((el) => el.scrollTop) - at)).toBeLessThan(24);
 
   const menu = page.locator('header.bar').getByRole('button', { name: en['web.menu'], exact: true });
-  const toFeed = page.locator('header.bar').getByRole('button', { name: en['page.feed'], exact: true });
+  const toFeed = page.locator('header.bar').getByRole('menuitem', { name: en['page.feed'], exact: true });
   await expect(async () => {
     if (!await toFeed.isVisible()) await menu.click();
     await toFeed.click({ timeout: 2000 });
