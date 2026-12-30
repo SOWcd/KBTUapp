@@ -223,6 +223,7 @@ test.describe('its sign-in on, for a tester', () => {
     await ali.back.press();
     await expect(frame(page)).toHaveCount(0);
     // too many asks at a new frame: told "guest", never left waiting
+    ali.allow(/429/);
     await page.route('**/api/gpaquest/pass', (r) => r.fulfill({ status: 429, json: { error: 'rate_limited' } }));
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect.poll(async () => (await got(page).catch(() => [])).length).toBe(1);
