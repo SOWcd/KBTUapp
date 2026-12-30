@@ -164,8 +164,6 @@ def found(con, msg_id: int, text: str) -> None:
         con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, pid))
         if p["note"] in HARM and guarded(con, p["note"]):  # the AI's look came while it was held as lost
             ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
-        elif p["note"] and p["note"] != "check":
-            flag(con, "p", pid)
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)
@@ -412,5 +410,5 @@ from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
-from .fchannel_free import flag, guarded  # noqa: E402
+from .fchannel_free import guarded  # noqa: E402
 from .fchannel_post import _unpost, ai_hide  # noqa: E402

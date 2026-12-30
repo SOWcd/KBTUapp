@@ -143,11 +143,12 @@ def test_rejected_comment_edit_keeps_live_words(env, monkeypatch):
     url = f"/api/forum-replies/{rid}/edit"
     rejected = w.c.post(url, headers=tma(2), json={"body": "Rejected words"})
     assert rejected.status_code == 400 and rejected.json()["message"] == "edit_refused"
-    w.rsaid["word"] = None
-    assert w.c.post(url, headers=tma(2), json={"body": "Screening unavailable"}).status_code == 503
     tick(w.cfg, w.tg, w.con)
     assert app_only(w.c.get(path, headers=tma(1))) == before
     assert not w.tg.of("editMessageText")
+    w.rsaid["word"] = None  # no answer from the AI never holds the words: saved, a moderator may read them
+    assert w.c.post(url, headers=tma(2), json={"body": "Screening unavailable"}).status_code == 200
+    assert tuple(w.con.execute("SELECT body, note FROM fchan_replies WHERE id = ?", (rid,)).fetchone()) == ("Screening unavailable", "check")
 
 
 def test_edit_comment_caption_keeps_the_photo(env, monkeypatch):
