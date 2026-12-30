@@ -2,7 +2,7 @@
 // finest level, cut in 512 px tiles over five levels (512 px ... 8192 px across), named as web-mercator tiles
 // f<floor>/<z>/<x>_<y>.webp under public/map/<cut>/ (the server caches map/ for a year: a new cut gets a new folder).
 //   k8, k8d  our map, light and dark (kbtu-N.svg), without its words; details come in with the levels (k7 until
-//            Dec 30: the basement as light as the yard level round it; k6 until
+//            Dec 30: the basement as light as the yard level round it, no steps up to the canteen; k6 until
 //            Dec 25: floor 2's grand staircase drawn without its columns; k5 until
 //            Dec 11: the basement drawn on floor 1's shell; k4 until
 //            Dec 9: the owner's map flaws on floors 1, 2, 4 and 5 fixed; k3 until
