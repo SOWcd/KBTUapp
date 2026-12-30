@@ -39,7 +39,7 @@
   import { say } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
-  import { draft, flip, me, who, type Draft } from './shared.svelte';
+  import { draft, face, flip, me, who, type Draft } from './shared.svelte';
 
   const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
   let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
@@ -54,7 +54,8 @@
     onsend: (m: Message) => void; autofocus?: boolean;
     /** what holds Send from outside (the pace), said on the field */
     held?: string | null;
-    /** under a masked post the field starts masked for everyone: its author's always is, and must not stand out */
+    /** under a masked post the field starts masked for everyone until they take it off once (who.face): its author's
+     *  always is, and must not stand out */
     veil?: boolean;
     canPrivate?: boolean; noPhotos?: boolean; revealed?: number | null; ontyped?: () => void;
     /** the phone's photo picker is about to cover the screen (and take the keyboard) */
@@ -97,12 +98,12 @@
     const mine = !edit && !review ? session.clubs : [];
     return !edit && picked && !mine.some((x) => x.id === picked!.id) ? [...mine, picked] : mine;
   });
-  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil || who.anon));
+  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil ? !who.face : who.anon));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
   // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { if (!lent) face(!next); if (own !== undefined || lent) own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function speak(o: OrgRef | null) {
     if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
     haptic.select(); picked = o;

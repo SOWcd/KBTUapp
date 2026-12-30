@@ -20,9 +20,11 @@ import { motion } from '../../ui/motion';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
 
-/** Who I write as: one choice for the post field and every answer field, kept on this phone. */
-export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
-export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); }
+/** Who I write as: one choice for the post field and every answer field, kept on this phone. face: under masked posts,
+ *  where everyone starts masked, I took the mask off once and it stays off; writing masked anywhere puts it back. */
+export const who = $state({ anon: get('kbtu.fb.anon') === '1', face: get('kbtu.fb.face') === '1' });
+export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); if (who.anon) face(false); }
+export function face(on: boolean): void { who.face = on; put('kbtu.fb.face', on ? '1' : null); }
 
 /** A photo in a field: the phone's own preview at once, the server's id once it is up (a post's: with its media). */
 export type Shot = { key: number; url: string; id: Id | string | null; media: Media | null };
@@ -35,7 +37,7 @@ export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]
 const drafts = new Map<Id | string, Kept>();
 /** Whom an answer under way is for, per post: kept with its draft, so words begun as a reply never go out to everyone. */
 export const addressed = new Map<Id, ChannelComment>();
-if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); addressed.clear(); lost.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
+if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); addressed.clear(); lost.clear(); who.anon = false; put('kbtu.fb.anon', null); face(false); }); // nor the mask: it would tell the next person that this one writes under it
 export const draft = {
   get: (id: Id | string) => drafts.get(id),
   set: (id: Id | string, d: Kept | null) => { if (d) drafts.set(id, d); else drafts.delete(id); },
