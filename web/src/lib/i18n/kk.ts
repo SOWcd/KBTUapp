@@ -2077,6 +2077,8 @@ const kk: Dict = {
   'app.groupSub': "багтар мен идеялар",
   'come.cap': "Telegram",
   'come.channel': "KBTU App арнасы",
+  'come.offerTitle': "KBTU App жаңалықтары",
+  'come.offerGo': "Telegram-да қосылу",
   'come.channelSub': "Қолданбадағы жаңалықтар және әрі қарай не істейтініміз туралы сауалнамалар",
   'come.channel1': "Қолданбадағы жаңалықтар",
   'come.channel2': "Сауалнамалар: әрі қарай не істейміз",

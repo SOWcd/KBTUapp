@@ -125,10 +125,11 @@
                                 stats: four weeks, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
-  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group
+  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off | offer on|off]   the app's asks to come into its Telegram channel and group
                                 and the Forum's channel (logic/appchats.py): a, a row in the page's flow; b, a sheet; off (the
                                 default). notice on: the Forum's ask offers the phone's own notices too; only once a notice
-                                about new posts exists. Sends nothing to anyone. Alone: the switch and the counts so far
+                                about new posts exists. offer on: once after a successful sign-up, off by default.
+                                Sends nothing to anyone. Alone: the switches and the counts so far
   .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
                                 daily question, signed "KBTU App": one waiting poll (2-6 options) a day at 19:00 Almaty, in the
                                 app and the channel; list: what waits and what went out; drop: a waiting one; off by default

@@ -1202,7 +1202,7 @@ CREATE TABLE join_asks (
       shown   INTEGER NOT NULL DEFAULT 1,
       said    TEXT CHECK (said IN ('go', 'no', 'push')),
       joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
-      at      INTEGER NOT NULL,
+      at      INTEGER NOT NULL, offer_at INTEGER, offer_shown INTEGER NOT NULL DEFAULT 0 CHECK (offer_shown IN (0, 1)), offer_said TEXT CHECK (offer_said IN ('go', 'no')), offer_joined INTEGER NOT NULL DEFAULT 0 CHECK (offer_joined IN (0, 1)),
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;
 CREATE TABLE join_requests (
@@ -3107,6 +3107,10 @@ CREATE TRIGGER fchan_comment_gone AFTER UPDATE OF status ON tgc_comments
     END;
 CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
       INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
+    END;
+CREATE TRIGGER app_chats_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM app_chats WHERE user_id = OLD.id;
     END;
 CREATE TRIGGER friend_contacts_telegram_change AFTER UPDATE OF tg_id ON users
       WHEN NEW.tg_id != OLD.tg_id BEGIN
