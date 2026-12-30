@@ -1,0 +1,18 @@
+name: minis-once
+on:
+  push:
+    branches: [minis-redraw]
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: CHROME=/usr/bin/google-chrome node tools/scene-rasters.mjs --all
+      - uses: actions/upload-artifact@v7
+        with: { name: minis, path: web/src/assets/lanyards/minis, retention-days: 3 }
