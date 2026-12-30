@@ -1,5 +1,5 @@
 """Smart Forum notices (logic/fchannel_notices.py): off nothing changes; on, one post worth joining at a person's own
-hour, within the limits; an author's own notices come 2 to 12 minutes late, and whoever is behind a mask changes no
+hour, within the limits; an author's own notices come 1 to 3 minutes late, and whoever is behind a mask changes no
 notice, reader, time or omission but the mask's own."""
 from __future__ import annotations
 
@@ -281,7 +281,7 @@ def test_swapping_the_accounts_behind_two_masks_moves_their_own_notices_alone(en
 def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     drawn = [N.wait(con) for _ in range(300)]
-    assert 120 <= min(drawn) and max(drawn) <= 720 and len(set(drawn)) > 100
+    assert 60 <= min(drawn) and max(drawn) <= 180 and len(set(drawn)) > 60
     a, b, c_ = ids[:3]
     post(con, 1, a, T, anon=1)
     post(con, 2, b, T)
@@ -292,9 +292,9 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
         return con.execute("SELECT user_id, send_after - ? FROM bot_outbox WHERE ref = ?", (t[0], ref)).fetchall()[0][:]
     F._comment_note(con, 1, c_, False)
     F._comment_note(con, 2, c_, False)
-    assert (due("fc:1"), due("fc:2")) == ((a, 220), (b, 270))
+    assert (due("fc:1"), due("fc:2")) == ((a, 160), (b, 210))
     F._comment_note(con, 1, c_, False)                                   # within the wait: the same notice, at its time
-    assert due("fc:1") == (a, 220)
+    assert due("fc:1") == (a, 160)
     masked(con, 2, a, T, 1, msg=901)
     name = masked(con, 2, a, T, 1, msg=902)
     con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (name,))
@@ -362,7 +362,7 @@ def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
         post(con, pid + 2, a, T, anon=anon, status="held", why="tgno", tg_msg=None)
         logic.fchannel_mod.mod_decide(con, logic.Viewer(mod, "admin", True), pid + 2, False)
     got = dict(con.execute("SELECT ref, send_after - ? FROM bot_outbox", (t[0],)).fetchall())
-    assert got == {"fp:1": 320, "fp:2": 320, "fx:1": 320, "fx:2": 320, "fd:3": 320 + F.UNDO_WINDOW, "fd:4": 320 + F.UNDO_WINDOW}
+    assert got == {"fp:1": 260, "fp:2": 260, "fx:1": 260, "fx:2": 260, "fd:3": 260 + F.UNDO_WINDOW, "fd:4": 260 + F.UNDO_WINDOW}
     con.execute("DELETE FROM bot_outbox")
     t[0] = logic.core.day_start(T) + 23 * HOUR + 60                      # at night: late after the morning, not at its first minute
     F._comment_note(con, 1, ids[2], False)
