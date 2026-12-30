@@ -3,10 +3,13 @@
 // (e2e/results/ux: looked at, never compared, never committed). Checks what the asks promise: nothing while the switch
 // is off, never at the entry, a "no" ends it on the server.
 import { test, expect, settled, type Phone, type Qa } from './fixtures';
+import en from '../src/lib/i18n/en';
+import kk from '../src/lib/i18n/kk';
 import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string;
 const ALI = 2, DAY = 86400;
+const words = { ru, kk, en };
 type Look = 'a' | 'b';
 
 /** The switch on; Telegram has said Ali is in none of the three; his account is days old; the bot can write to him (no
@@ -111,3 +114,92 @@ test('look B: a sheet once the screen is free, for the channel, the group and th
   await expect(d.getByText(s('come.group1'))).toBeVisible();
   await shot(p, 'b-group', theme);
 });
+
+function postSignup(qa: Qa) {
+  qa.sql(`INSERT INTO meta (key, value) VALUES ('join_offer', 'on');
+    INSERT INTO app_chats (user_id, known) VALUES (${ALI}, 27);`);
+}
+
+for (const [width, height, lang] of [[320, 568, 'kk'], [375, 812, 'ru'], [430, 932, 'en']] as const) {
+  test(`post-signup offer at ${width}px in ${lang}`, async ({ open, qa }, info) => {
+    const tr = words[lang];
+    postSignup(qa);
+    qa.sql(`DELETE FROM registrations WHERE event_id = 2 AND user_id = ${ALI};`);
+    const p = await settled(await open('Ali', { platform: 'tdesktop', beforeOpen: async (page) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((language) => localStorage.setItem('kb-lang', language), lang);
+    } }));
+    const { page } = p;
+    await page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+    const event = page.getByRole('dialog', { name: tr['cap.event'], exact: true });
+    const offer = page.getByRole('dialog', { name: tr['come.offerTitle'], exact: true });
+    await expect(offer).toHaveCount(0);
+    await event.getByRole('button', { name: tr['event.go'], exact: true }).click();
+    await expect(event.getByRole('button', { name: tr['event.ticket'], exact: true })).toBeVisible();
+    const join = offer.getByRole('button', { name: tr['come.offerGo'], exact: true });
+    await expect(join).toBeInViewport({ ratio: 1 });
+    const back = offer.getByRole('button', { name: tr['web.back'], exact: true });
+    await expect(back).toBeVisible();
+    await expect(offer).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(join).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await shot(p, `offer-${width}`, info.project.metadata.theme as string);
+    await back.click();
+    await expect(offer).toHaveCount(0);
+    expect(await p.api('/api/me/join/show', { event: 2 })).toEqual([]);
+    await expect(event.getByRole('button', { name: tr['event.ticket'], exact: true })).toBeVisible();
+  });
+}
+
+async function paid(p: Phone, qa: Qa, now: number, team: boolean) {
+  const { page } = p;
+  await page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  const event = page.getByRole('dialog', { name: s('cap.event'), exact: true });
+  const price = s('event.goPrice').split('{')[0];
+  await event.getByRole('button', { name: new RegExp(`^${price}`) }).click();
+  const payment = page.getByRole('dialog', { name: s('pay.title'), exact: true });
+  const offer = page.getByRole('dialog', { name: s('come.offerTitle'), exact: true });
+  await expect(payment).toBeVisible();
+  await page.clock.fastForward(2000);
+  await expect(offer).toHaveCount(0);
+
+  // An accepted receipt arriving through the bot while the pay sheet was open. On return it reads the server.
+  qa.sql(`INSERT INTO files (sha256, kind, mime, bytes, path, created_at)
+      VALUES ('qa-offer', 'receipt', 'image/webp', 1, 'qa-offer', ${now + 60});
+    INSERT INTO receipts (registration_id, file_id, via, reviewed_at, created_at)
+      SELECT id, last_insert_rowid(), 'bot', created_at, created_at FROM registrations WHERE event_id = 1 AND user_id = ${ALI};
+    UPDATE registrations SET status = 'going', hold_until = NULL WHERE event_id = 1 AND user_id = ${ALI};`);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(payment).toHaveCount(0);
+  if (team) {
+    await expect(event.getByRole('button', { name: s('event.ticket'), exact: true })).toBeVisible();
+  } else {
+    const ticket = page.getByRole('group', { name: s('event.ticket'), exact: true });
+    await expect(ticket.getByText(s('tk.code'), { exact: true })).toBeVisible();
+    await page.clock.fastForward(2000);
+    await expect(offer).toHaveCount(0);
+  }
+  return offer;
+}
+
+for (const team of [false, true]) {
+  test(`post-signup offer after ${team ? 'a paid team' : 'an individual paid'} sign-up`, async ({ open, qa }, info) => {
+    const now = info.project.metadata.now as number;
+    postSignup(qa);
+    if (team) qa.sql(`UPDATE events SET team_min = 2, team_max = 4 WHERE id = 1;
+      INSERT INTO team_consents (user_id, version, at) VALUES (${ALI}, 'tm1', ${now});`);
+    const p = await settled(await open('Ali', { platform: 'tdesktop' }));
+    await p.page.emulateMedia({ reducedMotion: 'no-preference' });
+    const offer = await paid(p, qa, now, team);
+    if (!team) await p.back.press();
+    await expect(offer.getByRole('button', { name: s('come.offerGo'), exact: true })).toBeVisible();
+    await expect(offer.getByRole('button', { name: s('web.back'), exact: true })).toHaveCount(0);
+    expect(await p.back.shown()).toBe(true);
+    await p.back.press();
+    await expect(offer).toHaveCount(0);
+  });
+}

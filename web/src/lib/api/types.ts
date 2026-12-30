@@ -456,6 +456,7 @@ export interface Me {
   // an ask to come into one of them is due (server appchats.asks; absent: none, and always while `admin join` is off).
   // look: a, a card in the page's flow; b, a sheet. ask: on the Afisha; forum: on the Forum tab, notice: with the phone's notices
   join?: { look: 'a' | 'b'; ask?: 'channel' | 'group'; forum?: true; notice?: true };
+  joinOffer?: true;             // the post-signup offer is enabled on this server
   chessInvites?: number;
   game?: { game: Room['game']; id: Id } | null; // a game I'm still in (server rooms.mine): the launch opens it again
   androidApp?: boolean; // opened the installed Android app (Google Play) in the last 90 days: no install row, no tester sheet

@@ -12,6 +12,7 @@
   import { setLucideProps } from '@lucide/svelte/context';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { joinAsk, takeJoin } from './lib/state/join.svelte';
+  import { openJoinAsk } from './screens/join/said';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
@@ -57,7 +58,7 @@
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { acted, CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean; hidden?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
@@ -148,7 +149,8 @@
   // the normal chrome (owner's video, Oct 25: the map's capsule kept the Feed's tint)
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
-  const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
+  const frontOverlay = $derived([...overlays].reverse().find((o) => !o.closing));
+  const bare = $derived(!!frontOverlay?.bare);
   // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
   const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
 
@@ -244,7 +246,7 @@
   $effect(() => {
     if (joinQueued || joinAsk.look !== 'b' || !joinAsk.ask || !overlays.length) return;
     joinQueued = true;
-    moment(() => (joinAsk.ask ? lazy(() => import('./screens/join/JoinSheet.svelte'), { kind: joinAsk.ask }) : undefined));
+    moment(() => (joinAsk.ask ? openJoinAsk(joinAsk.ask) : undefined));
   });
 
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
@@ -449,7 +451,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

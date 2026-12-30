@@ -49,6 +49,8 @@ export function goTab(tab: Tab): void {
  *  the overlay below.
  *  bare: the whole screen is the overlay's (the map): our capsule steps aside while it is the top; Telegram's buttons stay. */
 export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; bare?: boolean;
+  /** This dialog draws the shared Back pill within its own focus boundary. */
+  ownBack?: boolean;
   /** a tinted page (the event editor): its colour, which the sheets opened over it take (Sheet), and the capsule */
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
