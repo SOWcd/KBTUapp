@@ -137,7 +137,7 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     taken = {(r[0], r[1]) for r in rows(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
                                                WHERE r.post_id = ? AND s.anon = 1
         UNION SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND anon = 1""", p["id"], p["id"])} | {(p["nick_a"], p["nick_n"])}
-    return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
+    return draw_nick(taken)
 
 
 RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
@@ -631,4 +631,4 @@ from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
 from .fchannel_free import flag, guarded, on  # noqa: E402
-from .fchannel_post import _next_id, tell_hidden  # noqa: E402
+from .fchannel_post import _next_id, draw_nick, tell_hidden  # noqa: E402
