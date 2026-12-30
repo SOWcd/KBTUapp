@@ -231,7 +231,7 @@ def test_membership_is_asked_just_before_the_send(env, con, clock, tg):
 
 @pytest.mark.parametrize("change", [
     "DELETE FROM bday_yes", "DELETE FROM bday", "UPDATE bday_chats SET on_at = NULL", "DELETE FROM meta WHERE key = 'bday'", "UPDATE users SET banned_at = 1",
-    "UPDATE users SET delete_at = 1", "UPDATE bday SET set_day = set_day + 5", "UPDATE bday SET md = '12-03'", "UPDATE chats SET org_id = NULL",
+    "UPDATE users SET delete_at = 1", "UPDATE bday SET md = '12-03'", "UPDATE chats SET org_id = NULL",
     "UPDATE orgs SET status = 'archived'", "DELETE FROM students", "UPDATE users SET birth_date = '2012-12-02'"])
 def test_consent_is_checked_again_after_telegram_answered(env, con, clock, tg, change):
     """What changes while Telegram is being asked stops the greeting."""
@@ -304,14 +304,18 @@ def test_no_second_birthday_in_a_year(env, con, clock, tg):
     assert len(tg.greetings) == 1 and c.get("/api/bday", headers=tma(10)).json()["later"] is True
 
 
-def test_a_new_date_waits_a_week(env, con, clock, tg):
+def test_a_new_date_counts_at_once(env, con, clock, tg):
     c, cfg = env
     ann, = road(c, con)
     c.put("/api/bday", headers=tma(10), json={"date": "12-08", "consent": True})
-    for day in ("2026-12-02", "2026-12-08"):  # the old day is gone, the new one six days away
+    for day in ("2026-12-02", "2026-12-08"):  # the old day is gone, the new one comes
         clock[0] = core.at(day, "11:05")
         rounds(cfg, con)
-    assert not tg.greetings
+        assert len(tg.greetings) == (day == "2026-12-08")
+    ben = login(c, 11, "ben")["id"]
+    bday.open_today(con)  # the day's cards are already made
+    assert c.put("/api/bday", headers=tma(11), json={"date": "12-08", "consent": True}).status_code == 200
+    assert con.execute("SELECT COUNT(*) FROM bday_cards WHERE user_id = ?", (ben,)).fetchone()[0] == 1
 
 
 def test_a_name_taken_back_leaves_the_message(env, con, clock, tg):

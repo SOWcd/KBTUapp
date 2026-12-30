@@ -1,4 +1,4 @@
-"""The assistant's day (logic/assistant.py): each student's 30 AI uses and the server's 1000 (questions and event
+"""The assistant's day (logic/assistant.py): each student's 100 AI uses and the server's 1000 (questions and event
 fills together), reserved before a model is asked, and a per-worker cap in memory for a client's bursts."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from threading import Lock
 from ..db import maybe
 from .core import ApiError, Viewer, now, one
 
-A_DAY = 30
+A_DAY = 100
 GLOBAL_A_DAY = 1000       # all students and event fills together, per UTC day; keys may be billed
 _SPEND_LOCK = Lock()
 log = logging.getLogger("kbtu.assistant")
