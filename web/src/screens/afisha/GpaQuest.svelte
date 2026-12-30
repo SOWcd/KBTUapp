@@ -15,7 +15,7 @@
   import Pane from '../../ui/Pane.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
 
-  const GPAQUEST_URL = 'https://gpaquest.web.app/', HEADER = '#0F2738', FOOT = '#FFFFFF'; // its header's and bottom bar's colours, also .gq.on below
+  const GPAQUEST_URL = 'https://gpaquest.web.app/';
   let { overlay }: { overlay: Overlay } = $props();
   let phase = $state<'loading' | 'ready' | 'failed'>(globalThis.navigator?.onLine === false ? 'failed' : 'loading');
   // a frame from another site tells no failure (its error page loads too): no network, or no load in 20 s, is "could not open"
@@ -25,7 +25,7 @@
     return () => clearTimeout(id);
   });
   function retry() { phase = globalThis.navigator?.onLine === false ? 'failed' : 'loading'; } // the frame comes back new
-  $effect(() => { if (phase === 'ready') { paint(HEADER, FOOT); return () => paintFor(theme.current); } });
+  $effect(() => { if (phase === 'ready') { const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim(); paint(of('--gpaquest-head'), of('--gpaquest-foot')); return () => paintFor(theme.current); } });
   onMount(holdSwipes); // every drag is the game's while it is open
 </script>
 
@@ -46,7 +46,7 @@
      end 10 px over the frame's foot, the home line is 13 px high; a strip taller than 40 px is Android's three buttons */
   .gq { --low: max(min(var(--safe-bottom), 8px), min(calc((var(--safe-bottom) - 40px) * 99), var(--safe-bottom)));
     position: absolute; inset: 0; padding-top: var(--page-top); display: flex; flex-direction: column; justify-content: center; }
-  .gq.on { background: linear-gradient(#0F2738 50%, #fff 50%); }
+  .gq.on { background: linear-gradient(var(--gpaquest-head) 50%, var(--gpaquest-foot) 50%); }
   iframe { position: absolute; inset: calc(var(--head-bottom) + 6px) 0 var(--low); width: 100%; height: calc(100% - var(--head-bottom) - 6px - var(--low)); border: 0; opacity: 0; transition: opacity var(--t-base) var(--ease); }
   iframe.on { opacity: 1; }
   .wait { position: absolute; inset: var(--page-top) 0 0; padding: 0 var(--gutter); }
