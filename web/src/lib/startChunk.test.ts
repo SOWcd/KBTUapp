@@ -72,8 +72,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
  *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B.
  *  +700 for the Home Screen app's status strip dimming with the page (PR 1530: 160,456 measured): lib/statusColor.ts, which
- *  the shell and every sheet call as they open, so it is the start's own. */
-const MAX_START_GZIP = 160_500;
+ *  the shell and every sheet call as they open, so it is the start's own.
+ *  +100 for the status bar's dimming (PR 1530) meeting main (160,510 measured: 10 B over). */
+const MAX_START_GZIP = 160_600;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

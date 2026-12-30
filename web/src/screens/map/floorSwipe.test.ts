@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { liftFrames } from './floorSwipe';
+
+vi.mock('../../ui/motion', () => ({ motion: () => ({ fast: 150 }) })); // its times come from the page's styles
 
 const x = 187.5, y = 406;
 const size = (k: Keyframe) => +/^scale\(([\d.]+)\)$/.exec(String(k.transform))![1]; // a scale alone: the building never travels
