@@ -177,14 +177,14 @@ export function holdSwipes(): () => void {
 }
 
 /** Telegram's own surfaces (under the webview, the bottom bar) follow the app background, so nothing flashes white. */
-export function paint(bg: string): void {
+export function paint(bg: string, foot = bg): void {
   if (!inTelegram) {
     if (iosHomeScreen) statusGround(bg);
     else replaceThemeColor(bg);
     return;
   }
   if (can('6.1')) { tgTry((w) => w.setBackgroundColor?.(bg)); tgTry((w) => w.setHeaderColor?.(bg)); }
-  if (can('7.10')) tgTry((w) => w.setBottomBarColor?.(bg));
+  if (can('7.10')) tgTry((w) => w.setBottomBarColor?.(foot));
 }
 
 export function on(event: string, cb: () => void): () => void {
