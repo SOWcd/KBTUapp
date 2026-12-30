@@ -15,7 +15,8 @@ export const BANDS = [3, 5, 8, 12, 18];
 const here = path.dirname(new URL(import.meta.url).pathname), SVG = path.join(here, '../../src/assets/map');
 const read = await floorFiles();
 const PX = 3000; // a drawn plan's picture: 3 px a unit
-const svgPic = (svg, css) => `data:image/svg+xml;base64,${Buffer.from(svg.replace(/<svg ([^>]*)>/, (_, at) => `<svg width="${PX}" height="${PX}" ${at}><style>text{display:none}</style>${css}`)).toString('base64')}`;
+// without the words, and without the basement's shade: it brings a floor too near its walls' colour
+const svgPic = (svg, css) => `data:image/svg+xml;base64,${Buffer.from(svg.replace(/<svg ([^>]*)>/, (_, at) => `<svg width="${PX}" height="${PX}" ${at}><style>text,.sunk{display:none}</style>${css}`)).toString('base64')}`;
 
 /** In the page: a picture's free runs. pts: [x, y, turn] in its pixels; the room's colour is the one under
  *  the point. unit: px a unit */
