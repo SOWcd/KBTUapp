@@ -16,11 +16,21 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from fastapi.testclient import TestClient
 
-from helpers import BOT, delete_now, env, login, tma  # noqa: F401  (env is a fixture)
+import helpers
+from helpers import BOT, delete_now, env, tma  # noqa: F401  (env is a fixture)
 from kbtu import admin, app, config, db, logic
 from kbtu.logic import gpaquest
 
 YES = {"consent": gpaquest.CONSENT}
+
+
+def login(c, uid: int, name: str):
+    """helpers.login, on the policy in force: the sign-in asks for it."""
+    me = helpers.login(c, uid, name)
+    con = db.connect(helpers.DB[0])
+    con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (logic.CONSENT, me["id"]))
+    con.close()
+    return me
 
 
 def test_config_reads_the_switch_and_its_testers(monkeypatch):
