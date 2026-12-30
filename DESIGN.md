@@ -7,8 +7,8 @@ nothing of its own that a part here already draws. Each rule below names the par
 ## 1. Principles
 1. **Black and white.** Chrome is monochrome: ink on the ground, neutral glass. Colour comes from content (photos,
    covers, a club's badge) and from state (danger, success, warning as text or a dot).
-   One exception: a glass piece's rim splits the light at its two ends, soft red on the left, blue on the right
-   (`--glass-glow-*`, owner Dec 30).
+   One exception: a glass piece's lit arc carries a faint hint of split light, red on one shoulder, blue on the other
+   (`--glass-glow-*`, owner Dec 30); never a coloured outline or fill.
 2. **Content is solid, chrome floats.** Glass is only for what floats over content (§6). Cards, rows and sheets are solid.
 3. **One primary action in sight**: the only ink-filled button on the screen.
 4. **Restraint.** Big type, space, hairlines. No coloured icon tiles, no emoji as icons, no decorative gradients, no

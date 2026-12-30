@@ -379,6 +379,25 @@ test('an event over a poster with words at its top', async ({ open }, info) => {
 // called off: its cover goes grey. By its link: the Afisha lists no cancelled event to tap
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
+// an event's own questions at sign-up: my name is the profile's, shown and never a field, and still sent under its label
+test("an event's questions", async ({ open, qa }) => {
+  const Q = [{ label: 'Chess.com username', kind: 'text', required: true }, { label: 'Full name', kind: 'text', required: true }, { label: 'Your level', kind: 'choice', options: ['Beginner', 'I play sometimes', 'Rated player'], required: false }];
+  qa.sql(`UPDATE events SET questions = '${JSON.stringify(Q)}' WHERE id = 2; DELETE FROM registrations WHERE event_id = 2 AND user_id = 2;`);
+  const p = await settled(await open('Ali', { path: '/?startapp=ev_2' }));
+  await p.page.getByRole('dialog').last().getByRole('button', { name: tr('event.go'), exact: true }).click();
+  const form = p.page.getByRole('dialog').filter({ hasText: tr('qs.sub') });
+  await expect(form.getByText('Ali Nurlanov', { exact: true })).toBeVisible();
+  await expect(form.getByRole('textbox')).toHaveCount(1);
+  await shot(p, 'event-form', form);
+  await form.getByRole('button', { name: tr('event.go'), exact: true }).click(); // the required one is empty
+  await expect(form.getByText(tr('ed.need'))).toHaveCount(1);
+  await expect(form.getByRole('textbox')).toBeFocused();
+  await form.getByRole('textbox').fill('ali_plays');
+  await form.getByRole('button', { name: 'Rated player', exact: true }).click();
+  const sent = p.page.waitForRequest((r) => !!r.postData()?.includes('ali_plays'));
+  await form.getByRole('button', { name: tr('event.go'), exact: true }).click();
+  expect((await sent).postDataJSON().answers).toEqual([{ q: 'Chess.com username', a: 'ali_plays' }, { q: 'Full name', a: 'Ali Nurlanov' }, { q: 'Your level', a: 'Rated player' }]);
+});
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
 // The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
 // and over a near-white one, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
@@ -1102,7 +1121,7 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   const others: string[] = [], floors = new Set<string>();
   page.on('request', (r) => {
     const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
-    if (m && !r.url().includes(`/f${m[2]}/6/`)) (/^k7d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+    if (m && !r.url().includes(`/f${m[2]}/6/`)) (/^k8d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
   });
   const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
