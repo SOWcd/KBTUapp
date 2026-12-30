@@ -251,6 +251,26 @@ def test_a_yes_taken_back_does_not_return_with_an_older_copy(env):
     old.close()
 
 
+def test_a_number_gone_with_its_student_does_not_return_with_an_older_copy(env, monkeypatch):
+    c, cfg = env
+    on = _on(cfg)
+    ids = {tg: login(c, tg, name)["id"] for tg, name in ((7, "ali"), (8, "bob"), (9, "cat"))}
+    for tg in ids:
+        assert on.post("/api/gpaquest/consent", headers=tma(tg), json=YES).status_code == 204
+    con = db.connect(cfg.db_path)
+    snapshot = Path(cfg.db_path).with_name("before.db")
+    con.execute("VACUUM INTO ?", (str(snapshot),))
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    admin.main(["unlink", "7", "--yes"])
+    logic.fix_identity(con, ids[8], "student_id", "24B099999", admin=True)
+    assert [r[0] for r in con.execute("SELECT user_id FROM gpaquest_people")] == [ids[9]]
+    con.close()
+    old = db.connect(str(snapshot))
+    logic.account.replay_deletions(old)
+    assert [r[0] for r in old.execute("SELECT user_id FROM gpaquest_people")] == [ids[9]]
+    old.close()
+
+
 def test_admin_prints_the_public_key_alone(env, monkeypatch, capsys):
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)

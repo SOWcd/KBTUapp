@@ -80,11 +80,17 @@ def agree(con, v: Viewer, consent: object) -> None:
 
 def withdraw(con, v: Viewer) -> None:
     """The yes taken back, whatever is switched on: the number goes with it, and stays gone in a restored copy (replay)."""
-    from .account.journal import gone_log
     with tx(con):
-        if r := one(con, "SELECT sub FROM gpaquest_people WHERE user_id = ?", v.id):
-            gone_log(con, [_gone_id(r["sub"])])
-        con.execute("DELETE FROM gpaquest_people WHERE user_id = ?", (v.id,))
+        forget(con, v.id)
+
+
+def forget(con, uid: int) -> None:
+    """The yes and the number gone, in the deletion journal too. Called in the caller's transaction, also before its
+    student row goes or changes its ID: the triggers on students delete the same row, but cannot write the journal."""
+    from .account.journal import gone_log
+    if r := one(con, "SELECT sub FROM gpaquest_people WHERE user_id = ?", uid):
+        gone_log(con, [_gone_id(r["sub"])])
+        con.execute("DELETE FROM gpaquest_people WHERE user_id = ?", (uid,))
 
 
 def _gone_id(sub: str) -> str:
