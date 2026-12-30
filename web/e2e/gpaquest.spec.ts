@@ -11,6 +11,7 @@ const URL = 'https://gpaquest.web.app/';
 const OUT = 'e2e/results/gpaquest';
 const STUB = `<!doctype html><meta name="viewport" content="width=device-width"><title>stub</title>
 <body style="margin:0;background:#101733;color:#fff;font:600 20px system-ui;display:grid;place-items:center;height:100vh">
+<header style="position:fixed;inset:0 0 auto;height:104px;background:#0f2738"></header><nav style="position:fixed;inset:auto 0 0;height:63px;background:#fff"></nav>
 <p id="stub">GPA Quest (stub)</p><script>addEventListener('message', () => { window.got = (window.got || 0) + 1; });</script>`;
 
 /** the outside page answered by the stub; every request to it kept */
@@ -78,7 +79,7 @@ test.describe('on, for a tester', () => {
     await row.scrollIntoViewIfNeeded();
     await openAndBack(ali, () => row.click(), seen);
 
-    // nothing of ours reaches the page: the bare address, no referrer, no message, no sandbox
+    // nothing of ours reaches the page: the bare address, no referrer, no message, a sandbox without the app's window
     for (const r of seen) {
       expect(r.url()).toBe(URL);
       expect(r.headers()['referer'], 'no referrer').toBeUndefined();
@@ -88,10 +89,14 @@ test.describe('on, for a tester', () => {
     const el = frame(page);
     await expect(el).toHaveAttribute('referrerpolicy', 'no-referrer');
     await expect(el).toHaveAttribute('allow', 'clipboard-write; web-share; autoplay; fullscreen');
-    expect(await el.getAttribute('sandbox')).toBeNull();
+    await expect(el).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
     const inside = page.frame({ url: URL })!;
     await page.waitForTimeout(300);
     expect(await inside.evaluate(() => [document.referrer, location.href, (window as unknown as { got?: number }).got ?? 0])).toEqual(['', URL, 0]);
+    // the game's bar at the screen's edge (8 px over it at most, for the home line), its top right under the capsule
+    const box = (await el.boundingBox())!, view = page.viewportSize()!;
+    expect(view.height - box.y - box.height).toBeLessThanOrEqual(8);
+    expect(box.y).toBeLessThan(130);
     await ali.look('GPA Quest window');
     await shots(page, '3-window');
     await ali.back.press();
