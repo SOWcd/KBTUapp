@@ -92,7 +92,7 @@ def _queue(con, t: int) -> None:
                 told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t + fchannel_notices.wait(con)))
+                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t + fchannel_notices.wait(con, f"fr:{r['id']}")))
 
 
 def hot_render(con, m) -> tuple[str, str | None, str] | None:

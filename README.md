@@ -127,9 +127,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
 - `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
   `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
-  week, around the hour of their last visit; a fifth of students gets none, to compare. It replaces the hot-post notice,
-  the AI also names each new post's topic (as with `FORUM_TAGS`), and an author, signed or anonymous, hears of answers,
-  reactions and a moderator's decision 2 to 12 minutes later, at random. Switch it off before going back to an image without it.
+  week, around the hour of their last visit. It replaces the hot-post notice,
+  the AI also names each new post's topic (as with `FORUM_TAGS`), and a masked author hears of answers,
+  reactions and a moderator's decision 1 to 3 minutes later, at random; under their name, at once. Switch it off before going back to an image without it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.
