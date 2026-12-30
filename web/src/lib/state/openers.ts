@@ -8,6 +8,7 @@ import { t, type Key } from '../i18n/index.svelte';
 import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
+import { SANTA_ON } from '../santa';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
@@ -429,10 +430,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio');
   };
   // sn_<club>: the bot's Secret Santa announcement: that club's Studio and over it the game's welcome; no longer one
-  // who may start it (a stale link): the Studio alone, or the club's page (as st_)
+  // who may start it (a stale link) or out of season (lib/santa.ts): the Studio alone, or the club's page (as st_)
   const santaHi = (org: number) => {
     const mm = session.me?.memberships.find((x) => x.org.id === org);
-    if (!may(mm, 'events')) { studio(org); return; }
+    if (!SANTA_ON || !may(mm, 'events')) { studio(org); return; }
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.santaHi(org));
   };
   const table: Record<string, Link> = {

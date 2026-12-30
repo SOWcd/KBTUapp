@@ -140,7 +140,7 @@ const cases: [string, unknown[][], string?][] = [
   ['st_4', [['sheets.club', 4]]],
   ['ed_3_5', [['asStudent', 'ed_3_5'], ['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.editor', 3, 5]], 'club'], // the bot's "draft ready"
   ['ed_4_5', [['asStudent', 'ed_4_5'], ['sheets.club', 4]]],
-  ['sn_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined], ['sheets.santaHi', 3]], 'club'],
+  ['sn_3', [['open', 'StudioPane', { org: 3 }, 'sheet.studio', undefined]], 'club'], // out of season (lib/santa.ts): the Studio alone
   ['sn_6', [['open', 'StudioPane', { org: 6 }, 'sheet.studio', undefined]], 'club'], // a member who may not start it: the Studio alone
   ['sn_4', [['sheets.club', 4]]],
   ['mg_5', [['asStudent'], ['eventDetails', 5], ['sheets.manage', 5]]],
