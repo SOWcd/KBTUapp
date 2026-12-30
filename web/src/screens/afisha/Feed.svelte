@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { statusLayer } from '../../lib/statusColor';
   // Afisha → "In a row": the Feed full screen over the list, full-screen posters, one per event, the clubs' videos and
   // pictures between them (lib/feedMix.ts, FeedPost), vertical snap; Back (or the last slide's button) closes it. Perf
   // rules from the prototype:
@@ -125,7 +126,7 @@
 </script>
 
 <div class="box" bind:this={box} role="dialog" aria-modal="true" aria-label={t('page.feed')} tabindex="-1">
-<div class="feed" bind:this={root}>
+<div class="feed" bind:this={root} use:statusLayer={'page'}>
   {#each list as s, i (s.key)}
     {#if s.p}
     {@const p = s.p}

@@ -70,8 +70,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +200 for the launch without a seam (159,619): the splash's wait for a whole first screen (lib/boot.ts firstScreen) and the
  *  hero's set kept in view (listHero), both the start's own.
  *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
- *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B. */
-const MAX_START_GZIP = 159_800;
+ *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B.
+ *  +700 for the Home Screen app's status strip dimming with the page (PR 1530: 160,456 measured): lib/statusColor.ts, which
+ *  the shell and every sheet call as they open, so it is the start's own. */
+const MAX_START_GZIP = 160_500;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
