@@ -15,6 +15,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { nameOf } from '../../lib/short'; // a school by its abbreviation, a club in full ("EC" looked like a bug)
+  import { session } from '../../lib/state/session.svelte';
+  import gqBadge from '../../assets/gpaquest/badge.webp';
 
   // bar: the Afisha's top row has, with no circles, "More"
   // (List.svelte asks `solo` and calls `openMore`), so it is not drawn here; top: the row leads Today (owner, Dec 10:
@@ -43,7 +45,9 @@
   const recap = $derived(recapOpen() || recapHeld());
   let seen = $state(true); // scrolled away, the sphere draws nothing
   const watch = (el: Element) => { const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting)); io.observe(el); return () => io.disconnect(); };
-  const n = $derived(groups.length + +recap);
+  // GPA Quest, an outside study game, for testers (me.gpaquest): the row's first circle; absent, nothing of it
+  const gq = $derived(!!session.me?.gpaquest);
+  const n = $derived(groups.length + +recap + +gq);
   // one or two in the row: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
   const few = $derived(n < 3);
   // the app's places (ui/places.ts, its chunk on the tap), each out of this circle
@@ -66,6 +70,12 @@
     <span class="ring"><span class="in"><Ellipsis size={18} /></span></span>
     <b class="ellipsis">{action.label}</b>
   </button>{/if}
+  {#if gq}
+    <button class="s new" onclick={() => sheets.gpaQuest()}>
+      <span class="ring"><span class="in"><img class="gq" src={gqBadge} alt="" /></span></span>
+      <b class="ellipsis">{t('gq.name')}</b>
+    </button>
+  {/if}
   {#if recap}
     <button class="s new rdoor" {@attach watch} onclick={() => { if (recapOpen()) { haptic.tap(); void sheets.recap(); } }}>
       <span class="ring"><span class="in">{#if recapOpen()}{#await import('../assistant/Sphere.svelte') then m}<m.default size={few ? 28 : top ? 66 : 54} energy={0.3} hold={!seen || overlays.length > 0 || ui.tab !== 'afisha'} />{/await}{/if}</span></span>
@@ -90,6 +100,7 @@
   .in { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid var(--bg); overflow: hidden; }
   b { max-width: 100%; font: 600 var(--fs-micro)/1.2 var(--font-text); color: var(--text-2); }
   .new b { color: var(--text); }
+  .gq { width: 100%; height: 100%; object-fit: cover; }
   .rdoor .in { background: var(--bg); } /* no logo to cover the ring's fill: the sphere stands on the page's ground */
   .few { margin-bottom: var(--s-3); }
   .few .s { flex-direction: row; width: auto; max-width: 70%; gap: var(--s-2); padding-right: var(--s-3); border-radius: var(--r-full); background: var(--fill); }

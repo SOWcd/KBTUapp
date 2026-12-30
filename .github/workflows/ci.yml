@@ -237,6 +237,14 @@ jobs:
           path: web/e2e/results/mutual
           retention-days: 14
           if-no-files-found: ignore
+      # GPA Quest's three entries and its window at 375 and 320 px in both themes (e2e/gpaquest.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpaquest-${{ strategy.job-index }}
+          path: web/e2e/results/gpaquest
+          retention-days: 14
+          if-no-files-found: ignore
       # the lost-Telegram rebind screen at 390x844 (e2e/rebind.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7

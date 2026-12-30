@@ -310,6 +310,8 @@ export const openers = {
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
   /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
   anthem: () => lazy(chunks.anthem, {}),
+  /** GPA Quest, an outside study game, full screen over the app (its entries on Today, for testers: `me.gpaquest`) */
+  gpaQuest: () => lazy(() => import('../../screens/afisha/GpaQuest.svelte'), {}),
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
