@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { statusLayer } from '../lib/statusColor';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
   // In-app confirmation. A plain yes/no is the iOS 26 alert in the middle of the screen: glass, the words set left, two capsules (a bottom sheet
   // where a tap outside already says "no" made its cancel button look useless); one that asks for words stays a sheet
@@ -82,7 +83,7 @@
 
 {#if !input}
 <div class="layer" class:still={calm()}>
-  <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
+  <div class="dim-bg" use:statusLayer={'alert'} onclick={() => close(overlay.id, true)} role="presentation"></div>
   <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>

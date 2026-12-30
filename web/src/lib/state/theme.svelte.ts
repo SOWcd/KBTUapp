@@ -4,7 +4,7 @@
 // The switch flows: a view transition grows the new theme as a circle from the tapped button, the way
 // Telegram's own night-mode switch does, or fades it in when Telegram changes the scheme on its own.
 import { flushSync } from 'svelte';
-import { haptic, paint, on, tg } from '../tg';
+import { haptic, paint, on, tg, iosHomeScreen } from '../tg';
 
 export type Theme = 'light' | 'dark';
 const KEY = 'kb-theme';
@@ -31,8 +31,12 @@ export function applyTheme(t: Theme, telegramToo = true): void {
   if (telegramToo) paintFor(t);
 }
 
-/** Telegram's own surfaces (background, header, bottom bar) in a theme's colour */
-export const paintFor = (t: Theme) => paint(t === 'light' ? '#F2F2F7' : '#000000');
+/** Platform chrome follows the app's theme. The Home Screen strip starts from the same CSS ground as the page. */
+export function paintFor(t: Theme): void {
+  const fallback = t === 'light' ? '#F2F2F7' : '#000000';
+  const ground = iosHomeScreen && getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  paint(ground || fallback);
+}
 
 const webkit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent); // iPhone, Mac Safari
 // the soft edge is a share of the circle, so it widens as the circle grows: crisp at the tap, a wide dusk by the far

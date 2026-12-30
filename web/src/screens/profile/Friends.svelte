@@ -26,6 +26,7 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { onMount } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { chunks, warm } from '../../lib/state/openers';
   import { t, tn, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/cv';
   import { dayNo, nowTs, relDay, time } from '../../lib/time';
@@ -49,7 +50,8 @@
   let { overlay }: { overlay: Overlay } = $props();
   const me = $derived(session.me);
   const f = $derived(data.friends);
-  onMount(() => { if (me?.student) void loadFriends(); });
+  onMount(() => { if (me?.student) { void loadFriends(); warm(chunks.addFriend); } });
+  const addFriend = (mode?: 'share', find?: string) => sheets.addFriend(mode, find, overlay.id);
 
   const line = (r: Pick<FriendRow, 'course' | 'school'>) => [r.course ? t('person.course', { n: r.course }) : '', schoolShort(r.school)].filter(Boolean).join(' · ');
   /** The next event this friend goes to, if any (the cards are sorted by start). */
@@ -156,7 +158,7 @@
 
 </script>
 
-{#snippet add()}{#if me?.student}<IconButton icon={UserPlus} label={t('fr.add')} onclick={() => sheets.addFriend()} />{/if}{/snippet}
+{#snippet add()}{#if me?.student}<IconButton icon={UserPlus} label={t('fr.add')} onclick={() => addFriend()} />{/if}{/snippet}
 <!-- an event friends go to: its picture, when and where, their faces; the whole card opens it -->
 {#snippet goers(e: EventCard)}
   <span class="pf"><span class="stack">{#each e.friends.slice(0, 3) as p (p.id)}<Avatar person={p} size={22} tappable={false} />{/each}</span><span class="pn">{friendsLine(e.friends.map((p) => p.name))}</span></span>
@@ -213,7 +215,7 @@
             {#snippet lead()}<Avatar person={r.person} size={40} tappable={false} />{/snippet}
           </Row>
         {/each}
-        <Row tone="add" title={t('fr.findMore', { q: q.trim() })} onclick={() => sheets.addFriend(undefined, q.trim())} />
+        <Row tone="add" title={t('fr.findMore', { q: q.trim() })} onclick={() => addFriend(undefined, q.trim())} />
       </Group>
     {:else}
       {#if f.incoming.length}<Section title={t('fr.requests')} count={f.incoming.length}>{@render asks()}</Section>{/if}
@@ -242,11 +244,11 @@
         </section>
       {:else if !f.incoming.length}
         <div class="empty">
-          <EmptyState icon={UsersRound} text={t('fr.emptyText')} action={{ label: t('fr.invite'), onclick: () => sheets.addFriend('share') }} />
-          <Button kind="secondary" size="m" onclick={() => sheets.addFriend()}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('fr.showQr')}</Button>
+          <EmptyState icon={UsersRound} text={t('fr.emptyText')} action={{ label: t('fr.invite'), onclick: () => addFriend('share') }} />
+          <Button kind="secondary" size="m" onclick={() => addFriend()}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('fr.showQr')}</Button>
         </div>
       {:else}
-        <Group><Row tone="add" title={t('fr.add')} onclick={() => sheets.addFriend()} /></Group>
+        <Group><Row tone="add" title={t('fr.add')} onclick={() => addFriend()} /></Group>
       {/if}
       {#if f.suggest?.length}
         <!-- both opted in: shared club and mutual friend counts; names only of friends who said yes (server logic/pymk.py) -->

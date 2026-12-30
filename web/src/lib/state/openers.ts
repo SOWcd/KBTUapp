@@ -74,6 +74,7 @@ export const chunks = {
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
+  addFriend: () => import('../../screens/profile/AddFriend.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
   anthem: () => import('../../screens/sheets/AnthemSheet.svelte'),
@@ -279,7 +280,7 @@ export const openers = {
   composer: (org: Id, post?: Post, casting?: boolean) => lazy(() => import('../../screens/club/PostComposer.svelte'), { org, post, casting }),
   /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once;
    *  find: a @username typed elsewhere (the Friends sheet's search), looked up as it opens */
-  addFriend: (mode?: 'share', find?: string) => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share', find }),
+  addFriend: (mode?: 'share', find?: string, replaces?: number) => lazy(chunks.addFriend, { share: mode === 'share', find, replaces }),
   /** my invite link (referrals): its QR, or sent as our bot's card */
   referral: (code: string) => lazy(() => import('../../screens/profile/RefSheet.svelte'), { code }),
   /** DMP's registry: a club's roster; the whole registry in a sheet (for the admin) */
