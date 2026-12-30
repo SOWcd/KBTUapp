@@ -2077,6 +2077,8 @@ const ru = {
   'app.groupSub': "баги и идеи",
   'come.cap': "Telegram",
   'come.channel': "Канал KBTU App",
+  'come.offerTitle': "Новости KBTU App",
+  'come.offerGo': "Вступить в Telegram",
   'come.channelSub': "Что нового в приложении и опросы о том, что делать дальше",
   'come.channel1': "Что нового в приложении",
   'come.channel2': "Опросы: что делать дальше",

@@ -2073,6 +2073,8 @@ const en: Dict = {
   'app.groupSub': "bugs & ideas",
   'come.cap': "Telegram",
   'come.channel': "KBTU App channel",
+  'come.offerTitle': "KBTU App news",
+  'come.offerGo': "Join on Telegram",
   'come.channelSub': "What's new in the app, and polls on what to build next",
   'come.channel1': "What's new in the app",
   'come.channel2': "Polls: what to build next",

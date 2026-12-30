@@ -233,10 +233,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         if args[1] in ("on", "off"):
             fchannel_notices.set_enabled(con, args[1] == "on")
         print(args[1] if args[1] in ("on", "off") else fchannel_notices.report(con) if args[1] == "stats" else fchannel_notices.dry(con))
-    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"]):  # the asks to come into the app's chats
+    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"], ["offer", "on"], ["offer", "off"]):
         from .logic import appchats
         if args[1:]:
-            key, value = (appchats.NOTICE, args[2]) if args[1] == "notice" else (appchats.SWITCH, args[1])
+            key, value = ((appchats.NOTICE if args[1] == "notice" else appchats.OFFER), args[2]) if len(args) == 3 else (appchats.SWITCH, args[1])
             with db.tx(con):
                 con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (key,) if value == "off" else (key, value))

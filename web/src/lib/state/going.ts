@@ -10,6 +10,7 @@ import { canAskWrite, haptic, inTelegram, requestWriteAccess } from '../tg';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { accountRequest } from './recovery';
+import { joinAfterSignup } from './join.svelte';
 import { eventById, confirmationPending, registrationRetries, put, cardFor, goingPending, goingBusy, phrase, errorText, eventDetails, writing, data, studioChanged, listTap } from './data.svelte';
 
 /** A club member's link to an event (ev_<id>_<code>, "My link"): the code is kept on the phone, so a guest's sign-in
@@ -154,7 +155,10 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       else if (st === 'going') { if (!sure) haptic.ok(); burst(false, undefined, after.emoji); say(phrase('say.going'), 'party_popper_3d'); }
       else if (st === 'waitlist') { haptic.tap(); say(phrase('say.wait'), 'pleading_face_3d'); }
       else if (st === 'hold') { haptic.tap(); say(phrase('say.hold'), 'sparkles_3d'); onPaid?.(after); }
-      if (!leaving && st !== 'hold') setTimeout(() => void askDm(id), 1300);
+      if (!leaving && st !== 'hold') {
+        const offer = st === 'going' ? joinAfterSignup(id) : Promise.resolve(false);
+        setTimeout(() => void offer.then((shown) => { if (!shown && !account.aborted) void askDm(id); }), 1300);
+      }
     } catch (e) {
       if (sure) for (const card of [before, eventById(id)]) if (card) Object.assign(card, was);
       if (!leaving) count('signup.fail');

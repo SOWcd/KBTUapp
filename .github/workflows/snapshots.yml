@@ -46,7 +46,17 @@ jobs:
           name: snapshots
           path: web/e2e/snapshots
           retention-days: 14
-      # upload the review pictures before the next Playwright run clears results/
+      - name: Film the post-signup offer in a visible browser
+        env:
+          QA_PYTHON: python
+          JOIN_OFFER_FILM: "1"
+        run: |
+          npx playwright install chromium
+          xvfb-run -a npx playwright test e2e/come-snap.spec.ts --project=snap-dark --project=snap-light --grep 'post-signup offer film' --headed --workers=1 --output "${RUNNER_TEMP}/offer-film"
+          cd e2e/results/offer-frames
+          cat dark.ffconcat light.ffconcat > offer.ffconcat
+          ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i offer.ffconcat -vf 'scale=iw*2:ih*2,fps=30' -c:v libx264 -pix_fmt yuv420p -movflags +faststart ../ux/join-offer.mp4
+      # upload the review pictures and film before the next run clears results/
       - if: always()
         uses: actions/upload-artifact@v7
         with:

@@ -20,16 +20,20 @@
   import { haptic, openLink } from '../../lib/tg';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { joinAsk } from '../../lib/state/join.svelte';
-  import { JOIN_URL, joinDrawn, joinSaid, type JoinKind } from './said';
+  import { JOIN_URL, joinSaid, type JoinKind } from './said';
   import { loadWebPush, pushOfferable, setWebPush } from '../../lib/webpush.svelte';
 
   let { overlay, kind }: { overlay: Overlay; kind: JoinKind } = $props();
-  const HEAD = { channel: ['come.channel', 'come.channelSub'], group: ['come.group', 'come.groupSub'], forum: ['come.forum', 'come.forumSub'] } as const;
+  const HEAD = { channel: 'come.channel', group: 'come.group', forum: 'come.forum' } as const;
   const notice = joinAsk.notice;
-  onMount(() => { joinDrawn(kind); if (kind === 'forum' && notice) void loadWebPush(); });
+  onMount(() => { if (kind === 'forum' && notice) void loadWebPush(); });
   const phone = $derived(kind === 'forum' && !!notice && pushOfferable());
 
-  function end(what: 'go' | 'no' | 'push') { haptic.tap(); joinSaid(kind, what); close(overlay.id); }
+  function end(what: 'go' | 'no' | 'push') {
+    haptic.tap();
+    joinSaid(kind, what);
+    close(overlay.id);
+  }
   const go = () => { end('go'); openLink(JOIN_URL[kind]); };
   function push() {
     void setWebPush(true).then((ok) => { if (!ok && Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d'); }, () => say(t('common.error'), 'warning_3d'));
@@ -39,7 +43,7 @@
 
 <Sheet {overlay} icon={TelegramMark} title={t('come.cap')}>
   <div class="js">
-    <h2 class="t-h2">{t(HEAD[kind][0])}</h2>
+    <h2 class="t-h2">{t(HEAD[kind])}</h2>
     {#if kind === 'forum'}
       <p class="t-callout">{t('come.forumSub')}</p>
       <Group>
