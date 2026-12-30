@@ -181,8 +181,8 @@ export function labelsOf(floor: number, dark: boolean, word: (key: string) => st
     const step = room && !mine ? stepOf(s) : 0;
     if (step < 0) return [];
     // our number that fits its room only past the closest zoom: a word as small as its room takes, never lost for good
-    const word = room && !drawn.paper && STEPS[step] >= CLOSEST;
-    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? (word ? 0 : NUM_TIER + step) : small ? Math.max(1, r[7]) : r[7],
+    const lettered = room && !drawn.paper && STEPS[step] >= CLOSEST;
+    return [{ u: r[0], v: r[1], t, s, turn: r[5], left: r[6] === 1, tier: room ? (lettered ? 0 : NUM_TIER + step) : small ? Math.max(1, r[7]) : r[7],
       color: room ? NUM_INK[d] : (r[8 + d] as string) || INK[d], halo: (r[10 + d] as string) || drawn.paper?.[d] || '',
       space: r[12], alpha: r[13], rank: room ? rank(roomName(r)) : street ? 40 : small ? 30 : 1 }];
   })];
