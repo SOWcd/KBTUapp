@@ -70,6 +70,9 @@
        Out of season (owner, Dec 30) only an event that already has it shows it -->
   {#if !f.partner && (SANTA_ON || ed.saved?.santa)}<Group footnote={t('santa.edHint')}><Row icon={Gift} title={t('santa.title')} accessory="switch" checked={f.santa} disabled={!!ed.saved?.santa?.drawn} onchange={(v) => (f.santa = v)} /></Group>{/if}
   {#if session.board}
+  {#if ed.formFrom?.undo}<p class="hint">{sw('ed.formTaken')}</p>
+    <span class="lone"><Button kind="gray" size="s" onclick={ed.formFrom.undo}>{sw('ed.formBack')}</Button></span>
+  {:else if ed.formWhy}<p class="hint">{ed.formWhy}</p>{/if}
   {#each ed.f.form as q, i (i)}
     <div class="qc">
       <div class="qrow"><Field label={cw('cast.qText')} bind:value={q.label} maxlength={80} placeholder={sw('ed.formQ')} />

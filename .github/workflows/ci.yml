@@ -344,8 +344,8 @@ jobs:
           compression-level: 0  # PNGs are already compressed
           retention-days: 14
           if-no-files-found: ignore
-      # review pictures from each snapshot shard, including successful runs
-      - if: always() && contains(matrix.part, '--project=snap-dark')
+      # review pictures from each snapshot shard and the phone's own parts, including successful runs
+      - if: always() && (contains(matrix.part, '--project=snap-dark') || contains(matrix.part, '--project=chromium-375-dark --shard'))
         uses: actions/upload-artifact@v7
         with:
           name: ux-${{ strategy.job-index }}
