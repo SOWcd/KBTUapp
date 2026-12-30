@@ -78,12 +78,13 @@ for (const [i, name] of looks.entries()) {
       return page.locator('#boot').evaluate((boot, look) => {
         type Paint = readonly [number, number, number, number];
         const color = (value: string, current = ''): Paint => {
+          if (value.toLowerCase() === 'transparent') return [0, 0, 0, 0]; // WebKit keeps the word
           const rgb = (value.toLowerCase() === 'currentcolor' ? current : value).match(/[\d.]+/g)?.map(Number);
           if (!rgb || rgb.length < 3) throw new Error(`Expected a computed RGB color, got ${value}`);
           return [rgb[0], rgb[1], rgb[2], rgb[3] ?? 1];
         };
         const stops = (gradient: string, ink: string) =>
-          (gradient.match(/rgba?\([^)]*\)|currentcolor/gi) ?? []).map((stop) => color(stop, ink));
+          (gradient.match(/rgba?\([^)]*\)|currentcolor|transparent/gi) ?? []).map((stop) => color(stop, ink));
         const over = (ink: Paint, ground: Paint, opacity: number): Paint => {
           const a = ink[3] * opacity;
           const channel = (c: number) => ground[c] + (ink[c] - ground[c]) * a;
