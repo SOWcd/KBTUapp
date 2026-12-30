@@ -255,9 +255,10 @@ def test_a_number_gone_with_its_student_does_not_return_with_an_older_copy(env, 
     c, cfg = env
     on = _on(cfg)
     ids = {tg: login(c, tg, name)["id"] for tg, name in ((7, "ali"), (8, "bob"), (9, "cat"))}
-    for tg in ids:
+    for tg in (7, 8):
         assert on.post("/api/gpaquest/consent", headers=tma(tg), json=YES).status_code == 204
     con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'kept', ?, 1)", (ids[9], gpaquest.CONSENT))
     snapshot = Path(cfg.db_path).with_name("before.db")
     con.execute("VACUUM INTO ?", (str(snapshot),))
     monkeypatch.setattr(config, "load", lambda: cfg)
