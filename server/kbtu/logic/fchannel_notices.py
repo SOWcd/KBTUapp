@@ -58,12 +58,12 @@ def set_enabled(con, on: bool) -> None:
 
 def wait(con, ref: str) -> int:
     """Seconds before an author hears of an answer, reactions or a moderator's decision (ref: the notice's own, what it
-    tells of): none for words under their name, LATE for a mask's, drawn anew for each notice from nothing that repeats."""
+    tells of): none for words under their name, LATE for a mask's and a club's (who wrote is hidden both times), drawn anew for each notice from nothing that repeats."""
     what, n = ref.split(":")
     if what == "fa" or not enabled(con):
         return 0
-    signed = what != "fm" and one(con, "SELECT 1 FROM fchan_signed WHERE reply_id = ? AND anon = 0" if what == "fy"
-                                  else "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0", int(n))
+    signed = what != "fm" and one(con, "SELECT 1 FROM fchan_signed WHERE reply_id = ? AND anon = 0 AND org_id IS NULL" if what == "fy"
+                                  else "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0 AND org_id IS NULL", int(n))
     return 0 if signed else LATE[0] + secrets.randbelow(LATE[1] - LATE[0] + 1)
 
 
