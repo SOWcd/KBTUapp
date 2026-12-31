@@ -32,6 +32,7 @@ OUTBOX = tuple(f"gq_{k}" for k in KINDS)  # migration 376's trigger names the sa
 LIFE = 300           # exp at most this far after iat
 SKEW = 60            # an iat this far ahead of our clock is still taken
 A_MINUTE = 600       # signed events a minute for the whole route: a game gone wrong cannot flood us
+A_DAY = 20           # to one person in 24 hours (owner, Dec 31): a game gone wrong must not make them block the bot
 TOKEN_BYTES = 4096   # a JWT longer than this is not the game's
 TESTERS: frozenset[int] = frozenset()  # set at start-up (app.py): who may get them now; empty, the switches are off
 KEY: ec.EllipticCurvePublicKey | None = None  # the game's, set with TESTERS
@@ -127,8 +128,9 @@ def receive(con, token: object, key: ec.EllipticCurvePublicKey) -> None:
             return
         ref = f"gq:{c['jti']}"
         con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT ?, ?, ?, ?, ?
-            WHERE NOT EXISTS (SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = ? AND kind IN {OUTBOX})""",
-                    (u["id"], kind, ref, payload, now(), u["id"], ref))
+            WHERE NOT EXISTS (SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = ? AND kind IN {OUTBOX})
+            AND (SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind IN {OUTBOX} AND send_after > ?) < {A_DAY}""",
+                    (u["id"], kind, ref, payload, now(), u["id"], ref, u["id"], now() - 86400))
 
 
 def allowed(con, m) -> bool:

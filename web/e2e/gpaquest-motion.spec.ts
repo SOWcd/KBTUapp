@@ -81,7 +81,7 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
   };
   if (clip.calm) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (mode === 'tg') {
-    if (clip.signin === 'yes') { const p0 = await open('Ali', { platform: 'ios' }); await p0.api('/api/gpaquest/consent', { consent: 'gq1' }); }
+    if (clip.signin === 'yes') { const p0 = await open('Ali', { platform: 'ios' }); await p0.api('/api/gpaquest/consent', { consent: 'gq2' }); }
     const p = await open('Ali', { platform: 'ios', beforeOpen: before });
     await page.waitForTimeout(2600);
     return { page, p, mode };
@@ -103,7 +103,7 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
   // the demo account never gets the game and may not write (deps.py): its browser session is handed to Ali (1002, the tester)
   qa.sql(`UPDATE web_sessions SET user_id = (SELECT id FROM users WHERE tg_id = 1002); UPDATE users SET can_dm = 1 WHERE tg_id = 1002;`);
-  if (clip.signin === 'yes') expect((await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent: 'gq1' }, headers: { 'x-kbtu': '1', origin: qa.url } })).ok()).toBe(true);
+  if (clip.signin === 'yes') expect((await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent: 'gq2' }, headers: { 'x-kbtu': '1', origin: qa.url } })).ok()).toBe(true);
   await page.goto(qa.url);
   await expect(tap(page)).toBeVisible();
   await page.waitForTimeout(2600);

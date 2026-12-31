@@ -24,7 +24,7 @@ from . import account, core
 from ..db import tx
 from .core import ApiError, Viewer, need_student, one, per_minute, rows
 
-CONSENT = "gq1"   # the sheet's words (web: gq.signin*); reworded: a new version, everyone is asked again
+CONSENT = "gq2"   # the sheet's words (web: gq.signin*); reworded: a new version, everyone is asked again
 LIFE = 120        # a pass's seconds
 A_MINUTE = 6      # passes per person per minute: the game asks again at times (before deleting its account), never in a loop
 _LABEL = b"kbtu-gpaquest-pass-v1"  # a new label is a new key: the game must get the new public one first

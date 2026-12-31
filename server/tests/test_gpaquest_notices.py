@@ -266,6 +266,17 @@ def test_the_route_is_bounded(w, monkeypatch):
     w.event(code=429)
 
 
+def test_twenty_a_day_to_one_person(w):
+    for _ in range(21):
+        w.event()  # the game still hears 204
+    assert w.queued() == 20
+    w.event(who=BEK)
+    assert w.queued() == 21  # another person's day is their own
+    w.t += 86401
+    w.event()
+    assert w.queued() == 22
+
+
 def test_export_and_deletion_cover_it(w):
     w.event(go="friends")
     w.go()

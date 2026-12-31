@@ -2788,7 +2788,7 @@ const en: Dict = {
   'gq.new': "New",
   'gq.failed': "Couldn't open GPA Quest.",
   'gq.siTitle': "Sign in to GPA Quest with KBTU App?",
-  'gq.siText': "GPA Quest is an outside site, not KBTU App. It will get your first name, the first letter of your surname and a number made for this game alone. Other players will see the name; you can change it in the game.",
+  'gq.siText': "GPA Quest is an outside site, not KBTU App. It will get your first name, the first letter of your surname and a number made for this game alone. Other players will see the name; you can change it in the game. The game will be able to send you notifications through KBTU App (turn them off in Settings).",
   'gq.siPrivacy': "What the game keeps",
   'gq.siRules': "Rules of conduct",
   'gq.siOk': "Sign in",
