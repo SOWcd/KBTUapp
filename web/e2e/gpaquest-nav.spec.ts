@@ -257,3 +257,16 @@ test.describe("the browser's Back", () => {
     await expect(frame(page)).toHaveCount(0);
   });
 });
+
+// The assistant opens its own way out of its button (ui/drop.ts), with no door to cross the bars: its name still takes the capsule.
+test.describe('the assistant from its button', () => {
+  test.use({ qaArgs: ['--fake-ai'], reducedMotion: 'no-preference' });
+  test('names the capsule, and Back gives it back', async ({ open }) => {
+    const p = await open('Ali'), name = p.page.locator('.cap .ttl:not(.old)');
+    await p.page.getByRole('button', { name: ru['as.askAi'], exact: true }).click();
+    await expect(p.page.getByRole('dialog', { name: ru['as.title'], exact: true })).toBeVisible();
+    await expect(name).toHaveText(ru['as.title']);
+    await p.back.press();
+    await expect(name).not.toHaveText(ru['as.title']);
+  });
+});

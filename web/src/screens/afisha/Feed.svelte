@@ -61,7 +61,7 @@
 
   $effect(() => { overlay.title = t('page.feed'); overlay.icon = IconFeed; overlay.theme = 'dark'; overlay.feed = true; });
   const iris = takeIris();
-  if (iris) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen)
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   let gone = false, lift: Animation | undefined;
   let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   function leave() {

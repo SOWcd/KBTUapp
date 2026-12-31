@@ -36,7 +36,7 @@
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void; replaces?: number };
   let { overlay, title, heading, actions, icon, tall = false, full = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold, replaces }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
-  if (iris) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen)
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
   const tap = takeRise(), src = tap?.el;

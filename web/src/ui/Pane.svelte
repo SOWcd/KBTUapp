@@ -34,7 +34,7 @@
   let gone = false, dx = 0, x0: number | null = null, lift: Animation | undefined;
   let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   const iris = takeIris(); // out of a round button (irisFrom) and back into it (the door), else the push from the right
-  if (iris) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen)
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   let scrolled = $state(false);
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   const ms = (n: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : n);
