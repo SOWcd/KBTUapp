@@ -1549,6 +1549,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TRIGGER gpaquest_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
     END;"""),
+    # Hot reads: volunteer membership, action-scoped audit reads and LIKE prefixes (ASCII case-insensitive).
+    # NOCASE preserves LIKE's existing matches, including account deletion's wildcard suffixes.
+    (375, """CREATE INDEX vol_expected_by_vol ON vol_expected(vol_id);
+    CREATE INDEX audit_by_action ON audit_log(action);
+    CREATE INDEX meta_by_prefix ON meta(key COLLATE NOCASE);
+    CREATE INDEX outbox_unscrubbed ON bot_outbox(send_after)
+      WHERE payload NOT IN ('{}', '{"p":1}') AND (sent_at IS NOT NULL OR error IS NOT NULL);
+    CREATE INDEX outbox_device_old ON bot_outbox(send_after)
+      WHERE kind IN ('android_welcome', 'app_broadcast');"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
