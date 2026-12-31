@@ -3,6 +3,7 @@
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
+import type { ChannelFeedPost } from '../src/lib/api';
 import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -48,6 +49,166 @@ async function openPost(p: Page, text: string) {
   return thread;
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
+
+test('my delete confirmation: optional reasons, one extra day, and immediate deletion', async ({ page, qa, open }) => {
+  qa.sql(`DELETE FROM fchan_comments WHERE post_id = 1;
+    UPDATE fchan_posts SET comments = 0, anon = 1, nick_a = 3, nick_n = 7 WHERE id = 1;`);
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const dialog = p.getByRole('alertdialog', { name: s('fc.deleteWhy') });
+  const confirm = async (id: number) => {
+    await p.locator(`[data-post="${id}"]`).getByRole('button', { name: s('common.more'), exact: true }).click();
+    await p.getByRole('menuitem', { name: s('fc.delete'), exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: s('fc.delete'), exact: true })).toBeEnabled();
+  };
+  const unanswered = dialog.getByRole('button', { name: s('fc.deleteReason.unanswered'), exact: true });
+  await confirm(1);
+  await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(0);
+  await unanswered.click();
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'true');
+  await unanswered.click();
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'false');
+  await unanswered.click();
+  await ali.back.press();
+  await expect(dialog).toHaveCount(0);
+  await confirm(1);
+  await expect(unanswered).toHaveAttribute('aria-pressed', 'false');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await p.route('**/api/forum-posts/1/keep', async (r) => { await held; await r.continue(); });
+  const kept = p.waitForResponse((r) => r.url().endsWith('/api/forum-posts/1/keep'));
+  await dialog.getByRole('button', { name: s('fc.keepDay'), exact: true }).click();
+  try { await expect(dialog).toHaveCount(0); } finally { release(); }
+  const response = await kept;
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).until).toBeGreaterThan(0);
+  await expect(p.locator('.toast')).toContainText(s('fc.keepUntil').split('{until}')[0]);
+  await confirm(1);
+  await expect(dialog.getByRole('button', { name: s('fc.keepDay'), exact: true })).toHaveCount(0);
+  await unanswered.click();
+  const deleted = p.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/api/forum-posts/1'));
+  await dialog.getByRole('button', { name: s('fc.delete'), exact: true }).click();
+  expect((await deleted).postData()).toBeNull(); // the reason never travels with the post
+  await expect(p.locator('[data-post="1"]')).toHaveCount(0);
+  await confirm(4); // held: no offer; no reason required
+  await expect(dialog.getByRole('button', { name: s('fc.keepDay'), exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: s('fc.delete'), exact: true }).click();
+  await expect(p.locator('[data-post="4"]')).toHaveCount(0);
+});
+
+test('an old lifted row does not mark newer posts below the viewport as seen', async ({ page, qa, open }) => {
+  let seen = 100;
+  const marked: number[] = [];
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      marked.push(msg); seen = Math.max(seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: { seq: 1, posts: [], gone: [], topics: {}, latest: 200 } }));
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    const res = await route.fetch(), feed = await res.json() as { posts: ChannelFeedPost[] };
+    const post = (id: number): ChannelFeedPost => ({ ...feed.posts[0], id, msg: id, status: 'live', mine: false,
+      body: `Synthetic post ${id}`, anon: false, topic: null, comments: id === 101 ? 0 : 1, photos: [], poll: undefined, help: undefined });
+    await route.fulfill({ json: { posts: [post(101), post(200), post(99)], cursor: null } });
+  });
+  const ali = await openAli(page, qa, open);
+  await expect.poll(() => page.locator('[data-compose]').count()).toBe(0);
+  expect(marked).toEqual([]); // prefetch does not read anything
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => marked.includes(101)).toBe(true);
+  expect(marked).not.toContain(200);
+  await expect(page.locator('.read + [data-post]')).toHaveAttribute('data-post', '99');
+  await page.locator('[data-post="200"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => marked.includes(200)).toBe(true);
+  await ali.look('newer publication below lifted row');
+});
+
+/** Controlled publications, with the real browser deciding which rows enter the viewport. */
+const readPost = (id: number, body = `Read check ${id}`): ChannelFeedPost => ({
+  id, msg: id, body, status: 'live', at: Math.floor(Date.now() / 1000) - 3600, mine: false, anon: false,
+  nick: null, sign: 'Synthetic student', person: null, comments: 1, thread: null, faces: [], reactions: [],
+  hearts: 0, hearted: false, hot: false, photos: [],
+});
+async function readVisits(page: Page) {
+  const state = { seen: 100, marked: [] as number[], news: [] as ChannelFeedPost[] };
+  await page.route('**/api/forum-posts/visit', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const { msg } = route.request().postDataJSON() as { msg: number };
+      state.marked.push(msg); state.seen = Math.max(state.seen, msg);
+      await route.fulfill({ status: 204 });
+    } else await route.fulfill({ json: { seen: state.seen, latest: 200 } });
+  });
+  await page.route('**/api/live*', (route) => route.fulfill({ json: {
+    seq: 1, posts: state.news.splice(0), gone: [], topics: {}, latest: 200,
+  } }));
+  return state;
+}
+
+test('rows arriving after the reader opens are marked without another redraw or scroll', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    await landed;
+    await route.fulfill({ json: { posts: [readPost(101), readPost(200)], cursor: null } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect(page.locator('.tab.on .sk').first()).toBeVisible();
+  expect(visits.marked).toEqual([]);
+  land();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('a row added by paging is read when it enters the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let land!: () => void;
+  const landed = new Promise<void>((done) => { land = done; });
+  await page.route('**/api/forum-posts/feed/page*', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('cursor')) {
+      await landed;
+      await route.fulfill({ json: { posts: [readPost(150, 'Keep paged row')], cursor: null } });
+    } else await route.fulfill({ json: { posts: [readPost(101, 'Keep lifted row'), readPost(200)], cursor: 'next' } });
+  });
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post="101"] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  // Search leaves the newer row unread, so the paged row must advance the watermark itself.
+  await page.locator('.tab.on .page.scroll').evaluate((el) => { el.scrollTop = 0; });
+  await page.getByRole('searchbox', { name: s('fc.search'), exact: true }).fill('Keep');
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  await page.locator('.tab.on .more').scrollIntoViewIfNeeded();
+  land();
+  await page.locator('[data-post="150"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => visits.marked.includes(150)).toBe(true);
+  expect(visits.marked).not.toContain(200);
+});
+
+test('the new-post pill admits a row that is then read in the viewport', async ({ page, qa, open }) => {
+  const visits = await readVisits(page);
+  let posts = [readPost(101), readPost(99), readPost(98)];
+  await page.route('**/api/forum-posts/feed/page*', (route) => route.fulfill({ json: { posts, cursor: null } }));
+  await openAli(page, qa, open);
+  await page.addStyleTag({ content: '[data-post] { min-height: 120vh; }' });
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => visits.marked.includes(101)).toBe(true);
+  await page.locator('[data-post="98"]').scrollIntoViewIfNeeded();
+  const incoming = readPost(200);
+  posts = [incoming, ...posts];
+  visits.news.push(incoming);
+  const pill = page.locator('.tab.on .pill button');
+  await expect(pill).toBeVisible();
+  await expect(page.locator('[data-post="200"]')).toHaveCount(0);
+  expect(visits.marked).not.toContain(200);
+  await pill.click();
+  await expect.poll(() => visits.marked.includes(200)).toBe(true);
+});
 
 /** a small picture drawn in the page, as a file the phone's picker would hand over */
 async function picture(p: Page) {
@@ -832,6 +993,21 @@ test('an anonymous post is a mask and a nick: no face, no way to a profile, the 
   await ali.look('anonymous post');
 });
 
+test('on a post\'s own screen Share stands by the answers, one tap passes the post on; its dots no longer hold it', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  ali.allow(/\/api\/share 503$/); // qa has no bot to prepare the message with
+  ali.allow(/status of 503/);
+  const p = await forum(ali);
+  const thread = await openPost(p, 'Is the library open on Sunday');
+  const post = thread.locator('article.post'), share = post.locator('footer').getByRole('button', { name: s('event.share'), exact: true });
+  await expect(share).toBeVisible();
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/share');
+  await share.click();
+  expect((await sent).postDataJSON()).toMatchObject({ kind: 'fp' });
+  await post.getByRole('button', { name: s('common.more'), exact: true }).click();
+  await expect(p.getByRole('menu').getByRole('menuitem', { name: s('event.share'), exact: true })).toHaveCount(0);
+});
+
 test('a guest reads the Forum; writing asks to sign in first', async ({ page, qa, open }) => {
   await page.route(/\/api\/me(\?|$)/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), student: null } }); });
   const ali = await openAli(page, qa, open);
@@ -1029,7 +1205,7 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(again.getByText('Ali N')).toHaveCount(0);
 });
 
-test('under a masked post everyone starts masked, its author or not; a stranger may sign, for this post alone', async ({ page, qa, open }) => {
+test('under a masked post everyone starts masked, its author or not; a stranger who signs once is asked no more', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open), p = await forum(ali);
   const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch');
   await expect(mask).toBeChecked();
@@ -1038,7 +1214,46 @@ test('under a masked post everyone starts masked, its author or not; a stranger 
   await expect(mask).not.toBeChecked();
   await ali.back.press();
   await expect(thread).toHaveCount(0);
-  await expect((await openPost(p, HACK)).getByRole('switch')).not.toBeChecked();
+  const named = await openPost(p, HACK);
+  await expect(named.getByRole('switch')).not.toBeChecked();
+  await ali.back.press();
+  await expect(named).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask, 'my own face is remembered').not.toBeChecked();
+  await expect(thread.getByRole('textbox')).not.toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, HACK);
+  await named.getByRole('switch').click(); // the mask chosen anywhere is back under the masked post too
+  await ali.back.press();
+  await expect(named).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask).toBeChecked();
+});
+
+test('an answer sent masked never leaves the next one under my name, and my own face goes with the session', async ({ page, qa, open }) => {
+  qa.sql('UPDATE fchan_posts SET anon = 1, sign = NULL, nick_a = 4, nick_n = 9 WHERE id = 3'); // a second stranger's masked post
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const face = () => p.evaluate(() => localStorage.getItem('kbtu.fb.face'));
+  const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch'), box = thread.getByRole('textbox');
+  await box.fill('I think it is open until six'); // under the mask, and put away
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, 'Lost a black umbrella');
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  expect(await face()).toBe('1');
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask, 'the words keep the mask they were typed under').toBeChecked();
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  await expect(box).toHaveValue('');
+  await expect(mask, 'and so does the next answer').toBeChecked();
+  expect(await face()).toBeNull();
+  await mask.click();
+  expect(await face()).toBe('1');
+  expect(await p.evaluate(() => { dispatchEvent(new Event('kb:web-session-ended')); return localStorage.getItem('kbtu.fb.face'); })).toBeNull();
 });
 
 test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {

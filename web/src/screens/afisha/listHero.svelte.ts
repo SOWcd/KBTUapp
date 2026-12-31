@@ -52,32 +52,48 @@ export function createListHero(source: Source) {
   // the first card is the moment's (lib/hero.ts lead): my ticket starting soon, else today's biggest, else the week's most
   // popular. It follows the 30 s clock and the store, so it changes through the day on its own (crossfaded in the markup)
   const top = $derived.by((): Card | null => { const x = leadHero(shown, now, heroStale(was, today)); return x && { key: 'e' + x.e.id, kind: x.kind, e: x.e }; });
-  // the cards seen this visit keep their places: the forum's feed landing later never swaps one under the finger
-  // (and their kinds are spent: a kept forum post never gets a second one beside it)
-  let held = $state({ d: 0, keys: [] as string[] });
-  const cards = $derived.by(() => {
+  // every card that could be shown now, the lead first: the moment's pick, three more by rank, then the upcoming covers
+  const fresh = $derived.by(() => {
     const no = heroStale(was, today);
     const extra: Card[] = coming.filter((e) => e.startsAt > now && e.status === 'published' && (e.cover || e.video?.poster)
       && 'e' + e.id !== no).map((e) => ({ key: 'e' + e.id, kind: 'next', e }));
-    const lead = top ? [top] : [], taken = (x: Card) => lead.some((y) => y.key === x.key);
-    const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k) ?? extra.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
-    const picks = [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)]
-      .slice(0, Math.max(3, lead.length + keep.length));
+    const lead = top ? [top] : [], rest = cands.filter((x) => x.key !== top?.key);
+    const picks = [...lead, ...rankHero(rest, was, today)].slice(0, 3);
     const used = new Set(picks.map((x) => x.key));
-    return [...picks, ...extra.filter((x) => !used.has(x.key))].slice(0, 8);
+    return { set: [...picks, ...extra.filter((x) => !used.has(x.key))].slice(0, 8), all: [...lead, ...rest, ...extra] };
+  });
+  // The set in view is the one the first shown frame drew (ui.up). What lands later (the forum's feed 2 s into the launch, news, a new lead by
+  // the clock) joins only where it cannot be seen: another tab, a search, the app in the background; in view a late card
+  // resized the first one and pushed the page down (owner, Dec 27). A card that is no longer true (its event called off
+  // or over, its post gone) leaves at once; what a card says stays live.
+  let away = $state(typeof document !== 'undefined' && document.hidden), drawn: string[] | null = null;
+  $effect(() => {
+    const see = () => { away = document.hidden; };
+    document.addEventListener('visibilitychange', see);
+    return () => document.removeEventListener('visibilitychange', see);
+  });
+  const cards = $derived.by(() => {
+    const { set, all } = fresh;
+    if (!drawn || !ui.up || away || searching || ui.tab !== 'afisha') {
+      if (ui.up && data.eventsReady) drawn = set.map((x) => x.key);
+      return set;
+    }
+    const left = drawn.map((k) => all.find((x) => x.key === k)).filter((x): x is Card => !!x);
+    // the only card called off: the next pick takes its place, never an empty screen
+    if (!left.length && drawn.length) { drawn = set.map((x) => x.key); return set; }
+    return left;
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
-  let at = $state(0); // the card in view
+  // the card in view; -1 = GPA Quest's card, which stands before the picks for its testers and counts as none of them
+  const start = () => (session.me?.gpaquest ? -1 : 0);
+  let at = $state(start());
   const atCard = $derived(Math.min(at, cards.length - 1));
   // the row comes back at its start after a search: its dot and the shown card with it
-  $effect(() => { if (searching) at = 0; });
+  $effect(() => { if (searching) at = start(); });
   $effect(() => {
     const i = atCard, c = cards[i];
     if (!c || !data.eventsReady || searching || ui.tab !== 'afisha') return;
     untrack(() => {
-      // the lead isn't held (the clock moves it): a new one never shifts the swiped-to cards under the finger
-      const from = top ? 1 : 0;
-      if (held.d !== today || held.keys.length < i + 1 - from) held = { d: today, keys: cards.slice(from, i + 1).map((x) => x.key) };
       if (heroShown(mem, c, today, i === 0)) { count(`hero.show.${c.kind}`); saveHero(mem); }
     });
   });

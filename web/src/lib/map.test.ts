@@ -213,8 +213,8 @@ describe('the map frame', () => {
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf(true, 2)).toMatch(/map\/k7d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
-    expect(overview(false, 0)).toMatch(/map\/k7\/f0\/6\/32_32\.webp$/); // the basement is ours too
+    expect(tilesOf(true, 2)).toMatch(/map\/k8d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(overview(false, 0)).toMatch(/map\/k8\/f0\/6\/32_32\.webp$/); // the basement is ours too
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
   });
@@ -241,6 +241,11 @@ describe('the map frame', () => {
     expect(inArea(hall, u + 0.2, v)).toBe(false);
     expect(areasOf(0, '1')).toHaveLength(1); // the basement's rooms are drawn apart too
     expect(areasOf(0, '38')).toHaveLength(2); // two rooms under one number: both lit
+    // a straight wall is drawn straight: no edge leans, but for the two rooms at the round hall, whose walls do
+    const lean: string[] = [];
+    for (const [f, rooms] of Object.entries(made as Record<string, Record<string, number[][]>>)) for (const [r, lines] of Object.entries(rooms)) for (const l of lines)
+      for (let i = 0; i < l.length; i += 2) if (l[i] !== l[(i + 2) % l.length] && l[i + 1] !== l[(i + 3) % l.length]) lean.push(`${f}/${r}`);
+    expect([...new Set(lean)]).toEqual(['3/349a', '3/349b']);
   });
   it('room numbers are labels: found by the room, sized to it, halls first', async () => {
     const { roomAt, labelsOf, shutOf, STEPS, NUM_TIER } = await import('./mapgl');
@@ -282,10 +287,8 @@ describe('the map frame', () => {
         expect((1.05 * l.s * w) / 1000, `floor ${floor}, room ${l.t} at ${w}px`).toBeGreaterThanOrEqual(size - 0.01);
       }
     }
-    for (const [floor, room, width] of [[2, '278', 5000], [4, '415', 3800]] as const) {
-      const label = labelsOf(floor, false, word).find((l) => l.t === room);
-      expect(label && STEPS[label.tier - NUM_TIER], room).toBe(width);
-    }
+    // the two that fit only past the closest zoom (5000 and 3800 px) are printed as words, as small as their rooms take
+    for (const [floor, room] of [[2, '278'], [4, '415']] as const) expect(labelsOf(floor, false, word).find((l) => l.t === room)?.tier, room).toBe(0);
   });
   it('a label is printed inside its own room: never wider than the free run round it, two lines when that is bigger', async () => {
     const { fit, ems } = await import('./mapgl');

@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The app's own card, in Settings > About (it left Profile, Dec 10; Profile keeps one Feedback row; GitHub is About's
-  // own row), its name the card's own head: its channel, the bugs-and-ideas group (the people who made it: MadeRow, at Profile's bottom). Rows like every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
+  // The app's own card, in Settings > About (it left Profile, Dec 10; feedback and who made the app are Settings' own rows
+  // under About; GitHub is About's own row), its name the card's own head: its channel, the bugs-and-ideas group. Rows like
+  // every other on the page: a label, a grey value, an arrow out; what a row is for, too long for a value, is its second line, whole.
   // On Android, first: the Google Play app's row until the person has opened it (the Play Store's page).
   // Helping (an offer) and supporting (the donate page) are one row, HelpSheet (the sponsors are on Made together); the main admin is not here, Admin knows him.
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -34,7 +35,7 @@
 </script>
 
 <script module lang="ts">
-  let drawn = false; // once a launch, however often Profile is drawn
+  let drawn = false; // once a launch, however often About is drawn
 </script>
 
 <Group>

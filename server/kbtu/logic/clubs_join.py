@@ -15,12 +15,12 @@ from .clubs import _join_qs, org
 from . import clubs, marks
 
 
-REAPPLY = 30 * 86400  # after a decline (to join a club, to start one, for the ✓), a new ask only in 30 days
+REAPPLY = 30 * 86400  # after a decline (to start a club, for the ✓; joining asks again at once), a new ask only in 30 days
 
 
 def _request_state(r: sqlite3.Row | None) -> str | None:
-    """My last join request: 'pending', 'rejected' (declined less than 30 days ago, so no new one yet) or None."""
-    return r["status"] if r and (r["status"] == "pending" or r["status"] == "rejected" and r["decided_at"] > core.now() - REAPPLY) else None
+    """'pending' while my last join request waits, else None: after a decline I may ask again."""
+    return "pending" if r and r["status"] == "pending" else None
 
 
 def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
@@ -36,10 +36,8 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
             raise ApiError("conflict", "member")
         if clubs.banned(con, oid, v.id):
             raise ApiError("forbidden", "banned")
-        mine = _request_state(one(con, "SELECT status, decided_at FROM join_requests WHERE org_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+        mine = _request_state(one(con, "SELECT status FROM join_requests WHERE org_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
                                   oid, v.id))
-        if mine == "rejected":
-            raise ApiError("rate_limited", "declined")
         if mine is None:
             if not o["recruiting"]:
                 raise ApiError("closed")

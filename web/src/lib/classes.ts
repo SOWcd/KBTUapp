@@ -3,10 +3,13 @@
 // a break of up to 10 minutes still joins them. The List draws it as one row with "×2"/"×3" by its hours; the capsule, "I won't go" and
 // the event sheet take it as one class.
 import type { ClassItem } from './api';
-import { at, dateInput, dayNo, OFFSET, parts } from './time';
+import { at, dateInput, dayNo, OFFSET, parts, weekday } from './time';
 import { finalsOn, noClasses, teaching, termOf, termsOf, type Terms } from './academic';
 import { schoolOf } from './short';
 import { areaOn, session } from './state/session.svelte';
+
+/** a weekday's name in the app's language: 2024-01-01 was a Monday (noon UTC, the same day in Almaty) */
+export const dayName = (wd: number): string => { const w = weekday(Date.UTC(2024, 0, wd, 12) / 1000); return w.charAt(0).toUpperCase() + w.slice(1); };
 
 const mins = (hm: string): number => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 

@@ -7,7 +7,7 @@
   // One row (DESIGN.md §10.9). Pressable when it has href/onclick; with `toggle` the whole row is the Switch.
   let { title, subtitle, icon, avatar, thumb, value, chevron = false, toggle = $bindable(), inline = false, danger = false, disabled = false, href, onclick, trailing }: {
     title: string; subtitle?: string; icon?: IconName; avatar?: { name: string; src?: string }; thumb?: { src?: string; alt: string; monogram?: string };
-    value?: string; chevron?: boolean; toggle?: boolean; inline?: boolean; danger?: boolean; disabled?: boolean; href?: string; onclick?: () => void; trailing?: Snippet;
+    value?: string; chevron?: boolean; toggle?: boolean; inline?: boolean; danger?: boolean; disabled?: boolean; href?: string; onclick?: (e: MouseEvent) => void; trailing?: Snippet;
   } = $props();
   const lead = $derived(icon ? 'icon' : avatar ? 'avatar' : thumb ? 'thumb' : 'none');
 </script>

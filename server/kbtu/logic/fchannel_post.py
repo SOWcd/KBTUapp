@@ -119,12 +119,17 @@ def _attach(con, uid: int, pid: int, pics: list[int]) -> None:
 NICK_FRESH = 800  # a new nick is none of the last this many anonymous posts' (no false links, no drawing another's)
 
 
+def draw_nick(taken: set[tuple[int, int]]) -> tuple[int, int]:
+    """A random nick nobody in `taken` holds: a funny student one (texts.NICK_STUDENT on) while any is free, else any."""
+    free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
+    return secrets.choice([x for x in free if min(x) >= texts.NICK_STUDENT] or free)
+
+
 def pick_nick(con) -> tuple[int, int]:
     """A fresh random nick for an anonymous post (texts.NICK_*): secrets over the ones no recent anonymous post holds, the
     same for every author; nothing of the person goes in. ponytail: past NICK_FRESH posts an old one's nick can return"""
     taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY created_at DESC LIMIT ?", NICK_FRESH)}
-    free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
-    return secrets.choice(free)
+    return draw_nick(taken)
 
 
 def signature(p) -> str:
@@ -152,7 +157,7 @@ def to_look(con, table: str, rid: int, text: str) -> bool | None:
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue and a message to the founder (fchannel_free.flag), none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
+    moderators' queue, none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
     if verdict is None:
         return None
@@ -162,14 +167,12 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        note = doubt(verdict, not p["anon"] and not p["org_id"])
+        note = doubt(verdict)
         if note in HARM and p["status"] == "live" and guarded(con, note):
             ai_hide(con, p, note)
             return note
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
         con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
-        if note and note != p["note"] and p["status"] == "live":
-            flag(con, "p", pid)
         return None
 
 
@@ -195,7 +198,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con, ref))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
@@ -229,7 +232,7 @@ def _wipe(con, p) -> None:
     _unpost(con, p, "author")
     con.execute("""UPDATE fchan_replies SET status = 'gone', why = 'author', body = '', ai_reason = NULL,
         drop_at = CASE WHEN tg_msg >= 0 THEN ? END WHERE post_id = ?""", (core.now(), pid))
-    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, note = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL,
+    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, note = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL, keep_until = NULL,
                    ai_quote = NULL, refused = NULL WHERE id = ?""", (pid,))
     con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id = ?", (pid,))  # the reported words go with them
     con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE post_id = ?", (pid,))  # the group's words the app kept, too
@@ -271,5 +274,5 @@ from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
-from .fchannel_free import flag, guarded, on  # noqa: E402
+from .fchannel_free import guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

@@ -44,6 +44,9 @@
   import SortChip from '../../ui/SortChip.svelte';
   import { sorted, byName, newest, usual, type Order } from '../../lib/sort.svelte';
   import { screenful } from '../../lib/screenful.svelte';
+  import { answerSummary } from '../../lib/answerSummary';
+  import Section from '../../ui/Section.svelte';
+  import CountBars from '../../ui/CountBars.svelte';
 
   let { overlay, id, only: from }: { overlay: Overlay; id: Id; only?: 'check' | 'hold' | 'waitlist' } = $props();
   // opened from one of EventManage's rows (receipts to check, holds, the waitlist): just those, a chip away from everyone
@@ -64,11 +67,12 @@
   const removed = $derived(found.filter((a) => a.status === 'cancelled'));
   const draw = screenful(() => shown.length); // a big event's guests: a screenful with the sheet, the rest after it paints
   let removedOpen = $state(false);
-  const going = $derived((list ?? []).filter((a) => a.status === 'going').length);
   const came = $derived((list ?? []).filter((a) => a.checkedInAt).length);
   const title = $derived(eventById(id)?.title ?? '');
   // check in by name (no QR) while the door is open: 3 h before the start until the end (or 6 h after the start)
   const ev = $derived(eventById(id));
+  const summary = $derived(answerSummary(list ?? [], ev?.form ?? []));
+  const going = $derived(summary.going);
   const smp = $derived(ev?.org.id === session.mcOrg && mcTeamAllowed());
   const price = $derived(ev?.price ?? 0);
   // a co-host's event team reads short names only: no receipts, no file, no profiles (server cohosts.py)
@@ -207,6 +211,17 @@
         {#if read}<p class="by">{sw('att.byReceipts', { sum: money(read) })}</p>{/if}
       </Notice>
     {/if}
+    {#if ev && host && summary.questions.length}
+      <div class="summary"><Section title={sw('att.summary')}>
+        <p class="by">{sw('att.summaryGoing', { n: going })}</p>
+        {#each summary.questions as question (question.label)}
+          <Group small caption={question.label} footnote={[question.bars.length && sw('att.answerCount', { n: question.answered, missing: going - question.answered }), question.earlier && sw('att.earlierAnswers')].filter(Boolean).join(' · ') || undefined}>
+            {#if question.bars.length}<CountBars rows={question.bars} total={going} />
+            {:else}<Row dense title={sw('att.answers')} value={`${question.answered} / ${going}`} />{/if}
+          </Group>
+        {/each}
+      </Section></div>
+    {/if}
     {#if only}<span class="only"><Chip selected icon={X} onclick={() => { haptic.tap(); only = undefined; }}>{t(ONLY[only])}</Chip></span>{/if}
     {#if list.length > 8}<SearchField bind:value={q} placeholder={sw('att.search')} />{/if}
     {#if shown.length}
@@ -231,8 +246,9 @@
   .stats { font: 600 var(--fs-row)/1.3 var(--font-text); }
   .by { font: 450 var(--fs-body)/1.35 var(--font-text); color: var(--text-2); }
   .col { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
+  .summary { min-width: 0; overflow-wrap: anywhere; }
   /* the answers to the event's own questions, under the name, from where the name starts */
-  .ans { display: grid; grid-template-columns: auto 1fr; gap: 3px var(--s-3); margin-left: calc(var(--s-4) + 36px + var(--s-3)); padding: 0 var(--s-4) var(--s-3) 0;
+  .ans { display: grid; grid-template-columns: fit-content(50%) 1fr; gap: 3px var(--s-3); margin-left: calc(var(--s-4) + 36px + var(--s-3)); padding: 0 var(--s-4) var(--s-3) 0;
     font: 450 var(--fs-sub)/1.35 var(--font-text); }
   .ans:not(:last-child) { border-bottom: 0.5px solid var(--separator); }
   .ans dt { color: var(--text-3); }

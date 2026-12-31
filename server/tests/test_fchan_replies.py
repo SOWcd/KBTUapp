@@ -111,7 +111,7 @@ def test_reply_flow_and_once(env, monkeypatch):
 
 
 def test_reply_ai_doubt_is_a_note_and_kept(env, monkeypatch):
-    w = world(env, monkeypatch, word="person")
+    w = world(env, monkeypatch, word="ad")
     t = clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
@@ -120,7 +120,7 @@ def test_reply_ai_doubt_is_a_note_and_kept(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     assert len(group_sends(w.tg)) == 1
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
-    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["live"]] == [("Ask Prof. Abenov, he knows", "person")]
+    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["live"]] == [("Ask Prof. Abenov, he knows", "ad")]
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(1), json={"ok": True}).status_code == 403  # not staff
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     assert w.con.execute("SELECT note FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()[0] is None
@@ -288,7 +288,7 @@ def test_reply_report_answer_and_posing(env, monkeypatch):
     assert w.con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'tgc_report_ok' AND ref = ?", (w.bob["id"], f"rr:{r['id']}")).fetchone()
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204  # kept: reports cleared
     assert w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["live"][0]["reports"] == 0
-    # The first eligible comment answers the bot's reply. Its specific template uses the post's shared cooldown.
+    # The first eligible comment answers the bot's reply. The next one, after it was told, is told as well.
     gate(w.cfg, w.tg, w.con, note(71, 2, to=msg, bot=True, text="who are you?"), note(72, 2, to=msg, bot=True, text="hello?"))
     from kbtu import outbox
     m, = [m for m in outbox._due(w.con) if m["kind"] == "fch_comments"]
@@ -296,7 +296,7 @@ def test_reply_report_answer_and_posing(env, monkeypatch):
     assert outbox._take(w.con, m, True) == (*texts.bot_message("ru", "fch_reply_answer"), f"fp_{w.pid}")
     outbox._mark(w.con, m, True)
     gate(w.cfg, w.tg, w.con, note(79, 2))
-    assert not [m for m in outbox._due(w.con) if m["kind"] == "fch_comments"]
+    assert [m["ref"] for m in outbox._due(w.con) if m["kind"] == "fch_comments"] == [f"fc:{w.pid}"]
     # posing as the mark: the mark's words in the name (case, Latin look-alikes, invisible characters, with or without
     # the mask) or as the text's own signature line: deleted; the mask alone in a name, or the words inside a sentence, stay
     w.tg.calls.clear()

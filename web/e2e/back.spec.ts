@@ -294,7 +294,7 @@ test('Back pressed while my badge is still turning to its QR side turns it face 
   await dana.look('badge face on after a quick back');
 });
 
-test('the assistant closed by hand starts clean; an answer\'s button and Back find the conversation as it was', async ({ open }) => {
+test('the assistant closed by hand goes on if opened again soon, later it starts clean; an answer\'s button and Back find the conversation as it was', async ({ open }) => {
   const ali = await open('Ali');
   const { page } = ali;
   await atHome(ali);
@@ -312,6 +312,8 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
     await expect(kri.getByRole('button', { name: tr('page.friends'), exact: true })).toBeVisible();
   };
   const kept = async () => { await expect(kri.getByText(answer, { exact: true })).toBeVisible(); await expect(box).toHaveValue('and the library'); };
+  // ten minutes on (AGAIN in lib/state/assistant.svelte.ts): a conversation closed by hand is not come back to
+  const later = () => page.evaluate(() => { const was = Date.now.bind(Date); Date.now = () => was() + 11 * 60_000; });
   const clean = async () => { await expect(kri.locator('.sculpture')).toBeVisible(); await expect(kri.locator('.q, .ans')).toHaveCount(0); await expect(box).toHaveValue(''); };
 
   await openKri();
@@ -333,6 +335,11 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await box.fill('');
   await ali.back.press();
   await expect(kri).toHaveCount(0);
+  await openKri(); // closed by hand a moment ago: the talk goes on
+  await expect(kri.getByText(answer, { exact: true })).toBeVisible();
+  await ali.back.press();
+  await expect(kri).toHaveCount(0);
+  await later();
   await openKri();
   await clean();
   await ask();
@@ -343,6 +350,7 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await ali.back.press();
   await page.getByRole('button', { name: tr('ed.leaveGo'), exact: true }).click();
   await expect(kri).toHaveCount(0);
+  await later();
   await openKri();
   await clean();
 

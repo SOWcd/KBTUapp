@@ -105,8 +105,7 @@ for (const film of ['still', 'glide', 'line']) {
     await page.setViewportSize({ width: 375, height: 812 });
     const p = await settled(await open('Ali'));
     await page.evaluate((v) => localStorage.setItem('kb-film', v), film);
-    await page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }).click();
-    await page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+    await page.getByRole('button', { name: tr('gallery.title'), exact: true }).first().click();
     await page.getByRole('region', { name: tr('gallery.title'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).nth(2).click();
     await expect(page.locator(`.film.${film}`)).toBeVisible();
     await page.waitForTimeout(800);

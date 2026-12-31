@@ -51,6 +51,9 @@ const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
 // no walking across these lines, though the plan leaves gaps between their columns: the grand staircase by Press Center
 // Abay is walked onto from its foot alone
 const RAILS = { 2: [[[597.6, 546], [597.6, 415], [644.4, 415], [644.4, 546]]] };
+// the way into the canteen as the owner walks it (Dec 30): up the steps, right past the storage room, in by the opening
+// in the coworking's wall; Uni-Q's two points there (its ids) lead through both walls
+const CANTEEN = { 432: [620.5, 811], 431: [676, 772.5] };
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
 
 /** Uni-Q's point (fractions of its sheet) in our frame's units, and back */
@@ -485,6 +488,7 @@ export function build(log = []) {
   for (const o of OLD.n.filter((n) => n.f === 0 && !ours0(n))) {
     const c = { ...o, id: ++id }, level = moved.get(OLD.n.find((n) => n.s === 0 && n.g === o.g)?.id);
     if (level) { const [u, v] = toMain(level.x, level.y + 2 * H); Object.assign(c, { u: +u.toFixed(4), v: +v.toFixed(4) }); } // a level door's other side: out in front of our drawing of it
+    if (CANTEEN[o.id]) { const [u, v] = toMain(...CANTEEN[o.id]); Object.assign(c, { u: +u.toFixed(4), v: +v.toFixed(4) }); }
     yard.set(o.id, c); out.n.push(c);
   }
   for (const pair of OLD.e) {

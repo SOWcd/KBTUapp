@@ -2,7 +2,7 @@
 import type { Support, Sponsor, DonationReview, Id, PersonCard, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, GalleryPage, AlbumPhoto, PostInput, ClassItem, JoinRequest, EventCard, EventFull, Me, Org, Post, Settings, Ts, FriendInvite, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, Right, TeamPick, ShortLink, Fixable } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, SantaChats, SantaMsg, SantaReport } from './types';
 import type { MedalRank, StreakBoard } from './types';
-import type { MyMarks, Quality } from './types';
+import type { DraftClass, MyMarks, Quality, ScheduleDraft } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -62,7 +62,10 @@ export const server = {
   webPush: (): Promise<{ key: string; on: boolean }> => call('GET', '/me/webpush'),
   subscribeWebPush: (subscription: PushSubscriptionJSON): Promise<void> => call('POST', '/me/webpush', { subscription, consent: 'push1' }),
   msStart: (): Promise<{ url: string }> => call('POST', '/ms/start'), // the KBTU Microsoft sign-in link, opened outside Telegram
-  joinSaid: (kind: 'channel' | 'group' | 'forum', what: 'show' | 'go' | 'no' | 'push'): Promise<void> => call('POST', '/me/join', { kind, what }), // an ask to come into the app's Telegram chats: drawn, answered (screens/join/said.ts)
+  joinDraw: (kind: 'channel' | 'group' | 'forum'): Promise<string[]> => call('POST', '/me/join/show', { kind }),
+  joinOffer: (event: Id): Promise<('channel' | 'group')[]> => call('POST', '/me/join/show', { event }),
+  joinSaid: (kind: 'channel' | 'group' | 'forum' | undefined, what: 'show' | 'go' | 'no' | 'push', offer?: true): Promise<void> =>
+    call('POST', '/me/join', { kind, what, offer }),
   dmpHi: (): Promise<void> => call('POST', '/me/dmp-hi'), // DMP's one-time hello left (me.dmpHi): never again
   msMove: (token: string): Promise<void> => call('POST', '/ms/move', { token }), // the rebind screen's red button, with that offer's token
   msJoin: (token: string): Promise<void> => changeWebSession('/ms/join', { token }), // the iPhone app: my Apple sign-in onto the KBTU account already in Telegram; this phone is signed in to it
@@ -168,6 +171,14 @@ export const server = {
   withdraw: (org: Id): Promise<Org> => call('DELETE', `/orgs/${org}/join-requests/mine`),
 
   schedule: (): Promise<ClassItem[]> => call('GET', '/me/schedule'),
+  readSchedulePicture: (file: Blob, consent: string): Promise<{ result: 'ok' | 'not' | 'other' }> => call('POST', '/me/schedule/picture' + query({ consent: consent || undefined }), file), // read into my draft, never kept
+  scheduleDraft: (): Promise<ScheduleDraft> => call('GET', '/me/schedule/draft'),
+  dropScheduleDraft: (): Promise<void> => call('DELETE', '/me/schedule/draft'),
+  saveSchedule: (body: { days: number[]; term: string; upto: number; reads: number[]; revision: number; classes: Omit<DraftClass, 'check'>[] }): Promise<ClassItem[]> => call('PUT', '/me/schedule', body), // the week as I checked it
+  timetablePhotoOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/timetable-photo'), // that yes taken back
+  gqAgree: (): Promise<void> => call('POST', '/gpaquest/consent', { consent: 'gq1' }), // GPA Quest's sign-in: my yes (server gpaquest.CONSENT, web gq.si*)
+  gqPass: (): Promise<{ pass: string }> => call('POST', '/gpaquest/pass'), // a new pass for the game's frame alone: never kept, never logged
+  gqWithdraw: (): Promise<void> => call('DELETE', '/gpaquest/consent'), // that yes and the game's number taken back
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),

@@ -1461,6 +1461,94 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TRIGGER schedule_revision_delete AFTER DELETE ON schedule_classes BEGIN
       UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id = OLD.user_id;
     END;"""),
+    # A directed permission belongs to this friendship, never to a saved Telegram handle.
+    (370, """ALTER TABLE users ADD COLUMN friends_write INTEGER NOT NULL DEFAULT 0 CHECK (friends_write IN (0, 1));
+    CREATE TABLE friend_contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      a INTEGER NOT NULL,
+      b INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'yes', 'no')),
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      UNIQUE (asker_id, owner_id),
+      CHECK (a = min(asker_id, owner_id) AND b = max(asker_id, owner_id) AND a < b),
+      FOREIGN KEY (a, b) REFERENCES friendships(a, b) ON DELETE CASCADE
+    ) STRICT;
+    CREATE INDEX friend_contacts_pair ON friend_contacts (a, b);
+    CREATE INDEX friend_contacts_owner ON friend_contacts (owner_id, status);
+    CREATE TABLE friend_contact_attempts (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX friend_contact_attempts_user ON friend_contact_attempts (user_id, at);
+    CREATE INDEX friend_contact_attempts_owner ON friend_contact_attempts (owner_id);
+    CREATE TABLE friend_contact_holds (
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (asker_id, owner_id)
+    ) STRICT;
+    CREATE INDEX friend_contact_holds_owner ON friend_contact_holds (owner_id);
+    CREATE TRIGGER friend_contacts_notice_delete AFTER DELETE ON friend_contacts BEGIN
+      DELETE FROM bot_outbox WHERE kind IN ('friend_contact_ask', 'friend_contact_yes') AND ref = 'fc:' || OLD.id;
+    END;
+    CREATE TRIGGER friend_contacts_block AFTER INSERT ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
+    CREATE TRIGGER friend_contacts_block_move AFTER UPDATE OF user_id, blocked_id ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
+    CREATE TRIGGER friend_contacts_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM friend_contacts WHERE asker_id = OLD.id OR owner_id = OLD.id;
+      UPDATE users SET friends_write = 0 WHERE id = OLD.id AND friends_write = 1;
+    END;"""),
+    # my timetable from pictures (logic/timetable_photo.py): my yes, and each picture read with what it said until I save it
+    (371, """CREATE TABLE timetable_yes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
+    CREATE TABLE timetable_reads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+      sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+      schedule_revision INTEGER NOT NULL,
+      draft TEXT) STRICT;
+    CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
+    CREATE INDEX timetable_reads_at ON timetable_reads (at);
+    CREATE TABLE timetable_read_budget (at INTEGER NOT NULL) STRICT;
+    CREATE INDEX timetable_read_budget_at ON timetable_read_budget (at);
+    CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
+      INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
+    END;"""),
+    (372, "ALTER TABLE fchan_posts ADD COLUMN keep_until INTEGER;"),  # another day on top, asked for by its author
+    (373, """ALTER TABLE join_asks ADD COLUMN offer_at INTEGER;
+    ALTER TABLE join_asks ADD COLUMN offer_shown INTEGER NOT NULL DEFAULT 0 CHECK (offer_shown IN (0, 1));
+    ALTER TABLE join_asks ADD COLUMN offer_said TEXT CHECK (offer_said IN ('go', 'no'));
+    ALTER TABLE join_asks ADD COLUMN offer_joined INTEGER NOT NULL DEFAULT 0 CHECK (offer_joined IN (0, 1));
+    CREATE TRIGGER app_chats_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM app_chats WHERE user_id = OLD.id;
+    END;"""),
+    # Sign in to GPA Quest (logic/gpaquest.py): my yes and the number made for that game alone, gone together, and with
+    # the student behind them (unlinked, or the account confirmed as another student)
+    (374, """CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
+    CREATE TRIGGER gpaquest_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;
+    CREATE TRIGGER gpaquest_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

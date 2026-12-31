@@ -16,9 +16,15 @@
   let { kind }: { kind: JoinKind } = $props();
   const home = $derived(kind === 'forum' ? 'forum' : 'afisha');
   const WORDS = { channel: ['come.channel', 'come.channelSub'], group: ['come.group', 'come.groupSub'], forum: ['come.forum', 'come.forumSub'] } as const;
-  let on = $state(false), gone = $state(false), drawn = false;
+  let on = $state(false), gone = $state(false), drawn = $state(false), claiming = false;
   $effect(() => { if (!on && (kind === 'forum' || ui.tab !== home || overlays.length)) on = true; });
-  $effect(() => { if (on && !drawn && ui.tab === home && !overlays.length && !ui.gate) { drawn = true; joinDrawn(kind); } });
+  const visible = () => ui.tab === home && !overlays.length && !ui.gate && !document.hidden;
+  $effect(() => {
+    if (on && !claiming && visible()) {
+      claiming = true;
+      void joinDrawn(kind, visible).then((ok) => { drawn = ok; gone = !ok; });
+    }
+  });
   // the phone's own notices: only where the server offers them and this app can send them (the home-screen app, push off)
   const notice = joinAsk.notice;
   $effect(() => { if (kind === 'forum' && notice) void loadWebPush(); });
@@ -34,7 +40,7 @@
 </script>
 
 {#if on && !gone}
-  <section class="jc" aria-label={t(WORDS[kind][0])}>
+  <section class="jc" aria-label={t(WORDS[kind][0])} style:visibility={drawn ? undefined : 'hidden'} inert={!drawn}>
     <span class="ic"><TelegramMark size={20} /></span>
     <div class="tx">
       <h2>{t(WORDS[kind][0])}</h2>

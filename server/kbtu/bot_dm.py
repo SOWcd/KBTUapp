@@ -65,7 +65,7 @@ def _share_start(cfg: Config, con, chat_id: int, secret: str, lang: str) -> dict
     as it will look, with one button that opens Telegram's chat picker and drops the same card there (inline_answer).
     Not the card's own button: the giver's tap on "Claim" would use up a one-time link."""
     card = logic.share_card(con, chat_id, secret, start=True, forum=cfg.enable_forum)
-    if not card:  # expired, opened already, or another person's link: one answer
+    if not card:  # expired, opened already, or a one-time right made by another account: one answer
         text, button = texts.bot_message(lang, "share_gone")
         return {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
                 "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp"}]]}}
@@ -337,8 +337,13 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
     say = lambda kind, start="", **f: _reply(chat["id"], *texts.bot_message(lang, kind, **f), start, cfg)  # noqa: E731
 
+    pictures = logic.timetable_photo.on(cfg)  # a timetable's screenshot is taken too (bot_timetable.py)
+
+    def short(body: dict) -> dict:  # without "a timetable's screenshot won't do"
+        return {**body, "text": body["text"].split("\n\n\U0001F4C5")[0]} if pictures else body
+
     def explain(kind: str, start: str = "", **fields) -> dict | None:
-        return say(kind, start, **fields) if _bot_room("receipt_reply", chat["id"]) else None
+        return short(say(kind, start, **fields)) if _bot_room("receipt_reply", chat["id"]) else None
 
     if not u:
         return explain("receipt_signin")
@@ -364,6 +369,15 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             AND NOT EXISTS (SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.created_at >= r.created_at))
         AND r.hold_until >= ? AND e.status = 'published'
         AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY r.hold_until""", u["id"], now(), logic.NO_END, now())
+    if pictures and eid is None and bot_timetable._image(msg):
+        if not _bot_room("receipt_pick", chat["id"]):
+            return None
+        body = bot_timetable.ask(msg, lang)
+        if holds:
+            body["reply_markup"]["inline_keyboard"] += [
+                [{"text": texts.bot_message(lang, "sched_pic_receipt", title=h["title"][:45])[0],
+                  "callback_data": f"rc:{h['id']}"}] for h in holds]
+        return body
     if eid is None and len(holds) > 1:
         if not _bot_room("receipt_pick", chat["id"]):
             return None
@@ -392,7 +406,7 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
         data = (await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{path}")).content
         saved, read = await asyncio.to_thread(receipt.take, data, root)  # as app.py
     except receipt.NotReceipt:
-        return say("receipt_not")
+        return short(say("receipt_not"))
     except (httpx.HTTPError, ValueError, KeyError, TypeError, media.BadImage) as exc:
         log.warning("receipt: %s", type(exc).__name__)
         return say("receipt_bad")
@@ -498,6 +512,10 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
     room = _bot_room("callback", sender)
     if not room and not receipt_tap:
         return
+    if data.startswith("tp:"):  # yes, read my timetable's picture
+        if same_sender:
+            await bot_timetable.tap(cfg, http, con, cq)
+        return
     f = re.fullmatch(r"(ct|ps):(\d+)(?::([0-9a-f]{8}))?(?::([yn]))?|an:([yn])", data)
     ack = {"callback_query_id": cq["id"]}
     if room and (not f or f[1] != "ct" or not cfg.enable_forum):
@@ -534,11 +552,6 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
         if u and msg.get("message_id") and logic.evend.answer(con, u["id"], int(e[1]), e[2] == "y"):
             await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
                                       "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
-        return
-    if x := re.fullmatch(r"fx:([pr]):(\d+)", data):  # Remove under a forum text the AI doubts: the founder's alone (fchannel_free)
-        if msg.get("message_id") and (left := logic.fchannel.flag_tap(con, sender, msg, x[1], int(x[2]), data)):
-            await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
-                                      "text": left[0], "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": left[1]}})
         return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
@@ -591,3 +604,6 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
         body = await _receipt(cfg, http, con, orig, int(m[2]), update_id) if _file(orig) else None
     if body:
         await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})}, update_id)
+
+
+from . import bot_timetable  # noqa: E402  (last: it takes this module's helpers)

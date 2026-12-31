@@ -11,8 +11,8 @@ NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
-    sched_ok sched_old sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
-    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed fch_flag
+    sched_pic_ask sched_pic_receipt sched_pic_reading sched_pic_ok sched_pic_part sched_pic_not sched_pic_limit sched_pic_fail sched_ok sched_old sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
+    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
     fch_moved fch_reply_removed fch_reply_deleted fch_comments fch_comment_reply tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
@@ -86,6 +86,8 @@ RU = {
     "santa_wait": ("Жеребьёвки не было", "{title}: проведи её сам или продли срок"),
     "santa_late": ("День подарков", "{title}: жеребьёвки не было — проведи её в игре"),
     "friend_request": ("Заявка в друзья", "{name} хочет добавить тебя в друзья"),
+    "friend_contact_ask": ("Запрос на переписку", "Друг хочет написать тебе в Telegram. Реши в приложении, показать ли ему твой @username."),
+    "friend_contact_yes": ("Друг разрешил написать", "Чтобы открыть чат в Telegram, нажми «Написать» в профиле друга."),
     "friend_new": ("Новый друг", "{name} — теперь видно, кто куда идёт"),
     "friend_invite": ("Приглашение", "{name} зовёт тебя на {title}\n{when} · {place}"),
     "crew_added": ("Помощь на входе", "{org}: {title}\n{when} · {place} · сканер в карточке события"),
@@ -258,6 +260,8 @@ KK = {
     "santa_wait": ("Жеребе тартылмады", "{title}: өзің тарт немесе мерзімді ұзарт"),
     "santa_late": ("Сыйлық күні", "{title}: жеребе тартылмады — оны ойында тарт"),
     "friend_request": ("Достыққа өтінім", "{name} сені досқа қосқысы келеді"),
+    "friend_contact_ask": ("Хабарласу сұрауы", "Досың саған Telegram-да жазғысы келеді. Оған @username-іңді көрсетесің бе? Қолданбада шеш."),
+    "friend_contact_yes": ("Досың жазуға рұқсат берді", "Telegram чатын ашу үшін досыңның профиліндегі «Жазу» түймесін бас."),
     "friend_new": ("Жаңа дос", "{name} — енді кім қайда баратыны көрінеді"),
     "friend_invite": ("Шақыру", "{name} сені {title} іс-шарасына шақырады\n{when} · {place}"),
     "crew_added": ("Кіреберісте көмек", "{org}: {title}\n{when} · {place} · сканер іс-шара карточкасында"),
@@ -430,6 +434,8 @@ EN = {
     "santa_wait": ("No draw yet", "{title}: run it yourself or extend the deadline"),
     "santa_late": ("Gift day", "{title}: there was no draw — run it in the game"),
     "friend_request": ("Friend request", "{name} wants to add you as a friend"),
+    "friend_contact_ask": ("Telegram contact request", "A friend wants to message you. Decide in the app whether to share your @username."),
+    "friend_contact_yes": ("Your friend said yes", "Tap Message on your friend’s profile to open the chat in Telegram."),
     "friend_new": ("New friend", "{name} — now you see who's going where"),
     "friend_invite": ("Invitation", "{name} invites you to {title}\n{when} · {place}"),
     "crew_added": ("Help at the door", "{org}: {title}\n{when} · {place} · the scanner is on the event card"),

@@ -5,7 +5,7 @@
 import type { ChannelFeedPost, LiveNews } from '../api';
 import { authHeaders } from '../api/client';
 import { on } from '../tg';
-import { channel, feedKeys, loadChannel, pages } from './channel.svelte';
+import { channel, feedKeys, latestChannelMsg, loadChannel, pages } from './channel.svelte';
 import { applyLive } from './channelActions.svelte';
 import { loadCastings, loadEvents, loadNews, loadPublicPosts } from './data.svelte';
 import { accountClosed, accountRequest } from './recovery';
@@ -50,13 +50,20 @@ function reload(): void {
 let live = false; // between wire() and its end
 let looked = 0;
 function tell(news: LiveNews, recovery: boolean): void {
+  const newest = latestChannelMsg(pages.new.posts ?? []);
+  const published = news.posts?.some((p) => p.topic !== 'mc' && p.status === 'live' && (p.msg ?? 0) > newest);
   if (news.reset) reload();
-  else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
+  else if (news.posts?.length || news.gone?.length) {
+    applyLive(news.posts ?? [], news.gone ?? []);
+    // A new publication's place comes from the server: team posts and voted polls must not jump over unanswered ones.
+    // Counts and edits on cards already held stay in place, without a new feed request.
+    if (published) reload();
+  }
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
   // what happens to my own post out of everyone's sight moves nothing public, so the server can't tell of it: asked while
   // one waits for a moderator, and in a post's first minutes while it isn't in the channel yet or its reason hasn't come
   const now = Date.now(), young = (p: ChannelFeedPost) => now - p.at * 1000 < 600_000;
-  if (!news.reset && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'
+  if (!news.reset && !published && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'
     || (young(p) && (p.status === 'live' ? !p.msg : !p.review?.explain))))) { looked = Date.now(); void loadChannel(channel.order); }
   if (news.reset && recovery && feedKeys().some((key) => pages[key]?.paging)) later('fe');
   if (news.topics?.ev || news.reset && recovery) later('ev');
@@ -67,7 +74,7 @@ function tell(news: LiveNews, recovery: boolean): void {
 /** Starts asking; returns the end of it. */
 export function wire(): () => void {
   live = true;
-  let since: number | undefined, over = false, fails = 0, asking: AbortController | undefined, wake = () => {};
+  let since: number | undefined, over = false, away = false, fails = 0, asking: AbortController | undefined, wake = () => {};
   const nap = (ms?: number) => new Promise<void>((done) => {
     const timer = ms === undefined ? undefined : setTimeout(done, ms);
     wake = () => { clearTimeout(timer); done(); };
@@ -85,7 +92,7 @@ export function wire(): () => void {
   }
   void (async () => {
     while (!over && !accountClosed()) {
-      if (document.hidden) { await nap(); continue; }
+      if (document.hidden || away) { await nap(); continue; }
       const at = Date.now();
       try {
         const news = await ask();
@@ -100,12 +107,15 @@ export function wire(): () => void {
       }
     }
   })();
-  document.addEventListener('visibilitychange', again);
+  // Telegram minimized, which may never hide the page: nobody reads what would come (an open post read again counts as
+  // read, and its notice goes no more: server fchannel_bot.read)
+  const left = on('deactivated', () => { away = true; again(); }), back = () => { away = false; again(); };
+  document.addEventListener('visibilitychange', back);
   addEventListener('online', again);
-  const off = on('activated', again); // Telegram's own "back", when the page never went hidden
+  const off = on('activated', back); // Telegram's own "back", when the page never went hidden
   return () => {
-    over = true; live = false; again(); off();
-    document.removeEventListener('visibilitychange', again); removeEventListener('online', again);
+    over = true; live = false; again(); off(); left();
+    document.removeEventListener('visibilitychange', back); removeEventListener('online', again);
     for (const timer of due.values()) clearTimeout(timer);
     due.clear();
   };

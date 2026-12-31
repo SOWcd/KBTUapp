@@ -120,6 +120,12 @@ WING_OF = {"тб": "TB", "аб": "AB", "пф": "PF", "кб": "KB", "tb": "TB", "
 LOOKALIKE = str.maketrans("тбвкапрф", "tbbkappf")  # one Latin letter and one that only looks it
 LETTER = r"[a-zа-г]"
 SMALL_WORDS = frozenset("до в во к ко на это the a to at on by".split())  # beside a number they don't make it a room
+# a follow-up that names nothing of its own ("а во сколько он начинается?", "ол қайда?", "and is it free?"): a whole word of
+# the folded question; the facts and the documents are then looked up with the student's turn before it too
+FOLLOW = (r"он|она|оно|они|его|е[её]|их|него|не[её]|нему|ней|ним|них|там|туда|тут|оттуда|"
+          r"ол|оның|оған|оны|онда|сонда|сол|соның|мұнда|ше|"
+          r"it|its|there|they|them")  # anywhere; never "this" ("this year" names its own)
+FOLLOW_FIRST = r"а|и|ещ[её]|ал|тағы|and|also|what about|how about"  # only as the first word ("сколько стоит общага и где она": "она")
 WHERE = r"где|как|куда|қай\w*|қалай|where\w*|how|find|qay\w*|qai\w*"
 CODES = {"ru": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"}, "kk": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"},
          "en": {"TB": "TB", "AB": "AB", "PF": "PF", "KB": "KB"}}
@@ -362,13 +368,13 @@ MINE = {
 }
 # between terms: [CLASSES]. *_on: it has begun; *_till: no next term's classes to name
 CLASSES = {
-    "ru": {"none": "Пар сейчас нет: {}.", "exams": "сессия с {a} до {b}", "exams_on": "сессия до {b}", "break": "каникулы с {a}", "break_on": "каникулы",
+    "ru": {"on": "{day}, {date}:", "free": "{day}, {date}: пар нет.", "other": "{day}, {date}: расписания того семестра в приложении ещё нет.", "none": "Пар сейчас нет: {}.", "exams": "сессия с {a} до {b}", "exams_on": "сессия до {b}", "break": "каникулы с {a}", "break_on": "каникулы",
            "break_till": "каникулы с {a} до {b}", "break_on_till": "каникулы до {b}", "study": "пары с {a}", "days": "пн вт ср чт пт сб вс",
            "first": "Первая пара: {day}, {date}, {begins}, {subject}", "room": ", кабинет {}", "unknown": "Расписания нового семестра в приложении ещё нет."},
-    "kk": {"none": "Қазір сабақ жоқ: {}.", "exams": "сессия {a} күнінен {b} күніне дейін", "exams_on": "сессия {b} күніне дейін", "break": "каникул {a} күнінен", "break_on": "каникул",
+    "kk": {"on": "{day}, {date}:", "free": "{day}, {date}: сабақ жоқ.", "other": "{day}, {date}: ол семестрдің кестесі қосымшада әлі жоқ.", "none": "Қазір сабақ жоқ: {}.", "exams": "сессия {a} күнінен {b} күніне дейін", "exams_on": "сессия {b} күніне дейін", "break": "каникул {a} күнінен", "break_on": "каникул",
            "break_till": "каникул {a} күнінен {b} күніне дейін", "break_on_till": "каникул {b} күніне дейін", "study": "сабақтар {a} күнінен", "days": "дс сс ср бс жм сб жс",
            "first": "Бірінші сабақ: {day}, {date}, {begins}, {subject}", "room": ", {} кабинеті", "unknown": "Жаңа семестрдің кестесі қосымшада әлі жоқ."},
-    "en": {"none": "No classes now: {}.", "exams": "exams from {a} to {b}", "exams_on": "exams until {b}", "break": "the break from {a}", "break_on": "it's the break",
+    "en": {"on": "{day}, {date}:", "free": "{day}, {date}: no classes.", "other": "{day}, {date}: that term's timetable isn't in the app yet.", "none": "No classes now: {}.", "exams": "exams from {a} to {b}", "exams_on": "exams until {b}", "break": "the break from {a}", "break_on": "it's the break",
            "break_till": "the break from {a} to {b}", "break_on_till": "the break until {b}", "study": "classes from {a}", "days": "Mon Tue Wed Thu Fri Sat Sun",
            "first": "First class: {day}, {date}, {begins}, {subject}", "room": ", room {}", "unknown": "The new term's timetable isn't in the app yet."},
 }

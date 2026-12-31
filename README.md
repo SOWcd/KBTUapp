@@ -127,9 +127,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
 - `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
   `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
-  week, around the hour of their last visit; a fifth of students gets none, to compare. It replaces the hot-post notice,
-  the AI also names each new post's topic (as with `FORUM_TAGS`), and an author, signed or anonymous, hears of answers,
-  reactions and a moderator's decision 2 to 12 minutes later, at random. Switch it off before going back to an image without it.
+  week, around the hour of their last visit. It replaces the hot-post notice,
+  the AI also names each new post's topic (as with `FORUM_TAGS`), and a masked author hears of answers,
+  reactions and a moderator's decision 1 to 3 minutes later, at random; under their name, at once. Switch it off before going back to an image without it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.
@@ -154,6 +154,15 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   check there. If the provider is unavailable or the draft fails the reply check, the app posts localized next steps.
   Sensitive posts, distress posts, polls and expired help requests skip the guarantee. The assistant runs alongside
   the postman with its own database connection. The PR lists the ru/kk/en texts for the owner's review before enabling.
+- `TIMETABLE_PHOTO=1`: import timetable pictures; **off by default**. Requires timetable access, an EU provider key and `TIMETABLE_PHOTO_MODEL` set to the deployment's image reader.
+  Each bot consent covers only its replied-to picture; an unpaid seat always offers an explicit receipt choice.
+  Consent `tt-p2` also covers later pictures selected in the app and can be withdrawn in Settings.
+  Reservations precede download and decoding: 12 per person and 3,000 overall in 24 hours, including malformed uploads;
+  the shared processing-attempt counter also limits bursts. Each reservation permits one external attempt only.
+  Drafts are visible for 24 hours and deleted at the next nightly cleanup; backup copies expire on their own schedule,
+  up to 30 days after creation. Withdrawal clears live drafts and cancels pending reads, without changing existing backups.
+  Before enabling: the owner must supply and approve the missing policy clauses and approve the bot consent previews; review the phone screenshots,
+  pass CI and check recognition with a real Telegram file. The policy files are not changed by the switch.
 - `DOCS=1`: the assistant answers from the university's documents (`kbtu/docs.py`, a separate file at `DOCS_DB`, default
   next to the database; built by hand, README). Word search runs locally on the server.
 - `TIKTOK=1` enables captionless group replies to TikTok, YouTube Shorts, youtu.be videos under three minutes, and Instagram reels and posts (`kbtu/tiktok.py`). A post of photos, or a carousel of photos and videos, goes as one album of its first 10 items: an item that fails is left out, and its files together stay within one 50 MB upload. Instagram stories only with `INSTAGRAM_COOKIES` (below). Tikwm resolves TikTok videos and photo albums. yt-dlp resolves YouTube and Instagram. Videos use the highest compatible H.264/AAC resolution within 50 MB. Each worker caches Telegram file IDs and tries direct HTTPS files up to 20 MB before uploading. Failures are silent. All sources share `CHAT_CAP` per chat per minute and skip bots, stale messages, banned users and the forum discussion group.

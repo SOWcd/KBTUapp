@@ -201,8 +201,8 @@
 :root[data-theme='dark'],
 .theme-dark {
   color-scheme: dark;
-  --switch-on: rgba(59, 107, 255, 0.32);
-  --switch-knob: #3B6BFF;
+  --switch-on: var(--text);
+  --switch-knob: #000;
   /* the avatar ramp: one slate family, low chroma, a person's step picked by id (ui/Avatar, ui/ChatAvatar) */
   --av-1: #3A404C; --av-2: #454A5C; --av-3: #4A4658; --av-4: #3C4A52; --av-5: #52565F; --av-ink: rgba(255, 255, 255, 0.92);
   --bg: #000;
@@ -254,8 +254,11 @@
                  3:1 over a pure white or black photo), so the colours behind still come through. Its only light is
                  in its top corner (--glass-wash): a sheen over the whole body turned it grey in the dark and milky
                  in the light.
-                 The tile menu (big glyphs, one word each: glanced at, at a menu's size) is the same glass with a
-                 thinner body, --glass-clear: the one the owner approved (Dec 23, again Dec 24: "as clear as it was").
+        calm     the tile menu, wherever it opens (the web bar's shelf, a screen's tiles, the app's menu in
+                 Telegram): thick's recipe on a ground of its own, --glass-calm under --glass-filter-calm. The
+                 densest body short of solid and almost no added saturation, so it is one calm ground over a bright
+                 poster, a dark photo and an empty page: the thin body took a poster's colours and smeared them
+                 under the words (owner, Dec 27). Words hold 4.5:1 over pure white and pure black.
         Both wear the same rim, inner light and lift (--glass-rim-*, --glass-edge-*, --glass-bevel*): a body that
         catches light so it is seen on pure black, a thick lit edge with the light leaving at the foot.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
@@ -264,16 +267,20 @@
   --glass-filter: blur(6px) saturate(180%) brightness(0.7);
   --glass-ink-shade: rgba(0, 0, 0, 0.5);
   --glass-thick: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.47 + 0.49 * var(--solid)));
-  --glass-clear: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.28 + 0.68 * var(--solid))); /* measured on the approved pictures: the body it really had */
+  --glass-calm: rgb(calc(28 - 14 * var(--wake)) calc(28 - 14 * var(--wake)) calc(30 - 15 * var(--wake)) / calc(0.74 + 0.22 * var(--solid)));
+  --glass-filter-calm: blur(20px) saturate(120%) brightness(0.6); /* a white poster comes out near the body's own grey */
   --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* with the thick body, white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
-  --glass-rim-w: 1.5px;
-  --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
-  --glass-rim-lo: rgba(255, 255, 255, 0.7); --glass-rim-base: rgba(255, 255, 255, 0.2); /* its reflection opposite; the rest of the edge */
+  --glass-rim-w: 1.25px;
+  --glass-rim-hi: rgba(255, 255, 255, 0.75); --glass-rim-mid: rgba(255, 255, 255, 0.4); /* the arc facing the light */
+  --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16); /* its reflection opposite; the rest of the edge */
   --glass-spot: rgba(255, 255, 255, 0.2); --glass-spot-size: 40% 30%; --glass-wash: rgba(255, 255, 255, 0.13);
   --glass-sheen: rgba(255, 255, 255, 0.13); --glass-sheen-lo: rgba(255, 255, 255, 0.045); /* a regular body's own light: from its top, down to a rest */
-  --glass-edge-hi: rgba(255, 255, 255, 0.5); --glass-edge-lo: rgba(255, 255, 255, 0.24);   /* the thickness, inside the lit edge; the light leaving at the foot */
-  --glass-bevel: rgba(255, 255, 255, 0.13); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.34); /* light caught all round inside the edge; the body's own shade at its foot */
+  --glass-edge-hi: rgba(255, 255, 255, 0.35); --glass-edge-lo: rgba(255, 255, 255, 0.16);   /* the thickness, inside the lit edge; the light leaving at the foot */
+  --glass-bevel: rgba(255, 255, 255, 0.1); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.34); /* light caught all round inside the edge; the body's own shade at its foot */
+  --glass-glow-a: rgba(255, 95, 138, 0.46); --glass-glow-b: rgba(90, 163, 255, 0.52); /* split light on the lit arc's two shoulders, never round the rim (owner Dec 30: a full outline read as neon, a hair of 1px at 0.14 as nothing) */
   --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
+  --gpaquest-head: #0F2738; --gpaquest-foot: #FFFFFF; /* the outside game's own header and bottom bar, the same in both themes (afisha/GpaQuest.svelte) */
+  --gpaquest-tile: linear-gradient(#214478, #122951); --gpaquest-gold: #EBC453; --gpaquest-dot: #7DA8F8; /* its badge (assets/gpaquest/badge.webp), drawn there in parts */
   --sheet: #131314;
   /* ---- light: there are no lighting effects (owner, Nov 28) ----
      Nothing glows and nothing has a halo: a card stands out by its content (a real cover, its words, its place on the
@@ -300,32 +307,32 @@
   color-scheme: light;
   --map-paper: #fff; --map-tint: rgb(0 29 102 / .137);
   --map-ring-bloom: rgb(40 90 220 / .3); --map-ring-near: rgb(40 90 220 / .5); --map-ring-far: rgb(40 90 220 / .18); /* on a light page the white line needs a stronger blue round it */
-  --switch-on: #3B6BFF;
+  --switch-on: var(--text);
   --switch-knob: #FFFFFF;
   --av-1: #D3D9E4; --av-2: #D6D7EA; --av-3: #DCD5E7; --av-4: #CFDCE0; --av-5: #D8D9DE; --av-ink: #3A4050;
   --bg: #F2F2F7;
   --bg-raised: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-2: #E9E9EE;
+  --surface-2: #E3E3E8;
   --surface-solid: #FFFFFF;
-  --surface-3: #E1E1E6;
-  --line: rgba(0, 0, 0, 0.07);
-  --line-2: rgba(11, 20, 51, 0.13);
-  --separator: rgba(60, 60, 67, 0.16);
-  --fill: rgba(11, 20, 51, 0.075);
-  --fill-2: rgba(11, 20, 51, 0.13);
+  --surface-3: #D9D9DF;
+  --line: rgba(60, 60, 67, 0.13);
+  --line-2: rgba(60, 60, 67, 0.2);
+  --separator: rgba(60, 60, 67, 0.22);
+  --fill: rgba(60, 60, 90, 0.14); /* a grey button is this over white: at half of it, it was the ground's own colour and vanished; the blue in it keeps it one grey with --surface-2 */
+  --fill-2: rgba(60, 60, 90, 0.2);
   --field: #FFFFFF; --field-rim: inset 0 0 0 1px rgba(60, 60, 67, 0.18); /* on the grey ground a grey field looks switched off: white paper with a hair edge, seen on a white card too */
   --lens: rgba(255, 255, 255, 0.92);
   --lens-top: rgba(255, 255, 255, 0);
   --lens-rim: rgba(255, 255, 255, 1);
-  --lens-rim-low: rgba(11, 20, 51, 0.12);
-  --lens-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), inset 0 -1.5px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.1);
+  --lens-rim-low: rgba(0, 0, 0, 0.16);
+  --lens-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), inset 0 -1.5px 2px rgba(0, 0, 0, 0.05), 0 2px 9px rgba(0, 0, 0, 0.22); /* white on white: its shadow is what says which tab is on */
   --lens-lift: rgba(255, 255, 255, 0.5);
   --lens-lift-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), inset 0 0 10px rgba(255, 255, 255, 0.85), 0 8px 20px rgba(0, 0, 0, 0.16);
   --dock-ink: rgba(11, 20, 51, 0.72); /* a resting tab: held over a dark photo by its shade */
   --text: #0A0A0C;
-  --text-2: rgba(60, 60, 67, 0.86);
-  --text-3: rgba(60, 60, 67, 0.76); /* 4.56:1 or more on every light surface, surface-3 included (AA; 0.72 fell to 4.5 on --bg and under it on surface-2/3) */
+  --text-2: rgba(60, 60, 67, 0.93);
+  --text-3: rgba(60, 60, 67, 0.82); /* 4.5:1 or more on every light surface, surface-3 and --fill on --bg included (AA) */
   --accent-text: var(--text);
   --accent-soft: var(--fill-2);
   --map-spot: rgba(59, 107, 255, 0.12);
@@ -340,20 +347,22 @@
      under it comes out as pale frosted glass, never mid grey */
   --glass-regular: rgb(255 255 255 / calc(0.3 + 0.67 * var(--solid)));
   --glass-thick: rgb(255 255 255 / calc(0.6 + 0.37 * var(--solid)));
-  --glass-clear: rgb(255 255 255 / calc(0.46 + 0.51 * var(--solid)));
+  --glass-calm: rgb(255 255 255 / calc(0.84 + 0.13 * var(--solid)));
+  --glass-filter-calm: blur(20px) saturate(120%) brightness(1.08); /* the dark's wide blur: here the colours behind are meant to melt */
   --glass-filter: blur(6px) saturate(190%) brightness(1.08);
   --glass-ink-shade: rgba(255, 255, 255, 0.75);
   --glass-filter-thick: blur(12px) saturate(190%) brightness(1.12); /* a shorter blur than the dark's: on white a wide one washed every colour behind into milk */
-  --glass-rim-w: 1.5px;
+  --glass-rim-w: 1.25px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.9);
   --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13); /* the whiter body needs a firmer hair: the bars keep their shape over a page scrolling under them (e2e/forum-scroll.spec.ts) */
   --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: rgba(255, 255, 255, 0.45);
   --glass-sheen: rgba(255, 255, 255, 0.3); --glass-sheen-lo: rgba(255, 255, 255, 0.1);
   --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.12);
   --glass-bevel: rgba(255, 255, 255, 0.9); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.14);
+  --glass-glow-a: rgba(255, 60, 120, 0.4); --glass-glow-b: rgba(30, 130, 255, 0.46);
   --glass-lift: 0 18px 36px -14px rgba(0, 0, 0, 0.34), 0 3px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --sheet: #F2F2F7; /* Apple's grouped grey: the white cards stand on it as they do on the page */
-  --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 24px -14px rgba(0, 0, 0, 0.12);
+  --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.11), 0 1px 3px rgba(0, 0, 0, 0.06), 0 10px 24px -12px rgba(0, 0, 0, 0.18);
   --elev-2: 0 3px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
   --elev-3: 0 16px 32px -14px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
   --elev-4: 0 22px 44px -14px rgba(0, 0, 0, 0.22), 0 3px 10px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.05);

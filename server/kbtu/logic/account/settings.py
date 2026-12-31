@@ -88,6 +88,9 @@ def fix_identity(con, uid: int, col: str, raw: object, admin: bool = False) -> N
                                         or one(con, "SELECT NULL FROM qr_expected WHERE upper(student_id) = ? AND email != ? AND email NOT LIKE '#%'", v, mail))  # '#': a roll call's pasted row (no mail), which holds nothing
         if held:
             raise _Taken(v, held[0])  # the once isn't spent; update_me counts the try and asks the holder (id_clash)
+        if col == "student_id":
+            from .. import gpaquest  # imports account: here, not at the top
+            gpaquest.forget(con, uid)  # its number belongs to the student behind the old ID
         con.execute(f"UPDATE students SET {col} = ?, fixed = ? WHERE user_id = ?",
                     (v, s["fixed"] if admin or col in LAT_COLS and s[col] is None  # an empty Latin one filled: not spent
                      else ",".join(filter(None, [*s["fixed"].split(","), col])), uid))
@@ -156,6 +159,16 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             sets["birthday_notify"] = int(on)
         # An opt-in in the day's last hour must still reach the next postman round.
         con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")
+    if "friendsWrite" in patch:
+        from .. import friend_contact
+        need_student(v)
+        if type(patch["friendsWrite"]) is not bool or v.staff_org:
+            raise ApiError("bad_input")
+        core.need_current_student(con, v)
+        if patch["friendsWrite"]:  # off works in any session, whatever the switch
+            if not friend_contact.enabled(con):
+                raise ApiError("not_found")
+            friend_contact.require_contact_session(con, v.id)
     for k, col in SETTINGS.items():
         if k not in patch:
             continue

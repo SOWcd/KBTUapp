@@ -53,19 +53,62 @@ def _feed_comments(con, ids) -> dict:
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
 
 
+# the founder's and admins' own words under a post, where the thread itself shows their name: a mask or a club's voice
+# is an answer like any other, or a post still on top would tell who is behind it
+_TEAM = "SELECT id FROM users WHERE is_founder = 1 OR role = 'admin'"
+# under the present copy in the group alone, as _uncount: a republished post starts at 0 again, its old rows stay
+_COPY = "(SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg)"
+# +r.status: by the post's index, never through every live reply
+_TEAM_SAID = f"""(SELECT COUNT(*) FROM fchan_comments c WHERE c.post_id = fchan_posts.id AND c.gone = 0
+        AND c.msg_id > {_COPY} AND c.user_id IN ({_TEAM}))
+    + (SELECT COUNT(*) FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = fchan_posts.id
+        AND +r.status = 'live' AND r.tg_msg > {_COPY} AND s.anon = 0 AND s.org_id IS NULL AND s.user_id IN ({_TEAM}))"""
+
+
+# Public facts alone (and the time, by the caller): a private answer must never move a post, that would tell of it
+_UNANSWERED = f"""COALESCE(topic, '') NOT IN ('team', 'mc')
+        AND NOT EXISTS (SELECT 1 FROM fchan_tally t WHERE t.post_id = fchan_posts.id AND t.n > 0)
+        AND (comments = 0 OR comments <= {_TEAM_SAID})"""
+# may its author keep it on top for another day (once a post)? Nor while it has an answer only they see, or one on its way
+# the +: by the posts asked for, never through every live one
+_CAN_KEEP = f"""+status = 'live' AND +tg_msg > 0 AND keep_until IS NULL AND help_until IS NULL AND {_UNANSWERED}
+        AND NOT EXISTS (SELECT 1 FROM fchan_private a WHERE a.post_id = fchan_posts.id AND a.deleted = 0)
+        AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = fchan_posts.id AND g.body IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = fchan_posts.id AND +r.status = 'live' AND COALESCE(r.tg_msg, 0) <= 0)"""
+
+
+def keep_day(con, v: Viewer, pid: int) -> dict:
+    """My live post nobody answered: another day above the rest, offered in its delete confirmation. No event and no
+    mark on the card: the order is all anyone else sees."""
+    with tx(con):
+        p = one(con, f"SELECT user_id, org_id, posted_at FROM fchan_posts WHERE id = ? AND user_id = ? AND {_CAN_KEEP}", pid, v.id)
+        if not p or not club.may_delete(con, v, p["user_id"], p["org_id"]):
+            raise ApiError("not_found")
+        until = max(core.now(), (p["posted_at"] or 0) + 86400) + 86400
+        con.execute("UPDATE fchan_posts SET keep_until = ? WHERE id = ?", (until, pid))
+    return {"until": until}
+
+
 def _feed_order(con, v: Viewer, tag: str | None = None):
-    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone;
+    """Unanswered public posts get their first day (keep_day: one more) above the rest, each group newest first. My private slots stay put.
+    Only public facts decide the lift, including for a mask; the team's signed words are no answer yet (_TEAM_SAID).
+    tag: that topic's alone;
     'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
     of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
-    live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC LIMIT ?",
-                *([tag] if tag else []), fchannel.FEED_DEPTH)
+    now = core.now()
+    live = rows(con, f"""SELECT id, tg_msg, CASE WHEN (posted_at > ? OR keep_until > ?) AND posted_at <= ?
+        AND COALESCE(help_until, 1 << 62) > ? AND {_UNANSWERED}
+        THEN 1 ELSE 0 END AS unanswered FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of}
+        ORDER BY tg_msg DESC, id DESC LIMIT ?""", now - 86400, now, now, now, *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0) {of}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id, *([tag] if tag else []))
 
     def channel_order(p):
         return (p["tg_msg"] or (1 << 62), p["id"])
-    return [p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
+    public = {p["id"] for p in live}
+    lifted = iter([p["id"] for p in live if p["unanswered"]] + [p["id"] for p in live if not p["unanswered"]])
+    return [next(lifted) if p["id"] in public else p["id"] for p in merge(live, private, key=channel_order, reverse=True)]
 
 
 def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:
@@ -169,6 +212,8 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     helps = _coming(con, v, [p for p in ps if p["help_until"]])
     polls = _polls(con, v, [p["id"] for p in ps])
     edits = _edit_marks(con, own & live)
+    keep = {r["id"] for r in rows(con, f"SELECT id FROM fchan_posts WHERE id IN (SELECT value FROM json_each(?)) AND {_CAN_KEEP}",
+                                  json.dumps(sorted(own & live)))} if own & live else set()
     hearts = _feed_hearts(con, sorted(live), v.id)
     comments = _feed_comments(con, [p["id"] for p in ps if p["comments"] or p["id"] in live])
     out = []
@@ -180,7 +225,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
              "lang": ai.forum_lang(p["body"]) if p["id"] in live else None,
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None, **({"flame": flame[a["id"]]} if a and a["id"] in flame else {}), **clubs.get((p["org_id"], p["user_id"]), {}),
-             "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
+             "mine": p["user_id"] == v.id, **({"canKeep": True} if p["id"] in keep else {}), **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
              "edited": bool(p["edited_at"]), **({"edit": edits[p["id"]]} if p["id"] in edits else {}),

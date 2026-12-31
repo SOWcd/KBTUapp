@@ -138,6 +138,8 @@ _DEL_GONE = {
     ("roster_toasts", "user_id"), ("roster_rejections", "user_id"),
     ("member_tags", "user_id"), ("removal_requests", "user_id"), ("comment_reads", "user_id"), ("visits", "user_id"),
     ("volunteers", "user_id"), ("qr_marks", "user_id"), ("round_apps", "user_id"), ("round_votes", "user_id"), ("comments", "user_id"),
+    ("friend_contacts", "asker_id"), ("friend_contacts", "owner_id"), ("friend_contact_attempts", "user_id"), ("friend_contact_attempts", "owner_id"),
+    ("friend_contact_holds", "asker_id"), ("friend_contact_holds", "owner_id"),
     ("friendships", "a"), ("friendships", "b"), ("friend_requests", "from_id"), ("friend_requests", "to_id"),
     ("friend_invites", "from_id"), ("friend_invites", "to_id"), ("grant_links", "created_by"), ("door_misses", "user_id"),
     ("takedowns", "user_id"), ("user_skills", "user_id"), ("asks", "user_id"), ("contacts", "from_id"), ("contacts", "to_id"),
@@ -181,6 +183,7 @@ _DEL_GONE = {
     ("tr_uses", "user_id"),  # my Forum translations' day count (fchannel_translate.py)
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
+    ("timetable_yes", "user_id"), ("timetable_reads", "user_id"),  # my yes to reading my timetable's pictures, what they said (logic/timetable_photo.py)
     ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
     ("kri_consents", "user_id"),  # my yes to Google answering the assistant first (assistant.GOOGLE_YES)
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
@@ -192,6 +195,7 @@ _DEL_GONE = {
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
     ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
     ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
+    ("gpaquest_people", "user_id"),  # my yes to signing in to GPA Quest and its number (gpaquest.py)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
 
@@ -490,7 +494,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE reports SET note = NULL WHERE (target = 'user' AND target_id = ?) OR reporter_id IS NULL", (v.id,))
         # last, as the lines above still read tg_id: my settings, then the Telegram ID itself
         con.execute("""UPDATE users SET theme = NULL, lang = 'ru', seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
-            schedule_revision = 0, open_projects = 0, ask_pings = 0, can_friend = 1, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
+            schedule_revision = 0, open_projects = 0, ask_pings = 0, can_friend = 1, friends_write = 0, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
             n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0, can_dm = 0 WHERE id = ?""", (v.id,))  # can_dm: the bot writes again only once they come back
         let_go(con, v.id)
         log_action(con, None, "delete_my_data", "user")

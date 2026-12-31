@@ -115,7 +115,8 @@
       {/if}
     {/each}
     </div>
-    {#if cards.length > 1}<div class="dots" aria-hidden="true">{#each cards as c, i (c.key)}<i class={{ on: i === atCard }}></i>{/each}</div>{/if}
+    <!-- the dots' room is there with one card too: a card that joins later moves nothing under it -->
+    <div class="dots" aria-hidden="true">{#if cards.length > 1}{#each cards as c, i (c.key)}<i class={{ on: i === atCard }}></i>{/each}{/if}</div>
 
 <style>
   .hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
@@ -151,7 +152,7 @@
   .back + .back::after { opacity: 0.55; }
   .face { grid-area: 1 / 1; display: flex; min-width: 0; }
   .face > .hero { flex: 1; min-width: 0; }
-  .dots { display: flex; justify-content: center; gap: 6px; margin-top: var(--s-3); }
+  .dots { display: flex; justify-content: center; gap: 6px; height: 6px; margin-top: var(--s-3); }
   .dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--text-3); opacity: 0.45; transition: opacity var(--t-fast) var(--ease); }
   .dots i.on { opacity: 1; }
   .art { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }

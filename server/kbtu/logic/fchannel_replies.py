@@ -137,7 +137,7 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     taken = {(r[0], r[1]) for r in rows(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
                                                WHERE r.post_id = ? AND s.anon = 1
         UNION SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND anon = 1""", p["id"], p["id"])} | {(p["nick_a"], p["nick_n"])}
-    return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
+    return draw_nick(taken)
 
 
 RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
@@ -299,17 +299,15 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     if verdict is None:
         return None
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AND s.org_id IS NULL AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r or r["edit_rev"]:  # this look was for the first version; the edit has its own verdict
             return None
-        note = doubt(verdict, bool(r["signed"]))
+        note = doubt(verdict)
         if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
         if note not in HARM or r["status"] == "held" or not guarded(con, note):  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
-            if note and note != r["note"] and r["status"] == "live":
-                flag(con, "r", rid)
             return None
         _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
@@ -339,7 +337,7 @@ def reply_delete(con, v: Viewer, rid: int) -> None:
         _drop(con, r, "author")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_hidden' AND ref = ?", (f"fy:{rid}",))  # nothing ties me to it any more
         con.execute("""DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_comments' AND ref = ? AND NOT EXISTS (SELECT 1 FROM fchan_replies r
-            JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND s.user_id = ? AND s.anon = 1)""",
+            JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND s.user_id = ? AND (s.anon = 1 OR s.org_id IS NOT NULL))""",
                     (v.id, f"fm:{r['post_id']}", r["post_id"], v.id))
 
 
@@ -494,10 +492,10 @@ def reply_sign(con, r) -> str:
 def answered(con, pid: int, msg: int, by: int, masked: bool = False) -> int | None:
     """Someone answered this comment (msg: its message in the group) with a Reply from the app, or in Telegram to a
     comment the bot sent: its author hears it from the bot, a template and the post's button, never the words nor who
-    (a mask stays one both ways). A comment written in Telegram: Telegram tells its author itself. The anonymous post
+    (a mask stays one both ways, and so does whoever wrote as a club). A comment written in Telegram: Telegram tells its author itself. The anonymous post
     author's own reply: through the post (fch_reply_answer). Never to the one who answered. masked: a mask answers while smart notices
     are on, so a name hears even of its own mask (a note missing would tell). (who was told, or None)"""
-    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon AS masked, p.user_id AS author FROM fchan_replies r
+    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon = 1 OR s.org_id IS NOT NULL AS masked, p.user_id AS author FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         WHERE r.post_id = ? AND r.tg_msg = ? AND r.tg_msg > 0 AND r.status = 'live'""", pid, msg)
     if not r or r["uid"] == by and not (masked and r["masked"] == 0):
@@ -630,5 +628,5 @@ from . import apple, core, fchannel_comment_photos as comment_photos, fchannel_n
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
-from .fchannel_free import flag, guarded, on  # noqa: E402
-from .fchannel_post import _next_id, tell_hidden  # noqa: E402
+from .fchannel_free import guarded, on  # noqa: E402
+from .fchannel_post import _next_id, draw_nick, tell_hidden  # noqa: E402

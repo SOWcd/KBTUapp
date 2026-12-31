@@ -210,7 +210,7 @@ def forget(con, t: int) -> None:
 def lookup(con, token: str, admins: frozenset[int]):
     digest = _digest(token)
     t = core.now()
-    u = one(con, f"""SELECT u.*, s.last_used_at, s.created_at AS session_created_at, ({_AGE_LIMIT}) AS session_max_age
+    u = one(con, f"""SELECT u.*, s.digest AS session_digest, s.last_used_at, s.created_at AS session_created_at, ({_AGE_LIMIT}) AS session_max_age
         FROM {_SESSION_USER} WHERE s.digest = ? AND s.last_used_at > ? AND u.banned_at IS NULL AND u.tg_id > 0""",
             digest, t - IDLE) if digest else None
     if u is None:

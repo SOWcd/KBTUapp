@@ -95,24 +95,38 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
   return { swipeable, swiped: () => swiped };
 }
 
-/** the floor changing (a bare swap of the picture doesn't feel like a floor changing): a lift's depth. Going up
- *  (up > 0), the floor you leave (`was`: a still picture of it as it stood, words and marks too) sinks away under you
- *  and the new one comes down from above, settling to size; going down, the other way. The new floor's picture, the
- *  canvas with its tiles and labels and its marks scale about the screen's middle (x, y on the stage) as one; opacity
- *  and transform only, one clock and one curve. Reduced motion, power saving: a short fade, nothing scales.
- *  Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
-export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number): Animation[] {
-  const quiet = calm(), from = quiet ? 1 : up > 0 ? 1.08 : 0.93;
-  const ease = { duration: quiet ? motion().fast : 480, easing: quiet ? 'ease-out' : 'cubic-bezier(.3, .75, .25, 1)', fill: 'both' } as const;
-  const come = { transform: [`scale(${from})`, 'scale(1)'], opacity: [0, 1] };
+/** the floor changing: the building stands still and only its floors change, as sheets in depth. Going up, the new floor
+ *  settles onto the old one from a hair nearer (`was`, a still picture of the floor left with its words and marks, dims
+ *  and clears over it); going down, the top sheet lifts off and clears, the floor below already in its place. Nothing
+ *  travels or slides (owner, Dec 30: "the building itself stays static"). Pure numbers (floorSwipe.test.ts): every part
+ *  scales about the screen's middle (x, y on the stage), so the picture, the words and the marks stay one. Reduced
+ *  motion, power saving: a short fade */
+export function liftFrames(up: number, quiet: boolean, x: number, y: number, dark = false) {
+  const rise = up > 0, near = quiet ? 1 : 1.05;
+  const out = 'cubic-bezier(.215, .61, .355, 1)', both = 'cubic-bezier(.645, .045, .355, 1)'; // cubic out; cubic in and out
+  const from = rise ? near : 1; // going down the new floor is there already
+  return {
+    timing: { duration: quiet ? motion().fast : 450, fill: 'both' } as const,
+    leave: rise ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: quiet ? 1 : 0.625 }, { opacity: 0, offset: 1 }]
+      : [{ opacity: 1, transform: 'scale(1)', easing: both }, { opacity: 0, transform: `scale(${near})` }],
+    dim: [{ opacity: 1, easing: out }, { opacity: rise && !quiet ? (dark ? 0.65 : 0.88) : 1 }], // over .was's black
+    come: [{ transform: `scale(${from})`, easing: out }, { transform: 'scale(1)' }],
+    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
+    marks: [{ scale: `${from}`, translate: `${(1 - from) * x}px ${(1 - from) * y}px`, opacity: 0, easing: out }, { scale: '1', translate: '0px 0px', opacity: 1 }],
+  };
+}
+
+/** the change (liftFrames) on the map's parts. Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
+export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number, dark: boolean): Animation[] {
   const fresh = first.querySelector<HTMLImageElement>('img:not(.q)'), m = new DOMMatrix(getComputedStyle(first).transform);
+  const f = liftFrames(up, calm(), x, y, dark);
   if (fresh) fresh.style.transformOrigin = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
   return [
-    was.animate({ transform: ['scale(1)', `scale(${quiet ? 1 : up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, ease),
-    canvas.animate(come, ease),
-    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
-    plan.animate({ scale: [from, 1], translate: [`${(1 - from) * x}px ${(1 - from) * y}px`, '0px 0px'], opacity: [0, 1] }, ease),
-    ...(fresh ? [fresh.animate(come, ease)] : []),
+    was.animate(f.leave, f.timing),
+    was.firstElementChild!.animate(f.dim, f.timing),
+    canvas.animate(f.come, f.timing),
+    plan.animate(f.marks, f.timing),
+    ...(fresh ? [fresh.animate(f.come, f.timing)] : []),
   ];
 }
 

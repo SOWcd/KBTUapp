@@ -1,21 +1,20 @@
 <script lang="ts">
   // The campus map's bottom (CampusMap.svelte): the credit line, and under the thumb one small glass pill in the
   // middle, the search. It opens the keypad, where the way out of the building is too. Nothing else down here: the map
-  // closes by the app's one Back. A solid sheet (the room's card, the keypad, the ways) simply covers it; under a glass
-  // card (a route's step, an end being picked) it fades away (`away`). A new credit melts into the old one's place.
+  // closes by the app's one Back. A solid sheet (the keypad, the ways) simply covers it; under a glass card (the room
+  // found, a route's step, an end being picked) it fades away (`away`). A new credit melts into the old one's place.
   import Search from '@lucide/svelte/icons/search';
   import { t } from '../../lib/i18n/index.svelte';
   import { fade } from 'svelte/transition';
   import { glass } from '../../ui/glass';
   import { motion } from '../../ui/motion';
 
-  // quiet: our own line steps aside while the plan runs under it; another map's credit stays, on its plate
-  let { away, covered, quiet, note, onfind }: { away: boolean; covered: boolean; quiet: boolean; note: string; onfind: () => void } = $props();
+  let { away, covered, note, onfind }: { away: boolean; covered: boolean; note: string; onfind: () => void } = $props();
 </script>
 
-{#key note}<p class="note" class:away={away || quiet} transition:fade={{ duration: motion().base }}>{note}</p>{/key}
+{#if note}{#key note}<p class="note" class:away transition:fade={{ duration: motion().base }}>{note}</p>{/key}{/if}
 <div class="dock" class:away inert={away || covered}>
-  <button class="find glass glass-pill" use:glass={{ bloom: true }} onclick={onfind}><Search size={17} strokeWidth={2.4} /><span class="ellipsis">{t('map.find')}</span></button>
+  <button class="find glass glass-pill" use:glass={{ bloom: true }} onclick={onfind}><Search size={17} strokeWidth={2.4} /><span>{t('map.find')}</span></button>
 </div>
 
 <style>
@@ -28,7 +27,7 @@
   .dock { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: var(--float-bottom); display: flex; justify-content: center; pointer-events: none;
     transition: opacity var(--t-base); }
   .dock.away { opacity: 0; }
-  .find { min-width: 0; height: var(--ctl-m); padding: 0 var(--s-5) 0 var(--s-4); border-radius: var(--r-full); display: flex; align-items: center; gap: var(--s-2);
+  .find { min-width: 0; min-height: var(--ctl-m); padding: var(--s-2) var(--s-5) var(--s-2) var(--s-4); border-radius: var(--r-full); display: flex; align-items: center; gap: var(--s-2);
     font: 600 var(--fs-body)/1.3 var(--font-text); letter-spacing: -0.005em; color: var(--text); pointer-events: auto; }
   .find :global(svg) { flex: none; }
 </style>

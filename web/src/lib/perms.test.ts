@@ -50,7 +50,7 @@ it('classifies host members as team only when none of the guest exceptions appli
   expect(onTeam(event, undefined)).toBe(false);
   expect(onTeam(event, [{ org: { id: 8 }, role: 'member' }])).toBe(false);
   for (const role of ['vice', 'president'] as const) expect(onTeam(event, [{ org: { id: 7 }, role }])).toBe(false);
-  for (const change of [{ visibility: 'members' }, { visibility: 'leaders' }, { teamMax: 3 }, { teamAsk: 'yes' },
+  for (const change of [{ visibility: 'members' }, { visibility: 'leaders' }, { teamMax: 3 }, { online: true }, { teamAsk: 'yes' },
     { org: { id: 7, slug: 'cybersportkbtu' } }]) expect(onTeam({ ...event, ...change }, members)).toBe(false);
   expect(onTeam({ ...event, teamAsk: 'no' }, members)).toBe(true);
 });

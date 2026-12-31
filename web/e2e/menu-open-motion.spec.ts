@@ -1,10 +1,10 @@
-// The six places of the app's menu (ui/places.ts: the map, the Feed, the Gallery, the News, Games, the anthem) as they
+// The five places of the app's menu (ui/places.ts: the map, Games, the News, the Feed, the anthem) as they
 // open out of the menu and go on Back, for a person to step through (the workflow menu-open-motion: the code before
 // beside the branch's; nothing is compared). As in Telegram on an iPhone, 375 px.
 //  - film: every 40 ms of the page's own time one picture (e2e/film.ts), e2e/results/motion/menu/<project>/<clip>/NN.png,
 //    and the same pictures side by side in one strip, <clip>.png; WebKit in both themes and Chromium. `calm`: the same
 //    under reduced motion. `bar-*`: the same places picked in the top bar's four dots (Telegram on a computer), Chromium.
-//  - reel: Chromium in real time, all six opened and closed, one recording (reel-<theme>.webm).
+//  - reel: Chromium in real time, all five opened and closed, one recording (reel-<theme>.webm).
 //  - pace: Chromium, the CPU 4x slower, in real time: the frames the page made in the move's first 700 ms against a
 //    60 Hz screen's (a MENU line in the log, and menu/pace/<clip>-<run>.json).
 // One worker: a busy machine drops frames. Only where MENU_MOTION is set (its own workflow).
@@ -17,7 +17,7 @@ import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string;
 const OUT = 'e2e/results/motion/menu';
-const PLACES = [['map', 'map.open'], ['feed', 'page.feed'], ['gallery', 'gallery.title'], ['news', 'page.news'], ['games', 'games.title'], ['anthem', 'anthem.title']] as const;
+const PLACES = [['map', 'map.open'], ['games', 'games.title'], ['news', 'page.news'], ['feed', 'page.feed'], ['anthem', 'anthem.title']] as const;
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', video: { mode: 'on', size: { width: 375, height: 812 } } });
 
@@ -39,7 +39,7 @@ const CLIPS: Clip[] = PLACES.flatMap(([name, key]) => {
     { name: `${name}-3-back-mid`, frames: 18, ready: menu, move: pick, at: async (st: Stage, i: number) => { if (i === 4) await back(st); } },
   ];
 });
-// the top bar's menu (ui/StandaloneBar): a sheet, the Feed and a pane out of the dots' pill and back into it
+// the top bar's menu (ui/StandaloneBar): Games, the News and the Feed out of the dots' pill and back into it
 for (const [name, key] of [PLACES[1], PLACES[2], PLACES[3]]) {
   const label = s(key);
   const menu = async ({ page }: Stage) => { await page.locator('.bar .more').click(); await page.getByRole('menuitem', { name: label, exact: true }).waitFor(); await rest(page, 900); };
@@ -97,7 +97,7 @@ for (const clip of CLIPS.filter((c) => c.both)) test(`film calm: ${clip.name}`, 
   await film(await stage(open, clip), clip, `${OUT}/calm`, browser, 8);
 });
 
-test('reel: all six opened and closed, in real time', async ({ open }, info) => {
+test('reel: all five opened and closed, in real time', async ({ open }, info) => {
   test.skip(!on || !/^chromium-375-/.test(info.project.name), 'a recording, Chromium');
   test.setTimeout(240_000);
   const st = await stage(open), { page } = st;

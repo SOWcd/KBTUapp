@@ -10,6 +10,7 @@ export const STYLE = {
   // outdoors, then indoors: corridors and halls, rooms
   asphalt: ['#DCE0EA', '#0A0B10'], ground: ['#F3F5FB', '#0A0B10'], floor: ['#FFFFFF', '#1C2132'], room: ['#EEF1F8', '#272E42'],
   warm: ['#FBF3E6', '#2E261B'], warmWall: ['#E2CFAE', '#6E5C44'], // floor 0 level: the canteen, Halyk, the north hall
+  sunk: ['#3A4C86', '#05070E'], oSunk: [0.16, 0.42], // floor 0: the basement lies lower than the yard, so its floors are in the shade
   wall: ['#B9C1D3', '#4A5474'], outer: ['#A3ACC2', '#5D6990'], tread: ['#C3CADB', '#323A55'], step: ['#F7F8FC', '#222839'],
   void: ['#E6E9F1', '#12151F'], tileLine: ['#D3D8E4', '#1B2030'], slabLine: ['#D8D3C9', '#232633'],
   shadow: '#0B1020', oShade: [0.22, 0.6], black: '#000', oDrop: [0.16, 0.55],

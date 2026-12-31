@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+from PIL import Image
+
 from kbtu import db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -16,6 +18,15 @@ def test_lanyards_match_the_web():
     assert len(web) == len(set(web)) and set(web) == set(logic.account.LANYARDS)
     schools = re.search(r"export const SCHOOL_LOOKS = \{(.*?)\n\} satisfies", src, re.S).group(1)
     assert set(re.findall(r"^  (\w+): \{", schools, re.M)) == set(logic.account.SCHOOL_LANYARDS)
+
+
+def test_minis_are_fully_painted():
+    """A Look tile's thumbnail covers its whole card: three schools' were once saved cut off or empty."""
+    minis = sorted((AWARDS.parents[1] / "assets" / "lanyards" / "minis").glob("*.webp"))
+    assert minis
+    for f in minis:
+        im = Image.open(f).convert("RGBA")
+        assert all(im.getpixel((x, y))[3] >= 250 for x in (8, im.width - 9) for y in (8, im.height - 9)), f.name
 
 
 def test_school_slug():

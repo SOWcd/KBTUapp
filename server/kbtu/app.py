@@ -250,6 +250,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         logic.replay_deletions(con)
         from .logic import spring
         spring.sweep(con)  # expired builder data is erased before serving, including restored copies and switch-off
+        logic.timetable_photo.forget(con)
         if restore.copied(con):
             restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)
@@ -354,6 +355,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.appeals.ASK = cfg.ask  # the bot's answer messages go only where the desk opens
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
+    logic.timetable_photo.ON = logic.timetable_photo.on(cfg)  # TIMETABLE_PHOTO: the assistant names pictures as the way to add a timetable
     logic.newsfeed.IMPORTANT = cfg.important_news  # IMPORTANT_NEWS: off, the tag messages the members alone, as before
     logic.gallery.MODE = cfg.gallery  # GALLERY: who posts to the Gallery ("all", "staff"); empty: the albums alone
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off

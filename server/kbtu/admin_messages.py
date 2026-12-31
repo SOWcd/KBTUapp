@@ -233,10 +233,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         if args[1] in ("on", "off"):
             fchannel_notices.set_enabled(con, args[1] == "on")
         print(args[1] if args[1] in ("on", "off") else fchannel_notices.report(con) if args[1] == "stats" else fchannel_notices.dry(con))
-    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"]):  # the asks to come into the app's chats
+    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"], ["offer", "on"], ["offer", "off"]):
         from .logic import appchats
         if args[1:]:
-            key, value = (appchats.NOTICE, args[2]) if args[1] == "notice" else (appchats.SWITCH, args[1])
+            key, value = ((appchats.NOTICE if args[1] == "notice" else appchats.OFFER), args[2]) if len(args) == 3 else (appchats.SWITCH, args[1])
             with db.tx(con):
                 con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (key,) if value == "off" else (key, value))
@@ -247,6 +247,18 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             with db.tx(con):
                 bday.switch(con, args[1] == "on")
         print("on" if bday.on(con) else "off", "| chats that greet:", con.execute("SELECT COUNT(*) FROM bday_chats WHERE on_at IS NOT NULL").fetchone()[0])
+    elif cmd == "friend-write" and args[1:] in ([], ["on"], ["off"]):  # Write on a friend's profile (logic/friend_contact.py)
+        from .logic import friend_contact
+        if args[1:]:
+            with db.tx(con):
+                friend_contact.set_enabled(con, args[1] == "on")
+        print("on" if friend_contact.enabled(con) else "off")
+    elif cmd == "friend-write" and len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
+        from .logic import friend_contact
+        uid = int(args[2])
+        if not 0 < uid <= 2**53 - 1 or not one(con, "SELECT 1 FROM users WHERE id = ?", uid):
+            sys.exit("friend-write export: no such user id")
+        print(json.dumps(friend_contact.export_account(con, uid), ensure_ascii=False))  # works while the switch is off
     elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
         from .logic import fchannel_club
         fchannel_club.set_enabled(con, args[2] == "on")

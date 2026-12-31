@@ -35,7 +35,8 @@
   import { coverFor, focusPos } from '../../lib/photo';
   import { keepAwake } from '../../lib/wake';
   import { nameOf } from '../../lib/short';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { joinAfterTicket } from '../../lib/state/join.svelte';
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
@@ -45,6 +46,18 @@
   const addReceipt = $derived(!!e?.guestList && !!my?.holdUntil && my.holdUntil >= nowTs() && my.receipt === 'none');
   const pending = $derived(goingPending.has(id));
   const valid = $derived(!!e && e.status !== 'cancelled' && my?.status === 'going' && !!my.ticketCode);
+  let seen = false;
+  $effect(() => {
+    if (!session.me?.joinOffer || !valid || pending || addReceipt || my?.receiptFlags?.length) return;
+    if (overlay.closing) {
+      if (seen && overlay.byUser) untrack(() => joinAfterTicket(id));
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { if (!document.hidden) seen = true; });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   // no ticket of mine here (the entrance's QR, an old link): the event instead, its sign-up or sign-in
   $effect(() => { if (e && !overlay.closing && !pending && !valid && (!my?.ticketCode || my.status === 'cancelled')) { close(overlay.id); sheets.event(id); } });
   const started = $derived(!!e && e.startsAt <= nowTs());
@@ -72,7 +85,7 @@
   }
 </script>
 
-<div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id, true)} role="presentation"></div>
 <div class="wrap theme-dark" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}

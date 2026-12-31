@@ -2,12 +2,14 @@
 // closes the top one (the prototype had a hand-written chain of 15 ifs for this).
 import { untrack, type Component } from 'svelte';
 import { haptic, onShareBusy } from '../tg';
+import { refreshStatusColor } from '../statusColor';
 import { t } from '../i18n/index.svelte';
 import { acted, count, timed, type Screen } from '../stats';
 import { queue } from '../moments';
 import { returning } from '../greet';
 import { switching } from './theme.svelte';
 import { returnToSheet, type SheetKey } from './sheets';
+import type { MenuChoices, MenuItem } from '../../ui/menu';
 import type { Archived } from '../api/types';
 import { failKey, lastFail } from '../api/errors';
 
@@ -25,6 +27,7 @@ export const ui = $state({
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
+  up: false,               // the first screen is shown: the opening screen has let go of it (App); the Afisha's cards hold from here
   acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });
 acted.fn = () => (ui.acted = true);
@@ -46,6 +49,8 @@ export function goTab(tab: Tab): void {
  *  the overlay below.
  *  bare: the whole screen is the overlay's (the map): our capsule steps aside while it is the top; Telegram's buttons stay. */
 export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; bare?: boolean;
+  /** This dialog draws the shared Back pill within its own focus boundary. */
+  ownBack?: boolean;
   /** a tinted page (the event editor): its colour, which the sheets opened over it take (Sheet), and the capsule */
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
@@ -55,10 +60,13 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen;
   /** a tall or full sheet at rest: the sheets under it are hidden behind it (ui/Sheet) */
-  covers?: boolean }
+  covers?: boolean;
+  /** A sheet temporarily taking the place of this earlier sheet, with its search and scroll kept alive. */
+  replaces?: number }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
  *  which the pill opens as its own shelf, the app menu's (ui/StandaloneBar), instead of running run */
 interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void;
+  choices?: MenuChoices & { items: MenuItem[] };
   tiles?: { label: string; icon?: Component<any>; checked?: boolean; disabled?: boolean; onselect: (anchor: Element) => void }[] }
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
@@ -88,13 +96,9 @@ export const backTo = $state<{ fn: (() => void) | null }>({ fn: null });
 export const toTickets: { fn: (() => void) | null } = { fn: null };
 
 /** Ask the overlay to leave: it plays its exit animation, then calls removeOverlay(). No id: the top one, by a hand. */
-/** The app's one search, opened from KRI's long press (ui/Nav): the bar's field on the web (ui/StandaloneBar);
- *  null where none is drawn (in Telegram on a phone: the global search's sheet). Called inside the tap, or iOS shows no keyboard. */
-export const finder: { open: (() => void) | null } = { open: null };
-
 export function close(id?: number, byUser = id == null): void {
   const o = id == null ? [...overlays].reverse().find((x) => !x.closing) : overlays.find((x) => x.id === id);
-  if (o) { o.byUser = byUser; o.closing = true; sweep(o.id); }
+  if (o) { o.byUser = byUser; o.closing = true; refreshStatusColor(); sweep(o.id); }
 }
 // An exit ends by its animation's onfinish, and a webview hidden meanwhile (the tap also left the app) can lose it: the
 // faded-out layer then stayed over the page and took every swipe. Two looks a second apart: a timer held while hidden
@@ -124,6 +128,7 @@ const tops: { clear: boolean }[] = []; // the views up now, the top one last (hi
  *  `clear`: a view with a ground of its own, nothing dimmed under the top bars: while it is the top one they stay clear
  *  glass (html[data-clear], base.css .top-glass). */
 export function hideChrome(under = false, clear = false): (bar?: boolean) => void {
+  refreshStatusColor();
   const d = document.documentElement.dataset;
   const bump = (k: 'sheet' | 'under' | 'navoff', by: number) => { const n = Number(d[k] || 0) + by; if (n > 0) d[k] = String(n); else delete d[k]; };
   let bar = !under, on = true; // this one holds the tab bar away; this one is up

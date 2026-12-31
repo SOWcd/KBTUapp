@@ -203,7 +203,8 @@ export function loadEvents(): Promise<void> {
 }
 export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
   loadChats(false, account);
-  void loadMyPast(account);
+  // (awaited with the rest: the launch's first screen is whole only with the rating question these events may bring)
+  const mine = loadMyPast(account);
   const at = taps, ratedAt = ratingTaps;
   pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
@@ -219,6 +220,7 @@ export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
     api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
+    mine,
   ]);
 }
 
@@ -439,6 +441,13 @@ export const goingPending = new SvelteSet<Id>();
 export const registrationRetries = new SvelteMap<Id, () => void>();
 export const confirmationPending = (id: Id): boolean => registrationRetries.has(id);
 export function retryRegistrationReads(): void { for (const retry of registrationRetries.values()) retry(); }
+
+/** the week as the server saved it (the check screen's Save): over any older read still on its way */
+export function keepSchedule(items: ClassItem[]): void {
+  scheduleLoad = null;
+  data.schedule = joinClasses(items);
+  data.scheduleReady = true;
+}
 
 /** My week deleted (the Week sheet): gone from every screen at once, back if the server says no; the classes I skip
  *  go too once it's done (unseen without the week) */

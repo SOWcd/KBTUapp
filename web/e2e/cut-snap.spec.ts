@@ -72,10 +72,15 @@ test("the map's menu and keypad at large text: names and the hint whole", async 
   await expect(page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await large(page);
   await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  const tiles = page.locator('.menu.tiles .tile');
-  await expect(tiles.last()).toBeVisible();
+  const menu = page.locator('.menu.choices');
+  await expect(menu.getByRole('group', { name: tr('map.versionsTitle'), exact: true })).toBeVisible();
   await take(page, info, 'map-menu');
-  expect.soft(await tiles.evaluateAll((all) => all.filter((x) => { const l = x.querySelector('.lb')!; return l.scrollWidth > l.clientWidth || l.getBoundingClientRect().bottom > x.getBoundingClientRect().bottom + 1; }).map((x) => x.textContent!.trim()))).toEqual([]);
+  const controls = menu.locator('.choice, .option');
+  expect.soft(await controls.evaluateAll((all) => all.filter((x) => { const l = x.querySelector('.lb')!; return l.scrollWidth > l.clientWidth || l.getBoundingClientRect().bottom > x.getBoundingClientRect().bottom + 1; }).map((x) => x.textContent!.trim()))).toEqual([]);
+  for (const control of await controls.all()) {
+    await control.scrollIntoViewIfNeeded();
+    await expect.soft(control).toBeInViewport({ ratio: 0.99 });
+  }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: tr('map.find') }).click();
   const hint = page.locator('.hint');
@@ -84,23 +89,16 @@ test("the map's menu and keypad at large text: names and the hint whole", async 
   expect(await hint.evaluate((el) => el.clientHeight - parseFloat(getComputedStyle(el).fontSize) * 1.2)).toBeGreaterThanOrEqual(0);
 });
 
-test('the way over the 2023 map: its missing basement is dimmed there too', async ({ page, open }, info) => {
-  await page.addInitScript(() => localStorage.setItem('kb-route-map', 'old')); // the map this phone picked for its ways (CampusMap KEEP_WAY)
+test('the 2023 map: its missing basement is dimmed', async ({ page, open }, info) => {
   const p = await settled(await open('Ali'));
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
-  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
-  await expect(page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
-  await page.getByRole('button', { name: tr('map.find') }).click();
-  await type('247');
-  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
-  await page.getByRole('button', { name: tr('map.routeHere') }).click();
-  await type('305');
-  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
-  await page.locator('button.row.best').click();
-  const rail = page.locator('.card .rail');
+  const rail = page.getByRole('group', { name: tr('map.floors') });
   await expect(rail).toBeVisible();
-  await take(page, info, 'map-way');
+  await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true }).click();
+  await expect(page.locator('.panel.paper')).toBeVisible();
+  await take(page, info, 'map-2023');
   await expect(rail.getByRole('button').first()).toHaveAttribute('aria-disabled', 'true');
 });

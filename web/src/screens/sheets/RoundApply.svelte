@@ -223,7 +223,7 @@
     <Answers questions={shown} bind:answers {tried} />
     </fieldset>
     {/if}
-    {#if sent && r.open && !editing && !final}<div transition:fold><Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group></div>{/if}
+    {#if sent && r.open && !editing && !final}<div transition:fold><Button kind="plain" size="s" onclick={withdraw}>{t('join.withdraw')}</Button></div>{/if}
     </div>
   {/if}
   {#snippet footer()}

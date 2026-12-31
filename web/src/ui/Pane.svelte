@@ -2,9 +2,11 @@
   // A page pushed over another, the phone's own way (Settings' rows, like Apple's; a sheet from below reads
   // as cheap there): it slides in from the right while the page under it (a tab, a sheet, another pane) drifts left;
   // Telegram's Back or a swipe from the left edge takes it away the same road (no "‹ Back" of our own:
-  // Telegram's is the only Back button). Its large title fits its line
-  // (34 down to 24); the capsule shows the live status or nothing until that title scrolls away, then the title.
+  // Telegram's is the only Back button). The capsule names the screen, once: a large title of
+  // its own stands in the page only when it says more than the capsule does (a person's or a club's name; it fits its
+  // line, 34 down to 24).
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
+  import { statusLayer } from '../lib/statusColor';
   import { takeIris, takeRise, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
@@ -21,10 +23,12 @@
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
   //   grows: it comes out of the card that was tapped (lib/state/sheets riseFrom: my club's badge) and goes back into it:
-  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens
+  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens; a page with a
+  //          part marked data-rise (GPA Quest's badge) comes out with that part on the card, so no copy of the card is needed
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
   let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; glow?: boolean; children: Snippet } = $props();
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
+  const headed = $derived(!bare && title !== capsuleTitle);
 
   let el: HTMLDivElement;
   let gone = false, dx = 0, x0: number | null = null, lift: Animation | undefined;
@@ -59,18 +63,21 @@
   let seed: Start | null = null, grown: Animation[] | null = null;
   let copy: HTMLElement | null = null;
   function grow(g: Start, at: (u: number) => number, stay = false): Animation {
+    const same = !!el.querySelector('[data-rise]');
     const kids = [...el.children] as HTMLElement[], src = card as HTMLElement, w = src.offsetWidth, h = src.offsetHeight, top = el.scrollTop;
-    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: 1 }));
+    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: same ? Math.min(1, at(u) / 0.3) : 1 }));
     const last = frames[0].length - 1, mix = (a: number, b: number, o: number) => a + (b - a) * o;
     // the copy keeps the card's shape at the pane's width, whatever the pane's own stretch
     const over = frames[0].map((_, i) => { const o = at(i / last), k = mix(g.w, g.pw, o); return { transform: `scale(${g.pw / w}, ${(k / w) / (mix(g.h, g.ph, o) / g.ph)})`, opacity: Math.max(0, 1 - o * 1.7) }; });
-    copy = src.cloneNode(true) as HTMLElement;
-    copy.inert = true; copy.setAttribute('aria-hidden', 'true');
-    Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
-    el.append(copy);
-    const all = [el, ...kids, copy];
+    if (!same) {
+      copy = src.cloneNode(true) as HTMLElement;
+      copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+      Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
+      el.append(copy);
+    }
+    const all = [el, ...kids, ...(copy ? [copy] : [])];
     el.classList.add('growing');
-    grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(i === all.length - 1 ? over : frames[i], { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
+    grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(frames[i] ?? over, { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
     return grown[0];
   }
   function rest() {
@@ -81,7 +88,7 @@
   }
 
   onMount(() => {
-    overlay.quiet = true; // its own title is in view at first
+    overlay.quiet = bare || headed; // its own title is in view at first
     chrome = hideChrome(false, true);
     if (card && !iris && !calm()) seed = tapped(el, card);
     const opening = seed && grow(seed, ease);
@@ -93,7 +100,7 @@
     // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
     const from = document.activeElement as HTMLElement | null, wrap = (e: KeyboardEvent) => wrapTab(e, el);
     el.addEventListener('keydown', wrap);
-    requestAnimationFrame(() => { if (el.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { if (el?.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
     return () => { lift?.cancel(); chrome(); undrift(); focusBack(from, iris); };
   });
   function leave() {
@@ -134,10 +141,10 @@
   }
 </script>
 
-<div class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
+<div use:statusLayer={'page'} class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
   onscroll={() => { if (scrolled !== el.scrollTop > 2) scrolled = !scrolled; }}>
   <div class="edge" aria-hidden="true"></div>
-  {#if !bare}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{/if}
+  {#if headed}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{:else if !bare}<div class="lead"></div>{/if}
   {@render children()}
   <div class="tail"></div>
 </div>
@@ -169,5 +176,6 @@
                 radial-gradient(110vw 55vh at 105% 110vh, var(--tint-b), transparent 70%), var(--bg); }
   :global(.theme-light) .glow, :global(.theme-light) .glow .edge { --tint-b: rgba(120, 120, 128, 0.06); --g: 242, 242, 247; }
   .ttl { margin: 8px 4px 18px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
+  .lead { height: var(--s-2); }
   .tail { height: calc(var(--safe-bottom) + 40px); }
 </style>

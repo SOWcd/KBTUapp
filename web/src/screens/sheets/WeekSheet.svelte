@@ -1,5 +1,5 @@
 <script lang="ts">
-  // My whole week of classes (the class card on Home, tapped; the bot's "check them in the app"): a day a
+  // My whole week of classes (Profile's row, the class card on Home; the bot's "check them in the app"): a day a
   // block, each class its times, kind, room and teacher, as the portal had them. A new one from the portal replaces it;
   // the last row deletes it. No week yet: one row that adds it, and nothing else asks. My finals lead in their days. Its languages under the week: the portal's page sent again in another one adds its names
   // (only what the student sends, no translation).
@@ -13,8 +13,8 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, tn, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
-  import { nowTs, weekday } from '../../lib/time';
-  import { myFinals, weekNow } from '../../lib/classes';
+  import { nowTs } from '../../lib/time';
+  import { dayName, myFinals, weekNow } from '../../lib/classes';
   import { openFinals } from '../../lib/uninet';
   import { session } from '../../lib/state/session.svelte';
   import Sheet from '../../ui/Sheet.svelte';
@@ -33,8 +33,6 @@
     return () => clearInterval(id);
   });
   if (subjReady()) void loadSubjects(); // with the app already, mostly: its classes open their cards
-  // a weekday's name in the app's language: 2024-01-01 was a Monday (noon UTC, the same day in Almaty)
-  const dayName = (wd: number) => { const w = weekday(Date.UTC(2024, 0, wd, 12) / 1000); return w.charAt(0).toUpperCase() + w.slice(1); };
   // the week it had stays put while the sheet slides away after "Delete" (the store is empty at once, for the others)
   let shown: ClassItem[] = [];
   const days = $derived.by(() => {
@@ -77,7 +75,8 @@
       {#if days.length && langs.length < LANGS.length}<Row tone="action" title={t('sched.addLang')} onclick={() => open(ScheduleHowTo, { addLang: true })} />{/if}
       <Row tone="action" title={t('sched.update')} onclick={() => sheets.schedHowTo()} />
     </Group>{/if}
-    {#if days.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
+    <!-- a past term's week, no longer shown, can still be deleted -->
+    {#if days.length || data.schedule.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
   </div>
 </Sheet>
 

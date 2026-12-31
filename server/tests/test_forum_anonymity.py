@@ -65,7 +65,7 @@ def test_an_anonymous_posts_reactions_notice_holds_back_no_other(env, monkeypatc
     assert queued(con, "fch_hot") == [a, f, g]
     row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (a,)).fetchone())
     assert outbox._hold(con, row, t[0]) == 0
-    assert outbox._hold(con, {"id": -1, "user_id": a, "kind": "fch_reactions"}, t[0]) > t[0]   # its own kind waits
+    assert outbox._hold(con, {"id": -1, "user_id": a, "kind": "fch_reactions", "ref": "fr:1"}, t[0]) > t[0]   # its own kind waits
     con.execute("""UPDATE fchan_posts SET reactions = '{"x": 10}' WHERE id = 1""")             # and twice 5 the same day:
     tick(con, t)
     assert con.execute("SELECT sent_at FROM bot_outbox WHERE ref = 'fr:1'").fetchone()[0] is not None  # tomorrow

@@ -48,6 +48,15 @@ def start(con):
     answers.round_due(con)
 
 
+@pytest.mark.parametrize("age, expected", [(2 * 3600 - 1, 0), (2 * 3600, 6)])
+def test_plain_invitations_start_at_two_hours(world, age, expected):
+    con, _, _, _ = world
+    con.execute("UPDATE fchan_posts SET posted_at = ? WHERE id != 90", (T - age,))
+    start(con)
+    assert len(queued(con)) == expected
+    assert answers.WAIT == 2 * 3600 and answers.PLUS_WAIT == 3 * 3600
+
+
 def test_default_off_and_kill_switch_cancel_pending_even_after_reenable(world):
     con, _, _, _ = world
     answers.round_due(con)
@@ -114,7 +123,7 @@ def test_shared_allowance_in_both_directions(world, kind):
     assert ids[1] not in {r["user_id"] for r in queued(con)}
     m = first(con)
     assert outbox._take(con, m, True)
-    other = {"id": m["id"] + 100, "user_id": m["user_id"], "kind": kind}
+    other = {"id": m["id"] + 100, "user_id": m["user_id"], "kind": kind, "ref": "fr:0"}
     assert outbox._hold(con, other, T) == T + 86400
     assert con.execute(f"SELECT {fchannel_hot._CAPPED} FROM users u WHERE u.id = ?", (T - 86400, m["user_id"])).fetchone()[0]
 

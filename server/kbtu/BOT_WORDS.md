@@ -10,8 +10,7 @@ to the forum channel (`FORUM_CHANNEL`), published at once as plain text (links, 
 and numbers as typed while the switch `admin forum free` is on, the default; none of them once it is off), signed with the app's name or "Anonymous student" (a poll's options go with it, a line each under
 the question, through the same text rules); the AI looks after it is out (`fchannel_post.settle`): a threat, sexual words
 about a person or someone's private data is hidden at once and its author told in the app (and by the templates `fch_hidden`, `fch_reply_hidden` once the owner turns on `fchannel_post.HIDDEN_NOTICE`), anything else it
-doubts or could not read stays up with a note for the moderators (with `free` on a doubt also goes to the founder alone, `fch_flag`: a template
-naming the kind and whether it is a post or a comment, never its words, with Open and Remove, `fchannel_free.py`), and nobody checks photos; the author can edit it (`fchannel.edit`: the
+doubts or could not read stays up with a note for the moderators (rude words about a person get none), and nobody checks photos; the author can edit it (`fchannel.edit`: the
 same text rules, the bot edits the channel message in place, the signature
 unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
@@ -39,8 +38,10 @@ A share card of a forum post live in the channel (`/api/share` kind `fp`, inline
 escaped, never a signature; inline offers only my own signed posts. A card already sent stays in its chat after a
 take-down, as a forward of the channel's post would. Outside the Mini App (a browser, the phone apps) the same card,
 built by `/api/share` (`handoff`), waits an hour in `meta` under a one-time secret (`core.share_hold`): the bot sends it
-only to the Telegram account that made it, in its private chat (`/start sh_<secret>`), and its "Send to a chat" button
-offers it in inline mode to that account alone; no new words.
+once, in the private chat that opens it (`/start sh_<secret>`), and its "Send to a chat" button offers it in inline mode to
+that account alone; no new words. A card anyone may pass on (`PUBLIC_CARDS`: an event, a friend invite, an award, a forum
+post) goes to whichever account opens the link first, since Telegram may be on another one than the app; a card that mints
+a right or is the person's own only to the account that made it.
 
 Also: in a group, a TikTok, YouTube Shorts or Instagram link is answered with the video file itself, or the post's photos and videos as one album (`TIKTOK=1`, `kbtu/tiktok.py`; an Instagram story's video only with `INSTAGRAM_COOKIES`), no caption, no words of the bot's own.
 

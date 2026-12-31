@@ -9,7 +9,7 @@ from .. import texts
 from . import profiles
 from ..db import tx
 from .core import PERSON, one, rows, short_name
-from .fchannel import COMMENT_GAP, HARM
+from .fchannel import HARM
 
 
 # ---- the bot's side (tgc.py): what to send, what was sent, what to take down
@@ -92,7 +92,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
                         AND EXISTS (SELECT 1 FROM audit_log WHERE action IN ('fchan_release', 'fchan_undo', 'fchan_restore', 'fchan_republish')
                                     AND target = 'fchan:' || f.id)""", pid)
         if a:
-            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con))
+            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con, f"fp:{pid}"))
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
         if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.org_id IS NULL AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
@@ -164,8 +164,6 @@ def found(con, msg_id: int, text: str) -> None:
         con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, pid))
         if p["note"] in HARM and guarded(con, p["note"]):  # the AI's look came while it was held as lost
             ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
-        elif p["note"] and p["note"] != "check":
-            flag(con, "p", pid)
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)
@@ -247,6 +245,7 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
             if attached and attached[1]:
                 comment_photos.queue(con, msg_id, u["id"], attached[1], chat, attached[2])
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
+            read(con, u["id"], p["id"])
             under = answer and answer["id"] == p["id"]
             # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
             told = answered(con, p["id"], bot_reply, u["id"]) if under and answer["signed"] else None
@@ -270,8 +269,27 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
                 comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
 
 
+_UNTOLD = "user_id = ? AND kind = 'fch_comments' AND ref IN (?, ?, ?) AND sent_at IS NULL AND error IS NULL"
+
+
+def _of(uid: int, pid: int) -> tuple:
+    return uid, f"fc:{pid}", f"fa:{pid}", f"fm:{pid}"
+
+
+def untold(con, uid: int, pid: int) -> bool:
+    """A notice of an answer under this post still waits for them (most readings find none: no write lock for those)."""
+    return one(con, f"SELECT 1 FROM bot_outbox WHERE {_UNTOLD}", *_of(uid, pid)) is not None
+
+
+def read(con, uid: int, pid: int) -> None:
+    """They have this post's answers before them (the thread opened or read again, a comment written there in Telegram):
+    a notice of them that has not gone yet goes no more. The name's and the mask's alike. When they read is not kept
+    (send_after 0), and an answer that comes after it queues the notice again."""
+    con.execute(f"UPDATE bot_outbox SET error = 'gone', send_after = 0 WHERE {_UNTOLD}", _of(uid, pid))
+
+
 def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:
-    """One private outbox row per post. While delivery is pending, further comments are covered by that row.
+    """One private outbox row per post. While delivery is pending, further comments are covered by that row; after it, each tells anew.
     masked: as fchannel_replies.answered (a signed post's author hears even of their own mask)."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
@@ -279,13 +297,13 @@ def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = Fa
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND (u.id != ? OR ? AND p.anon = 0) AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-          sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con), pid, commenter, masked, t - COMMENT_GAP, t))
+          sent_at = NULL, error = NULL WHERE sent_at IS NOT NULL OR (error IS NOT NULL AND send_after <= ?)""",
+        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con, f"fc:{pid}"), pid, commenter, masked, t))
 
 
 def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
     """Someone answered my comment under this post (fchannel.answered): one private outbox row per post, as _comment_note
-    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
+    (the same kind and switch; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
     ref fm: my comment under a mask, while smart notices are on: a row of its own, the name's never waits for it."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
@@ -293,8 +311,8 @@ def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after,
-          sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        (f"{ref}:", t + fchannel_notices.wait(con), uid, pid, t - COMMENT_GAP, t))
+          sent_at = NULL, error = NULL WHERE sent_at IS NOT NULL OR (error IS NOT NULL AND send_after <= ?)""",
+        (f"{ref}:", t + fchannel_notices.wait(con, f"{ref}:{pid}"), uid, pid, t))
 
 
 def reacted(con, upd: dict) -> None:
@@ -392,5 +410,5 @@ from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
-from .fchannel_free import flag, guarded  # noqa: E402
+from .fchannel_free import guarded  # noqa: E402
 from .fchannel_post import _unpost, ai_hide  # noqa: E402

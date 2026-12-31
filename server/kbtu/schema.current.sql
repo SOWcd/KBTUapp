@@ -922,7 +922,7 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT, org_id INTEGER REFERENCES orgs(id)) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT, org_id INTEGER REFERENCES orgs(id), keep_until INTEGER) STRICT;
 CREATE TABLE fchan_private (
         id INTEGER PRIMARY KEY,
         post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -1007,6 +1007,31 @@ CREATE TABLE forum_notice_state (
       control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
       unopened INTEGER NOT NULL DEFAULT 0
     ) STRICT;
+CREATE TABLE friend_contact_attempts (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+CREATE TABLE friend_contact_holds (
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (asker_id, owner_id)
+    ) STRICT;
+CREATE TABLE friend_contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      a INTEGER NOT NULL,
+      b INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'yes', 'no')),
+      created_at INTEGER NOT NULL,
+      answered_at INTEGER,
+      UNIQUE (asker_id, owner_id),
+      CHECK (a = min(asker_id, owner_id) AND b = max(asker_id, owner_id) AND a < b),
+      FOREIGN KEY (a, b) REFERENCES friendships(a, b) ON DELETE CASCADE
+    ) STRICT;
 CREATE TABLE friend_invites (                        -- "Bring a friend"
   from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1073,6 +1098,11 @@ CREATE TABLE game_rooms (
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE gpaquest_people (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE grant_link_uses (
       id      INTEGER PRIMARY KEY,
       token   TEXT NOT NULL REFERENCES grant_links(token) ON DELETE CASCADE,
@@ -1172,7 +1202,7 @@ CREATE TABLE join_asks (
       shown   INTEGER NOT NULL DEFAULT 1,
       said    TEXT CHECK (said IN ('go', 'no', 'push')),
       joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
-      at      INTEGER NOT NULL,
+      at      INTEGER NOT NULL, offer_at INTEGER, offer_shown INTEGER NOT NULL DEFAULT 0 CHECK (offer_shown IN (0, 1)), offer_said TEXT CHECK (offer_said IN ('go', 'no')), offer_joined INTEGER NOT NULL DEFAULT 0 CHECK (offer_joined IN (0, 1)),
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;
 CREATE TABLE join_requests (
@@ -2131,6 +2161,19 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE timetable_read_budget (at INTEGER NOT NULL) STRICT;
+CREATE TABLE timetable_reads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+      sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+      schedule_revision INTEGER NOT NULL,
+      draft TEXT) STRICT;
+CREATE TABLE timetable_yes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE tr_uses (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL
@@ -2190,7 +2233,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0, friends_write INTEGER NOT NULL DEFAULT 0 CHECK (friends_write IN (0, 1))) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -2496,6 +2539,11 @@ CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX files_by_path ON files(path);
 CREATE INDEX form_answers_by_form ON form_answers(form_id, created_at);
+CREATE INDEX friend_contact_attempts_owner ON friend_contact_attempts (owner_id);
+CREATE INDEX friend_contact_attempts_user ON friend_contact_attempts (user_id, at);
+CREATE INDEX friend_contact_holds_owner ON friend_contact_holds (owner_id);
+CREATE INDEX friend_contacts_owner ON friend_contacts (owner_id, status);
+CREATE INDEX friend_contacts_pair ON friend_contacts (a, b);
 CREATE INDEX friend_request_cvs_expiry ON friend_request_cvs(expires_at);
 CREATE INDEX friend_requests_to ON friend_requests(to_id, status);
 CREATE INDEX friendships_b ON friendships(b);
@@ -2662,6 +2710,9 @@ CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX timetable_read_budget_at ON timetable_read_budget (at);
+CREATE INDEX timetable_reads_at ON timetable_reads (at);
+CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
 CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
 CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
@@ -2695,6 +2746,12 @@ CREATE INDEX web_sessions_user ON web_sessions(user_id);
 CREATE INDEX yt_videos_by_org ON yt_videos(org_id, channel_id);
 CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
       WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+CREATE TRIGGER friend_contacts_block AFTER INSERT ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
+CREATE TRIGGER friend_contacts_block_move AFTER UPDATE OF user_id, blocked_id ON blocks BEGIN
+      DELETE FROM friend_contacts WHERE a = min(NEW.user_id, NEW.blocked_id) AND b = max(NEW.user_id, NEW.blocked_id);
+    END;
 CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
       WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
 CREATE TRIGGER chat_seen_chat_sync_delete AFTER DELETE ON chat_sync BEGIN
@@ -2886,6 +2943,9 @@ CREATE TRIGGER live_fchan_replies_gone AFTER DELETE ON fchan_replies
 CREATE TRIGGER live_fchan_voted AFTER INSERT ON fchan_voted BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
+CREATE TRIGGER friend_contacts_notice_delete AFTER DELETE ON friend_contacts BEGIN
+      DELETE FROM bot_outbox WHERE kind IN ('friend_contact_ask', 'friend_contact_yes') AND ref = 'fc:' || OLD.id;
+    END;
 CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
@@ -3012,6 +3072,12 @@ CREATE TRIGGER schedule_revision_insert AFTER INSERT ON schedule_classes BEGIN
 CREATE TRIGGER schedule_revision_update AFTER UPDATE ON schedule_classes BEGIN
       UPDATE users SET schedule_revision = schedule_revision + 1 WHERE id IN (OLD.user_id, NEW.user_id);
     END;
+CREATE TRIGGER gpaquest_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;
+CREATE TRIGGER gpaquest_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM gpaquest_people WHERE user_id = OLD.user_id;
+    END;
 CREATE TRIGGER kri_consents_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM kri_consents WHERE user_id = OLD.user_id;
     END;
@@ -3038,6 +3104,18 @@ CREATE TRIGGER fchan_comment_gone AFTER UPDATE OF status ON tgc_comments
       UPDATE fchan_posts SET comments = MAX(0, comments + CASE WHEN NEW.status IN ('deleting', 'deleted', 'restored') THEN -1 ELSE 1 END)
         WHERE id = (SELECT post_id FROM fchan_comments WHERE msg_id = NEW.msg_id AND gone = (NEW.status NOT IN ('deleting', 'deleted', 'restored')));
       UPDATE fchan_comments SET gone = (NEW.status IN ('deleting', 'deleted', 'restored')) WHERE msg_id = NEW.msg_id;
+    END;
+CREATE TRIGGER timetable_read_reserved AFTER INSERT ON timetable_reads BEGIN
+      INSERT INTO timetable_read_budget (at) VALUES (NEW.at);
+    END;
+CREATE TRIGGER app_chats_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM app_chats WHERE user_id = OLD.id;
+    END;
+CREATE TRIGGER friend_contacts_telegram_change AFTER UPDATE OF tg_id ON users
+      WHEN NEW.tg_id != OLD.tg_id BEGIN
+      DELETE FROM friend_contacts WHERE asker_id = OLD.id OR owner_id = OLD.id;
+      UPDATE users SET friends_write = 0 WHERE id = OLD.id AND friends_write = 1;
     END;
 CREATE TRIGGER sponsor_moved AFTER UPDATE OF tg_id ON users
       WHEN old.tg_id != new.tg_id AND new.tg_id > 0 AND (EXISTS (SELECT 1 FROM donations WHERE user_id = old.id)

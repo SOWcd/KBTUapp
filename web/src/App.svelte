@@ -12,10 +12,11 @@
   import { setLucideProps } from '@lucide/svelte/context';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { joinAsk, takeJoin } from './lib/state/join.svelte';
+  import { openJoinAsk } from './screens/join/said';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
-  import { bootOut, bootShow } from './lib/boot';
+  import { bootOut, bootShow, firstScreen } from './lib/boot';
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
@@ -26,14 +27,14 @@
   import { loadSkipped } from './lib/state/skips';
   import { opened } from './lib/greet';
   import { ahead, lean } from './lib/lean';
-  import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
   import { backButton, haptic, inTelegram, onComputer, tg } from './lib/tg';
+  import { statusScene } from './lib/statusColor';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
-  import { dayNo, nowTs } from './lib/time';
+  import { nowTs } from './lib/time';
   import { weekNow } from './lib/classes';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -57,7 +58,7 @@
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { acted, CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean; hidden?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
@@ -86,7 +87,7 @@
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame
   $effect(() => { if (data.events.some((e) => e.teamMax) || data.past.some((e) => e.teamMax)) void eventTeamChunk().catch(() => {}); });
-  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery, chunks.search].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
+  const warmPages = () => { [chunks.feed, chunks.news, chunks.friends, settingsList, chunks.people, chunks.photos, chunks.album, chunks.gallery].forEach(warm); if (session.me?.bigScreen) warm(chunks.screen); if (session.me?.gpaquest) warm(chunks.gpaQuest); if (!session.me?.memberships.length) return; warm(chunks.studio); warm(chunks.team); };
   // the forum's chunk and its feed with the app, so the tab opens full (the speed rule)
   const warmChannel = () => { if (!session.channel) return; void loadPage('forum').catch(() => {}); warmChannelFeeds(); warm(chunks.research); warm(chunks.researchForm); warm(chunks.researchPropose); };
   // the subjects' list with the app (the Forum tab's row, my timetable's classes open their card in the tap's frame)
@@ -148,7 +149,8 @@
   // the normal chrome (owner's video, Oct 25: the map's capsule kept the Feed's tint)
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
-  const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
+  const frontOverlay = $derived([...overlays].reverse().find((o) => !o.closing));
+  const bare = $derived(!!frontOverlay?.bare);
   // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
   const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
 
@@ -220,7 +222,6 @@
 
   // ---- greeting ----
   opened(nowTs()); // every launch counts for "welcome back", a deep link's too
-  idle(() => visit(dayNo(nowTs()))); // and for the one-time help ask (lib/helpus: this phone's days, kept on it), after the first paint
 
   const { visibility, online } = keepLaunchCopy(() => booted);
   let ratingOwner = $state<string | null>(null);
@@ -245,7 +246,7 @@
   $effect(() => {
     if (joinQueued || joinAsk.look !== 'b' || !joinAsk.ask || !overlays.length) return;
     joinQueued = true;
-    moment(() => (joinAsk.ask ? lazy(() => import('./screens/join/JoinSheet.svelte'), { kind: joinAsk.ask }) : undefined));
+    moment(() => (joinAsk.ask ? openJoinAsk(joinAsk.ask) : undefined));
   });
 
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
@@ -314,6 +315,7 @@
     // the last copy first (the instant re-open), the server's answer replaces it
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
+      copy = true;
       localize(snap); // translate the plain cache before assigning it to reactive state
       if (snap.news && (!session.boardKnown || !session.me?.memberships.length)) snap.news.casts = [];
       if (inTelegram) {
@@ -344,7 +346,7 @@
     void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
     void account.then(() => setTimeout(() => (unsure = false))); // past the frame that drew the answer: a gate asked later rises
     void account.then(() => {
-      // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
+      // Made together: its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
       // (after the Afisha's answer, in an idle moment: never beside the first screen's request)
       const settled = afishaIn.then(() => new Promise<void>((r) => idle(r)));
@@ -408,8 +410,14 @@
   });
   // The boot screen goes once what it leads to is drawn: the app, the policy gate over it, or why it waits
   // (after onMount above: that decides `unsure`)
-  let led = false;
-  $effect(() => { if (led || (held && !waiting)) return; led = true; requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
+  // and that is whole: over the last copy at once, else when the launch's own lists are in (lib/boot firstScreen: with a
+  // limit), so no block comes in after the splash has gone
+  let led = false, copy = false;
+  $effect(() => {
+    if (led || (held && !waiting)) return;
+    led = true;
+    void firstScreen(copy ? undefined : afishaIn).then(() => { ui.up = true; bootOut(); });
+  });
   // a computer: the wheel over the empty sides beside the page's column scrolls the page, as on any web page
   function voidWheel(e: WheelEvent) {
     if (overlays.length || !(e.target as Element).matches?.('html, body, #app, .app, .tab')) return;
@@ -432,7 +440,7 @@
 <svelte:window onkeydown={esc} onwheel={voidWheel} onoffline={() => (data.offline = true)} ononline={online} />
 <svelte:document onvisibilitychange={visibility} />
 
-<main class="app">
+<main class="app" use:statusScene>
   {#if session.revoked}
     <div class="banned" role="alert">
       <p>{t('common.expired')}</p>
@@ -443,7 +451,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

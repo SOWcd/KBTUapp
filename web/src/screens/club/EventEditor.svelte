@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { statusLayer } from '../../lib/statusColor';
   // Studio → a new event or an edit, full screen, on the app's solid ground. One calm page does the common case: KRI
   // first (paste the announcement or say it in a few words: the card below fills in, and KRI asks only what is still
   // missing, in that same line; no second mode), the event's card itself with the name typed on its cover, one surface
@@ -122,7 +123,7 @@
      announcement that fills it, the event itself as the Afisha will show it (its name typed on the cover), the few facts
      every event needs on one surface, tickets, the rest behind two rows, and the way out at the end. Telegram's Back
      is the only Back: it pops a pushed page first, and asks before dropping changes. -->
-<div class="panel" bind:this={panel} inert={ed.loading} style:--kbh="{keyboard.h}px" oninputcapture={ed.touch} onchangecapture={ed.touch} onclickcapture={ed.touch}>
+<div class="panel" use:statusLayer={'page'} bind:this={panel} inert={ed.loading} style:--kbh="{keyboard.h}px" oninputcapture={ed.touch} onchangecapture={ed.touch} onclickcapture={ed.touch}>
   <div class="body scroll" inert={!!ed.pick}>
     {#if ed.kri.on}<EventEditorKri {ed} />{/if}
 

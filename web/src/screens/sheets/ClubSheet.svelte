@@ -1,7 +1,7 @@
 <script lang="ts">
   // A club, from anywhere its name or logo shows (one sheet for "Subscribe" and "Join"). It opens with the club's own
   // badge (ui/ClubCover: who they are, my place there or its recruiting, its people and rating at the foot); under it
-  // the ways to reach it as tiles, then cards on one 16 px rhythm, each with its own head: about, awards, chats, the
+  // the ways to reach it and to ask KRI as tiles, its words, then cards on one 16 px rhythm, each with its own head: awards, chats, the
   // team as a shelf of faces, events, news. Subscribe and Apply float as an island and answer at once (optimistic,
   // data.svelte.ts); a club can be written to: a DM to its President (lib/clubdm; in the footer once applications
   // are closed). Its Vice+ change the logo and the rest by tapping the medallion (it is looked for here, not in Studio).
@@ -19,7 +19,7 @@
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import AiBadge from '../../ui/AiBadge.svelte';
-  import AskAi from '../../ui/AskAi.svelte';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import { TAB_ICON } from '../../ui/icons';
   import EventRow from '../../ui/EventRow.svelte';
@@ -40,14 +40,14 @@
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
   import { roleLabel } from '../../lib/perms';
-  import { sheets } from '../../lib/state/sheets';
+  import { irisFrom, sheets } from '../../lib/state/sheets';
   import { social } from '../../lib/social';
   import { ago, dayMonth, relDay } from '../../lib/time';
   import { openLink, haptic } from '../../lib/tg';
   import { compact, APP_FOLDER } from '../../lib/chats';
   import { joinClubChat } from '../../lib/clubchat';
   import { clubDm } from '../../lib/clubdm';
-  import { session } from '../../lib/state/session.svelte';
+  import { session, kriOn } from '../../lib/state/session.svelte';
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
@@ -125,10 +125,11 @@
       {#if session.me?.memberships.some((m) => m.org.id === id)}
         <Group><Row icon={Users} title={t('club.workspace')} accessory="chevron" onclick={() => sheets.studio(id)} /></Group>
       {/if}
-      <!-- the ways to reach it: one tile each, the mark over its name (alone: one wide capsule) -->
-      {#if o.links.length || rowWrite}
+      <!-- the ways to reach it and to ask about it: one tile each, the mark over its name (alone: one wide capsule) -->
+      {#if o.links.length || rowWrite || kriOn()}
         <div class="acts hscroll">
           {#if rowWrite}<button class="act press" onclick={write}><TelegramMark size={22} /><span class="ellipsis">{t('join.write')}</span></button>{/if}
+          {#if kriOn()}<button class="act press" onclick={(e) => { haptic.tap(); irisFrom(e, true); sheets.assistant({ kind: 'club', id: o.id, title: o.name }); }}><span class="li"><KriIcon size={22} /></span><span class="ellipsis">{t('as.askAi')}</span></button>{/if}
           {#each o.links as url (url)}
             {@const s = social(url)}
             <button class="act press" onclick={() => tap(url)}><SocialIcon kind={s.kind} size={22} /><span class="ellipsis">{s.label}</span></button>
@@ -136,7 +137,7 @@
         </div>
       {/if}
       {#if o.description || (shut && !o.members)}
-        <div class="card about">
+        <div class="about">
           {#if o.description}<p class="t-body selectable">{raw ? o.orig?.description ?? o.description : o.description}</p>
             {#if translated(o, 'description')}<span class="trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}><AiBadge /> {raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}{/if}
           {#if shut && !o.members}<p class="t-foot">{t('join.noTeam')}</p>{/if}
@@ -146,7 +147,6 @@
         <!-- KBTU Awards it won: a calm plaque, type and one line icon (never drawn medals); it opens nothing -->
         <div class="card">{#each o.awards as a (a.year + a.title)}<Row icon={Award} title={a.title} subtitle={t('club.award', { year: a.year })} />{/each}</div>
       {/if}
-      <AskAi ctx={{ kind: 'club', id: o.id, title: o.name }} />
       <!-- the page's own part, all of it in one step (the Afisha's events for this club too: shown first, they were
            pushed down as its chats and its people came in above them) -->
       {#if settled}
@@ -224,8 +224,6 @@
           <Button round kind={o.subscribed ? 'neutral' : 'secondary'} size="l" label={sub} icon={bell} onclick={() => toggleSub(id)} />
           {#if o.round}
             <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.applied ? cw('cast.applied') : t('join.apply')}</Button>
-          {:else if o.myRequest === 'rejected'}
-            <Button kind="neutral" size="l" full disabled>{t('join.notNow')}</Button>
           {:else if o.myRequest || o.recruiting}
             <Button kind={o.myRequest ? 'neutral' : 'primary'} size="l" full onclick={() => toggleJoin(id)}>{o.myRequest ? t('join.sent') : t('join.apply')}</Button>
           {:else}
@@ -259,7 +257,7 @@
   /* separate cards under one quiet caption (the events) */
   .set { display: flex; flex-direction: column; gap: var(--s-2); }
   .set h3 { padding: 0 var(--s-4); font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
-  .about { padding: 14px var(--s-4); }
+  .about { padding: 0 var(--s-1); } /* words to read, on the sheet itself: a plate round a line looked like a field */
   .about > * + p { margin-top: var(--s-2); }
   .trn { display: block; margin: var(--s-1) 0 0 calc(-1 * var(--s-2)); --plain-ink: var(--text-3); }
   .acts { gap: var(--s-2); }
@@ -268,6 +266,7 @@
   /* alone it is one row of the page: a single-row group's height and corners */
   .act:only-child { flex-direction: row; justify-content: center; gap: var(--s-2); min-height: var(--row-h); border-radius: var(--r-group); font-size: var(--fs-body); }
   .act span { max-width: 100%; }
+  .li { display: grid; } /* the assistant opens out of this mark (irisFrom) */
   .team { gap: var(--s-1); padding: var(--s-2) 10px 14px; scroll-padding-inline: 10px; align-items: flex-start; }
   .me { flex: none; width: calc(var(--ctl-m) * 2); display: flex; flex-direction: column; align-items: center; scroll-snap-align: start; color: var(--text); text-align: center; }
   .me b { max-width: 100%; margin-top: var(--s-2); font: 600 var(--fs-cap)/1.2 var(--font-text); }

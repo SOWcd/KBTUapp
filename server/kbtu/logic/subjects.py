@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,6 +26,13 @@ TERM_ENDS = ((1, 9), (6, 5), (7, 23))
 ALMATY = timezone(timedelta(hours=5))
 
 _cat: tuple[str, float, dict] | None = None
+# Cyrillic look-alikes (after lower case) as the Latin letters the portal mixes them with: tools/subjects.py LOOK, web lib/subjects.ts
+_LOOK = str.maketrans("\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0443\u043a\u043c\u0442\u043d\u0432", "aeopcxiykmthb")
+
+
+def fold(name: str) -> str:
+    """A subject's name to compare by, as the web's lib/subjects.ts fold."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", name).lower().replace("\u0451", "\u0435").translate(_LOOK))
 
 
 def catalogue(path: str) -> dict[str, dict]:

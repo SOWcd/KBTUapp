@@ -1,5 +1,6 @@
 // The boot screen of index.html (#boot: the emblem on the plain ground, painted before the bundle), handed over to the page.
 import { checkLaunchLayout } from './stats';
+import { ux } from './ux';
 const el = () => document.getElementById('boot');
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -22,6 +23,25 @@ export function bootUnder(): DOMRect | null {
   const from = m.getBoundingClientRect();
   b.classList.add('u');
   return still() || !from.width ? null : from;
+}
+
+/** The first screen is whole under the splash: its answers are in (`answers`; none to wait for over the last copy), the
+ *  Afisha has drawn them and its lead card's cover is loaded, so the splash lets go of a finished screen and nothing
+ *  comes in after it. Never later than HOLD ms after the app was ready: a fast start matters more than a whole one.
+ *  At once where no splash covers the app (Telegram opening on its copy). */
+const HOLD = 900;
+export function firstScreen(answers?: Promise<unknown>): Promise<void> {
+  if (!el()?.offsetWidth) return Promise.resolve();
+  const end = performance.now() + HOLD, home = ux === '26' ? '.tab.on .t26' : '.tab.on .page';
+  const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  const whole = async () => {
+    await answers;
+    do await frame(); while (!document.querySelector(home) && performance.now() < end);
+    await frame(); // the answers' own frame
+    const cover = document.querySelector<HTMLImageElement>(`${home} .heroes img`);
+    if (cover && !cover.complete) await new Promise((r) => { cover.onload = cover.onerror = r; });
+  };
+  return Promise.race([whole(), new Promise<void>((r) => setTimeout(r, HOLD))]);
 }
 
 /** gone: its emblem settles back and dissolves over the stationary app (a signed-in launch; index.html's .o, 0.3 s,

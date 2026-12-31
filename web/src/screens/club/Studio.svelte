@@ -61,6 +61,7 @@
   import { withReportConsent } from '../../lib/reports';
   import { nameOf } from '../../lib/short';
   import { photosFirst } from '../../lib/faces';
+  import { SANTA_ON } from '../../lib/santa';
   import Avatar from '../../ui/Avatar.svelte';
   import { creator } from '../../lib/state/creator.svelte';
 
@@ -360,7 +361,7 @@
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
         <!-- the volunteers ledger's club alone keeps the old sessions page: its leaving QR and door hand-over live only there -->
         {#if vol?.ledger && (staff || presVice)}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, m.org.id); }} />{/if}
-        {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
+        {#if staff && (SANTA_ON || santa)}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
         {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
         {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
         {#if vol?.mine}{@const mine = vol.mine}<Row icon={Clock} title={sw('ledg.mine')} value={volLine(mine)} accessory="chevron" onclick={() => sheets.volPerson(mine.id, true)} />{/if}

@@ -66,8 +66,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +200 for the iPhone's own back swipe (+200 measured): lib/tg.ts ends what our Back animates after it.
  *  +500 for the assistant button's flight (+448 measured, when its path and the looks switch were the start; its path
  *  now lives in the assistant's chunk, ui/drop.ts: lower this by what the next measure gives back).
- *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did. */
-const MAX_START_GZIP = 159_500;
+ *  +400 for @lucide/svelte 1.51 -> 1.87 (PR 982: +386 measured): its icons' shared code grew, nothing of ours did.
+ *  +200 for the launch without a seam (159,619): the splash's wait for a whole first screen (lib/boot.ts firstScreen) and the
+ *  hero's set kept in view (listHero), both the start's own.
+ *  +100 for Write on a friend's profile (PR 1487: 159,709 measured, +90): the bot's link to the question (fc_) and its
+ *  lazy chunk, in the start's import map; the names' hashes alone move this by ~20 B.
+ *  +700 for the Home Screen app's status strip dimming with the page (PR 1530: 160,456 measured): lib/statusColor.ts, which
+ *  the shell and every sheet call as they open, so it is the start's own.
+ *  +100 for the status bar's dimming (PR 1530) meeting main (160,510 measured: 10 B over).
+ *  +300 for five PRs that met on main on one day (160,525 measured before the last of them): nothing new of the start's own.
+ *  +900 for the channel offer after sign-up (PR 1542: 161,151 measured): it opens from the start's own sign-up flow. */
+const MAX_START_GZIP = 161_800;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

@@ -5,13 +5,15 @@ import { untrack } from 'svelte';
 import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import { check } from '../../lib/eventCheck';
-import { api, original, staffEvents, staffOrg, type ClubTag, type CoverFormat, type EventFull, type EventInput, type Id, type OrgRef, type OwnTr } from '../../lib/api';
+import { eventDescription, eventLinks } from '../../lib/eventLinks';
+import { formLink, takeover, type Takeover, type Why } from '../../lib/formTakeover';
+import { api, ApiErr, original, staffEvents, staffOrg, type ClubTag, type CoverFormat, type EventFull, type EventInput, type Id, type OrgRef, type OwnTr } from '../../lib/api';
 import { nameOf } from '../../lib/short';
 import { close, say, type Overlay } from '../../lib/state/ui.svelte';
 import { data, phrase } from '../../lib/state/data.svelte';
 import { session } from '../../lib/state/session.svelte';
 import { useDraft } from '../../lib/draft';
-import { placeOf, t } from '../../lib/i18n/index.svelte';
+import { placeOf, t, money } from '../../lib/i18n/index.svelte';
 import { sw, swn } from '../../lib/i18n/staff';
 import { placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
 import { clubHit as hit } from '../../lib/search';
@@ -29,9 +31,13 @@ const textFields = ['title', 'description', 'place', 'placeUrl'] as const;
 type TextField = typeof textFields[number];
 type TextDraft = { fields: Partial<Record<TextField, { before: string; value: string }>>; announcement: string };
 
+// a form's link is in a text (any way typed)
+const has = (text: string, url: string) => eventLinks(text, [url]).length < eventLinks(text).length;
+const WHY: Record<Why, 'ed.formUnread' | 'ed.formSignin' | 'ed.formFile' | 'ed.formMisfit' | 'ed.formMany'> = { unread: 'ed.formUnread', signin: 'ed.formSignin',
+  file: 'ed.formFile', misfit: 'ed.formMisfit', many: 'ed.formMany' };
+
 // a co-host on a row's value (a third of 375 px): a long name by its abbreviation
 const coShort = (o: OrgRef) => (o.name.length > 12 && o.abbr) || nameOf(o);
-const money = (n: number) => t('ex.tenge', { n: n.toLocaleString('ru-RU') });
 
 export class Editor {
   overlay: Overlay;
@@ -73,6 +79,7 @@ export class Editor {
       for (const k of textFields) if (this.f[k] !== this.textBase[k]) fields[k] = { before: this.textBase[k], value: this.f[k] };
       this.textDraft.track(this.said.trim() || Object.keys(fields).length ? { fields, announcement: this.said } : null);
     });
+    $effect(() => this.formScan());
     // the capsule's title, between Telegram's Back and ⋯: the event, or the page that is open
     $effect(() => { this.overlay.title = this.pageTitle || (this.live ? sw('ed.edit') : sw('ed.new')); this.overlay.icon = this.live ? PencilLine : CalendarPlus; });
   }
@@ -241,6 +248,43 @@ export class Editor {
   onAfisha = $derived(this.co?.status === 'accepted' && (this.co.org.official || this.co.org.kind !== 'club'));
   coVal = $derived(!this.co || this.co.status === 'declined' ? t('ex.no') : this.co.status === 'pending' ? t('co.pendingShort', { club: coShort(this.co.org) }) : coShort(this.co.org));
   coFound = $derived(data.orgs.filter((o) => (o.kind === 'club' || o.kind === 'school') && o.id !== this.org && o.id !== this.co?.org.id && (!this.coQ.trim() || hit(o, this.coQ.trim()))).slice(0, 8));
+
+  // ---- a form's link in a new event (lib/formTakeover), under the sign-up questions' policy section as KRI is
+  // (session.board): its questions become the sign-up's own and the link leaves the text and the link field, or the link
+  // stays with the reason. Taken back: all as it was, the link in the text again. An event already made is never touched
+  formFrom = $state<{ url: string; why?: Why; label?: string; undo?: () => void } | null>(null);
+  formTried = new Set<string>(); // each link read once
+  formWhy = $derived(this.formFrom?.why ? sw(WHY[this.formFrom.why], { q: this.formFrom.label ?? '' }) : '');
+  // the text, the KRI line and a partner's link field, as they are typed: the effect's body
+  formScan() {
+    if (this.id || !session.board) return;
+    const f = this.f, taken = this.formFrom?.undo && this.formFrom.url;
+    if (taken && has(f.description, taken)) f.description = eventDescription(f.description, [taken]); // the fill wrote it back
+    if (taken && f.partner && has(f.link, taken)) { f.partner = false; f.link = ''; }
+    const url = formLink(f.description) ?? formLink(this.said) ?? (f.partner ? formLink(f.link) : null);
+    if (!url || this.formTried.has(url)) return;
+    const wait = setTimeout(() => this.takeForm(url), 800); // a link still being typed is not read
+    return () => clearTimeout(wait);
+  }
+  async takeForm(url: string) {
+    this.formTried.add(url);
+    let got: Takeover;
+    try { got = takeover(await api.importResearch(url), this.f.form); } catch (e) { got = { why: e instanceof ApiErr && e.message === 'signin' ? 'signin' : 'unread' }; }
+    if (this.gone) return;
+    if ('why' in got) { this.formFrom = { url, ...got }; say(this.formWhy, 'globe_with_meridians_3d'); return; }
+    const f = this.f, was = $state.snapshot({ form: f.form, needsPhone: f.needsPhone, partner: f.partner, link: f.link });
+    this.touch();
+    f.form = got.form; f.needsPhone ||= got.phone;
+    const undo = () => {
+      haptic.tap(); this.formFrom = null;
+      const mine = this.f.form.filter((q) => !got.form.slice(was.form.length).some((x) => x.label === q.label)); // a question written since stays
+      Object.assign(this.f, was, { form: mine });
+      if (!has(this.f.description, url)) this.f.description = `${this.f.description.trim()}\n${url}`.trim();
+    };
+    this.formFrom = { url, undo };
+    this.formScan(); // the link out of the text now
+    haptic.ok(); say(sw('ed.formTaken'), 'sparkles_3d', undo);
+  }
 
   // ---- the pages pushed over the main one; Telegram's Back pops the top one
   stack = $state<Page[]>([]);

@@ -379,6 +379,12 @@ def map_graph(ours: bool = False) -> dict:
 
 
 _rooms: tuple[str, float, dict] | None = None
+_ROOM = str.maketrans({"\u0430": "a", "\u0431": "b", "\u0432": "v", "\u0441": "c", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0445": "x"})  # tools/rooms.py FOLD
+
+
+def room_key(room: str) -> str:
+    """A room as the map and its "free now" file write it: no spaces, small Latin letters."""
+    return "".join(room.split()).lower().translate(_ROOM)
 
 
 def map_rooms(path: str) -> dict:

@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: the
-  // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
+  // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: short
+  // groups under small captions, several rows to a card, one line under a group only where its labels do not say it.
+  // Notifications (where they arrive and this device, then the switches group by group); About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
   // sees what; the policy; deleting the account) and About
   // (the app's card, the web app's own rows, the papers).
@@ -25,7 +26,7 @@
   import { loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/lists';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { api, type MyMark, type MyMarks } from '../../lib/api';
+  import { api, ApiErr, type MyMark, type MyMarks } from '../../lib/api';
   import { qualityName } from '../../lib/marks';
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
@@ -41,8 +42,8 @@
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import Row from '../../ui/Row.svelte';
-  import { shownNotifications, type notificationSettings } from './notificationSettings';
-  import { loadWebPush, setWebPush, webPush } from '../../lib/webpush.svelte';
+  import { shownNotifications, notificationGroups, cityShown, type notificationSettings } from './notificationSettings';
+  import { loadWebPush, setWebPush, offerWebPush, webPush } from '../../lib/webpush.svelte';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
   import { setKriGoogle } from '../../lib/kriGoogle';
@@ -81,22 +82,28 @@
     }
   });
 
+  // this device's push: on asks the consent's own words first (the question's yes is the tap that subscribes), off is
+  // at once. The switch shows what is saved
   async function pushChanged(on: boolean) {
     haptic.tap();
-    try {
-      if (await setWebPush(on)) void loadMe(true);
-      else if (on && Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
-    } catch { say(t('common.error'), 'warning_3d'); }
+    if (on) {
+      undo++;
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
+      else await offerWebPush(t('set.pushAsk'));
+      return;
+    }
+    try { if (await setWebPush(false)) void loadMe(true); }
+    catch { say(t('common.error'), 'warning_3d'); }
   }
 
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
-  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
+  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'friendsWrite' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
     haptic.tap();
     try {
       if (await saveSwitch(k, on) && !quiet) say(phrase(on ? 'say.notifyOn' : 'say.notifyOff'), on ? 'megaphone_3d' : 'crescent_moon_3d');
-    } catch { say(t('common.error'), 'warning_3d'); }
+    } catch (e) { say(t(e instanceof ApiErr && e.message === 'contact_session' ? 'fr.writeSignIn' : 'common.error'), 'warning_3d'); }
   }
 
   // one channel for my notifications (server push.py): the pick shows at once, back if the server says no
@@ -128,7 +135,7 @@
   }
   // what we keep about a student first
   const SEES = [['set.portal', 'set.portalText'], ['set.allSee', 'set.allSeeText'], ['set.orgSee', 'set.orgSeeText'],
-    ['set.teamSee', 'set.teamSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
+    ['set.teamSee', 'set.teamSeeText'], ['set.friendsSee', 'set.friendsSeeText'], ['set.youSee', 'set.youSeeText'], ['set.never', 'set.neverText']] as const;
   // the web app's own rows on About (they were the bar's ⋯ menu, then Settings' own group)
   async function share() {
     const url = telegramAppLink();
@@ -156,92 +163,123 @@
   {:else if kind === 'notify' && me}
     {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
-    {#if deviceSwitch}
-      <Group footnote={t('set.pushConsent')}>
-        <Row title={t('set.pushDevice')} accessory="switch" checked={webPush.on} disabled={webPush.busy} onchange={pushChanged} />
-      </Group>
-    {/if}
-    <!-- both ways open (a live app token, the bot may write): one picked, never both; else the one there is -->
-    {#if both}
-      <div class:sw={deviceSwitch}><Group footnote={t('set.viaHint')}>
-        <Row title={t('set.via')} value={t(me.notify.via === 'app' ? 'set.viaApp' : 'set.viaTg')} menu={[
-          { label: t('set.viaApp'), checked: me.notify.via === 'app', onselect: () => void pickVia('app') },
-          { label: t('set.viaTg'), checked: me.notify.via === 'telegram', onselect: () => void pickVia('telegram') }]} />
-      </Group></div>
-    {/if}
-    {#each shownNotifications(me) as [k, title, hint], i (k)}
-      <div class={{ sw: i > 0 || both || deviceSwitch }}><Group footnote={t(hint)}><Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} /></Group></div>
-    {/each}
-    <p class="foot always">{t('set.always')}</p>
+    <div class="stack">
+      <!-- where they arrive. Both ways open (a live app token, the bot may write): one picked, never both; else the one
+           there is. Then this device's own push -->
+      {#if both || deviceSwitch}
+        <Group small caption={t('set.gWhere')} footnote={both ? t('set.viaHint') : undefined}>
+          {#if both}<Row title={t('set.via')} whole value={t(me.notify.via === 'app' ? 'set.viaApp' : 'set.viaTg')} menu={[
+            { label: t('set.viaApp'), checked: me.notify.via === 'app', onselect: () => void pickVia('app') },
+            { label: t('set.viaTg'), checked: me.notify.via === 'telegram', onselect: () => void pickVia('telegram') }]} />{/if}
+          {#if deviceSwitch}{#key undo}<Row title={t('set.pushDevice')} accessory="switch" checked={webPush.on} disabled={webPush.busy} onchange={pushChanged} />{/key}{/if}
+        </Group>
+      {/if}
+      {#each notificationGroups as [caption, foot, all] (caption)}
+        {@const rows = shownNotifications(me, all)}
+        {#if rows.length}<Group small caption={t(caption)} footnote={foot ? t(foot) : undefined}>
+          {#each rows as [k, title] (k)}<Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} />{/each}
+        </Group>{/if}
+      {/each}
+      <p class="foot">{t('set.always')}</p>
+    </div>
   {:else if ['me', 'name', 'phone', 'city', 'last', 'first', 'middle', 'course', 'school'].includes(kind)}
     <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} {citySaving} title={(p) => TITLE[p][0]} />
   {:else if kind === 'privacy'}
-    <!-- what others see of me (my data: About me) -->
+    <!-- what others see of me (my data: About me), group by group: who sees me, friends, the assistant, my marks, the
+         papers. Every switch reads the same way: on is shown or allowed -->
+    <div class="stack">
     {#if me?.student}
-      <!-- friends only: my profile's events, Afisha's faces, "bring a friend" (the server's showGoing); and off, nobody can
-           send me a friend request (my friends and the requests waiting stay) -->
-      <div class="gap"><Group>
+      <Group small caption={t('set.gSeen')}>
+        <!-- friends only: my profile's events, Afisha's faces, "bring a friend" (the server's showGoing) -->
         <Row title={t('set.showGoing')} accessory="switch" checked={me.settings.showGoing} onchange={(on) => set('showGoing', on, true)} />
-        <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />
         <Row title={t('set.showBoard')} accessory="switch" checked={me.settings.showBoard} onchange={async (on) => {
           await set('showBoard', on, true); void loadBoard(); void loadMedalRanking();
         }} />
-        <!-- People you may know (lib/pymk.ts), its own consent: on shows its words first, off takes me out both ways at once; the Friends page follows -->
-        {#key undo}<Row title={t('set.suggestMe')} accessory="switch" checked={me.settings.suggestMe}
-          onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.askTitle'), text: t('pymk.askText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
-            await set('suggestMe', on, true); void loadFriends(); }} />{/key}
-        <!-- named as a mutual friend in my friends' suggestions (server pymk.NAMES), its own consent: on shows its words first -->
-        {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
-          onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
-            await set('mutualNames', on, true); }} />{/key}{/if}
-        {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} disabled={citySaving} onchange={(on) => cityHidden(on)} />{/if}
+        <!-- the server keeps "hidden"; the switch says "shown" (notificationSettings cityShown) -->
+        {#if me.city}<Row title={t('set.showCity')} accessory="switch" checked={cityShown(me.city)} disabled={citySaving} onchange={(on) => cityHidden(!on)} />{/if}
         <!-- Made together (lib/credits.ts): shown unless I hid; only while something there is mine, or my yes stands.
              The switch shows what is SAVED: a tap on goes back at once and opens the sheet (what everyone would see, the
              yes or the no), and it turns on only when the server kept the yes; off: at once, my name gone from the list -->
         {#if data.credits?.mine}{#key undo}<Row title={t('cr.setRow')} accessory="switch" checked={data.credits.mine.consent === true}
           onchange={(on) => { undo++; if (on) sheets.creditAsk(); else void answerCredits(false); }} />{/key}{/if}
-        <!-- clubs' event reports, my own consent (lib/reports.ts): one for all my clubs; its text points here -->
-        {#if me.reports}{#key undo}<Row title={t('evr.mine')} accessory="switch" checked={me.reports.consent}
-          onchange={async (on) => { if (!(await setReportConsent(on))) undo++; }} />{/key}{/if}
-        {#if me.reports?.legacy}<Row title={t('evr.withdrawOld')} tone="destructive" onclick={() => setReportConsent(false)} />{/if}
-        <!-- Gemini in the assistant, my own yes (lib/kriGoogle.ts): only where Google is open to me; on shows the
-             assistant card's words first, off takes it back at once -->
-        {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
-          onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
-        <!-- the assistant's 👎 sends its words, my own yes (given at the first 👎): here only to take it back -->
-        {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
-        <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
-        {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
-      </Group></div>
+      </Group>
+      {#if me.timetablePhoto}<Group>
+        <Row title={t('tt.row')} accessory="switch" checked onchange={() => { me.timetablePhoto = false; api.timetablePhotoOff().catch(() => { me.timetablePhoto = true; }); }} />
+      </Group>{/if}
+      <!-- signing in to GPA Quest with the app, my own yes (given on the game's own sheet): here only to take it back, the
+           game's number with it; shown whatever is switched on -->
+      {#if me.gqConsent != null}<Group footnote={t('gq.siFoot')}>
+        <Row title={t('gq.siRow')} accessory="switch" checked onchange={() => { const was = me.gqConsent; delete me.gqConsent; api.gqWithdraw().catch(() => { me.gqConsent = was; }); }} />
+      </Group>{/if}
+      <Group small caption={t('set.gFriends')} footnote={t('set.suggestFoot')}>
+        <!-- off, nobody can send me a friend request (my friends and the requests waiting stay) -->
+        <Row title={t('set.canFriend')} accessory="switch" checked={me.settings.canFriend} onchange={(on) => set('canFriend', on, true)} />
+        <!-- People you may know (lib/pymk.ts), its own consent: on shows its words first, off takes me out both ways at once; the Friends page follows -->
+        {#key undo}<Row title={t('set.suggestMe')} accessory="switch" checked={me.settings.suggestMe}
+          onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.askTitle'), text: t('pymk.askText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
+            await set('suggestMe', on, true); void loadFriends(); }} />{/key}
+        <!-- named as a mutual friend in my friends' suggestions (server pymk.NAMES), its own consent: on shows its words
+             first. Its label is that consent's own text: never reworded here -->
+        {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
+          onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
+            await set('mutualNames', on, true); }} />{/key}{/if}
+      </Group>
+      {#if me.friendWrite || me.settings.friendsWrite}<!-- a permission given is turned off here whatever the server's switch -->
+        <Group footnote={t('fr.writeSettingText')}>
+          <Row title={t('fr.writeSetting')} accessory="switch" checked={me.settings.friendsWrite} onchange={(on) => set('friendsWrite', on, true)} />
+        </Group>
+      {/if}
+      {#if me.kriGoogle != null || me.kriDislike || me.kriVoice}
+        <Group small caption={t('as.title')}>
+          <!-- Gemini in the assistant, my own yes (lib/kriGoogle.ts): only where Google is open to me; on shows the
+               assistant card's words first, off takes it back at once -->
+          {#if me.kriGoogle != null}{#key undo}<Row title={t('kri.gRow')} accessory="switch" checked={me.kriGoogle}
+            onchange={async (on) => { if (!(on ? await sheets.ask({ title: t('kri.gT'), text: t('kri.gText'), ok: t('kri.gOn'), cancel: t('common.cancel') }) && await setKriGoogle(true) : await setKriGoogle(false))) undo++; }} />{/key}{/if}
+          <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back. Named
+               by its card's own title -->
+          {#if me.kriVoice}<Row title={t('kri.vT')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
+          <!-- the assistant's 👎 sends its words, my own yes (given at the first 👎): here only to take it back -->
+          {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
+        </Group>
+      {/if}
     {/if}
-    <!-- my marks in clubs' event reports (lib/reports.ts), while my consent stands: read here, never on Profile -->
-    {#if me?.reports?.consent && reportLog}<div class="gap"><Group caption={t('evr.log')}>
-      {#each reportLog as entry (`${entry.event}:${entry.org}`)}
-        <article class="log-entry">
-          <p class="t-body"><b>{dateInput(entry.date)} · {entry.title}</b></p>
-          <p class="t-foot">{entry.club} · {t(`evr.${entry.status}`)}</p>
-          {#if entry.comment}<p class="log-comment">{entry.comment}</p>{/if}
-        </article>
-      {:else}
-        <Row dense title={t('evr.logEmpty')} />
-      {/each}
-    </Group></div>{/if}
-    {#if marks.marks.length || marks.shown !== null}<div class="gap"><Group caption={cw('qual.mine')} footnote={cw('qual.mineHint')}>
+    <!-- clubs' event reports, my own consent (lib/reports.ts): one for all my clubs; its text points here. Under it, while
+         the consent stands, my marks in those reports: read here, never on Profile -->
+    {#if me?.reports && (me.student || (me.reports.consent && reportLog))}<Group small caption={t('evr.log')}>
+      {#if me.student}
+        {#key undo}<Row title={t('evr.mine')} accessory="switch" checked={me.reports.consent}
+          onchange={async (on) => { if (!(await setReportConsent(on))) undo++; }} />{/key}
+        {#if me.reports.legacy}<Row title={t('evr.withdrawOld')} tone="destructive" onclick={() => setReportConsent(false)} />{/if}
+      {/if}
+      {#if me.reports.consent && reportLog}
+        {#each reportLog as entry (`${entry.event}:${entry.org}`)}
+          <article class="log-entry">
+            <p class="t-body"><b>{dateInput(entry.date)} · {entry.title}</b></p>
+            <p class="t-foot">{entry.club} · {t(`evr.${entry.status}`)}</p>
+            {#if entry.comment}<p class="log-comment">{entry.comment}</p>{/if}
+          </article>
+        {:else}
+          <Row dense title={t('evr.logEmpty')} />
+        {/each}
+      {/if}
+    </Group>{/if}
+    {#if marks.marks.length || marks.shown !== null}<Group small caption={cw('qual.mine')} footnote={cw('qual.mineHint')}>
       <Row title={cw('qual.share')} accessory="switch" checked={!!marks.shown} onchange={showMarks} />
       {#each marks.marks as x (`${x.org.id}:${x.quality}`)}
         <Row title={qualityName(x.quality)} subtitle={x.org.abbr || x.org.name} accessory="switch" checked={!x.hidden} onchange={(on) => hideMark(x, on)} />
       {/each}
-    </Group></div>{/if}
-    <div class={{ gap: !!me?.student || !!reportLog }}><Group>
+    </Group>{/if}
+    <Group small caption={t('set.gDocs')}>
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-    </Group></div>
+    </Group>
     {#if me && !me.deleteAt && (me.student || me.consentAccepted || data.support?.total || data.support?.receipts.length || data.support?.rev != null)}
-      <div class="gap"><Group>{@render act(t('me.deleteData'), deleteData, true)}</Group></div>
+      <Group>{@render act(t('me.deleteData'), deleteData, true)}</Group>
     {/if}
+    </div>
   {:else if kind === 'sees'}
     <!-- who sees what: read rather than tapped -->
-    <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
+    <Group>{#each SEES.filter(([h]) => h === 'set.portal' ? areaOn('portal') : h !== 'set.friendsSee' || me?.friendWrite) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
     <!-- the app's card (channel, group, helping; Google Play on Android); outside Telegram, the web
          app's own rows (open in Telegram, share, reload); then the papers -->
@@ -263,10 +301,11 @@
 </Pane>
 
 <style>
-  .sw { margin-top: 22px; }
-  .gap, .always { margin-top: 26px; }
+  /* one rhythm between a page's groups */
+  .stack { display: flex; flex-direction: column; gap: var(--s-6); }
+  .gap { margin-top: var(--s-6); }
   .log-entry { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
-  .log-entry + .log-entry { border-top: 0.5px solid var(--separator); }
+  .log-entry:not(:first-child) { border-top: 0.5px solid var(--separator); }
   .log-comment { font-size: var(--fs-sub); white-space: pre-wrap; }
   .foot { margin-inline: var(--s-4); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-3); } /* Group's footnote, alone */
 </style>

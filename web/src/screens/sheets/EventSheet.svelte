@@ -40,7 +40,6 @@
   import Tag from '../../ui/Tag.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import OrgLogo from '../../ui/OrgLogo.svelte';
-  import EventPlaceRow from '../../ui/EventPlaceRow.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Section from '../../ui/Section.svelte';
@@ -65,7 +64,7 @@
   import { toggleJoin } from '../../lib/state/going';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, inner, onTeam } from '../../lib/perms';
-  import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
+  import { t, tn, money, friendsLine } from '../../lib/i18n/index.svelte';
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
   import { inApp } from '../../lib/native';
   import { openLink, haptic, shareCard } from '../../lib/tg';
@@ -154,9 +153,9 @@
   const seatsLeft = $derived(!e?.seats ? '' : e.taken >= e.seats ? t('event.full') : tn('event.seatsLeft', e.seats - e.taken));
   // pictures that are no one's album photos (the header's, a document's pages) in the photo viewer
   const viewPics = (list: Media[], i: number) => sheets.photos(list.map((x, k) => ({ ...x, id: x.id ?? -k - 1, by: null, mine: true, canDelete: false })), i);
-  // a place that leads somewhere has a row (our map for a room or a campus spot, 2GIS, the meeting's link); the picture says it in words
+  // where the place leads (our map for a room or a campus spot, 2GIS): its pill under the title; a meeting's link has a row
   const found = $derived(e && !e.online ? onMap(eventPlace(e.place, e.placeUrl)) : null);
-  const leads = $derived(!e ? false : e.online ? !!(meetUrl && meetAt) : !!found);
+  const leads = $derived(!!e?.online && !!meetUrl && !!meetAt);
   const started = $derived(!!e && e.startsAt <= nowTs());
   // the registration deadline closes "Going" for those not in yet
   const inLine = $derived(st === 'going' || st === 'hold' || st === 'waitlist');
@@ -221,7 +220,7 @@
 <Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall glassfoot bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
-    <EventHero {id} {e} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
+    <EventHero {id} {e} preview={!!preview} {found} view={viewPics} share={() => share()} />
 
     <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still the tapped poster
          (its rise starts there, ui/rise.ts), only the header shows -->
@@ -266,18 +265,17 @@
       </div>
     {/if}
 
-    <!-- the facts in one slab: what it costs and what is left, the way there (a row only when it leads somewhere: a
-         chevron opens the map, an arrow leaves for 2GIS or the meeting), who of mine goes and calling the rest -->
+    <!-- the facts in one slab: what it costs and what is left, an online meeting's link (its
+         place is under the title already), who of mine goes and calling the rest -->
     {#if (!cancelled && !over && (cost || e.seats)) || leads || (!cancelled && (e.friends.length || canInvite))}
     <Group>
       {#if !cancelled && !over && (cost || e.seats)}
-        <Row icon={Ticket} title={cost || seatsLeft} value={cost ? seatsLeft || undefined : undefined} invalid={full && !!cost} whole
+        <Row icon={Ticket} title={seatsLeft || cost} value={seatsLeft && cost ? cost : undefined} whole
           subtitle={e.price && e.freeFirst && !started ? (e.freeLeft ? t('event.freeFirst', { n: e.freeLeft, of: e.freeFirst }) : t('event.freeFirstGone')) : undefined} />
       {/if}
       {#if leads}
         <!-- online: the meeting opens outside, the server checked the link (core.online_url) -->
-        {#if e.online}<Row icon={VideoCall} title={placeOf(e.place, true)} subtitle={meetAt ?? undefined} accessory="external" onclick={() => openLink(meetUrl!, true)} />
-        {:else if found}<EventPlaceRow place={e.place} {found} />{/if}
+        <Row icon={VideoCall} title={meetAt!} accessory="external" onclick={() => openLink(meetUrl!, true)} />
       {/if}
       {#if !cancelled && e.friends.length}
         <Row title={friendsLine(e.friends.map((f) => f.name), over)}>
@@ -372,7 +370,7 @@
     {/if}
   {:else if onlyFor}
     {@const gone = t('event.schoolOnlyGone', { school: schoolName(onlyFor) })}
-    {#if unset}<EmptyState icon={Lock} title={gone} text={t('event.schoolUnset')} action={{ label: t('event.schoolUnsetGo'), onclick: () => sheets.settings('school') }} />
+    {#if unset}<EmptyState icon={Lock} title={`${gone} · ${t('event.schoolUnset')}`} action={{ label: t('event.schoolUnsetGo'), onclick: () => sheets.settings('school') }} />
     {:else}<EmptyState icon={Lock} text={gone} />{/if}
   {:else if club}
     {@const c = club}
@@ -386,8 +384,9 @@
   {/if}
 
   {#snippet footer()}
-    {#if e && soon}
-      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {cancelled} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
+    <!-- called off: nothing to tap; the page says it once, in red under the title -->
+    {#if e && soon && !cancelled}
+      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
         {adding} pick={() => albumBox?.pick()} all={() => albumBox?.all()} />
     {/if}
   {/snippet}

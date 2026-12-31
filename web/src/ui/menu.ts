@@ -14,6 +14,11 @@ export type MenuItem = {
   icon?: Component<any>;
   /** a pick: true on the current choice (it gets the check), false on the others; leave it out for an action */
   checked?: boolean;
+  /** A switch independent of the preview choices. */
+  toggle?: boolean;
+  /** Existing overview image, shown only inside a choices menu. */
+  preview?: { src: string; invert?: boolean };
+  detail?: string;
   /** red, and last after a line, whatever the order given; confirm it with the app's Ask in onselect */
   destructive?: boolean;
   disabled?: boolean;
@@ -27,10 +32,11 @@ export type MenuItem = {
   onselect: (anchor: Element) => void;
 };
 
-type TriggerOptions = { label?: string; align?: 'start' | 'end'; look?: 'tiles' };
+export type MenuChoices = { title: string; switchesLabel: string };
+type TriggerOptions = { label?: string; align?: 'start' | 'end'; look?: 'tiles'; choices?: MenuChoices };
 
 /** The trigger uses the current list: hide it for zero, show the action for one, use a popover for two or more. */
-export function menuAction(items: MenuItem[], { label, align, look }: TriggerOptions = {}) {
+export function menuAction(items: MenuItem[], { label, align, look, choices }: TriggerOptions = {}) {
   if (!items.length) return null;
   const single = items.length === 1 ? items[0] : undefined;
   return {
@@ -39,10 +45,11 @@ export function menuAction(items: MenuItem[], { label, align, look }: TriggerOpt
     disabled: single?.disabled,
     haspopup: single ? undefined : 'menu' as const,
     tiles: !single && look === 'tiles' ? items : undefined, // the web app's pill opens these as its own shelf (ui/StandaloneBar)
+    choices: !single && choices ? { ...choices, items } : undefined,
     run: (e: MouseEvent) => {
       if (single) {
         if (!single.disabled) single.onselect(e.currentTarget as Element);
-      } else menu(e.currentTarget as Element, items, align, look);
+      } else menu(e.currentTarget as Element, items, align, look, choices);
     },
   };
 }
@@ -52,11 +59,11 @@ export function menuAction(items: MenuItem[], { label, align, look }: TriggerOpt
  *  menu lines up with the anchor's (by default the side of the screen the anchor is on). `look: 'tiles'`: a few short
  *  named icons, two in a row, as the app's own menu (ui/StandaloneBar's shelf); each item has an icon then, a checked one
  *  is lit. */
-export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end', look?: 'tiles'): void {
+export function menu(anchor: Element, items: MenuItem[], align?: 'start' | 'end', look?: 'tiles', choices?: MenuChoices): void {
   if (items.length < 2) return;
-  if (Menu) { open(Menu, { anchor, items, align, look }); return; }
+  if (Menu) { open(Menu, { anchor, items, align, look, choices }); return; }
   // tapped before the warm-up landed: a moment later, unless its row has gone meanwhile; one menu for taps in that moment
   if (coming) return;
   coming = true;
-  void load().then((M) => { if (anchor.isConnected) open(M, { anchor, items, align, look }); }).catch(() => {}).finally(() => { coming = false; });
+  void load().then((M) => { if (anchor.isConnected) open(M, { anchor, items, align, look, choices }); }).catch(() => {}).finally(() => { coming = false; });
 }

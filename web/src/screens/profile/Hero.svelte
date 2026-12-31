@@ -49,7 +49,6 @@
   const h = $derived(badge.h);
   const seen = $derived(badge.seen);
   const covered = $derived(badge.covered);
-  const pulled = $derived(badge.pulled);
   const flipped = $derived(badge.flipped);
   const side = $derived(badge.side);
   const backed = $derived(badge.backed);
@@ -103,10 +102,9 @@
 {#snippet pic(size: number)}<Avatar person={h.person} {size} tappable={false} /><Frame id={h.frame} />{@render sakura()}{/snippet}
 
 <section class="h">
-<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered} class:pulled>
+<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
   <div class="swing" bind:this={badge.swing}>
-    <i class="strap more lan-strap lan-up" aria-hidden="true"></i>
-    <div class="strap lan-strap" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
+    <div class="strap lan-strap lan-long" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the QR key is the button for screen readers and keyboards) -->
     <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={badge.card}>
     <div class="badge" use:glass onclick={mine ? cardTap : undefined} role="presentation" inert={flipped}>
@@ -179,11 +177,8 @@
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
-  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
-  /* the strap above the length it shows, under the strap itself: drawn only while the page is pulled down past its top
-     (heroMotion `pulled`). At rest it is not there: the capsule's glass would show it */
-  .more { top: -452px; height: 400px; padding: 0; visibility: hidden; }
-  .pulled .more { visibility: visible; }
+  /* its place and its whole length are lanyard.css's (.lan-long): one strap from the card up past the screen's top */
+  .strap { --show: 52px; position: absolute; left: 50%; margin-left: -13px; width: 26px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two
@@ -304,10 +299,10 @@
   /* the archive's Dota straps (KBTUapp-mocks/dota looks.css): the Ancient's crimson stitched in old gold; jade going into
      ember down its length; deep indigo with a cyan thread down each edge */
   .dota_ancient .strap { box-shadow: inset 2px 0 0 rgba(30, 4, 4, 0.55), inset -2px 0 0 rgba(30, 4, 4, 0.55), inset 3px 0 0 rgba(222, 170, 88, 0.75), inset -3px 0 0 rgba(222, 170, 88, 0.75), 0 2px 6px rgba(0, 0, 0, 0.3); }
-  .dota_clash .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 35% 65%, rgba(0, 0, 0, 0.35)), linear-gradient(180deg, rgb(14, 90, 72), rgb(19, 128, 106) 40%, rgb(184, 56, 26) 60%, rgb(106, 18, 12));
+  .dota_clash .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 35% 65%, rgba(0, 0, 0, 0.35)), linear-gradient(180deg, rgb(14, 90, 72) var(--up), rgb(19, 128, 106) calc(var(--up) + 0.4 * var(--show)), rgb(184, 56, 26) calc(var(--up) + 0.6 * var(--show)), rgb(106, 18, 12));
     box-shadow: inset 2.5px 0 0 rgba(255, 246, 225, 0.35), inset -2.5px 0 0 rgba(255, 246, 225, 0.35), 0 2px 6px rgba(0, 0, 0, 0.3); }
   .dota_clash .strap span { text-shadow: 0 0 4px rgba(255, 255, 255, 0.35); }
-  .dota_rune .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 35% 65%, rgba(0, 0, 0, 0.35)), linear-gradient(180deg, rgb(26, 34, 102), rgb(16, 22, 74));
+  .dota_rune .strap { background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 35% 65%, rgba(0, 0, 0, 0.35)), linear-gradient(180deg, rgb(26, 34, 102) var(--up), rgb(16, 22, 74));
     box-shadow: inset 2.5px 0 0 rgba(143, 244, 255, 0.55), inset -2.5px 0 0 rgba(143, 244, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3); }
   .dota_rune .strap span { text-shadow: 0 0 4px rgba(143, 244, 255, 0.6); }
   /* SIGIL's strap: the template's black webbing (lookVars) with a red thread down each edge, the sigil's glow */
