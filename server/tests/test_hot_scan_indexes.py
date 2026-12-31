@@ -84,7 +84,6 @@ class HotScanIndexes(unittest.TestCase):
             ("chatlist", "pending_chats", "FROM chats", "chats_by_status"),
             ("inbox", "count", "FROM chats", "chats_by_status"),
             ("inbox", "count", "FROM tgc_comments", "tgc_comments_pending"),
-            ("inbox", "count", "FROM fchan_replies", "fchan_replies_by_status"),
             ("moderation", "report_queue", "GROUP_CONCAT(reason)", "reports_open_by_target"),
             ("moderation", "_urgent_event", "FROM reports", "reports_open_by_target"),
             ("guests", "claim_username", "FROM event_guests g", "event_guests_by_username"),
@@ -129,6 +128,17 @@ class HotScanIndexes(unittest.TestCase):
                     sql = query(module, function, fragment)
                     plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args(sql)))
                     self.assertIn(index, plan)
+
+    def test_the_inbox_badge_seeks_waiting_and_noted_replies(self):
+        harm = source_parts(KBTU / "logic/fchannel.py", {"HARM_SQL"})
+        rules = source_parts(KBTU / "logic/fchannel_mod.py", {"REPLY_WAITING", "REPLY_NOTED"}, harm)
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("inbox", "count", "FROM fchan_replies r",
+                        {f"fchannel_mod.{name}": rules[name] for name in ("REPLY_WAITING", "REPLY_NOTED")})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args(sql)))
+            self.assertIn("SEARCH r USING INDEX fchan_replies_by_status (status=?)", plan)
+            self.assertIn("fchan_replies_noted", plan)
 
     def test_recruitment_questions_seek_each_round(self):
         with closing(sqlite3.connect(":memory:")) as con:

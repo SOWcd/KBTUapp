@@ -83,13 +83,21 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
             AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)
             AND EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id)""", v.id, v.id)[0]  # tgcomments.queue_items' rule
-        n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", *[now() - fchannel.CHECK_OVER] * 2)[0]
+        # Waiting and noted statuses are disjoint. The note index contains only rows needing a look.
+        n += one(con, f"""SELECT (SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING})
+            + (SELECT COUNT(*) FROM fchan_posts INDEXED BY fchan_posts_noted WHERE {fchannel.NOTED})""",
+                 *[now() - fchannel.CHECK_OVER] * 2)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
             WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
-        n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
-            OR r.status = 'hidden' AND r.why IN ('reports', 'threat', 'sexual', 'private') AND p.status = 'live'
-            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL AND (r.note != 'check' OR r.created_at < ?)
-                OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", *[now() - fchannel.CHECK_OVER] * 2)[0]  # fchannel.reply_mod_queue's rule
+        # A live reply can have a note and several reports: UNION counts it only once.
+        n += one(con, f"""SELECT (SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+                WHERE {fchannel_mod.REPLY_WAITING})
+            + (SELECT COUNT(*) FROM (
+                SELECT r.id FROM fchan_replies r INDEXED BY fchan_replies_noted JOIN fchan_posts p ON p.id = r.post_id
+                    WHERE +r.status = 'live' AND +p.status = 'live' AND {fchannel_mod.REPLY_NOTED}
+                UNION SELECT r.id FROM fchan_reply_reports x CROSS JOIN fchan_replies r ON r.id = x.reply_id
+                    JOIN fchan_posts p ON p.id = r.post_id WHERE +r.status = 'live' AND +p.status = 'live'))""",
+                 *[now() - fchannel.CHECK_OVER] * 2)[0]  # fchannel.reply_mod_queue's rule
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself
@@ -264,7 +272,7 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
 
 
 # the other domains', imported last: they import this one too
-from . import autoev, fchannel, groupfind, helpus, penpal, santa, subjects, tgcomments  # noqa: E402
+from . import autoev, fchannel, fchannel_mod, groupfind, helpus, penpal, santa, subjects, tgcomments  # noqa: E402
 from .account.me_page import roster_requests  # noqa: E402
 from .chatlist import pending_chats, undo_chat  # noqa: E402
 from .clubs import club_applications, official_requests, undo_club_refusal, undo_official  # noqa: E402

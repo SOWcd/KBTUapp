@@ -267,7 +267,8 @@ def _forget_old(con) -> None:
         AND payload NOT IN ('{{}}', '{{"p":1}}') AND (sent_at IS NOT NULL OR error IS NOT NULL)""", (core.now() - 30 * 86400,))  # one still waiting keeps its words
     # a row that says someone used Android (the Play app's thanks, a --platform broadcast) goes with user_platforms at 90 days;
     # the thanks may then come again if they reinstall, a fair price for the policy's 90 days
-    execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
+    execute(f"""DELETE FROM bot_outbox WHERE kind IN ('android_welcome', 'app_broadcast')
+        AND send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})""", (core.now() - 90 * 86400,))
     execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
     execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
