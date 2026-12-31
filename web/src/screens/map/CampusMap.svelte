@@ -199,7 +199,7 @@
 
   const floors = mapFloors({
     ver: () => ver, cur: () => cur, dark: () => look === 'dark', onWay: () => !!rt.route, ready: () => ready, halt,
-    pick: (n) => { cur = n; touched++; }, first: () => first, canvas: () => map.getCanvas(), plan: () => plan, W, H,
+    pick: (n) => { cur = n; touched++; }, plan: () => plan,
     still: () => (ready && !gone ? still() : null), turn: (runs) => turn(runs),
   });
   const { goTo } = floors;
@@ -238,6 +238,8 @@
   // Till then MapLibre draws the old words, in the wrong places: nobody sees them. A finger lands it at once ----
   /** what is on screen now, laid still over the plan: its picture, MapLibre's tiles and words, and the marks */
   function still() {
+    // a turn still waiting for its floor (taps in a row): the picture on screen stays, the floor under it changes again
+    if (!was.hidden && turning[0]?.playState === 'paused') { clearTimeout(turnT); map.off('render', turnGo); for (const a of turning) a.cancel(); turning = []; return was; }
     landed();
     const canvas = map.getCanvas(), g = shot.getContext('2d')!, w = shot.width = canvas.width, h = shot.height = canvas.height, px = w / W();
     const fill = (c: string) => { g.fillStyle = c; g.fillRect(0, 0, w, h); }, colour = (el: Element) => getComputedStyle(el).backgroundColor;
@@ -260,9 +262,9 @@
     for (const a of runs) a.pause();
     const fresh = first.querySelector<HTMLImageElement>('img:not(.q)');
     const start = () => { map.off('render', turnGo); clearTimeout(turnT); for (const a of runs) if (a.playState === 'paused') a.play(); };
-    turnGo = () => { if (map.isSourceLoaded('words') && fresh?.complete !== false) start(); };
+    turnGo = () => { if (map.loaded() && fresh?.complete !== false) start(); }; // every tile and word of the new floor drawn: it shows sharp
     requestAnimationFrame(() => { if (!gone && turning === runs) { map.on('render', turnGo); map.triggerRepaint(); } }); // a frame on: the new words are given by then
-    turnT = window.setTimeout(start, 400); // a picture still on its way: the turn goes without it
+    turnT = window.setTimeout(start, 600); // tiles still on their way (a slow network): the turn goes without them
     void runs[0].finished.then(() => { if (turning === runs) landed(); }, () => {});
   }
   /** the turn is over (or a finger, or the next turn, ends it): the still picture goes, the new plan stands as it is */
@@ -450,7 +452,6 @@
   .panel.paper { background: var(--map-paper); }
   .tint, .was { position: absolute; inset: 0; pointer-events: none; }
   .paper .tint { background: var(--map-tint); }
-  .was { background: black; } /* never seen but through its picture, dimmed as a floor settles on it (liftFrames) */
   .was canvas { display: block; width: 100%; height: 100%; }
   .was :global(.pin) { animation: none !important; } /* a still picture: a flag does not pop in again */
   /* on the picture itself: iOS stopped drawing a filter on its parent once the panel was animated over it (a white

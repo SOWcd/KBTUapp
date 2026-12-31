@@ -95,39 +95,22 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
   return { swipeable, swiped: () => swiped };
 }
 
-/** the floor changing: the building stands still and only its floors change, as sheets in depth. Going up, the new floor
- *  settles onto the old one from a hair nearer (`was`, a still picture of the floor left with its words and marks, dims
- *  and clears over it); going down, the top sheet lifts off and clears, the floor below already in its place. Nothing
- *  travels or slides (owner, Dec 30: "the building itself stays static"). Pure numbers (floorSwipe.test.ts): every part
- *  scales about the screen's middle (x, y on the stage), so the picture, the words and the marks stay one. Reduced
- *  motion, power saving: a short fade */
-export function liftFrames(up: number, quiet: boolean, x: number, y: number, dark = false) {
-  const rise = up > 0, near = quiet ? 1 : 1.05;
-  const out = 'cubic-bezier(.215, .61, .355, 1)', both = 'cubic-bezier(.645, .045, .355, 1)'; // cubic out; cubic in and out
-  const from = rise ? near : 1; // going down the new floor is there already
+/** the floor changing: the building stands still and nothing travels, slides or changes size (owner, Dec 30: "the
+ *  building itself stays static"; Dec 31: no blur). A still picture of the floor left (`was`, with its words and marks)
+ *  clears over the new floor in one short fade; CampusMap's turn lets it go only once the new floor's tiles and words
+ *  are drawn, so both pictures are sharp and they overlap for this fade alone. Reduced motion, power saving: shorter */
+export function liftFrames(quiet: boolean) {
   return {
-    timing: { duration: quiet ? motion().fast : 450, fill: 'both' } as const,
-    leave: rise ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: quiet ? 1 : 0.625 }, { opacity: 0, offset: 1 }]
-      : [{ opacity: 1, transform: 'scale(1)', easing: both }, { opacity: 0, transform: `scale(${near})` }],
-    dim: [{ opacity: 1, easing: out }, { opacity: rise && !quiet ? (dark ? 0.65 : 0.88) : 1 }], // over .was's black
-    come: [{ transform: `scale(${from})`, easing: out }, { transform: 'scale(1)' }],
-    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
-    marks: [{ scale: `${from}`, translate: `${(1 - from) * x}px ${(1 - from) * y}px`, opacity: 0, easing: out }, { scale: '1', translate: '0px 0px', opacity: 1 }],
+    timing: { duration: quiet ? motion().fast : 160, easing: 'linear', fill: 'both' } as const,
+    leave: [{ opacity: 1 }, { opacity: 0 }],
+    marks: [{ opacity: 0 }, { opacity: 1 }], // the new floor's marks (the old ones are in the still picture)
   };
 }
 
 /** the change (liftFrames) on the map's parts. Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
-export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number, dark: boolean): Animation[] {
-  const fresh = first.querySelector<HTMLImageElement>('img:not(.q)'), m = new DOMMatrix(getComputedStyle(first).transform);
-  const f = liftFrames(up, calm(), x, y, dark);
-  if (fresh) fresh.style.transformOrigin = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
-  return [
-    was.animate(f.leave, f.timing),
-    was.firstElementChild!.animate(f.dim, f.timing),
-    canvas.animate(f.come, f.timing),
-    plan.animate(f.marks, f.timing),
-    ...(fresh ? [fresh.animate(f.come, f.timing)] : []),
-  ];
+export function liftFloor(was: HTMLElement, plan: HTMLElement): Animation[] {
+  const f = liftFrames(calm());
+  return [was.animate(f.leave, f.timing), plan.animate(f.marks, f.timing)];
 }
 
 /** the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the
