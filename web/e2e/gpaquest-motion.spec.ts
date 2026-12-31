@@ -87,6 +87,13 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
     return { page, p, mode };
   }
   await before(page);
+  await page.addInitScript(() => { // what lib/statusColor.ts lends iOS and writes, as it happens
+    const log: string[] = ((window as unknown as { __strip: string[] }).__strip = []);
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement) {
+      if (n.dataset.statusSample) log.push(`box${n.dataset.statusSample}`);
+      else if (n instanceof HTMLMetaElement && n.name === 'theme-color' && !n.media?.includes('light')) log.push(`meta${n.content}`);
+    } }).observe(document, { childList: true, subtree: true });
+  });
   await page.addInitScript((home) => {
     try { for (const k of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(k, '1'); } catch { /* no storage */ }
     if (home) Object.defineProperty(navigator, 'standalone', { value: true });
@@ -114,7 +121,12 @@ const probe = (page: Page) => page.evaluate(() => {
     `sample ${document.querySelector<HTMLElement>('[data-status-sample]')?.dataset.statusSample ?? '-'}`,
     `cap ${document.querySelector('.cap-theme')?.className.replace(/svelte-\S+/g, '').trim() || '-'} ${(() => { const c = document.querySelector('.cap'); return c ? getComputedStyle(c).backgroundColor : '-'; })()}`,
     `pills ${(() => { const b = document.querySelector('header.bar'); const m = document.querySelector('header button.more'); return b ? `${b.className.replace(/svelte-\S+/g, '').replace(/\s+/g, ' ').trim()} ${m ? getComputedStyle(m).backgroundColor : '-'}` : '-'; })()}`,
-    `top ${document.querySelectorAll('.sheet, .pane').length}`].join('  ');
+    `top ${document.querySelectorAll('.sheet, .pane').length}`,
+    // each full-page layer as lib/statusColor.ts reads it: visibility, opacity, its top edge, its ground
+    `layers ${[...document.querySelectorAll<HTMLElement>('.pane, .panel, .sheet')].map((el) => { const c = getComputedStyle(el), b = el.getBoundingClientRect();
+      return `${el.classList[0]}:${c.visibility[0]}:${(+c.opacity).toFixed(2)}:${Math.round(b.top)},${Math.round(b.left)},${Math.round(b.right)}:${c.getPropertyValue('--status-ground').trim() || c.backgroundColor}`; }).join(' ')}`,
+    // the strip's lent boxes and theme-color changes since the last picture
+    `log ${((window as unknown as { __strip?: string[] }).__strip ?? []).splice(0).join(',')}`].join('  ');
 });
 
 async function film(st: Stage, clip: Clip, dir: string) {
