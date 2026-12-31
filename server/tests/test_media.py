@@ -279,8 +279,8 @@ def test_album(env, monkeypatch):
     call = con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'photo_call'").fetchall()
     assert sorted(r["user_id"] for r in call) == sorted([ali["id"], dana["id"]]) and outbox._render(con, call[0])[2] == "ph_1"
     con.execute("UPDATE events SET ends_at = ? WHERE id = 1", (int(time.time()) - 8 * 86400,))
-    assert outbox._render(con, call[0]) is None                                                 # a week on: no adding, quiet
-    assert c.get("/api/events/1", headers=A).json()["canAddPhotos"] is False               # a week after the end: closed
+    assert outbox._render(con, call[0])[2] == "ph_1"                                            # a week on: the call still goes
+    assert c.get("/api/events/1", headers=P).json()["canAddPhotos"] is True                # no 7-day close any more (owner, Dec 30)
     assert delete_now(c, cfg, A) is None
     left = c.get("/api/events/1", headers=P).json()["photos"]
     assert len(left) == 9 and {p["by"] for p in left} == {None}                              # my photos stay, without my name (H2)

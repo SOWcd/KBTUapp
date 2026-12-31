@@ -132,7 +132,7 @@ export function resume(act = false) {
   const id = Number(mine[2]);
   if (mine[1] === 'go') toggleGoing(id, () => sheets.pay(id), undefined, true);
   else if (mine[1] === 'save') toggleSaved(id, true);
-  else if ([...data.orgs, ...data.small].some((o) => o.id === id)) toggleSub(id, true);
+  else if (data.orgs.some((o) => o.id === id)) toggleSub(id, true);
   else void loadAfisha().then(() => toggleSub(id, true)); // a cold launch: the clubs are still on their way
 }
 

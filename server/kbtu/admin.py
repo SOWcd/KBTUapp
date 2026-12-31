@@ -347,8 +347,10 @@ def main(args: list[str]) -> None:
         from .logic import gpaquest
         if args == ["gpaquest", "key"]:
             print(json.dumps(gpaquest.public_jwk(cfg.token_key)))
-        elif len(args) == 3 and args[1] == "export" and args[2].isdigit():
-            print(json.dumps(gpaquest.export_account(con, int(args[2]))))
+        elif len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
+            if not 0 < (uid := int(args[2])) <= 2**53 - 1 or not con.execute("SELECT 1 FROM users WHERE id = ?", (uid,)).fetchone():
+                sys.exit("gpaquest export: no such user id")  # a Telegram id by mistake is not "nothing kept"
+            print(json.dumps(gpaquest.export_account(con, uid)))
         else:
             sys.exit("usage: admin gpaquest key | export USER_ID")
         return

@@ -123,10 +123,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def volunteer_decide(eid: int, uid: int, con: Con, v: Me, body: dict = Body(...)):
         return logic.volunteer_decide(con, v, eid, uid, body.get("yes"))
 
-    @api.put("/api/events/{eid}/team-asks/{uid}", status_code=204)
-    def team_decide(eid: int, uid: int, con: Con, v: Me, body: dict = Body(...)):
-        logic.team_decide(con, v, eid, uid, body.get("yes"))
-
     @api.post("/api/events/{eid}/chat")
     def chat_start(eid: int, con: Con, v: Me):
         token = logic.chat_start(con, v, eid)  # the bot comes in as an admin that may add people, pin and delete

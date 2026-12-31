@@ -89,7 +89,6 @@ def decide_join(con, v: Viewer, rid: int, accept: bool) -> None:
             raise ApiError("conflict")  # withdrawn, or someone answered first
         if accept:
             con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (r["org_id"], r["user_id"], core.now()))
-            clubs.joined(con, r["org_id"], r["user_id"])
         clubs.notify(con, r["user_id"], "join_decided", f"jr:{rid}:{'yes' if accept else 'no'}")
 
 

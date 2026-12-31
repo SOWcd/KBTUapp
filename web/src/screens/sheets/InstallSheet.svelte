@@ -2,9 +2,8 @@
   // The home-screen app, offered once per phone inside Telegram (App installHint): what it is, a phone playing the
   // owner's own recording of it (a tap on the icon, the splash, the Afisha: a real app, not a shortcut into Telegram;
   // muted, looped, resting on the Afisha; the files come with this lazy sheet, never with the app). The button opens
-  // the install guide in the phone's browser. For its first 5 s it can't be closed (Back, the scrim and a pull spring
-  // back: Sheet `hold`), so it is read first: the ring by "Not now" fills meanwhile (the owner's ask, Nov 22).
-  // `asked`: opened by the person (the app's menu, ui/places.ts): no wait and no "Not now"; the phone's own steps
+  // the install guide in the phone's browser.
+  // `asked`: opened by the person (the app's menu, ui/places.ts): the phone's own steps
   // instead of the pitch (iOS: Safari, Share, Add to Home Screen; elsewhere the browser's install). Android phones get
   // the Google Play app instead (PlaySheet).
   import { onMount } from 'svelte';
@@ -20,8 +19,6 @@
 
   let { overlay, asked = false }: { overlay: Overlay; asked?: boolean } = $props();
   const steps = onIos ? (['inst.i1', 'inst.i2', 'inst.i3'] as const) : (['inst.a1', 'inst.a2'] as const);
-  const WAIT = 5;
-  let left = $state(WAIT), started = $state(false);
   // reduced motion: the poster (the home screen with our icon) stands still
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let video: HTMLVideoElement;
@@ -29,8 +26,6 @@
 
   onMount(() => {
     once('kb-install'); // shown: never again on this phone, however it ends
-    // the ring's first frame is empty, then each second glides into the next (a step per second under reduced motion)
-    const first = requestAnimationFrame(() => (started = true));
     // iOS plays inline without a tap only when muted is a property, not just the attribute; refused (Low Power Mode): the poster stays
     // played from a blob: iOS plays a src only with HTTP Range, and the CDN serves this file whole (gzipped)
     let url = '';
@@ -39,8 +34,7 @@
       url = URL.createObjectURL(b);
       video.src = url; video.muted = true; video.play().catch(() => {});
     }).catch(() => {});
-    const tick = setInterval(() => { if (--left <= 0) clearInterval(tick); }, 1000);
-    return () => { cancelAnimationFrame(first); clearInterval(tick); if (url) URL.revokeObjectURL(url); };
+    return () => { if (url) URL.revokeObjectURL(url); };
   });
 
   function add() {
@@ -49,13 +43,7 @@
   }
 </script>
 
-{#snippet ring()}
-  <svg class={['ring', { started }]} viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-    <circle cx="10" cy="10" r="8" /><circle class="go" cx="10" cy="10" r="8" pathLength="1" stroke-dashoffset={started ? (left - 1) / WAIT : 1} />
-  </svg>
-{/snippet}
-
-<Sheet {overlay} icon={Smartphone} title={t('cap.install')} hold={() => !asked && left > 0}>
+<Sheet {overlay} icon={Smartphone} title={t('cap.install')}>
   <div class="inst">
     <div class="phone" aria-hidden="true">
       <video bind:this={video} {poster} width="440" height="952" muted playsinline loop disablepictureinpicture disableremoteplayback></video>
@@ -73,7 +61,7 @@
         <Button size="l" full lit onclick={add}>{t(onIos ? 'inst.safari' : 'inst.browser')}</Button>
       {:else}
         <Button size="l" full lit onclick={add}>{t(onIos ? 'web.install' : 'inst.add')}</Button>
-        <Button kind="plain" full disabled={left > 0} icon={left > 0 ? ring : undefined} onclick={() => close(overlay.id)}>{t('inst.later')}</Button>
+        <Button kind="plain" full onclick={() => close(overlay.id)}>{t('inst.later')}</Button>
       {/if}
     </div>
   {/snippet}
@@ -95,12 +83,7 @@
   .steps i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font: 600 var(--fs-cap)/1 var(--font-text); font-style: normal; font-variant-numeric: tabular-nums; }
   .steps span { min-width: 0; color: var(--text-2); text-wrap: pretty; }
   .acts { display: flex; flex-direction: column; gap: var(--s-1); }
-  /* the wait: a hairline ring that closes over 5 s. An 18 px stroke, the one thing here that isn't transform or opacity */
-  .ring { transform: rotate(-90deg); fill: none; stroke: var(--fill-2); stroke-width: 2; }
-  .ring .go { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 1; }
-  .ring.started .go { transition: stroke-dashoffset 1s linear; }
   @media (prefers-reduced-motion: reduce) {
     .phone { animation: none; }
-    .ring.started .go { transition: none; }
   }
 </style>

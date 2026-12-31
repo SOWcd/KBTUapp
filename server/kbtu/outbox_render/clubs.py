@@ -10,7 +10,7 @@ from ..logic.core import evdel
 KINDS = frozenset({
     "channel_ask", "auto_event", "group_event", "event_review", "fwd_suggest", "event_approved", "event_returned",
     "join_request", "roster_claim", "join_decided", "broadcast", "important", "important_news", "important_last",
-    "casting_open", "club_hidden",
+    "casting_open",
     "club_application", "club_path", "club_top", "club_application_decided", "club_handover", "club_official",
     "club_unofficial", "round_open", "round_interview", "round_iv_nudge", "round_iv_remind", "round_place",
     "round_call", "round_yes", "round_no", "memo_ready", "probation_passed", "removal_ask", "santa_news",
@@ -75,9 +75,6 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         p = one(con, """SELECT p.casting_from, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
             WHERE p.id = ? AND p.hidden_at IS NULL AND p.casting_cancelled_at IS NULL AND p.casting_to > ?""", int(ref[1]), logic.now())
         return (*texts.bot_message(lang, kind, org=p["name"], when=texts.when(p["casting_from"], lang)), "news") if p else None
-    if kind == "club_hidden":  # chid:<org>, to its president, once; gone if the club has gathered its people meanwhile
-        c = one(con, """SELECT o.id, o.name, (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS n FROM orgs o WHERE o.id = ? AND o.status = 'active'""", int(ref[1]))
-        return (*texts.bot_message(lang, kind, org=c["name"], n=c["n"], need=logic.clubs.CLUB_MIN), f"cl_{c['id']}") if c and c["n"] < logic.clubs.CLUB_MIN else None
     if kind == "club_application":  # capp:<id>, to moderators and the admin while it waits
         a = one(con, "SELECT name, status FROM club_applications WHERE id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=a["name"]), "capps") if a and a["status"] == "pending" else None

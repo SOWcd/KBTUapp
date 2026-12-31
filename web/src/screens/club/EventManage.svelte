@@ -17,7 +17,7 @@
   import { onMount } from 'svelte';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
-  import { api, ApiErr, staffEvents, type EventFull, type Attendee, type EventCard, type Id, type PersonRef, type TeamAsk } from '../../lib/api';
+  import { api, ApiErr, staffEvents, type EventFull, type Attendee, type EventCard, type Id, type PersonRef } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, phrase, studioChanged } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
@@ -43,7 +43,6 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import X from '@lucide/svelte/icons/x';
   import Check from '@lucide/svelte/icons/check';
   import Gift from '@lucide/svelte/icons/gift';
   import MapPin from '@lucide/svelte/icons/map-pin';
@@ -305,16 +304,6 @@
     chatMore && chat, head && e.needsVolunteers,
     head && live && !e.guestHost, reports, head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup),
     head && live && !started, head && e.status === 'cancelled'].filter(Boolean).length);
-  // the club's own people asking to come as guests (server seats.team_ask): the President and the Vices answer here
-  let asks = $state<TeamAsk[]>([]);
-  $effect(() => { void data.rev; if (opener && head) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
-  async function decide(x: TeamAsk, yes: boolean) {
-    if (!asks.includes(x)) return; // answered already (a second tap)
-    haptic.tap();
-    asks = asks.filter((y) => y !== x); // at once; back if the server says no
-    try { await api.teamDecide(id, x.person.id, yes); haptic.ok(); say(t(yes ? 'ta.saidYes' : 'ta.saidNo'), yes ? 'party_popper_3d' : 'waving_hand_3d_default'); studioChanged(); }
-    catch { asks = [x, ...asks]; haptic.error(); say(t('common.error'), 'warning_3d'); }
-  }
   // "Change room" on the day (rooms change on the spot; moved here from Studio's home): a KBTU room in one tap,
   // who's coming hears it by the rules (server change_place)
   const roomDay = $derived(head && !plain && live && !e?.placeUrl && !e?.online && !!e && dayNo(e.startsAt) === dayNo(tick) && ends > tick);
@@ -445,18 +434,6 @@
             </Group>
           {/if}
         {/if}
-      {/if}
-
-      {#if asks.length}
-        <Group caption={t('ta.caption')}>
-          {#each asks as x (x.person.id)}
-            <Row dense title={x.person.name}>
-              {#snippet lead()}<Avatar person={x.person} size={36} />{/snippet}
-              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={sw('ta.no')} onclick={() => decide(x, false)} />
-                <Button kind="tinted" size="s" onclick={() => decide(x, true)}>{sw('ta.yes')}</Button></span>{/snippet}
-            </Row>
-          {/each}
-        </Group>
       {/if}
 
       {#if head && price && list}

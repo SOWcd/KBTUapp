@@ -67,7 +67,7 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
   if (o && method === 'POST' && (path === '/photos' || path === '/photos?logo=1' || path === '/videos' || path === `/orgs/${o}/events` || path === `/orgs/${o}/events/fill`)) return orgHead();
   const id = event === undefined ? /^\/events\/(\d+)(?:[/?]|$)/.exec(path)?.[1] : String(event);
   // A personal action always uses the student's own authority, even while Admin has the event open.
-  if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|team-ask|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
+  if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
   // the borrowed Studio's requests and recruitment go by their own id, a co-host invite by the other club's event (server deps.py)
   if (o && staffOrg.full && (/^\/(?:rounds|round-apps|round-slots|join-requests|removals)\/\d+(?:[/?]|$)/.test(path) && !/^\/rounds\/\d+\/(?:apply|book)$/.test(path)
     || /^\/events\/\d+\/cohost\/answer$/.test(path))) return orgHead();

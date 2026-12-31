@@ -71,7 +71,6 @@ def _hand_over(con, uid: int) -> None:
             continue  # no admin to take it: it waits for one (the admin panel's "Assign")
         con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', ?)
             ON CONFLICT (org_id, user_id) DO UPDATE SET role = 'president', role_id = NULL, probation = 0""", (oid, new, core.now()))
-        joined(con, oid, new)
         log_action(con, None, "president_handover", f"org:{oid}")
         notify(con, new, "club_handover", f"ho:{oid}")
 
@@ -508,7 +507,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 # only when a function runs
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import bday, chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
-from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
+from ..seats import notify, promote, _ticket_code  # noqa: E402
 from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402

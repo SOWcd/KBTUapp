@@ -33,7 +33,8 @@
   let { overlay }: { overlay: Overlay } = $props();
   let el: HTMLDivElement, mark: HTMLDivElement, frame = $state<HTMLIFrameElement>(), src = $state('');
   const signin = !!session.me?.gqSignin; // as the pane opened
-  let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.me?.gqConsent === true ? 'yes' : 'ask');
+  // a yes read from the launch copy is asked again: it may have been taken back, restored away or reworded since
+  let answer = $state<'ask' | 'yes' | 'no'>(!signin ? 'no' : session.boardKnown && session.me?.gqConsent === true ? 'yes' : 'ask');
   let agreed: Promise<unknown> = Promise.resolve();
   let held: Window | null = null; // the frame that already has a pass
   let asking: Promise<string | null> | null = null; // readies close together share one pass request

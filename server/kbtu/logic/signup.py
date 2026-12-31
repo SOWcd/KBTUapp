@@ -58,8 +58,6 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
         r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, v.id)
         if r and r["status"] in ("going", "hold", "waitlist"):
             return card(con, v, e)
-        if e["visibility"] == "public" and team_guest(con, e, v.id) is False:
-            raise ApiError("forbidden", "team")  # the host club's own people run it, never its guests; co-hosts' may
         if e["needs_phone"] and phone is not None:
             if not (phone := kz_phone(phone)):
                 raise ApiError("bad_input", "phone")
@@ -210,5 +208,4 @@ def set_saved(con, v: Viewer, eid: int, on: bool) -> None:
 from . import core, evteams, santa  # noqa: E402
 from .organizing import _staff_event, kz_phone  # noqa: E402
 from .seats import as_was, end_of, signup_open, ev_ref, sweep_holds, _event, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
-from .teamseats import team_guest  # noqa: E402
 from .receipts import UNCHECKED_CAP, _unchecked  # noqa: E402

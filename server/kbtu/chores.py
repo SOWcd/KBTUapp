@@ -434,7 +434,6 @@ def _chores(cfg: Config, con) -> None:
     run(logic.memo_week, con)  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
     run(logic.tba_day, con)  # 10:00: events still without a place, to their organizers
     run(logic.saved_day, con)  # 12:00: saved events tomorrow, to those not going
-    run(logic.clubs.hidden_day, con)  # 11:00: a club too small for the registry, to its president, once
     run(logic.sweep_holds, con)
     run(logic.door_round, con)  # the door is open (early, or at T-30): each guest going hears it once
     if cfg.event_end:

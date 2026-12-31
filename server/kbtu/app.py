@@ -87,7 +87,7 @@ class _Secure:
 
 
 class _DisabledAreas:
-    """Refuse disabled namespaces before auth, body parsing or the frontend fallback."""
+    """Refuse disabled namespaces before auth, body parsing or the frontend fallback; "POST /api/x" refuses that method alone."""
     def __init__(self, app, paths: tuple[str, ...]):
         self.app = app
         self.paths = frozenset(paths)
@@ -99,7 +99,7 @@ class _DisabledAreas:
             root = scope.get("root_path", "")
             if root and (path == root or path.startswith(root + "/")):
                 path = path[len(root):]
-            if path in self.paths or path.startswith(self.prefixes):
+            if path in self.paths or f"{scope['method']} {path}" in self.paths or path.startswith(self.prefixes):
                 return await JSONResponse({"error": "not_found", "message": ""}, status_code=404)(scope, receive, send)
         await self.app(scope, receive, send)
 
@@ -338,6 +338,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (cfg.enable_mc_smp, ("/api/mc",)),
         (cfg.enable_penpal, ("/api/penpal",)),  # off unless ENABLE_PENPAL=1 (its staff reports stay readable)
         (cfg.enable_chess_tournaments, ("/api/chess/tournaments",)),  # off unless ENABLE_CHESS_TOURNAMENTS=1
+        # GPA Quest's sign-in (logic/gpaquest.on); taking the yes back (DELETE /api/gpaquest/consent) works whatever is off
+        (cfg.enable_gpaquest and cfg.enable_gpaquest_signin and cfg.gpaquest_testers, ("POST /api/gpaquest/consent", "/api/gpaquest/pass")),
     ) if not enabled for path in paths)
     if disabled:
         app.add_middleware(_DisabledAreas, paths=disabled)

@@ -135,20 +135,18 @@ def test_creator_runs_any_clubs_event_as_its_president(env):
     assert c.get("/api/events/1/door", headers=_as(60)).status_code == 200
     assert c.post("/api/events/1/checkin", headers=_as(60), json={"userId": ids["other"]}).status_code == 200
     assert con.execute("SELECT checked_in_at FROM registrations WHERE event_id = 1 AND user_id = ?", (ids["other"],)).fetchone()[0]
-    # the chat link, the team asks, a door helper: a President's
+    # the chat link, a door helper: a President's
     assert c.post("/api/events/1/chat", headers=_as(60)).status_code == 200
-    assert c.get("/api/events/1/team-asks", headers=_as(60)).status_code == 200
     assert c.put("/api/events/1/crew", headers=_as(60), json={"userId": ids["mod"], "kind": "scan"}).status_code == 200
     # every write named in the owner's log, as his full rights
     done = [json.loads(x) for _, _, x in con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'staff_event'").fetchall()]
     assert {d["do"] for d in done} >= {"POST /api/events/{eid}/checkin", "POST /api/events/{eid}/chat"}
     assert all(d.get("full") and d["org"] == 1 for d in done)
     assert not con.execute("SELECT 1 FROM org_members WHERE user_id = ?", (ids["boss"],)).fetchone()  # never a seat faked
-    # another admin: the event's routes, never its door, chat or asks; nor with no header at all
+    # another admin: the event's routes, never its door or chat; nor with no header at all
     for h in (_as(65), tma(65), tma(60)):
         assert c.get("/api/events/1/door", headers=h).status_code == 403
         assert c.post("/api/events/1/checkin", headers=h, json={"userId": ids["other"]}).status_code == 403
-        assert c.get("/api/events/1/team-asks", headers=h).status_code == 403
     assert c.post("/api/events/1/chat", headers=_as(65)).status_code == 403
     assert "lentFull" not in c.get("/api/events/1", headers=_as(65)).json()
     # a moderator, a student, another club's President sending the header: refused outright

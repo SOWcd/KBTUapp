@@ -1,5 +1,5 @@
-"""The host club's own people are never its guests (owner, Nov 7): no sign-up to its public events, joining gives the seat
-back to the waitlist, paid and past seats stay, and the door still counts a member who came."""
+"""The host club's own people sign up to its public events like anyone (owner, Dec 30: the old "never its guests" rule
+is gone): joining the club keeps a seat, the roll call seats a member too, and the door still counts a member who came."""
 from __future__ import annotations
 
 import time
@@ -36,43 +36,50 @@ def _reg(con, eid, tg):
     return con.execute("SELECT status, cancel_reason FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()
 
 
-def test_member_cant_sign_up(env):
+def test_member_signs_up_like_anyone(env):
     c, cfg = env
     con = _club(c, cfg)
     free, paid, team = _event(c), _event(c, **PAID), _event(c, visibility="members")
     logic.set_role(con, None, uid_of(con, 11), 1, "member", "test")
-    for eid in (free, paid):
-        r = _go(c, eid, 11)
-        assert r.get("error") == "forbidden" and r.get("message") == "team", r
-    assert _go(c, team, 11)["my"]["status"] == "going"  # a team-only event is the team's own
-    assert _go(c, free, 10)["my"]["status"] == "going"
-    assert _go(c, free, 20)["my"]["status"] == "going"  # the President needs nobody's yes (seats.team_guest)
-    # one who left the club to sign up is a guest; rejoining hands the seat back
+    assert _go(c, free, 11)["my"]["status"] == "going"  # the old rule answered forbidden/"team"
+    assert _go(c, paid, 11)["my"]["status"] == "hold"
+    assert _go(c, team, 11)["my"]["status"] == "going"
+    assert _go(c, free, 20)["my"]["status"] == "going"
+    # leaving and rejoining the club keeps the seat
     logic.set_role(con, None, uid_of(con, 11), 1, "none", "test")
-    assert _go(c, free, 11)["my"]["status"] == "going"
     logic.set_role(con, None, uid_of(con, 11), 1, "member", "test")
-    assert tuple(_reg(con, free, 11)) == ("cancelled", "removed")
+    assert tuple(_reg(con, free, 11)) == ("going", None)
 
 
-def test_joining_frees_the_seat_for_the_waitlist(env):
+def test_joining_keeps_the_seat(env):
     c, cfg = env
     con = _club(c, cfg)
     eid = _event(c, seats=1)
     assert _go(c, eid, 10)["my"]["status"] == "going"
     assert _go(c, eid, 11)["my"]["status"] == "waitlist"
-    assert _go(c, eid, 12)["my"]["status"] == "waitlist"
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (uid_of(con, 10),)).fetchone()
     # tg 10 is taken into the club: his join request accepted
     con.execute("INSERT INTO join_requests (org_id, user_id, status, created_at) VALUES (1, ?, 'pending', 0)", (uid_of(con, 10),))
     rid = con.execute("SELECT id FROM join_requests WHERE user_id = ?", (uid_of(con, 10),)).fetchone()[0]
     assert c.post(f"/api/join-requests/{rid}/accept", headers=tma(20)).status_code == 204
     assert con.execute("SELECT 1 FROM org_members WHERE org_id = 1 AND user_id = ?", (uid_of(con, 10),)).fetchone()
-    assert tuple(_reg(con, eid, 10)) == ("cancelled", "removed")
-    assert _reg(con, eid, 11)["status"] == "going" and _reg(con, eid, 12)["status"] == "waitlist"  # first in line first
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (uid_of(con, 10),)).fetchone()
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_free' AND user_id = ?", (uid_of(con, 11),)).fetchone()
-    # nothing about the seat goes to the new member (only the club's own answer)
-    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref LIKE ?", (uid_of(con, 10), f"event:{eid}%")).fetchone()
+    assert _reg(con, eid, 10)["status"] == "going" and _reg(con, eid, 11)["status"] == "waitlist"
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'remind_2h' AND user_id = ?", (uid_of(con, 10),)).fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_free' AND user_id = ?", (uid_of(con, 11),)).fetchone()
+
+
+def test_the_roll_call_seats_a_member(env):
+    """A member with no seat scans the roll call's QR at a free public event: seated on the spot like any student
+    (doorscan.spot_seat refused them before), once."""
+    c, cfg = env
+    con = _club(c, cfg)
+    eid = _event(c)
+    uid = uid_of(con, 11)
+    logic.set_role(con, None, uid, 1, "member", "test")
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    r = logic.doorscan.spot_seat(con, e, uid, logic.now())
+    assert r and r["status"] == "going" and r["walk_in"] == 1
+    assert logic.doorscan.spot_seat(con, e, uid, logic.now())["id"] == r["id"]
+    assert con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid)).fetchone()[0] == 1
 
 
 def test_paid_and_past_seats_stay(env):

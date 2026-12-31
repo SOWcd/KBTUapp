@@ -50,7 +50,6 @@ export const data = $state({
   galleryState: 'new' as 'new' | 'ready' | 'failed', // the Gallery's first page: not here yet, here, or the load failed with nothing to show
   galleryPosted: 0, // my posts started (postGallery): the Gallery scrolls to where they land
   orgs: [] as Org[],
-  small: [] as Org[], // under the registry's size bar: search alone finds them
   schedule: [] as ClassItem[],
   scheduleReady: false,
   posts: [] as Post[],
@@ -216,7 +215,7 @@ export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
       (e) => { data.error = true; data.offline = unreachable(e); })
       .finally(() => { data.eventsReady = true; }),
     api.orgs().then((orgs) => {
-      if (at === taps) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); }
+      if (at === taps) data.orgs = orgs;
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
     api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
@@ -425,7 +424,6 @@ export function errorText(e: unknown): string {
     if (e.code === 'full') return t('event.full');
     if (e.code === 'rate_limited' && e.message === 'unchecked') return t('pay.queue'); // a paid event's receipts wait for the organizer
     if (e.code === 'guest_list') return t('event.guestList'); // tickets only from the organizers' list
-    if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
     if (e.code === 'conflict' && e.message === 'answers') return t('qs.changed'); // the questions changed meanwhile (changeGoing reads them anew)
   }
   const key = failKey(kindOf(e));

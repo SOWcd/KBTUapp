@@ -204,8 +204,7 @@ def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None 
 def _told(con, eid: int) -> None:
     """Its followers hear as from its own Publish; nobody is asked to check it."""
     row = one(con, "SELECT * FROM events WHERE id = ?", eid)
-    if organizing._tell_after(con, row) is None:
-        organizing.tell_followers(con, row, row["org_id"], 0)
+    organizing.tell_followers(con, row, row["org_id"], 0)
 
 
 def _led(con, oid: int) -> bool:
