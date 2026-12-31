@@ -91,6 +91,7 @@ test.describe('switched on', () => {
     await builder(page, qa);
     await expect(tiles(page).first()).toBeVisible();
     await seed(p, [...FIVE.slice(0, 3), 'HIST101']); // the other phone
+    p.allow(/\/api\/spring\/plan\?term=\S+ 409$/); p.allow(/status of 409 \(Conflict\)$/);
     await page.getByRole('button', { name: w('keepMain'), exact: true }).click();
     await expect(page.getByText(w('merged'))).toBeVisible();
     await expect.poll(async () => (await plan(p)).main.length).toBe(4);
@@ -117,12 +118,16 @@ test.describe('my own spring has begun', () => {
     await expect(page.getByText(w('applyAsk'), { exact: true })).toBeVisible();
     // the week changes while the question is open: the bot read a new page
     qa.sql("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, term) VALUES (2, 6, '08:00', '08:50', 'Extra', 'EXTRA1', 'lecture', '101', '2027-spring')");
+    p.allow(/\/api\/spring\/apply\?term=\S+ 409$/); p.allow(/status of 409 \(Conflict\)$/);
+    const refused = page.waitForResponse((r) => r.url().includes('/api/spring/apply') && r.status() === 409);
     await page.getByRole('button', { name: w('applyOk'), exact: true }).click();
-    await expect(page.getByText(w('applyAsk'), { exact: true })).toBeVisible(); // asked again, never a silent retry
-    await page.getByRole('button', { name: w('applyOk'), exact: true }).click();
+    await refused;
+    // the first sheet may still be closing: the newest one is last
+    await expect(page.getByText(w('applyAsk'), { exact: true }).last()).toBeVisible(); // asked again, never a silent retry
+    await page.getByRole('button', { name: w('applyOk'), exact: true }).last().click();
     await expect(page.getByText(w('applied'), { exact: true }).first()).toBeVisible();
     const mine = JSON.stringify(await p.api('/api/me/schedule'));
-    expect(mine).toContain('MATH102');
+    expect(mine).toContain(TITLE.MATH102);
     expect(mine).not.toContain('EXTRA1');
   });
 });
