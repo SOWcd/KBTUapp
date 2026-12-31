@@ -39,4 +39,4 @@ export const shareArg = (ids: number[]): string | null => {
   const s = ids.map((id) => id.toString(36)).join('-');
   return ids.length && SHARE.test(s) ? s : null;
 };
-export const idsOf = (arg: string): number[] => (arg ? arg.split('-').map((x) => parseInt(x, 36)) : []);
+export const idsOf = (arg: string): number[] => (arg ? arg.split('-').map((x) => parseInt(x, 36)).filter((n) => n > 0) : []); // 0: no stream has it

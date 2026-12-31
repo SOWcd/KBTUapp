@@ -1,10 +1,10 @@
 <script lang="ts">
   // The builder's first screen: its own consent, said before anything is stored (the server takes it with the first
-  // write). Three plain lines, one button; the whole text is a tap deeper.
+  // write). Three plain lines and one button: the lines are the whole of it.
   import Button from '../../ui/Button.svelte';
   import { sw } from '../../lib/i18n/spring';
 
-  let { onagree, onmore }: { onagree: () => void; onmore?: () => void } = $props();
+  let { onagree }: { onagree: () => void } = $props();
 </script>
 
 <section class="consent" aria-labelledby="spring-consent">
@@ -15,7 +15,6 @@
     <li>{sw('c3')}</li>
   </ul>
   <Button kind="primary" size="l" full onclick={onagree}>{sw('cOk')}</Button>
-  <Button kind="plain" full onclick={onmore}>{sw('cMore')}</Button>
 </section>
 
 <style>

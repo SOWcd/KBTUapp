@@ -2,7 +2,7 @@
   // The spring builder, look A: the week is the screen. A board of the week on top (ui of its own: Board), under it
   // the weeks that fit as a tape of small boards to flip through, then the subjects, each under the number its
   // blocks wear. What is kept is ink: the main, the spare. No week fits: the board draws the two classes that collide.
-  // shared: a week a friend sent (its streams by id, no name), seen before anything of mine is asked or stored.
+  // shared: a week a friend sent (its streams by id, no name), shown before anything of mine is shown or stored.
   import { untrack } from 'svelte';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import { open, say, type Overlay } from '../../lib/state/ui.svelte';
@@ -32,7 +32,19 @@
   let { overlay, source, shared }: { overlay: Overlay; source: Source; shared?: () => Promise<SpringOption[]> } = $props();
   const b = untrack(() => new Builder(source));
   let friend = $state<SpringOption[] | undefined>();
-  untrack(() => { if (shared) void b.ready.then(() => (b.term ? shared() : [])).then((o) => { friend = o.length ? o : undefined; if (!o.length) b.say('friendGone'); }, (e) => b.say(lineOf(e))); });
+  // a friend's week on its way: the skeleton holds, my own first screen never flashes before it
+  let waiting = $state(untrack(() => !!shared));
+  untrack(() => {
+    if (!shared) return;
+    void b.ready.then(async () => {
+      if (!b.term) return; // closed: the screen says so, no "gone" over it
+      const o = await shared();
+      friend = o.length ? o : undefined;
+      if (!o.length) b.say('friendGone');
+    }).catch((e) => b.say(lineOf(e))).finally(() => (waiting = false));
+  });
+  // a course the catalogue lacks still has its name on the stream itself
+  const fTitle = (code: string) => b.catalogue.find((c) => c.code === code)?.title ?? friend?.find((o) => o.code === code)?.subject ?? code;
   let shown = $state<number[]>([]), busy = $state(false);
 
   const sets = $derived(b.found?.sets ?? []);
@@ -63,7 +75,7 @@
     return [];
   });
   const holes = $derived([...new Set([...b.holes(b.main), ...b.holes(b.spare)])]);
-  const head = $derived(!shown.length ? (pairs.length || b.found?.missing.length ? sw('none') : '') : b.is(shown, 'main') ? sw('main') : b.is(shown, 'spare') ? sw('spare') : sw('of', { i: at + 1, n: tape.length }));
+  const head = $derived(!shown.length ? (pairs.length ? sw('none') : '') : b.is(shown, 'main') ? sw('main') : b.is(shown, 'spare') ? sw('spare') : sw('of', { i: at + 1, n: tape.length }));
   const fromDay = $derived(b.from ? dayMonth(Date.parse(`${b.from}T12:00:00Z`) / 1000) : '');
 
   function keep(kind: 'main' | 'spare') { haptic.ok(); b.keep(kind, shown); }
@@ -77,9 +89,11 @@
   }
   function send() { haptic.tap(); if (link) tgShare(telegramAppLink(`sp_${link}`), sw('sendText')); }
   async function start() {
+    if (b.status !== 'ready') { b.say('failed'); return; } // my own plan did not load: nothing would be saved
     const codes = [...new Set(friend!.map((o) => o.code))];
     friend = undefined;
     for (const c of codes) await b.addSubject(c);
+    if (codes.some((c) => !b.subjects.includes(c)) && b.subjects.length >= 8) b.say('max');
   }
 </script>
 
@@ -89,18 +103,18 @@
       {@const codes = [...new Set(friend.map((o) => o.code))]}
       <Card>
         <p class="head"><b class="fs-row">{sw('friendWeek')}</b></p>
-        <Board week={classes(friend, b.title)} {span} ink no={(c) => codes.indexOf(c) + 1} label={sw('friendWeek')} />
+        <Board week={classes(friend, fTitle)} {span} ink no={(c) => codes.indexOf(c) + 1} label={sw('friendWeek')} />
       </Card>
       <Group>
-        {#each friend as o, i (o.id)}
-          <Row dense title={b.title(o.code)} subtitle="{sw('group', { g: o.group })} · {when(o)}">{#snippet lead()}<span class="no fs-cap num">{i + 1}</span>{/snippet}</Row>
+        {#each friend as o (o.id)}
+          <Row dense title={fTitle(o.code)} subtitle="{sw('group', { g: o.group })} · {when(o)}">{#snippet lead()}<span class="no fs-cap num">{codes.indexOf(o.code) + 1}</span>{/snippet}</Row>
         {/each}
       </Group>
       <div class="acts">
         <Button kind="primary" size="l" full onclick={start}>{sw('start')}</Button>
         <p class="t-foot c">{sw('startNote')}</p>
       </div>
-    {:else if b.status === 'loading'}
+    {:else if b.status === 'loading' || waiting}
       <Card><Skeleton kind="lines" n={7} /></Card>
       <Skeleton kind="rows" n={4} />
     {:else if b.status === 'failed'}

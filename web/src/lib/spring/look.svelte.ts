@@ -34,6 +34,12 @@ export function lineOf(e: unknown): SpringWord {
   if (refused(e, 'forbidden', 'consent')) return 'policy'; // client.ts opens the policy's own sheet too
   if (refused(e, 'forbidden', 'spring_consent')) return 'agreeFirst';
   if (refused(e, 'conflict', 'hidden')) return 'hiddenStream';
+  if (refused(e, 'conflict', 'term')) return 'termOver';
+  if (refused(e, 'bad_input', 'group')) return 'addBadLabel';
+  if (refused(e, 'bad_input', 'room')) return 'addBadRoom';
+  if (refused(e, 'bad_input', 'time')) return 'addBad';
+  if (refused(e, 'bad_input', 'group_clash')) return 'addClash';
+  if (refused(e, 'bad_input', 'own_option')) return 'ownStream';
   return 'failed';
 }
 
@@ -62,6 +68,8 @@ export class Builder {
   private plan: SpringPlan | null = null;
   /** what changed here since the plan was last read: kept over another device's save (409 plan_revision) */
   private dirty = new Set<Field>();
+  /** counts edits: a save that ends after a newer edit leaves that edit's fields marked */
+  private edits = 0;
   private run = 0;
   private queue: Promise<void> = Promise.resolve();
 
@@ -69,7 +77,6 @@ export class Builder {
   readonly ready: Promise<void>;
   constructor(readonly source: Source) { this.ready = this.load(); }
 
-  get replaces() { return this.plan?.replace != null; }
   say(key: SpringWord) { this.note = { key, n: (this.note?.n ?? 0) + 1 }; }
   title = (code: string) => this.catalogue.find((c) => c.code === code)?.title ?? this.options[code]?.[0]?.subject ?? code;
   option = (id: number) => { for (const code of this.subjects) { const o = this.options[code]?.find((x) => x.id === id); if (o) return o; } };
@@ -115,7 +122,8 @@ export class Builder {
     try { this.found = this.many.length ? null : search(subjects); } catch { this.found = null; }
     // a subject taken away leaves a kept week without its stream; one added: the week that keeps every old stream, if one fits
     const fit = (set: number[]): number[] => {
-      if (!set.length || set.some((id) => this.gone.includes(id))) return set;
+      // a subject still too wide for the solver: the kept week stays on screen until it is narrowed
+      if (!set.length || this.many.length || set.some((id) => this.gone.includes(id))) return set;
       const kept = subjects.map((s) => set.find((id) => s.options.some((o) => o.id === id)));
       if (kept.every((id) => id !== undefined)) return kept as number[];
       try { return search(subjects.map((s, i) => ({ code: s.code, options: s.options.filter((o) => kept[i] === undefined || o.id === kept[i]) })), 1).sets[0] ?? []; } catch { return []; }
@@ -127,12 +135,15 @@ export class Builder {
   /** a week the server takes: one stream per subject, none gone; else nothing yet */
   private whole = (s: number[]) => (s.length === this.subjects.length && !s.some((id) => this.gone.includes(id)) ? [...s] : []);
   private save() {
-    if (!this.agreed || !this.plan) return;
+    this.applied = false;
+    // a subject whose streams are still on their way: its own addSubject saves once they are here
+    if (!this.agreed || !this.plan || this.subjects.some((c) => !this.options[c])) return;
     this.queue = this.queue.then(async () => {
       if (!this.plan) return;
+      const at = this.edits, done = () => { if (this.edits === at) this.dirty.clear(); };
       const send = () => this.source.save({ subjects: [...this.subjects], main: this.whole(this.main), spare: this.whole(this.spare), revision: this.plan!.revision, ...(this.plan!.consent ? {} : { consent: 'spring1' as const }) });
       try {
-        this.adopt(await send(), []); this.dirty.clear();
+        this.adopt(await send(), []); done();
       } catch (e) {
         if (!refused(e, 'conflict', 'plan_revision')) { this.fail(e); return; }
         // another device saved first: its fields win where this screen changed nothing, mine where it did; then once more
@@ -141,7 +152,7 @@ export class Builder {
           this.adopt(theirs, (['subjects', 'main', 'spare'] as Field[]).filter((f) => !this.dirty.has(f)));
           await Promise.all(this.subjects.map((c) => this.fetch(c)));
           await this.search();
-          this.adopt(await send(), []); this.dirty.clear();
+          this.adopt(await send(), []); done();
           this.say('merged');
         } catch (e2) { this.fail(e2); }
       }
@@ -153,11 +164,11 @@ export class Builder {
   }
 
   agree() { this.agreed = true; if (this.subjects.length) this.save(); }
-  private touched(...f: Field[]) { for (const x of f) this.dirty.add(x); }
+  private touched(...f: Field[]) { this.edits++; for (const x of f) this.dirty.add(x); }
   async addSubject(code: string) {
     if (this.subjects.length >= 8 || this.subjects.includes(code)) return;
     this.subjects = [...this.subjects, code]; this.touched('subjects');
-    try { await this.fetch(code); } catch (e) { this.subjects = this.subjects.filter((c) => c !== code); this.say(lineOf(e)); return; }
+    try { await this.fetch(code); } catch (e) { this.subjects = this.subjects.filter((c) => c !== code); this.say(lineOf(e)); }
     await this.search(); this.save();
   }
   async dropSubject(code: string) {
@@ -166,7 +177,9 @@ export class Builder {
   }
   async toggle(id: number) {
     this.off = this.off.includes(id) ? this.off.filter((x) => x !== id) : [...this.off, id];
-    await this.search(); this.save();
+    const main = this.main, spare = this.spare;
+    await this.search();
+    if (this.main !== main || this.spare !== spare) { this.edits++; this.save(); } // set aside here only: no write unless a kept week moved
   }
   keep(kind: 'main' | 'spare', set: number[]) {
     const other = kind === 'main' ? 'spare' : 'main';
@@ -192,6 +205,8 @@ export class Builder {
    *  Gives whether it was applied. */
   async apply(ask: () => Promise<boolean>): Promise<boolean> {
     await this.queue;
+    // edits a dropped save left here go first: the plan read below must not take them back
+    if (this.dirty.size) { this.save(); await this.queue; if (this.dirty.size) return false; }
     let p: SpringPlan;
     try { p = await this.source.plan(); } catch (e) { this.say(lineOf(e)); return false; }
     this.adopt(p, []);
@@ -219,6 +234,7 @@ export class Builder {
   }
   /** what the server keeps now, over what this screen thought: said once */
   private async reread() {
+    this.applied = false;
     try {
       this.options = {};
       this.adopt(await this.source.plan(), ['subjects', 'main', 'spare']);

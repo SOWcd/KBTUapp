@@ -534,7 +534,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
     // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
     // sp (my timetable's spring row) and sp_<ids> (a friend's week: its streams' ids, base 36): the spring builder, while it is on
-    sp: [(ids) => { if (areaOn('springBuilder')) sheets.spring(ids); }, true, /^((?:[0-9a-z]{1,6}(?:-[0-9a-z]{1,6}){0,7})?)$/],
+    // switched off: not even the sign-in it would ask a guest for
+    sp: [(ids) => { if (areaOn('springBuilder')) sheets.spring(ids); }, areaOn('springBuilder'), /^((?:[0-9a-z]{1,6}(?:-[0-9a-z]{1,6}){0,7})?)$/],
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],

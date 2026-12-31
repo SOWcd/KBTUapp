@@ -78,6 +78,8 @@ const kept = (p: Phone) => seed(p, FIVE, MAIN, SPARE);
 
 test('the first use asks; then nothing yet', async ({ page, open, qa }, info) => {
   const p = await at(page, open, qa);
+  // the pane opens on its skeleton while the plan loads: the picture waits for the words
+  await expect(page.getByRole('button', { name: w('cOk'), exact: true })).toBeVisible();
   await shot(p, 'consent', theme(info));
   await page.getByRole('button', { name: w('cOk'), exact: true }).click();
   await expect(page.getByText(w('empty'))).toBeVisible();
@@ -102,7 +104,7 @@ test('the weeks that fit, a subject\'s streams, a stream added, choosing subject
   await expect(page.getByRole('button', { name: w('addOk'), exact: true })).toBeVisible();
   await shot(p, 'new-stream', theme(info));
   await page.getByRole('button', { name: w('addOk'), exact: true }).click();
-  await expect(page.getByText(w('addBad'))).toBeVisible();
+  await expect(page.getByText(w('addBadLabel'))).toBeInViewport();
   await shot(p, 'new-stream-bad', theme(info));
   await p.back.press();
   await p.back.press();

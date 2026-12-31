@@ -110,6 +110,60 @@ describe('the spring builder', () => {
     await settle(); await b.apply(() => Promise.resolve(false));
     expect(s.plan.subjects).toEqual(['MATH102', 'PHYS102']);
     expect(s.plan.revision).toBe(3);
+    expect(s.plan.main).toEqual([]);
+  });
+  it('an edit made while a save is on its way survives that save, and wins over another device on a 409', async () => {
+    const { b, s } = await at({ subjects: THREE });
+    const [one, mine, theirs] = b.found!.sets;
+    expect(theirs).toBeDefined();
+    let open!: () => void;
+    const gate = new Promise<void>((ok) => (open = ok)), real = s.source.save.getMockImplementation()!;
+    let first = true;
+    s.source.save.mockImplementation(async (input) => {
+      if (!first) return real(input);
+      first = false; await gate;
+      const saved = await real(input);
+      Object.assign(s.plan, { spare: theirs, revision: 7 }); // another phone saves right after
+      return saved;
+    });
+    b.keep('main', one);
+    await settle();
+    b.keep('spare', mine);
+    open();
+    await b.apply(() => Promise.resolve(false));
+    expect(s.plan.spare).toEqual(mine);
+    expect(s.plan.main).toEqual(one);
+  });
+  it('a subject whose streams failed to load while another was added never wipes the kept week', async () => {
+    const main = [id('MATH102', '02'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: ['MATH102', 'CSCI203'], main });
+    let fail!: () => void;
+    const real = s.source.options;
+    s.source.options = (code: string) => (code === 'STAT201' ? new Promise((_, no) => (fail = () => no(new Error('offline')))) : real(code));
+    const stat = b.addSubject('STAT201');
+    await b.addSubject('HIST101');
+    fail(); await stat;
+    await b.apply(() => Promise.resolve(false));
+    expect(s.plan.subjects).toEqual(['MATH102', 'CSCI203', 'HIST101']);
+    expect(s.plan.main).toHaveLength(3);
+    expect(s.plan.main).toEqual(expect.arrayContaining(main));
+  });
+  it('setting a stream aside writes nothing unless a kept week moved', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: THREE, main });
+    await b.toggle(id('MATH102', '01'));
+    expect(s.source.save).not.toHaveBeenCalled();
+  });
+  it('a save the network dropped goes first when applying: the edit is not taken back', async () => {
+    const { b, s } = await at({ subjects: THREE });
+    const set = b.found!.sets[0];
+    s.source.save.mockRejectedValueOnce(new Error('offline'));
+    b.keep('main', set);
+    await settle(); await settle();
+    expect(b.note?.key).toBe('failed');
+    expect(await b.apply(() => Promise.resolve(true))).toBe(true);
+    expect(s.plan.main).toEqual(set);
+    expect(b.applied).toBe(true);
   });
   it('apply reads the plan again, asks before replacing, and asks again when the week changed (409 replace_week)', async () => {
     const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
@@ -139,8 +193,10 @@ describe('the spring builder', () => {
     expect(early.b.from).toBe('2027-01-08');
     const { b, s } = await at({ subjects: THREE, main });
     s.applyReplies.push(refuse('conflict', 'review_plan'));
+    s.plan.subjects = [...THREE, 'HIST101']; // another phone added a subject: the reload takes it
     expect(await b.apply(() => Promise.resolve(true))).toBe(false);
     expect(b.note?.key).toBe('changed');
+    expect(b.subjects).toEqual([...THREE, 'HIST101']);
   });
   it('says each refusal in its own line', () => {
     expect(lineOf(new ApiErr('rate_limited', 'spring_add'))).toBe('quotaAdd');
@@ -148,6 +204,9 @@ describe('the spring builder', () => {
     expect(lineOf(new ApiErr('need_student'))).toBe('signIn');
     expect(lineOf(new ApiErr('forbidden', 'consent'))).toBe('policy');
     expect(lineOf(new ApiErr('forbidden', 'spring_consent'))).toBe('agreeFirst');
+    expect(lineOf(new ApiErr('bad_input', 'group'))).toBe('addBadLabel');
+    expect(lineOf(new ApiErr('bad_input', 'own_option'))).toBe('ownStream');
+    expect(lineOf(new ApiErr('conflict', 'term'))).toBe('termOver');
     expect(lineOf(new Error('x'))).toBe('failed');
   });
 });

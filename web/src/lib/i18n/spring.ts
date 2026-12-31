@@ -10,7 +10,7 @@ const lines = [
   ["cap", "Весна", "Көктем", "Spring"],
   ["capGroups", "Потоки", "Ағындар", "Streams"],
   ["capSubjects", "Предметы", "Пәндер", "Subjects"],
-  ["capNew", "Новый поток", "Жаңа ағын", "New stream"],
+  ["capNew", "Поток", "Ағын", "Stream"],
 
   // the first use: the feature's own consent, before anything is stored
   ["cHead", "Соберём весеннюю неделю", "Көктемгі аптаны құрайық", "Let's build your spring week"],
@@ -18,7 +18,6 @@ const lines = [
   ["c2", "Поток, который ты добавишь, увидят все студенты, без твоего имени.", "Өзің қосқан ағынды барлық студент көреді, атың көрсетілмейді.", "A stream you add is seen by all students, without your name."],
   ["c3", "Всё стирается 15 июля или вместе с аккаунтом.", "Бәрі 15 шілдеде немесе аккаунтпен бірге өшіріледі.", "Everything is erased on July 15 or with your account."],
   ["cOk", "Согласиться и начать", "Келісіп, бастау", "Agree and start"],
-  ["cMore", "Правила целиком", "Толық ережелер", "The full rules"],
 
   // subjects
   ["subjects", "Предметы", "Пәндер", "Subjects"],
@@ -52,9 +51,16 @@ const lines = [
   ["room", "Аудитория", "Аудитория", "Room"],
   ["kind", "Вид занятия", "Сабақ түрі", "Kind of class"],
   ["another", "Ещё занятие", "Тағы бір сабақ", "Another class"],
+  ["unclass", "Убрать занятие", "Сабақты алып тастау", "Remove the class"],
+  ["kLecture", "Лекция", "Дәріс", "Lecture"],
+  ["kPractice", "Практика", "Практика", "Practice"],
+  ["kLab", "Лаб.", "Зертхана", "Lab"],
   ["addNote", "Поток увидят все студенты, без твоего имени. Преподавателя не указываем.", "Ағынды барлық студент көреді, атың көрсетілмейді. Оқытушы жазылмайды.", "All students will see the stream, without your name. No teacher is written."],
   ["addOk", "Добавить", "Қосу", "Add"],
   ["addBad", "Проверь время: 09:00, начало раньше конца", "Уақытты тексер: 09:00, басталуы аяқталуынан ерте", "Check the time: like 09:00, starting before it ends"],
+  ["addBadLabel", "Номер потока: цифры и латинские буквы, например 01 или 2-1", "Ағын нөмірі: сандар мен латын әріптері, мысалы 01 не 2-1", "Stream number: digits and Latin letters, like 01 or 2-1"],
+  ["addBadRoom", "Аудитория: например 305, 1-12 или online", "Аудитория: мысалы 305, 1-12 не online", "Room: like 305, 1-12 or online"],
+  ["addClash", "Два занятия потока идут в одно время", "Ағынның екі сабағы бір уақытта өтеді", "Two of the stream's classes meet at the same time"],
 
   // the weeks that fit
   ["fit", "Подходящие недели", "Сәйкес апталар", "Weeks that fit"],
@@ -89,6 +95,8 @@ const lines = [
   ["start", "Начать с этих предметов", "Осы пәндерден бастау", "Start from these subjects"],
   ["startNote", "Предметы те же, потоки выберешь свои", "Пәндер сол, ағындарды өзің таңдайсың", "The same subjects, the streams are yours to pick"],
   ["failed", "Не сохранилось. Попробуй ещё раз.", "Сақталмады. Қайталап көр.", "Not saved. Try again."],
+  ["ownStream", "Это твой поток: просто сними с него галочку", "Бұл өз ағының: белгісін алып таста", "This stream is yours: just untick it"],
+  ["termOver", "Весенний семестр уже закончился", "Көктемгі семестр аяқталды", "The spring term is over"],
   ["friendWeek", "Неделя друга", "Досыңның аптасы", "A friend's week"],
   ["sendText", "Моя весенняя неделя в KBTU App", "KBTU App-тағы көктемгі аптам", "My spring week in KBTU App"],
   ["entry", "Собрать весеннюю неделю", "Көктемгі аптаны құрау", "Build your spring week"],
