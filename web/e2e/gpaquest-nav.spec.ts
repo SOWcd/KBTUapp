@@ -138,6 +138,42 @@ test.describe('Back inside the game', () => {
   });
 });
 
+test.describe('a page from our menu over the game', () => {
+  test.use({ qaArgs: ['--gpaquest'] });
+  const head = (page: Page) => page.evaluate(() => (window as unknown as { __tg: { events: [string, { color?: string } | null][] } }).__tg.events
+    .filter(([t]) => t === 'web_app_set_header_color').at(-1)?.[1]?.color);
+  const place = (page: Page, icon: string) => page.locator(`header .tile:has(svg.lucide-${icon})`).click();
+
+  test("the bars stay the game's until the page has crossed the top, and are the game's again once the map is gone", async ({ open, page }) => {
+    await opened(open, page, [stubOf()], 'tdesktop');
+    const navy = await head(page);
+    const pill = page.locator('header .glass-pill').getByRole('button', { name: ru['web.back'], exact: true });
+    const dots = page.locator('header').getByRole('button', { name: ru['web.menu'], exact: true });
+    // lib/state/sheets.ts cross: a page on its way in is behind the bars first (data-behind), then in front of them
+    await page.evaluate(() => { const w = window as unknown as { behind: number }; w.behind = 0;
+      new MutationObserver((ms) => { for (const m of ms) if ((m.target as Element).hasAttribute('data-behind')) w.behind++; })
+        .observe(document.body, { attributes: true, attributeFilter: ['data-behind'], subtree: true }); });
+    await dots.click();
+    await place(page, 'newspaper');
+    await expect(page.getByRole('dialog', { name: ru['page.news'] })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { behind: number }).behind)).toBeGreaterThan(0);
+    await expect(page.locator('[data-behind]')).toHaveCount(0);
+    await page.waitForTimeout(700);
+    await pill.click();
+    await expect(page.getByRole('dialog', { name: ru['page.news'] })).toHaveCount(0);
+    await page.waitForTimeout(700);
+    // the map paints the bars its own ground, and its teardown the app's: the game, still open, takes them back
+    await dots.click();
+    await place(page, 'map');
+    await expect.poll(() => head(page), { timeout: 5000 }).not.toBe(navy);
+    await page.waitForTimeout(400);
+    await pill.click();
+    await expect(page.locator('.panel')).toHaveCount(0);
+    await expect.poll(() => head(page)).toBe(navy);
+    await expect(frame(page)).toHaveCount(1);
+  });
+});
+
 test.describe('the four dots belong to the game', () => {
   test.use({ qaArgs: ['--gpaquest'] });
   const MENU = [{ id: 'subject', label: 'Subject', icon: 'book' }, { id: 'rating', label: 'Rating', icon: 'trophy' },
