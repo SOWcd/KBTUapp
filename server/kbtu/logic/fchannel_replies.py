@@ -112,6 +112,8 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
+        if text:  # the same words I just signed here, now as the mask: they would say whose the post is
+            _resent(con, pid, text, v.id, comment, why="twice")
         rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
@@ -143,19 +145,19 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
 RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
-def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int = 0) -> None:
+def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int = 0, why: str = "duplicate") -> None:
     """A send repeated after its answer was lost on a bad network (the first one is in) would
-    post the same words twice in the group: refused as a duplicate. uid: my signed comment; None: the anonymous
+    post the same words twice in the group: refused as a duplicate (why "twice": the other face of the same person, never a resend). uid: my signed comment; None: the anonymous
     author's own reply (unsigned rows under my post). to: the comment it answers (the same words to another is new)."""
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
             AND r.comment_msg IS :to AND r.created_at > :since AND r.id != :skip AND {who}""",
             {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid, "skip": skip}).fetchone():
-        raise ApiError("bad_input", "duplicate")
+        raise ApiError("bad_input", why)
 
 
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """A comment under any live post of the channel (not my own anonymous one: there I answer as the mask), signed with
+    """A comment under any live post of the channel (under my own anonymous one only signed: its mask answers there), signed with
     my short name or anonymous (anon: true) under a nick of its own (_comment_nick), live at once, the AI's look after;
     as many and as often as they like (owner, Dec 23). It goes under the post's copy in the group
     (or, with to, as a reply to that comment there). An anonymous one keeps my id on fchan_signed (my delete, account erasure),
@@ -176,7 +178,8 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found", "post")
         if not one(con, "SELECT 1 FROM meta WHERE key = ?", f"fchcopy:{p['tg_msg']}"):
             raise ApiError("not_found", "copy")
-        if p["anon"] and p["user_id"] == v.id:
+        mask = p["anon"] and p["user_id"] == v.id  # my own anonymous post: its mask answers through reply_reserve
+        if mask and (anon or org is not None):  # only my own name there, never a club's voice beside the mask
             raise ApiError("conflict", "own")
         if org is not None:
             club.signature(con, v, org)
@@ -185,6 +188,8 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
+        if mask and text:  # the same words as its mask a moment ago, now signed: they would say whose the post is
+            _resent(con, pid, text, None, to, why="twice")
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)

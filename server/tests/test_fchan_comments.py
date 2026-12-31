@@ -66,7 +66,9 @@ def test_signed_comment_rules(env, monkeypatch):
     logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ("see kbtu.kz", "ask @someone", "x"):
         assert post(bad).status_code == 400
-    assert post("My own anonymous post", tma(1)).status_code == 409                 # its author answers as the mask
+    assert post("My own anonymous post", tma(1)).status_code == 200                 # its author may sign there
+    mask = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(1), json={"body": "Masked under my own post", "anon": True})
+    assert mask.status_code == 409                                                  # a mask there is the post's own (replies)
 
 
 def test_edit_only_my_live_app_comment(env, monkeypatch):
@@ -553,3 +555,60 @@ def test_missing_discussion_root_holds_comments_without_starving_other_posts(env
     tick(w.cfg, w.tg, w.con)
     assert [m["reply_parameters"] for m in group_sends(w.tg)[before:]] == [{"message_id": 9100}]
     assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (later,)).fetchone()[0] > 0
+
+
+def test_the_authors_signed_comment_under_their_anonymous_post_is_a_strangers_to_everyone_else(env, monkeypatch):
+    """Ann signs under her own anonymous post, Cat under it too: to Bob, in the group and in everyone's notices the two
+    differ only in their words and names; the same words as Ann's mask a moment ago are refused either way round."""
+    import json
+    from kbtu import texts
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    cat = login(w.c, 3, "cat")
+    w.con.execute("UPDATE users SET can_dm = 1")
+    path = f"/api/forum-posts/{w.pid}/thread"
+    mine = w.c.post(path, headers=tma(1), json={"body": "Signed by the author"})
+    assert mine.status_code == 200 and mine.json()["state"] == "soon", mine.text
+    theirs = w.c.post(path, headers=tma(3), json={"body": "Signed by a reader"}).json()
+    tick(w.cfg, w.tg, w.con)
+    # the group: each under its short name alone, nothing of the post's mark or nick
+    nick = texts.nick(*w.con.execute("SELECT nick_a, nick_n FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone())
+    sends = {m["text"].split("\n\n")[0]: m for m in group_sends(w.tg)}
+    for body in ("Signed by the author", "Signed by a reader"):
+        m = sends[body]
+        assert m["reply_parameters"] == {"message_id": 55} and "\U0001f3ad" not in m["text"] and nick not in m["text"]
+        assert m["text"].count("\n\n") == 1 and m["text"].endswith("</i>")
+    # Bob's thread: the same fields, the same kinds of values
+    seen = {x["id"]: x for x in app_only(w.c.get(path, headers=tma(2)))}
+    ann, cats = seen[mine.json()["id"]], seen[theirs["id"]]
+    same = lambda x: {k: v for k, v in x.items() if k not in ("id", "body", "at", "name", "person")}  # noqa: E731
+    assert same(ann) == same(cats) and ann["anon"] is False and ann["mine"] is False and ann["nick"] is None
+    assert set(ann["person"]) == set(cats["person"]) and ann["person"]["id"] == w.ann["id"]
+    assert str(nick) not in json.dumps(seen[mine.json()["id"]])
+    # Bob answers both: each signer hears it alike, Bob and Cat hear nothing of Ann's own comment
+    before = {r[0] for r in w.con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_comments' AND user_id != ?", (w.ann["id"],))}
+    assert before == set()
+    for x, body in ((mine.json()["id"], "Answer to the author"), (theirs["id"], "Answer to the reader")):
+        assert w.c.post(path, headers=tma(2), json={"body": body, "to": {"id": x, "tg": False}}).status_code == 200
+        tick(w.cfg, w.tg, w.con)
+    assert _fa(w, w.ann["id"]) == _fa(w, cat["id"]) == [(f"fa:{w.pid}",)] and not _fa(w, w.bob["id"])
+    q = {x["id"]: x["to"] for x in app_only(w.c.get(path, headers=tma(2))) if x.get("to")}
+    to_ann, to_cat = (next(v for v in q.values() if v["id"] == x) for x in (mine.json()["id"], theirs["id"]))
+    assert {k: v for k, v in to_ann.items() if k not in ("id", "body", "name")} == {k: v for k, v in to_cat.items() if k not in ("id", "body", "name")}
+    assert to_ann["anon"] is False and to_ann["nick"] is None
+    # the same words as the mask, then signed (or the other way): refused, the two would be one person
+    t[0] += 61
+    assert w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Same words both ways"}).status_code == 200
+    again = w.c.post(path, headers=tma(1), json={"body": "Same words both ways"})
+    assert again.status_code == 400 and again.json()["message"] == "twice"          # not a resend: the app gives the words back
+    t[0] += 61
+    assert w.c.post(path, headers=tma(1), json={"body": "Signed first this time"}).status_code == 200
+    back = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Signed first this time"})
+    assert back.status_code == 400 and back.json()["message"] == "twice"
+    # nor by an edit: my signed words made into my mask's
+    signed = w.c.post(path, headers=tma(1), json={"body": "Something else entirely"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    t[0] += 121
+    edit = w.c.post(f"/api/forum-replies/{signed}/edit", headers=tma(1), json={"body": "Same words both ways"})
+    assert edit.status_code == 400 and edit.json()["message"] == "twice"
+    assert w.c.post(path, headers=tma(2), json={"body": "Same words both ways"}).status_code == 200  # another person: free to

@@ -42,14 +42,16 @@
   import { draft, face, flip, me, who, type Draft } from './shared.svelte';
 
   const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
-  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
+  let { mode, id, start, as, myPost = false, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
     id: Id | string | null;
     /** what it opens with: words, photos, a poll, an edit of my live post, a refusal's reason */
     start?: Draft;
-    /** who signs, when it is not mine to choose (an edit keeps the post's; my anonymous post is answered by its mask) */
+    /** who signs, when it is not mine to choose (an edit keeps the post's) */
     as?: 'me' | 'mask';
+    /** under my own anonymous post: starts masked every time; taking the mask off is this field's alone, never the phone's */
+    myPost?: boolean;
     to?: { name: string; body: string } | null; onclearto?: () => void;
     onsend: (m: Message) => void; autofocus?: boolean;
     /** what holds Send from outside (the pace), said on the field */
@@ -95,15 +97,14 @@
   let picked = $state<OrgRef | null>(untrack(() => (own ? null : init?.org ?? kept?.org ?? under?.org ?? null)));
   const club = $derived(secret ? null : picked);
   const clubs = $derived.by(() => {
-    const mine = !edit && !review ? session.clubs : [];
+    const mine = !edit && !review && !myPost ? session.clubs : []; // under my own anonymous post: the mask or my name alone
     return !edit && picked && !mine.some((x) => x.id === picked!.id) ? [...mine, picked] : mine;
   });
-  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil ? !who.face : who.anon));
+  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (myPost || (veil ? !who.face : who.anon)));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
-  // under my own masked post the switch is there as under anyone's, and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { if (!lent) face(!next); if (own !== undefined) own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (myPost) { own = next; return; } if (veil) { if (!lent) face(!next); if (own !== undefined) own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function speak(o: OrgRef | null) {
     if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
     haptic.select(); picked = o;
@@ -226,7 +227,7 @@
     const m: Message = { body: text.trim(), anon, org: club, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
-    if (anon && !as) face(false); // sent masked: the next one never drops to my name by itself
+    if (anon && !as && !myPost) face(false); // sent masked: the next one never drops to my name by itself
     if (!lent) own = undefined; // the next one follows the phone's choice again
     if (id != null) draft.set(id, null);
     onsend(m);

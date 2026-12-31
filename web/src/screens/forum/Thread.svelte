@@ -10,7 +10,7 @@
   // nothing. While the keyboard is up, a tap anywhere over the field, or a drag down, only puts it away (hush); what was
   // typed and whom it answers stay. The talk rides with the keyboard: what was read stays over the field (fit). Mine go out one after another in the order
   // written while the field stays free and focused; each says where it stands until it is out. On my own anonymous post
-  // I answer as its mask (the author's own route).
+  // I answer as its mask (the author's own route), the switch on each time; switched off, signed as anyone's comment.
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -62,7 +62,7 @@
   // again when it changes
   let fresh = $state<ChannelFeedPost | null>(null);
   const post = $derived(pages.new.posts?.find((p) => p.id === id) ?? fresh ?? first);
-  const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask
+  const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask, or signed (a stranger's comment to everyone else)
   const live = $derived(post.status === 'live'); // my own hidden post, from the bot's link: the card alone, no answers to read or write
   const demo = $derived(!!session.me?.demo);
   let sending = $state<ChannelComment[]>([]); // mine on their way
@@ -320,7 +320,7 @@
   $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
 
   function reason(e: unknown): string {
-    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long' };
+    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long', twice: 'fct.twice' };
     return t(!(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow' : why[e.message] ?? 'common.error');
   }
 
@@ -343,7 +343,7 @@
     const out = () => { sending = sending.filter((c) => c.id !== temp.id); };
     try {
       const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
-        : mask ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark), m.org?.id);
+        : mask && m.anon ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark), m.org?.id);
       lost.delete(mark);
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
@@ -558,7 +558,7 @@
   </div>
   <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' && !post.org /* the daily question, a club's post: no one person to read it */} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} myPost={mask} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' && !post.org /* the daily question, a club's post: no one person to read it */} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body || holds(to) } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
