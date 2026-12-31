@@ -210,6 +210,8 @@ def test_a_yes_to_older_words_or_an_account_leaving_stops_a_queued_one(w):
     w.con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (w.t + 86400, w.id[BEK]))
     assert w.go() == []
     assert {r[0] for r in w.con.execute("SELECT error FROM bot_outbox WHERE kind LIKE 'gq_%'")} == {"gone"}
+    logic.stats_day(w.con)  # the night's sweep: Ali's yes is to older words, so his record goes; Bek's stays
+    assert {r[0] for r in w.con.execute("SELECT user_id FROM bot_outbox WHERE kind LIKE 'gq_%'")} == {w.id[BEK]}
 
 
 def test_the_switches_turned_off_off_completely_or_one_kind(w):
@@ -244,7 +246,7 @@ def test_never_at_night(w, monkeypatch):
     ("<b>x</b>&", "&lt;b&gt;x&lt;/b&gt;&amp;"),      # escaped
     ("Ai\u202egerim\u0007", "Aigerim"),              # control and direction characters out
     ("  Aigerim \n S. ", "Aigerim S."),              # one line
-    ("t.me/spam", "A player"), ("@spam", "A player"), ("https://x.y", "A player"), ("\u200b\u200b", "A player")])
+    ("t.me/spam", "A player"), ("@spam", "A player"), ("https://x.y", "A player"), ("evil.kz", "A player"), ("tg://x", "A player"), ("\u200b\u200b", "A player")])
 def test_a_hostile_from_is_plain_or_no_name(w, name, shown):
     w.event(**{"from": name})
     assert w.go() == [(ALI, f"⚔️ <b>{shown}</b> challenges you to a duel in GPA Quest.")]

@@ -38,6 +38,7 @@ KEY: ec.EllipticCurvePublicKey | None = None  # the game's, set with TESTERS
 _JTI = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _SUB = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _GO = re.compile(r"[a-z0-9-]{1,64}")
+_LINKISH = re.compile(r"[/:\\]|\w\.[a-z]{2,}", re.I)  # Telegram links a bare evil.kz or tg://x by itself: no such name
 _hits: dict[int, list[float]] = {}
 # ponytail: the minute is counted per worker process; with several workers it is that many times wider, still bounded
 
@@ -102,7 +103,7 @@ def player(name: object) -> str | None:
     or an @handle, or posing as an anonymous author's mark, is no name at all."""
     from .fchannel import anon_mark
     s = _one_line(name) if isinstance(name, str) else ""
-    return s if 1 <= len(s) <= 24 and not _AD.search(s) and not anon_mark(s) else None
+    return s if 1 <= len(s) <= 24 and not _AD.search(s) and not _LINKISH.search(s) and not anon_mark(s) else None
 
 
 _WHO = f"""SELECT u.id, u.tg_id FROM gpaquest_people g
@@ -118,6 +119,8 @@ def receive(con, token: object, key: ec.EllipticCurvePublicKey) -> None:
     per_minute(_hits, 0, A_MINUTE, time.monotonic())  # signed ones alone count: a stranger's junk cannot use up the game's minute
     kind = f"gq_{c['kind']}"
     payload = json.dumps({k: v for k, v in (("from", player(c.get("from"))), ("go", c.get("go"))) if v}, ensure_ascii=False)
+    # ponytail: a known person costs an INSERT more than an unknown one, so the game could time the 204; it learns no more
+    # than its own player list holds, and only while it signs; equal work both ways if that ever matters
     with tx(con):
         u = one(con, _WHO.format(col=KINDS[c["kind"]]) + " AND g.sub = ?", c["sub"])
         if not u or u["tg_id"] not in TESTERS:

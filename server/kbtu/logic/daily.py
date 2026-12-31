@@ -272,6 +272,10 @@ def _forget_old(con) -> None:
     execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
     execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
+    # GPA Quest's notices are kept while the sign-in's yes to today's words stands (the policy); older words or a restored copy: gone
+    from . import gpaquest, gpaquest_notices
+    execute(f"""DELETE FROM bot_outbox WHERE kind IN {gpaquest_notices.OUTBOX}
+        AND user_id NOT IN (SELECT user_id FROM gpaquest_people WHERE version = ?)""", (gpaquest.CONSENT,))
     execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
     execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
     execute("DELETE FROM chat_seen_free WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))

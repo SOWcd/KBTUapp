@@ -57,7 +57,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
                                    **({"gqConsent": x} if not demo and (x := logic.gpaquest.yes(con, v.id)) is not None else {}),
                                    # its notices (logic/gpaquest_notices.py) may reach me: Settings shows their switches
-                                   **({"gqNotices": True} if not demo and v.student and mine["tg"]["id"] in logic.gpaquest_notices.TESTERS else {}),
+                                   **({"gqNotices": True} if not demo and v.student and mine["tg"]["id"] in logic.gpaquest_notices.TESTERS
+                                      and logic.one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id) else {}),  # as gpaquest_notices._WHO
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
