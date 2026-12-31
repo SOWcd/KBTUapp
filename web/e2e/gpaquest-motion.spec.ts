@@ -38,7 +38,8 @@ async function back({ page, p, mode }: Stage) {
   await page.evaluate(() => history.back()); // outside Telegram the phone's Back (and our pill) is history's
   void mode;
 }
-const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.getByRole('button', { name: ru[key], exact: true }).click({ force: true, timeout: 5000 }); // the page's clock is held: no wait for it to stand still
+// by place, not words (a plain browser may speak English): the sheet's first button is Sign in, the second Play without; the clock is held, no wait for it to stand still
+const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.locator('.gq .acts button').nth(key === 'gq.siOk' ? 0 : 1).click({ force: true, timeout: 5000 });
 const away = (page: Page, hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
 const CLIPS: Clip[] = [
