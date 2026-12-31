@@ -99,3 +99,13 @@ def nick(a: int, n: int) -> str:
     """A post's nick in Russian, the channel's language: "Тихая Лиса"."""
     word, g = NICK_NOUN[n]
     return f"{NICK_ADJ[a][g]} {word}"
+
+
+# Requests, not stems: Unicode whole words, case-insensitive, with flexible whitespace between words.
+FORUM_REQUEST = re.compile(r"\b(?:"
+    r"посоветуй(?:те)?|порекомендуй(?:те)?|подскажи(?:те)?|расскажи(?:те)?|кто\s+знает|есть\s+ли\s+кто|"
+    r"нужна\s+помощь|нужен\s+совет|сделай(?:те)?\s+тир\s*лист|составь(?:те)?\s+тир\s*лист|"
+    r"кеңес\s+беріңдер|кеңес\s+беріңіз|ұсыныңыз|ұсыныңдар|айтыңызшы|айтыңдаршы|кім\s+біледі|"
+    r"білетіндер\s+бар\s+ма|көмек\s+керек|"
+    r"advise|recommend|tell\s+me|who\s+knows|is\s+there\s+anyone|need\s+help|make\s+a\s+tier\s+list"
+    r")\b", re.IGNORECASE)

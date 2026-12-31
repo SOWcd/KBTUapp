@@ -11,6 +11,7 @@ from .. import ai
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
+from .fchannel_asks import _TEAM_SAID
 
 
 FEED_AGE = 15 * 60
@@ -51,18 +52,6 @@ def _feed_comments(con, ids) -> dict:
         FROM fchan_comments c JOIN fchan_posts p ON p.id = c.post_id
         WHERE c.gone = 0 AND c.post_id IN (SELECT value FROM json_each(?)) GROUP BY c.post_id""",
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
-
-
-# the founder's and admins' own words under a post, where the thread itself shows their name: a mask or a club's voice
-# is an answer like any other, or a post still on top would tell who is behind it
-_TEAM = "SELECT id FROM users WHERE is_founder = 1 OR role = 'admin'"
-# under the present copy in the group alone, as _uncount: a republished post starts at 0 again, its old rows stay
-_COPY = "(SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg)"
-# +r.status: by the post's index, never through every live reply
-_TEAM_SAID = f"""(SELECT COUNT(*) FROM fchan_comments c WHERE c.post_id = fchan_posts.id AND c.gone = 0
-        AND c.msg_id > {_COPY} AND c.user_id IN ({_TEAM}))
-    + (SELECT COUNT(*) FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = fchan_posts.id
-        AND +r.status = 'live' AND r.tg_msg > {_COPY} AND s.anon = 0 AND s.org_id IS NULL AND s.user_id IN ({_TEAM}))"""
 
 
 # Public facts alone (and the time, by the caller): a private answer must never move a post, that would tell of it

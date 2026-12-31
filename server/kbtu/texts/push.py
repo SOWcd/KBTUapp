@@ -4,7 +4,7 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
+NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_answer_more fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
     chess_invite chess_started chess_finished birthday bday_card research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
@@ -170,7 +170,9 @@ RU = {
     "fch_pick_poll1": "Стоит заглянуть",
     "fch_pick_poll2": "Стоит заглянуть",
     "fch_pick_ask1": "Стоит заглянуть",
+    "fch_pick_ask1_more": "Стоит заглянуть",
     "fch_pick_ask2": "Стоит заглянуть",
+    "fch_pick_ask2_more": "Стоит заглянуть",
     "newcomer_day2": "Афиша на неделю",
     "fch_hot": "Горячо на форуме",
     "fch_reactions": "Реакции на твой пост",
@@ -340,7 +342,9 @@ KK = {
     "fch_pick_poll1": "Қосылуға тұрарлық",
     "fch_pick_poll2": "Қосылуға тұрарлық",
     "fch_pick_ask1": "Қосылуға тұрарлық",
+    "fch_pick_ask1_more": "Қосылуға тұрарлық",
     "fch_pick_ask2": "Қосылуға тұрарлық",
+    "fch_pick_ask2_more": "Қосылуға тұрарлық",
     "newcomer_day2": "Апталық Афиша",
     "fch_hot": "Форумда қызу талқылау",
     "fch_reactions": "Постыңа реакциялар",
@@ -510,7 +514,9 @@ EN = {
     "fch_pick_poll1": "Worth joining",
     "fch_pick_poll2": "Worth joining",
     "fch_pick_ask1": "Worth joining",
+    "fch_pick_ask1_more": "Worth joining",
     "fch_pick_ask2": "Worth joining",
+    "fch_pick_ask2_more": "Worth joining",
     "newcomer_day2": "The week ahead",
     "fch_hot": "Hot on the forum",
     "fch_reactions": "Reactions to your post",
