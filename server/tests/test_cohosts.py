@@ -254,8 +254,9 @@ def test_paid_receipts_stay_with_the_host(env):
     assert c.get(f"/api/events/{e['id']}", headers=tma(CO)).json()["payPhone"] is None
 
 
-def test_feed_dedupe_and_weekly_limit(env, monkeypatch):
-    """Both clubs' followers hear once each, someone following both once; an initiative co-host under its own week."""
+def test_feed_dedupe_each_event(env, monkeypatch):
+    """Both clubs' followers hear once each, someone following both once; an initiative co-host's of each event (owner,
+    Dec 30: the one-a-week bar is gone)."""
     c, cfg = env
     t0 = int(time.time())
     clock = [t0]
@@ -269,17 +270,12 @@ def test_feed_dedupe_and_weekly_limit(env, monkeypatch):
     assert heard(FAN) == 0
     c.post(f"/api/events/{e['id']}/publish", headers=tma(HOST))
     assert heard(FAN) == 1 and heard(BOTH) == 1
-    # a second one the same week: JCC's week is used, so its fan hears nothing (and Crystal's too)
+    # a second one an hour later: the old rule held it back a week
     clock[0] += 3600
     x = _event(c, host)
     c.put(f"/api/events/{x['id']}/cohost", headers=tma(HOST), json={"orgId": co})
-    c.post(f"/api/events/{x['id']}/cohost/answer", headers=tma(CO), json={"yes": True})  # accepted once out: told now, if at all
-    assert heard(FAN) == 1 and heard(BOTH) == 1
-    clock[0] = t0 + 7 * 86400 + 1
-    y = _event(c, host)
-    c.put(f"/api/events/{y['id']}/cohost", headers=tma(HOST), json={"orgId": co})
-    c.post(f"/api/events/{y['id']}/cohost/answer", headers=tma(CO), json={"yes": True})
-    assert heard(FAN) == 2 and heard(BOTH) == 2  # a new week: once each, not twice for the one who follows both
+    c.post(f"/api/events/{x['id']}/cohost/answer", headers=tma(CO), json={"yes": True})  # accepted once out: told now
+    assert heard(FAN) == 2 and heard(BOTH) == 2  # once each, not twice for the one who follows both
 
 
 def test_withdrawing_doesnt_reset_the_limit(env):
