@@ -61,6 +61,9 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   stat?: Screen;
   /** a tall or full sheet at rest: the sheets under it are hidden behind it (ui/Sheet) */
   covers?: boolean;
+  /** a sheet that stops under the top bars (not full): they keep the look of the screen under it, unless it has a theme
+   *  of its own (a ticket's dark) */
+  card?: boolean;
   /** A sheet temporarily taking the place of this earlier sheet, with its search and scroll kept alive. */
   replaces?: number;
   /** its surface covers the top bars, which take its look (the capsule, the pills): set by the door while it passes

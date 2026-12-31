@@ -52,7 +52,7 @@
   const landed = () => { for (const el of [panel, ...panel.children] as HTMLElement[]) el.style.transformOrigin = ''; };
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = title; overlay.icon = icon; });
+  $effect(() => { overlay.title = title; overlay.icon = icon; overlay.card = !full; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;

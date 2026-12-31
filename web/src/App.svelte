@@ -151,8 +151,10 @@
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const frontOverlay = $derived([...overlays].reverse().find(inFront));
   const bare = $derived(!!frontOverlay?.bare);
-  // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
-  const barTheme = $derived([...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet || o.bare))?.theme);
+  // the capsule's and the side pills' look: the surface they sit on, the titled or bare screen in front (a story's dark, the
+  // map's); a card sheet stops under them, so the screen under it keeps them (News over GPA Quest: still its navy)
+  const looks = $derived([...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet || o.bare) && (!o.card || o.theme)));
+  const barTheme = $derived(looks?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -448,10 +450,10 @@
     </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
-    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
+    <div class="cap-theme {looks?.theme ? `theme-${looks.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={looks?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={looks?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}
