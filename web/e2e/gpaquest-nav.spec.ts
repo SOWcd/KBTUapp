@@ -37,6 +37,7 @@ const backs = (page: Page) => inGame<{ type: string }[]>(page, 'window.got').the
 async function opened(open: (who: 'Ali', o?: { platform?: 'tdesktop'; beforeOpen?: (p: Page) => Promise<void> }) => Promise<Phone>, page: Page, bodies: string[], platform?: 'tdesktop') {
   let n = 0; // each load of the frame takes the next body, the last one again after them
   const p = await open('Ali', { platform, beforeOpen: (pg) => pg.route(GAME, (r) => r.fulfill({ contentType: 'text/html', body: bodies[Math.min(n++, bodies.length - 1)] })) });
+  page = p.page; // a second open() is a second person: their own page
   await page.bringToFront();
   await page.getByRole('button', { name: ru['gq.name'], exact: true }).first().click();
   await expect(game(page)).toBeVisible();
@@ -72,9 +73,9 @@ test.describe('Back inside the game', () => {
     await expect(frame(page)).toHaveCount(0);
 
     const q = await opened(open, page, [stubOf({ answer: 'count', screens: ['home', 'duel'] })]);
-    for (let i = 0; i < 3; i++) { await q.back.press(); await page.waitForTimeout(1100); }
-    await expect(frame(page), 'a countdown answers every Back: the game stays').toHaveCount(1);
-    expect(await backs(page)).toBe(3);
+    for (let i = 0; i < 3; i++) { await q.back.press(); await q.page.waitForTimeout(1100); }
+    await expect(frame(q.page), 'a countdown answers every Back: the game stays').toHaveCount(1);
+    expect(await backs(q.page)).toBe(3);
   });
 
   test('a game that says nothing: Back closes at once', async ({ open, page }) => {
@@ -96,7 +97,6 @@ test.describe('Back inside the game', () => {
   test('a word from the app itself, a nested frame or another site counts for nothing', async ({ open, page }) => {
     const NESTED = `<!doctype html><p>nested</p><script>top.postMessage({ type: 'gpaquest-back', can: true }, '*');</script>`;
     await page.route('https://gpaquest.web.app/nested', (r) => r.fulfill({ contentType: 'text/html', body: NESTED }));
-    await page.route(/^https:\/\/elsewhere\.test\//, (r) => r.fulfill({ contentType: 'text/html', body: NESTED.replace('nested', 'other') }));
     const p = await opened(open, page, [stubOf({ quiet: true })]);
     const nested = page.waitForRequest('https://gpaquest.web.app/nested');
     await inGame(page, "document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://gpaquest.web.app/nested' }))");
@@ -108,12 +108,13 @@ test.describe('Back inside the game', () => {
 
     // another site in the frame: its word is not the game's
     const q = await opened(open, page, [stubOf({ quiet: true })]);
-    const away = page.waitForRequest(/^https:\/\/elsewhere\.test\//);
-    await inGame(page, "location.href = 'https://elsewhere.test/'");
+    await q.page.route(/^https:\/\/elsewhere\.test\//, (r) => r.fulfill({ contentType: 'text/html', body: NESTED.replace('nested', 'other') }));
+    const away = q.page.waitForRequest(/^https:\/\/elsewhere\.test\//);
+    await inGame(q.page, "location.href = 'https://elsewhere.test/'");
     await away;
-    await page.waitForTimeout(600);
+    await q.page.waitForTimeout(600);
     await q.back.press();
-    await expect(frame(page)).toHaveCount(0);
+    await expect(frame(q.page)).toHaveCount(0);
 
   });
 
@@ -145,6 +146,7 @@ test.describe('a page from our menu over the game', () => {
   const place = (page: Page, icon: string) => page.locator(`header .tile:has(svg.lucide-${icon})`).click();
 
   test("the bars stay the game's until the page has crossed the top, and are the game's again once the map is gone", async ({ open, page }) => {
+    await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } })); // qa has no timetable
     await opened(open, page, [stubOf()], 'tdesktop');
     const navy = await head(page);
     const pill = page.locator('header .glass-pill').getByRole('button', { name: ru['web.back'], exact: true });
