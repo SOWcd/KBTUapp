@@ -206,10 +206,12 @@
     settled = false;
     pane.classList.add('growing');
     const rise = fly(list, false)[0];
-    rise.finished.then(() => { settled = true; for (const n of [pic, mark]) n.style.transformOrigin = ''; }, () => {});
+    rise.finished.then(() => { for (const n of [pic, mark]) n.style.transformOrigin = ''; }, () => {});
+    const words = setTimeout(() => { settled = true; }, D() * 0.6); // the shape stands by then (its curve's long tail moves a few px)
     bars(pane, true, D() * 0.35);
     return { open: rise, shut: () => {
       if (rise.playState === 'running' || rise.pending) { // Back in the middle: the same animations, the other way, from where they are
+        clearTimeout(words);
         for (const a of flying) { a.effect?.updateTiming({ fill: 'both' }); a.reverse(); }
         bars(pane, false, D() * 0.3);
         return rise;
@@ -254,7 +256,8 @@
   $effect(() => {
     // Back as the icons glide: they stay where they are (the door measures them now, and they went on moving under the way back)
     if (overlay.closing) {
-      for (const n of el.querySelectorAll('.pair > *')) for (const a of n.getAnimations()) { if (a.id === 'glide') a.commitStyles(); a.cancel(); }
+      // (the door's own flights, begun in this same flush, are left alone)
+      for (const n of el.querySelectorAll('.pair > *')) for (const a of n.getAnimations()) { if (a.id === 'glide') { a.commitStyles(); a.cancel(); } else if (a.id === 'reveal') a.cancel(); }
       queueMicrotask(() => { if (topped) paintFor(theme.current); }); // the door's way back, if any, has begun: it turns them itself
       return;
     }

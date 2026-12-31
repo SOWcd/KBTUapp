@@ -282,7 +282,7 @@
   --gpaquest-head: #0F2738; --gpaquest-foot: #FFFFFF; /* the outside game's own header and bottom bar, the same in both themes (afisha/GpaQuest.svelte) */
   --gpaquest-tile: linear-gradient(#214478, #122951); --gpaquest-gold: #EBC453; --gpaquest-dot: #7DA8F8; /* its badge (assets/gpaquest/badge.webp), drawn there in parts */
   --gpaquest-head-0: rgba(15, 39, 56, 0); --gpaquest-head-70: rgba(15, 39, 56, 0.7); /* its art's foot melting into the ground (stops, not transparent: old iOS greys it) */
-  --gpaquest-glow: radial-gradient(120% 60% at 50% 30%, rgba(60, 92, 190, 0.28), rgba(60, 92, 190, 0) 70%); /* the ground's depth behind its badge */
+  --gpaquest-glow: radial-gradient(130% 55% at 50% 108%, rgba(60, 92, 190, 0.24), rgba(60, 92, 190, 0) 70%); /* the ground's depth, from below (its art's foot meets the plain ground) */
   --gpaquest-rim: rgba(255, 255, 255, 0.12); --gpaquest-plate: rgba(255, 255, 255, 0.06);
   --gpaquest-sheen: linear-gradient(105deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 70%); /* the light that passes inside the badge while the game loads */
   --sheet: #131314;
