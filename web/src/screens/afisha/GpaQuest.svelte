@@ -36,7 +36,7 @@
   import { session } from '../../lib/state/session.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { paintFor, theme } from '../../lib/state/theme.svelte';
-  import { ui } from '../../lib/state/ui.svelte';
+  import { inFront, overlays, ui } from '../../lib/state/ui.svelte';
   import { holdSwipes, openLink, paint } from '../../lib/tg';
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -153,6 +153,9 @@
   $effect(() => {
     // Back as the badge glides: it stays where it is (Pane measures it now, and it went on moving under the way back)
     if (overlay.closing) { for (const a of mark.getAnimations()) { a.commitStyles(); a.cancel(); } paintFor(theme.current); return; }
+    // a page over the game (the map, News) has the bars; they come back once it has passed off the top, and again after
+    // it is gone (its own teardown paints the app's colours)
+    if (([...overlays].reverse().find(inFront) ?? overlay) !== overlay) return;
     const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim();
     paint(of('--gpaquest-head'), of(phase === 'ready' ? '--gpaquest-foot' : '--gpaquest-head'));
   });

@@ -96,7 +96,9 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
   });
   await page.addInitScript((home) => {
     try { for (const k of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(k, '1'); } catch { /* no storage */ }
-    if (home) Object.defineProperty(navigator, 'standalone', { value: true });
+    // the iPhone's Home Screen app (lib/tg.ts iosHomeScreen): the film's Chromium carries a Pixel's user agent
+    if (home) for (const [k, value] of [['standalone', true], ['userAgent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1']] as const)
+      Object.defineProperty(navigator, k, { value });
   }, mode === 'home');
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
   // the demo account never gets the game and may not write (deps.py): its browser session is handed to Ali (1002, the tester)
