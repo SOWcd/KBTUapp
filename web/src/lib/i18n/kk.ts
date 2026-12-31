@@ -2796,6 +2796,7 @@ const kk: Dict = {
   'gq.siGuest': "Кірмей ойнау",
   'gq.siRow': "GPA Quest-ке KBTU App арқылы кіру",
   'gq.siFoot': "Өшірсең, ойын атыңды енді алмайды, ал оған арналған нөмір жойылады. Ойындағы прогресің жоғалады: қайта кірсең, басынан бастайсың.",
+  'gq.siWith': "KBTU App × GPA Quest",
   'gallery.few': "Мұнда әзірге фото аз",
   'gallery.fewText': "Өз суреттеріңді қос, альбом толады",
   'gallery.place.main': "ҚБТУ",

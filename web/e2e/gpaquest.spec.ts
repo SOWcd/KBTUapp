@@ -326,3 +326,127 @@ test.describe('its sign-in off (the game on)', () => {
     await ali.back.press();
   });
 });
+
+// The opening's faults, one test each; each failed on the code before its fix (the workflow gpaquest-motion runs them on
+// main's code too, and films every case). Power saving held off where a move is the point: a slow machine turns it on.
+const powerOff = (pg: Page) => pg.addInitScript(() => { try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'off', told: true })); } catch { /* blocked */ } });
+const hang = (pg: Page) => pg.route(/^https:\/\/gpaquest\.web\.app\//, () => {}); // never answers: it is still loading
+const scene = (page: Page) => page.locator('.gq .scene');
+
+test.describe('the opening, its faults', () => {
+  test.use({ qaArgs: ['--gpaquest'] });
+
+  test('the game\'s page does not load: our "could not open", never the browser\'s error page', async ({ open, page }) => {
+    const seen: Request[] = [];
+    const ali = await open('Ali', { beforeOpen: (pg) => stub(pg, seen, true) });
+    ali.allow(/gpaquest\.web\.app|net::ERR_FAILED/);
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.getByText(ru['gq.failed'], { exact: true })).toBeVisible({ timeout: 8000 });
+    await expect(frame(page)).toHaveCount(0);
+    await ali.back.press();
+  });
+
+  test('a double tap on the card: one pane, one Back closes it', async ({ open, page }) => {
+    const seen: Request[] = [];
+    const ali = await open('Ali', { beforeOpen: async (pg) => { await powerOff(pg); await stub(pg, seen); } });
+    await page.bringToFront();
+    const card = page.getByRole('button', { name: ru['gq.title'], exact: true });
+    await expect(card).toBeVisible();
+    // the second tap lands beside the badge, where the growing pane does not cover the card yet
+    await card.evaluate((b) => { b.dispatchEvent(new MouseEvent('click', { bubbles: true })); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await expect(page.frameLocator('iframe[title="GPA Quest"]').locator('#stub')).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(page.locator('.pane:has(.gq)')).toHaveCount(1);
+    await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    await expect.poll(() => ali.back.shown()).toBe(false);
+  });
+
+  test('closed and opened again at once: Telegram\'s bars stay the game\'s', async ({ open, page }) => {
+    let answers = true; // the second opening still loading: nothing of the game repaints the bars after the first pane goes
+    const ali = await open('Ali', { beforeOpen: async (pg) => { await powerOff(pg); await pg.route(/^https:\/\/gpaquest\.web\.app\//, (r) => (answers ? r.fulfill({ contentType: 'text/html', body: STUB }) : undefined)); } });
+    await page.bringToFront();
+    const card = page.getByRole('button', { name: ru['gq.title'], exact: true });
+    await card.click();
+    await expect(page.frameLocator('iframe[title="GPA Quest"]').locator('#stub')).toBeVisible();
+    await page.waitForTimeout(600);
+    answers = false;
+    await ali.back.press();
+    await card.evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true }))); // while the first still goes back into its badge
+    await expect(page.locator('.pane:has(.gq)')).toHaveCount(1); // the first gone
+    await page.waitForTimeout(300);
+    expect(await header(page), 'the header is the game\'s').toBe('#0F2738');
+    await ali.back.press();
+  });
+
+  test('time in another app does not count toward the 20 s', async ({ open, page }) => {
+    const ali = await open('Ali', { beforeOpen: async (pg) => { await hang(pg); await pg.clock.install(); } });
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(scene(page)).toHaveClass(/busy/);
+    const away = (hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+    await away(true);
+    await page.clock.runFor(25_000);
+    await away(false);
+    await page.clock.runFor(1000);
+    await expect(page.getByText(ru['gq.failed'], { exact: true })).toHaveCount(0);
+    await expect(scene(page)).toHaveClass(/busy/);
+    await page.clock.runFor(20_000); // in view, it still gives up
+    await expect(page.getByText(ru['gq.failed'], { exact: true })).toBeVisible();
+    await ali.back.press();
+  });
+
+  for (const how of ['reduced motion', 'power saving'] as const) test(`${how}: the badge stands still while it loads`, async ({ open, page }) => {
+    if (how === 'reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
+    const ali = await open('Ali', { beforeOpen: async (pg) => {
+      await hang(pg);
+      if (how === 'power saving') await pg.addInitScript(() => { try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'on', told: true })); } catch { /* blocked */ } });
+    } });
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(scene(page)).toHaveClass(/busy/);
+    expect(await page.locator('.gq .dot').evaluateAll((ds) => ds.map((d) => getComputedStyle(d).animationName))).toEqual(['none', 'none']);
+    await ali.back.press();
+  });
+
+  test('a game that comes at once waits for the opening to end', async ({ open, page }) => {
+    const seen: Request[] = [];
+    await open('Ali', { beforeOpen: async (pg) => { await powerOff(pg); await stub(pg, seen); } });
+    await page.bringToFront();
+    await page.evaluate(() => {
+      const w = window as unknown as { early: number };
+      w.early = 0;
+      new MutationObserver(() => { const s = document.querySelector('.gq .scene'); if (s?.classList.contains('off') && s.closest('.pane')?.classList.contains('growing')) w.early++; })
+        .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(scene(page)).toHaveClass(/off/);
+    expect(await page.evaluate(() => (window as unknown as { early: number }).early), 'the scene left while the pane still grew').toBe(0);
+  });
+});
+
+test.describe('the opening, its faults, with sign-in', () => {
+  test.use({ qaArgs: ['--gpaquest-signin'] });
+
+  test('Back as the badge glides after the answer: it stays where it stands', async ({ open, page }) => {
+    await page.route(/^https:\/\/gpaquest\.web\.app\//, (r) => r.fulfill({ contentType: 'text/html', body: READY }));
+    await open('Ali', { beforeOpen: powerOff });
+    await page.bringToFront();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
+    await page.waitForTimeout(800); // the pane's opening over
+    const [before, after, moving] = await page.evaluate(async (ok) => {
+      const mark = document.querySelector('.gq .mark')!;
+      [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === ok)!.click();
+      await new Promise((r) => requestAnimationFrame(r)); // a frame of the glide
+      const y = mark.getBoundingClientRect().y;
+      (window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } }).Telegram.WebView.receiveEvent('back_button_pressed');
+      for (let i = 0; i < 3; i++) await Promise.resolve(); // Back's effects, before the way back's first frame moves anything
+      return [y, mark.getBoundingClientRect().y, mark.getAnimations().length];
+    }, ru['gq.siOk'] as string);
+    expect(moving, 'the glide stopped as Back began').toBe(0);
+    expect(Math.abs(after - before), 'and the badge stayed where it stood').toBeLessThan(2);
+    await expect(frame(page)).toHaveCount(0);
+  });
+});

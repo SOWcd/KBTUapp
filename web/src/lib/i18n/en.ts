@@ -2795,6 +2795,7 @@ const en: Dict = {
   'gq.siGuest': "Play without signing in",
   'gq.siRow': "Sign in to GPA Quest with KBTU App",
   'gq.siFoot': "Turn it off and the game gets your name no more; its number is deleted. Your progress in the game is lost: sign in again and you start from zero.",
+  'gq.siWith': "KBTU App × GPA Quest",
   'gallery.few': "Not many photos here yet",
   'gallery.fewText': "Add your shots and the album fills up",
   'gallery.place.main': "KBTU",

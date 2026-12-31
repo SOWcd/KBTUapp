@@ -317,7 +317,7 @@ export const openers = {
   gpaQuest: (e: MouseEvent) => { // out of the game's badge on what was tapped (a circle, a row; a Today card's button lies beside it)
     const b = e.currentTarget as Element;
     riseFrom(b.querySelector('img') ?? b.parentElement?.querySelector('.av img'));
-    return lazy(chunks.gpaQuest, {});
+    return lazy(chunks.gpaQuest, {}, undefined, 'gpaquest'); // one pane: a second tap on the card beside the badge (the pane covers the badge alone as it grows) is the open one
   },
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
