@@ -289,7 +289,7 @@
         class:on={phase === 'ready'} class:gone={overlay.closing} onload={() => { reload(); void loaded(); }}></iframe>
     {/if}
     <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={phase === 'ready' && !overlay.closing} class:in={settled} class:asked={answer !== 'ask'} class:closing={overlay.closing}>
-      <div class="art" bind:this={pic} aria-hidden="true"><img src={art} alt="" width="1000" height="562" decoding="async" draggable="false" /><i class="veil" bind:this={veil}></i></div>
+      <div class="art" bind:this={pic} aria-hidden="true"><img src={art} alt="" width="1000" height="562" decoding="async" draggable="false" /><i class="melt" bind:this={veil}></i></div>
       <div class="room">
         <!-- the two apps' icons; on the answer KBTU App's slides into the game's -->
         <div class="pair" aria-hidden="true">
@@ -330,7 +330,7 @@
   /* the game's art: the Today card's picture opens onto it; its foot melts into the ground */
   .art { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1000 / 562; pointer-events: none; transition: opacity var(--t-base) var(--ease); }
   .art img { display: block; width: 100%; height: 100%; }
-  .veil { position: absolute; inset: 0; background: linear-gradient(var(--gpaquest-head-0) 30%, var(--gpaquest-head-70) 70%, var(--gpaquest-head)); }
+  .melt { position: absolute; inset: 0; background: linear-gradient(var(--gpaquest-head-0) 30%, var(--gpaquest-head-70) 70%, var(--gpaquest-head)); }
   .asked:not(.closing) .art { opacity: 0; }
   /* the icons: just under the art's foot while it asks, alone in the middle after the answer */
   .room { position: relative; z-index: 1; flex: none; display: grid; justify-items: center; align-content: end; padding: max(var(--s-2), calc(56.2% - var(--head-bottom) - 6px - var(--mark) * 0.6)) var(--s-6) var(--s-4); }
