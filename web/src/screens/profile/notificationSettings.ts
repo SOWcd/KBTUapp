@@ -13,6 +13,10 @@ export const notificationGroups: readonly (readonly [Key, Key | null, readonly (
 ];
 export const notificationSettings = notificationGroups.flatMap((g) => g[2]);
 
+/** GPA Quest's notices (me.gqNotices): one main switch (nGpaQuest, its own row), then a switch per kind of the game's events;
+ *  main off, the four keep their positions and nothing goes */
+export const gpaQuestKinds = [['nGqDuel', 'gq.nDuel'], ['nGqClan', 'gq.nClan'], ['nGqFriend', 'gq.nFriend'], ['nGqStreak', 'gq.nStreak']] as const;
+
 /** The switches I see: the outside events' one starts off and shows only once such an event is published (or while mine is on). */
 export const shownNotifications = (me: Pick<Me, 'settings' | 'outsideEvents'> | null | undefined, list: readonly (readonly [Switch, Key])[] = notificationSettings) =>
   list.filter(([k]) => k !== 'nOutside' || me?.outsideEvents || me?.settings.nOutside);

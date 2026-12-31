@@ -20,6 +20,9 @@
   // "really leave?" or a countdown). No answer within 1 s: the next Back closes. An iPhone's edge swipe has already slid the
   // screen under into view: it closes (lib/tg.ts). {type:'gpaquest-menu', items} puts the game's items in our four dots'
   // shelf; a tap posts {type:'kbtu-menu', id}. A new load of the frame starts at can false and our own menu.
+  // Opened from its notice (go, server gpaquest_notices.py): after the first gpaquest-ready (and its pass) the game gets
+  // {type:'kbtu-open', go}, once. {type:'gpaquest-notify-settings'} opens our switches for its notices over the game
+  // (me.gqNotices; Back returns to it): the browser lets no frame of another site ask for notifications itself.
   import BookOpen from '@lucide/svelte/icons/book-open';
   import ChartColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
@@ -34,6 +37,7 @@
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { session } from '../../lib/state/session.svelte';
+  import { sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { paintFor, theme } from '../../lib/state/theme.svelte';
   import { overlays, ui } from '../../lib/state/ui.svelte';
@@ -47,7 +51,8 @@
   const GPAQUEST_URL = 'https://gpaquest.web.app/';
   const ORIGIN = 'https://gpaquest.web.app';
   const LINKS = [['gq.siPrivacy', `${GPAQUEST_URL}privacy/`], ['gq.siRules', `${GPAQUEST_URL}pravila/`]] as const;
-  let { overlay }: { overlay: Overlay } = $props();
+  let { overlay, go: screen }: { overlay: Overlay; go?: string } = $props();
+  let opening = untrack(() => screen); // the notice's screen, sent once
   let el: HTMLDivElement, mark: HTMLDivElement, frame = $state<HTMLIFrameElement>(), src = $state('');
   const signin = !!session.me?.gqSignin; // as the pane opened
   // a yes read from the launch copy is asked again: it may have been taken back, restored away or reworded since
@@ -66,7 +71,8 @@
     const onMessage = (e: MessageEvent) => {
       const win = frame?.contentWindow, d = e.data as { type?: unknown; can?: unknown; items?: unknown } | null;
       if (e.origin !== ORIGIN || !win || e.source !== win) return;
-      if (d?.type === 'gpaquest-ready' && signin) void give(win);
+      if (d?.type === 'gpaquest-ready') void (signin ? give(win) : Promise.resolve()).then(() => open(win));
+      else if (d?.type === 'gpaquest-notify-settings' && session.me?.gqNotices) void sheets.settings('gq');
       else if (d?.type === 'gpaquest-back') { can = d.can === true; asked = 0; heard = true; }
       else if (d?.type === 'gpaquest-menu') { items = menuOf(d.items); heard = true; }
     };
@@ -109,6 +115,11 @@
     }
     // the same frame, the pane open (a navigation inside the frame keeps its window: postMessage's origin is the guard)
     if (frame?.contentWindow === win) { if (pass) held = win; win.postMessage({ type: 'kbtu-pass', pass }, ORIGIN); }
+  }
+  function open(win: Window) {
+    if (!opening || frame?.contentWindow !== win) return;
+    win.postMessage({ type: 'kbtu-open', go: opening }, ORIGIN);
+    opening = undefined;
   }
   /** the answer: the words leave and the badge glides to the middle, in one movement */
   function go(to: 'yes' | 'no') {
@@ -225,6 +236,7 @@
   .acts { width: min(100%, 280px); display: flex; flex-direction: column; gap: var(--s-2); }
   .failed { position: absolute; inset: calc(50% + (var(--head-bottom) + var(--mark)) / 2) 0 auto; }
   @media (max-height: 640px) {
+    .scene { --mark: 56px; } /* both buttons of the sheet stay whole on the smallest phone */
     h2 { font: var(--type-section); letter-spacing: var(--track-section); }
     .ask { gap: var(--s-2); padding-bottom: var(--s-4); }
   }

@@ -2233,7 +2233,7 @@ CREATE TABLE users (
   seen_at         INTEGER NOT NULL
 , qr_code TEXT, cal_token TEXT, card_no INTEGER, nick TEXT CHECK (nick IS NULL OR length(nick) BETWEEN 2 AND 24), avatar_tg INTEGER NOT NULL DEFAULT 1, mark TEXT, skin_org INTEGER REFERENCES orgs(id) ON DELETE SET NULL, skin_pick TEXT CHECK (skin_pick IN ('kbtu', 'org', 'sower')), delete_at INTEGER, city TEXT, city_hidden INTEGER NOT NULL DEFAULT 0, open_projects INTEGER NOT NULL DEFAULT 0, ask_pings INTEGER NOT NULL DEFAULT 0, referred_by INTEGER REFERENCES users(id) ON DELETE SET NULL, tg_photo_path TEXT, tg_photo_src TEXT, n_forum INTEGER NOT NULL DEFAULT 1, link_code TEXT, frame TEXT, can_friend INTEGER NOT NULL DEFAULT 1, announce_ok INTEGER, tg_photo_at INTEGER, forum_seen_msg INTEGER NOT NULL DEFAULT 0, n_forum_comments INTEGER NOT NULL DEFAULT 1, n_broadcasts INTEGER NOT NULL DEFAULT 1, n_digests INTEGER NOT NULL DEFAULT 1, n_door INTEGER NOT NULL DEFAULT 1, notification_undo TEXT NOT NULL DEFAULT '{}', notify_via TEXT NOT NULL DEFAULT 'app' CHECK (notify_via IN ('app', 'telegram')), skin_look TEXT, n_forum_digest INTEGER NOT NULL DEFAULT 1, policy_version TEXT, policy_at INTEGER, show_board INTEGER NOT NULL DEFAULT 1, birth_date TEXT CHECK (birth_date IS NULL OR
       (length(birth_date) = 10 AND birth_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0, friends_write INTEGER NOT NULL DEFAULT 0 CHECK (friends_write IN (0, 1))) STRICT;
+       AND date(birth_date, '+0 days') IS NOT NULL AND date(birth_date, '+0 days') = birth_date)), birth_date_consent_at INTEGER, birthday_notify INTEGER NOT NULL DEFAULT 0 CHECK (birthday_notify IN (0, 1)), link_opens INTEGER NOT NULL DEFAULT 0, n_forum_hot INTEGER NOT NULL DEFAULT 1, n_outside INTEGER NOT NULL DEFAULT 0, schedule_revision INTEGER NOT NULL DEFAULT 0, friends_write INTEGER NOT NULL DEFAULT 0 CHECK (friends_write IN (0, 1)), n_gpaquest INTEGER NOT NULL DEFAULT 1, n_gq_duel INTEGER NOT NULL DEFAULT 1, n_gq_clan INTEGER NOT NULL DEFAULT 1, n_gq_friend INTEGER NOT NULL DEFAULT 1, n_gq_streak INTEGER NOT NULL DEFAULT 1) STRICT;
 CREATE TABLE videos (
       id         INTEGER PRIMARY KEY,
       owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -2956,6 +2956,9 @@ CREATE TRIGGER friend_contacts_notice_delete AFTER DELETE ON friend_contacts BEG
 CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
+    END;
+CREATE TRIGGER gpaquest_notices_gone AFTER DELETE ON gpaquest_people BEGIN
+      DELETE FROM bot_outbox WHERE user_id = OLD.user_id AND kind IN ('gq_duel', 'gq_clan', 'gq_friend', 'gq_streak');
     END;
 CREATE TRIGGER live_log_trim AFTER INSERT ON live_log WHEN NEW.seq % 256 = 0 BEGIN
       DELETE FROM live_log WHERE seq <= NEW.seq - 2000;

@@ -42,7 +42,7 @@ def batch(cfg, con, handler):
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("col", sorted(({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}) - {"n_outside"}))
+@pytest.mark.parametrize("col", sorted(({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}) - {"n_outside", "n_gpaquest"}))
 def test_every_off_switch_blocks_queue_and_delivery(invite, col):
     _, cfg, con = invite
     uid = uid_of(con, 10)

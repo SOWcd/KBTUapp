@@ -19,6 +19,8 @@ CATEGORIES = {
     "nDigests": ("n_digests", ("memo_ready", "place_tba")),
     "nFriends": ("n_friends", ("friend_contact_ask", "friend_contact_yes", "friend_request", "friend_new", "friend_invite", "chess_invite", "chess_started", "chess_finished", "birthday", "bday_card")),
     "nProjectPings": ("ask_pings", ("ask_match",)),
+    # GPA Quest's notices (gpaquest_notices.py): the main switch; each kind has its own under it (n_gq_*, checked at render)
+    "nGpaQuest": ("n_gpaquest", ("gq_duel", "gq_clan", "gq_friend", "gq_streak")),
 }
 CATEGORY_OF = {kind: key for key, (_, kinds) in CATEGORIES.items() for kind in kinds}
 WINDOW = 30

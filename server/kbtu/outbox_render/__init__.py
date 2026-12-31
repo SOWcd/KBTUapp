@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import bookings, logic, texts
-from ..logic import bday, birthdays, chess, newcomer_notices, one
+from ..logic import bday, birthdays, chess, gpaquest_notices, newcomer_notices, one
 from . import clubs, events, forum
 
 
@@ -17,6 +17,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return friend_contact.render(con, m)
     if kind == newcomer_notices.KIND:
         return newcomer_notices.render(con, m)
+    if kind in gpaquest_notices.OUTBOX:
+        return gpaquest_notices.render(con, m)
     if kind in logic.core.STAFF_KINDS and not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator')", m["user_id"]):
         return None  # staff work, and they aren't staff any more
     if kind == "penpal_invite":
