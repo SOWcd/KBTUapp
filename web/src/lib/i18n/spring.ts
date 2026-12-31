@@ -27,7 +27,7 @@ const lines = [
   ["max", "Не больше восьми предметов", "Сегіз пәннен артық емес", "Eight subjects at most"],
   ["drop", "Убрать предмет", "Пәнді алып тастау", "Remove the subject"],
   ["empty", "Назови предметы, и недели без накладок соберутся сами", "Пәндеріңді ата, қабаттаспайтын апталар өзі құралады", "Name your subjects and the weeks without clashes come together"],
-  ["nGroups", p("{n} поток", "{n} потока", "{n} потоков"), ""{n} ағын"", en("{n} stream", "{n} streams")],
+  ["nGroups", p("{n} поток", "{n} потока", "{n} потоков"), "{n} ағын", en("{n} stream", "{n} streams")],
   ["noGroups", "Потоков пока нет", "Ағындар әзірге жоқ", "No streams yet"],
   ["nothing", "Ничего не нашлось", "Ештеңе табылмады", "Nothing found"],
 

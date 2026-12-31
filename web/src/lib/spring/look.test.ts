@@ -25,9 +25,10 @@ const refuse = (code: string, message: string, data: Record<string, unknown> = {
 
 function server(start: Partial<SpringPlan> = {}) {
   const plan: SpringPlan = { term: '2027-spring', subjects: [], main: [], spare: [], options: [], invalid: [], revision: 0, review: 'r0', replace: null, from: null, consent: true, ...start };
+  const applyReplies: (Error | null)[] = [];
   const s = {
     plan,
-    applyReplies: [] as (Error | null)[],
+    applyReplies,
     source: {
       start: () => Promise.resolve({ term: '2027-spring', courses: RAW.map(([code]) => ({ code, title: code })) }),
       plan: vi.fn(() => Promise.resolve(structuredClone(plan))),
@@ -39,7 +40,7 @@ function server(start: Partial<SpringPlan> = {}) {
       }),
       add: (input: SpringOptionInput) => Promise.resolve({ ...input, id: ++seq, official: false }),
       wrong: () => Promise.resolve(),
-      apply: vi.fn((_: SpringApplyInput) => { const e = s.applyReplies.shift(); return e ? Promise.reject(e) : Promise.resolve(); }),
+      apply: vi.fn((_: SpringApplyInput): Promise<void> => { const e = applyReplies.shift(); return e ? Promise.reject(e) : Promise.resolve(); }),
     } satisfies Source,
   };
   return s;
