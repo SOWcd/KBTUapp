@@ -18,7 +18,7 @@ import { channel } from './channel.svelte';
 import { askDm, keepRef } from './going';
 import { data, eventDetails, loadAfisha, loadResearch, loadResearchRequests } from './data.svelte';
 import { loadMyCard } from './lists';
-import { asStudent, guestHere, loadMe, session } from './session.svelte';
+import { areaOn, asStudent, guestHere, loadMe, session } from './session.svelte';
 import { giveRise, riseFrom, sheets, takeRise, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
@@ -337,6 +337,8 @@ export const openers = {
   schedCheck: (read?: { ok: number; n: number; why: Key | null }) => lazy(() => import('../../screens/sheets/TimetableCheck.svelte'), { read }, undefined, 'schedcheck'),
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
+  /** the spring builder (screens/spring); ids: a friend's week from their link */
+  spring: (ids = '') => lazy(() => import('../../screens/spring/Live.svelte'), { ids }),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
   // reviews: the same list as the reviews' home (the Forum's Reviews, the shared rv link)
   subjects: (reviews = false) => asStudent(() => { count(reviews ? 'do.reviews' : 'do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), { reviews }); }),
@@ -531,8 +533,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     tc: [(id) => void lazy(chunks.event, { id: Number(id) }, 'sheet.event').then(() => setTeamConsent(true)), true],
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
     // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
-    // the spring builder's look on invented data (screens/spring/Look.svelte): for pictures, linked from nowhere
-    sl: [(state) => lazy(() => import('../../screens/spring/Look.svelte'), { preset: state }), true, /^([a-z]{1,10})$/],
+    // sp (my timetable's spring row) and sp_<ids> (a friend's week: its streams' ids, base 36): the spring builder, while it is on
+    sp: [(ids) => { if (areaOn('springBuilder')) sheets.spring(ids); }, true, /^((?:[0-9a-z]{1,6}(?:-[0-9a-z]{1,6}){0,7})?)$/],
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],

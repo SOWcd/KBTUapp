@@ -15,7 +15,7 @@
 
   let { overlay, b }: { overlay: Overlay; b: Builder } = $props();
   let q = $state('');
-  const list = $derived(q.trim() ? b.source.catalogue.filter((c) => hit(q, [c.title, c.code])) : b.source.catalogue);
+  const list = $derived(q.trim() ? b.catalogue.filter((c) => hit(q, [c.title, c.code])) : b.catalogue);
   const full = $derived(b.subjects.length >= 8);
   function tap(code: string) {
     haptic.select();

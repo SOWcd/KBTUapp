@@ -2,15 +2,18 @@
   // The spring builder, look A: the week is the screen. A board of the week on top (ui of its own: Board), under it
   // the weeks that fit as a tape of small boards to flip through, then the subjects, each under the number its
   // blocks wear. What is kept is ink: the main, the spare. No week fits: the board draws the two classes that collide.
-  // shared: a week a friend sent, seen before anything of mine is asked or stored.
+  // shared: a week a friend sent (its streams by id, no name), seen before anything of mine is asked or stored.
   import { untrack } from 'svelte';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import { open, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { Builder, clash, classes, dayTs, hours, type Source } from '../../lib/spring/look.svelte';
+  import { Builder, clash, classes, dayTs, hours, lineOf, type Source } from '../../lib/spring/look.svelte';
+  import { shareArg } from '../../lib/spring/live';
+  import { loadSchedule } from '../../lib/state/data.svelte';
+  import { telegramAppLink } from '../../lib/links';
   import type { SpringOption } from '../../lib/spring/types';
   import { dayMonth, weekday, weekdayShort } from '../../lib/time';
-  import { haptic } from '../../lib/tg';
+  import { haptic, tgShare } from '../../lib/tg';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/spring';
   import Pane from '../../ui/Pane.svelte';
@@ -26,10 +29,10 @@
   import Pick from './Pick.svelte';
   import Groups from './Groups.svelte';
 
-  type Shared = { by: string; options: SpringOption[] };
-  let { overlay, source, shared, onsend }: { overlay: Overlay; source: Source; shared?: Shared; onsend?: () => void } = $props();
+  let { overlay, source, shared }: { overlay: Overlay; source: Source; shared?: () => Promise<SpringOption[]> } = $props();
   const b = untrack(() => new Builder(source));
-  let friend = $state(untrack(() => shared));
+  let friend = $state<SpringOption[] | undefined>();
+  untrack(() => { if (shared) void b.ready.then(() => (b.term ? shared() : [])).then((o) => { friend = o.length ? o : undefined; if (!o.length) b.say('friendGone'); }, (e) => b.say(lineOf(e))); });
   let shown = $state<number[]>([]), busy = $state(false);
 
   const sets = $derived(b.found?.sets ?? []);
@@ -41,9 +44,10 @@
   ]);
   const at = $derived(tape.findIndex((x) => x.set.length === shown.length && x.set.every((id) => shown.includes(id))));
   $effect(() => { if (at < 0 && (tape.length || shown.length)) shown = tape[0]?.set ?? []; });
-  $effect(() => { if (b.failed) { haptic.error(); say(sw('failed'), 'warning_3d'); } });
+  $effect(() => { if (b.note) untrack(() => { haptic.error(); say(sw(b.note!.key), 'warning_3d'); }); });
+  const link = $derived(shareArg(b.main));
 
-  const span = $derived(hours([...b.subjects.flatMap((c) => b.options[c] ?? []), ...(friend?.options ?? [])].flatMap((o) => o.meetings)));
+  const span = $derived(hours([...b.subjects.flatMap((c) => b.options[c] ?? []), ...(friend ?? [])].flatMap((o) => o.meetings)));
   const no = (code: string) => b.subjects.indexOf(code) + 1;
   const when = (o: SpringOption) => o.meetings.map((m) => `${weekdayShort(dayTs(m.weekday))} ${m.begins}`).join(', ');
   const line = (set: number[]) => {
@@ -52,7 +56,7 @@
   };
   // why no week fits: the pairs that never do, else every pair that can collide
   const pairs = $derived(b.found?.status === 'no_set' ? b.found.conflicts.filter((c, _, all) => c.unavoidable || !all.some((x) => x.unavoidable)) : []);
-  // and the collision itself, for the board: the first two groups of the first pair that meet at one time
+  // and the collision itself, for the board: the first two streams of the first pair that meet at one time
   const crash = $derived.by(() => {
     const [x, y] = (pairs[0]?.subjects ?? []).map((c) => b.used(c));
     for (const oa of x ?? []) for (const ob of y ?? []) { const cs = classes([oa, ob], b.title); if (cs.some((c) => cs.some((o) => clash(c, o)))) return cs; }
@@ -64,14 +68,16 @@
 
   function keep(kind: 'main' | 'spare') { haptic.ok(); b.keep(kind, shown); }
   async function apply() {
-    if (b.replaces && !(await sheets.ask({ title: sw('applyAsk'), text: sw('applyText'), ok: sw('applyOk'), cancel: t('common.cancel') }))) return;
     busy = true;
-    try { await b.apply(); haptic.ok(); say(sw('applied'), 'party_popper_3d'); }
-    catch { haptic.error(); say(sw('failed'), 'warning_3d'); }
-    finally { busy = false; }
+    try {
+      if (await b.apply(() => sheets.ask({ title: sw('applyAsk'), text: sw('applyText'), ok: sw('applyOk'), cancel: t('common.cancel') }))) {
+        haptic.ok(); say(sw('applied'), 'party_popper_3d'); void loadSchedule(true);
+      }
+    } finally { busy = false; }
   }
+  function send() { haptic.tap(); if (link) tgShare(telegramAppLink(`sp_${link}`), sw('sendText')); }
   async function start() {
-    const codes = [...new Set(friend!.options.map((o) => o.code))];
+    const codes = [...new Set(friend!.map((o) => o.code))];
     friend = undefined;
     for (const c of codes) await b.addSubject(c);
   }
@@ -80,13 +86,13 @@
 <Pane {overlay} title={sw('cap')} icon={CalendarDays}>
   <div class="spring">
     {#if friend}
-      {@const codes = [...new Set(friend.options.map((o) => o.code))]}
+      {@const codes = [...new Set(friend.map((o) => o.code))]}
       <Card>
-        <p class="head"><b class="fs-row">{sw('sharedBy', { name: friend.by })}</b></p>
-        <Board week={classes(friend.options, b.title)} {span} ink no={(c) => codes.indexOf(c) + 1} label={sw('sharedBy', { name: friend.by })} />
+        <p class="head"><b class="fs-row">{sw('friendWeek')}</b></p>
+        <Board week={classes(friend, b.title)} {span} ink no={(c) => codes.indexOf(c) + 1} label={sw('friendWeek')} />
       </Card>
       <Group>
-        {#each friend.options as o, i (o.id)}
+        {#each friend as o, i (o.id)}
           <Row dense title={b.title(o.code)} subtitle="{sw('group', { g: o.group })} · {when(o)}">{#snippet lead()}<span class="no fs-cap num">{i + 1}</span>{/snippet}</Row>
         {/each}
       </Group>
@@ -99,6 +105,8 @@
       <Skeleton kind="rows" n={4} />
     {:else if b.status === 'failed'}
       <EmptyState onretry={() => b.load()} />
+    {:else if b.status === 'closed'}
+      <EmptyState icon={CalendarDays} text={sw('closed')} />
     {:else if !b.agreed}
       <Consent onagree={() => { haptic.ok(); b.agree(); }} />
     {:else}
@@ -143,7 +151,7 @@
               {#if b.applied}<p class="t-foot c" role="status">{sw('applied')}</p>
               {:else if b.from}<p class="t-foot c">{sw('from', { date: fromDay })}</p>
               {:else}<Button kind="primary" size="l" full loading={busy} onclick={apply}>{sw('apply')}</Button>{/if}
-              <Button kind={b.applied || b.from ? 'primary' : 'secondary'} size="l" full onclick={onsend}>{sw('send')}</Button>
+              {#if link}<Button kind={b.applied || b.from ? 'primary' : 'secondary'} size="l" full onclick={send}>{sw('send')}</Button>{/if}
               {#if !b.spare.length}<p class="t-foot c">{sw('spareHint')}</p>{/if}
             {:else}
               <Button kind="primary" size="l" full onclick={() => keep('main')}>{sw('keepMain')}</Button>

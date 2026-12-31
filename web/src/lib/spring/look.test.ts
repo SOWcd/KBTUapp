@@ -1,13 +1,56 @@
-import { describe, expect, it } from 'vitest';
-import { Builder } from './look.svelte';
-import { fake } from './fake';
+import { describe, expect, it, vi } from 'vitest';
+import { Builder, lineOf, type Source } from './look.svelte';
+import { ApiErr } from '../api/errors';
+import type { SpringApplyInput, SpringOption, SpringOptionInput, SpringPlan, SpringPlanInput } from './types';
 
-// the builder's state over the harness's invented data: what the screen shows follows from it
-const at = async (preset: string) => { const b = new Builder(fake(preset)); await b.load(); return b; };
+// The builder's state over a server kept in memory (invented courses), as /api/spring answers: what the screen shows
+// follows from it. The real server's own rules are in server/tests/test_spring*.py.
+const KIND = { L: 'lecture', P: 'practice', B: 'lab' } as const;
+// code, then a stream each: "label  day begins ends kind, ..."
+const RAW: [string, ...string[]][] = [
+  ['MATH102', '01 1 09:00 10:50 L, 3 09:00 09:50 P', '02 2 11:00 12:50 L, 4 11:00 11:50 P'],
+  ['PHYS102', '01 1 11:00 12:50 L, 3 14:00 15:50 B', '02 2 09:00 10:50 L, 4 14:00 15:50 B'],
+  ['CSCI203', '01 3 11:00 12:50 L, 5 11:00 12:50 B', '02 4 09:00 10:50 L, 5 14:00 15:50 B'],
+  ['STAT201', '01 1 11:00 12:50 L, 2 09:00 10:50 P'],
+  ['HIST101', '01 5 16:00 17:50 L'],
+];
+let seq = 0;
+const ALL: SpringOption[] = RAW.flatMap(([code, ...streams]) => streams.map((g) => {
+  const [label, ...rest] = g.split(' ');
+  const meetings = rest.join(' ').split(', ').map((m) => { const [wd, begins, ends, k] = m.split(' '); return { weekday: Number(wd), begins, ends, kind: KIND[k as keyof typeof KIND], room: '1' }; });
+  return { id: ++seq, term: '2027-spring', code, subject: code, group: label, official: true, meetings };
+}));
+const id = (code: string, group: string) => ALL.find((o) => o.code === code && o.group === group)!.id;
+const refuse = (code: string, message: string, data: Record<string, unknown> = {}) => new ApiErr(code as 'conflict', message, data, 409);
+
+function server(start: Partial<SpringPlan> = {}) {
+  const plan: SpringPlan = { term: '2027-spring', subjects: [], main: [], spare: [], options: [], invalid: [], revision: 0, review: 'r0', replace: null, from: null, consent: true, ...start };
+  const s = {
+    plan,
+    applyReplies: [] as (Error | null)[],
+    source: {
+      start: () => Promise.resolve({ term: '2027-spring', courses: RAW.map(([code]) => ({ code, title: code })) }),
+      plan: vi.fn(() => Promise.resolve(structuredClone(plan))),
+      options: (code: string) => Promise.resolve(ALL.filter((o) => o.code === code)),
+      save: vi.fn((input: SpringPlanInput) => {
+        if (input.revision !== plan.revision) return Promise.reject(refuse('conflict', 'plan_revision'));
+        Object.assign(plan, { subjects: input.subjects, main: input.main, spare: input.spare, revision: plan.revision + 1, review: `r${plan.revision + 1}`, consent: true });
+        return Promise.resolve(structuredClone(plan));
+      }),
+      add: (input: SpringOptionInput) => Promise.resolve({ ...input, id: ++seq, official: false }),
+      wrong: () => Promise.resolve(),
+      apply: vi.fn((_: SpringApplyInput) => { const e = s.applyReplies.shift(); return e ? Promise.reject(e) : Promise.resolve(); }),
+    } satisfies Source,
+  };
+  return s;
+}
+const at = async (start: Partial<SpringPlan> = {}) => { const s = server(start); const b = new Builder(s.source); await b.ready; return { b, s }; };
+const settle = () => new Promise((ok) => setTimeout(ok, 0));
+const THREE = ['MATH102', 'PHYS102', 'CSCI203'];
 
 describe('the spring builder', () => {
   it('finds weeks, and says what one is like', async () => {
-    const b = await at('some');
+    const { b } = await at({ subjects: THREE });
     expect(b.found?.status).toBe('ok');
     const t = b.traits(b.found!.sets[0]);
     expect(t.days).toBeGreaterThan(1);
@@ -15,23 +58,95 @@ describe('the spring builder', () => {
     expect(b.week(b.found!.sets[0]).map((c) => c.code)).toEqual(expect.arrayContaining(b.subjects));
   });
   it('names the pair that never fits', async () => {
-    const b = await at('none');
+    const { b } = await at({ subjects: ['PHYS102', 'STAT201'] });
     expect(b.found?.status).toBe('no_set');
     expect(b.found?.conflicts.find((c) => c.unavoidable)?.subjects).toEqual(['PHYS102', 'STAT201']);
   });
-  it('keeps a kept week through a subject added or taken away, and shows the hole a gone group left', async () => {
-    const b = await at('kept'), main = [...b.main];
-    expect(main).toHaveLength(5);
+  it('keeps a kept week through a subject added or taken away, and shows the hole a gone stream left', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const { b } = await at({ subjects: THREE, main });
     await b.addSubject('HIST101');
-    expect(b.main).toHaveLength(6);
+    expect(b.main).toHaveLength(4);
     expect(b.main).toEqual(expect.arrayContaining(main));
-    await b.dropSubject('LANG112');
-    expect(b.main).toHaveLength(5);
-    expect((await at('gone')).holes((await at('gone')).main)).toEqual(['LANG112']);
+    await b.dropSubject('CSCI203');
+    expect(b.main).toHaveLength(3);
+    const gone = (await at({ subjects: THREE, main: [...main.slice(0, 2), 999], invalid: [999] })).b;
+    expect(gone.holes(gone.main)).toEqual(['CSCI203']);
   });
-  it('keeps one week in one place: a spare made main leaves the spare empty', async () => {
-    const b = await at('kept');
-    b.keep('main', b.spare);
+  it('saves a kept main and spare with the revision it was read at, and finds them on the next load', async () => {
+    const { b, s } = await at({ subjects: THREE });
+    b.keep('main', b.found!.sets[0]);
+    b.keep('spare', b.found!.sets[1]);
+    await b.apply(() => Promise.resolve(false)); // waits for the saves
+    expect(s.source.save.mock.calls.map((c) => c[0].revision)).toEqual([0, 1]);
+    const again = new Builder(s.source); await again.ready;
+    expect(again.main).toEqual(b.main);
+    expect(again.spare).toEqual(b.spare);
+  });
+  it('a spare made main leaves the spare empty', async () => {
+    const { b } = await at({ subjects: THREE });
+    b.keep('spare', b.found!.sets[0]);
+    b.keep('main', b.found!.sets[0]);
     expect(b.spare).toEqual([]);
+  });
+  it('409 plan_revision: another device\'s subjects stay, my newer main stays, sent once more at the new revision', async () => {
+    const { b, s } = await at({ subjects: THREE });
+    Object.assign(s.plan, { subjects: [...THREE, 'HIST101'], revision: 4 }); // another phone added a subject
+    const mine = [...b.found!.sets[0]];
+    b.keep('main', mine);
+    await b.apply(() => Promise.resolve(false));
+    expect(s.source.save).toHaveBeenCalledTimes(2);
+    expect(s.plan.revision).toBe(5);
+    expect(s.plan.subjects).toEqual([...THREE, 'HIST101']);
+    expect(s.plan.main).toHaveLength(4);
+    expect(s.plan.main).toEqual(expect.arrayContaining(mine));
+    expect(b.note?.key).toBe('merged');
+  });
+  it('409 plan_revision where both changed the subjects: mine win, theirs are not silently dropped into my main', async () => {
+    const { b, s } = await at({ subjects: THREE });
+    Object.assign(s.plan, { subjects: ['HIST101'], revision: 2 });
+    await b.dropSubject('CSCI203');
+    await settle(); await b.apply(() => Promise.resolve(false));
+    expect(s.plan.subjects).toEqual(['MATH102', 'PHYS102']);
+    expect(s.plan.revision).toBe(3);
+  });
+  it('apply reads the plan again, asks before replacing, and asks again when the week changed (409 replace_week)', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: THREE, main, replace: 'a'.repeat(64) });
+    s.applyReplies.push(refuse('conflict', 'replace_week', { replace: 'b'.repeat(64) }));
+    const ask = vi.fn(() => Promise.resolve(true));
+    expect(await b.apply(ask)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(s.source.apply.mock.calls.map((c) => c[0].replace)).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
+    expect(s.source.plan).toHaveBeenCalledTimes(2); // the load, then once more before applying
+    expect(b.applied).toBe(true);
+  });
+  it('a second no to a changed week stops there: never a silent retry', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: THREE, main, replace: 'a'.repeat(64) });
+    s.applyReplies.push(refuse('conflict', 'replace_week', { replace: 'b'.repeat(64) }));
+    const ask = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await b.apply(ask)).toBe(false);
+    expect(s.source.apply).toHaveBeenCalledTimes(1);
+    expect(b.applied).toBe(false);
+  });
+  it('before my own first day nothing is sent; a changed review reloads the plan', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const early = await at({ subjects: THREE, main, from: '2027-01-08' });
+    expect(await early.b.apply(() => Promise.resolve(true))).toBe(false);
+    expect(early.s.source.apply).not.toHaveBeenCalled();
+    expect(early.b.from).toBe('2027-01-08');
+    const { b, s } = await at({ subjects: THREE, main });
+    s.applyReplies.push(refuse('conflict', 'review_plan'));
+    expect(await b.apply(() => Promise.resolve(true))).toBe(false);
+    expect(b.note?.key).toBe('changed');
+  });
+  it('says each refusal in its own line', () => {
+    expect(lineOf(new ApiErr('rate_limited', 'spring_add'))).toBe('quotaAdd');
+    expect(lineOf(new ApiErr('rate_limited', 'spring_wrong'))).toBe('quotaWrong');
+    expect(lineOf(new ApiErr('need_student'))).toBe('signIn');
+    expect(lineOf(new ApiErr('forbidden', 'consent'))).toBe('policy');
+    expect(lineOf(new ApiErr('forbidden', 'spring_consent'))).toBe('agreeFirst');
+    expect(lineOf(new Error('x'))).toBe('failed');
   });
 });

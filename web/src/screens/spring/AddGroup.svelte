@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A group the list lacks, added by hand: its number and each class (day, times, kind, room). No teacher: only the
+  // A stream the list lacks, added by hand: its number and each class (day, times, kind, room). No teacher: only the
   // university's file names one. Everyone sees it, without my name: said in one line over the button.
   import ListPlus from '@lucide/svelte/icons/list-plus';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { dayTs, type Builder } from '../../lib/spring/look.svelte';
+  import { dayTs, lineOf, type Builder } from '../../lib/spring/look.svelte';
   import type { SpringMeeting } from '../../lib/spring/types';
   import { weekdayShort } from '../../lib/time';
   import { haptic } from '../../lib/tg';
@@ -28,7 +28,7 @@
     if (bad) { haptic.error(); return; }
     busy = true;
     try { await b.add({ code, group: label.trim(), meetings }); haptic.ok(); close(overlay.id); }
-    catch { b.failed++; }
+    catch (e) { haptic.error(); b.say(lineOf(e)); }
     finally { busy = false; }
   }
 </script>

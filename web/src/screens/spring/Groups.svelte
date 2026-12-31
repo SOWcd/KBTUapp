@@ -1,18 +1,19 @@
 <script lang="ts">
-  // A subject's groups (look A): each a small week of its own beside its classes in words (day, time, kind, room) and
-  // who it is from, the university or a student. A tick keeps a group in the weeks; its menu says it is wrong. Under
-  // them: a group that is missing, what the Forum says on the subject, and the subject itself given back.
+  // A subject's streams (look A): each a small week of its own beside its classes in words (day, time, kind, room) and
+  // who it is from, the university or a student. A tick keeps a stream in the weeks; its flag says it is wrong. Under
+  // them: a stream that is missing, the subject's card in the Forum (where the app has one), and the subject given back.
   import Users from '@lucide/svelte/icons/users';
   import Check from '@lucide/svelte/icons/check';
   import BadgeCheck from '@lucide/svelte/icons/badge-check';
   import Flag from '@lucide/svelte/icons/flag';
   import { close, open, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { classes, dayTs, hours, type Builder } from '../../lib/spring/look.svelte';
+  import { classes, dayTs, hours, lineOf, type Builder } from '../../lib/spring/look.svelte';
+  import { loadSubjects, subj, subjReady } from '../../lib/state/subjects.svelte';
   import type { SpringOption } from '../../lib/spring/types';
   import { weekdayShort } from '../../lib/time';
   import { haptic } from '../../lib/tg';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, tn } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/spring';
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
@@ -25,10 +26,12 @@
   let { overlay, b, code }: { overlay: Overlay; b: Builder; code: string } = $props();
   const list = $derived(b.options[code] ?? []);
   const span = $derived(hours(list.flatMap((o) => o.meetings)));
-  const said = $derived(b.source.says?.(code));
+  if (subjReady()) void loadSubjects();
+  const card = $derived(subjReady() ? subj.all?.subjects.find((s) => s.codes.some((c) => c.toUpperCase() === code)) : undefined);
+  const reviews = $derived(card ? subj.all?.reviews?.[card.id] ?? 0 : 0);
   async function wrong(o: SpringOption) {
     if (!(await sheets.ask({ title: sw('wrongAsk'), text: sw('wrongText'), ok: sw('wrongOk'), cancel: t('common.cancel') }))) return;
-    try { await b.wrong(o.id); say(sw('wrongDone')); } catch { b.failed++; }
+    try { await b.wrong(o.id); say(sw('wrongDone')); } catch (e) { b.say(lineOf(e)); }
   }
   function drop() { close(overlay.id); void b.dropSubject(code); }
 </script>
@@ -61,10 +64,7 @@
       <EmptyState text={sw('noGroups')} />
     {/if}
     <Group><Row tone="add" title={sw('addGroup')} onclick={() => open(AddGroup, { b, code })} /></Group>
-    <Group caption={sw('forum')}>
-      <Row title={sw('reviews')} subtitle={said} accessory="chevron" />
-      <Row title={sw('ask')} accessory="chevron" />
-    </Group>
+    {#if card}<Group><Row title={sw('forum')} value={reviews ? tn('rv.n', reviews) : undefined} accessory="chevron" onclick={() => sheets.subject(card.id)} /></Group>{/if}
     <Group><Row tone="action" title={sw('drop')} onclick={drop} /></Group>
   </div>
 </Sheet>
