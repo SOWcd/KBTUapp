@@ -600,9 +600,15 @@ def test_the_authors_signed_comment_under_their_anonymous_post_is_a_strangers_to
     t[0] += 61
     assert w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Same words both ways"}).status_code == 200
     again = w.c.post(path, headers=tma(1), json={"body": "Same words both ways"})
-    assert again.status_code == 400 and again.json()["message"] == "duplicate"
+    assert again.status_code == 400 and again.json()["message"] == "twice"          # not a resend: the app gives the words back
     t[0] += 61
     assert w.c.post(path, headers=tma(1), json={"body": "Signed first this time"}).status_code == 200
     back = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Signed first this time"})
-    assert back.status_code == 400 and back.json()["message"] == "duplicate"
+    assert back.status_code == 400 and back.json()["message"] == "twice"
+    # nor by an edit: my signed words made into my mask's
+    signed = w.c.post(path, headers=tma(1), json={"body": "Something else entirely"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    t[0] += 121
+    edit = w.c.post(f"/api/forum-replies/{signed}/edit", headers=tma(1), json={"body": "Same words both ways"})
+    assert edit.status_code == 400 and edit.json()["message"] == "twice"
     assert w.c.post(path, headers=tma(2), json={"body": "Same words both ways"}).status_code == 200  # another person: free to

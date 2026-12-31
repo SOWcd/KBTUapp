@@ -214,6 +214,7 @@ const en: Dict = {
   'fct.kind.audio': "Audio",
   'fct.kind.file': "File",
   'fct.kind.other': "Attachment",
+  'fct.twice': "You just sent these words masked or under your name: together they would show whose post it is. Put it differently",
   'fplus.deletePrivate': "This private answer will be removed for you and the post author.",
   'fplus.sensitiveHint': "Skip student invitations and the assistant answer for this post.",
   'fplus.sensitive': "Sensitive or mental-health topic",

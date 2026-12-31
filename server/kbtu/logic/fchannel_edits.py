@@ -173,7 +173,7 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 
 
 def _my_comment(con, v: Viewer, rid: int):
-    r = one(con, """SELECT r.*, s.user_id AS who, s.org_id,
+    r = one(con, """SELECT r.*, s.user_id AS who, s.org_id, p.anon = 1 AND p.user_id = s.user_id OR s.user_id IS NULL AS mine,
         COALESCE(s.anon OR s.org_id IS NOT NULL, 1) AS anon
         FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
         LEFT JOIN fchan_signed s ON s.reply_id = r.id
@@ -200,6 +200,8 @@ def comment_edit_input(con, v: Viewer, rid: int, body: dict) -> tuple[int, str, 
         raise ApiError("bad_input", "same")
     if not free and not photo:
         _resent(con, r["post_id"], text, r["who"], r["comment_msg"], skip=rid)
+    if r["mine"] and text:  # under my own anonymous post: the words the other face just said would tie the two
+        _resent(con, r["post_id"], text, None if r["who"] else v.id, r["comment_msg"], skip=rid, why="twice")
     return r["edit_rev"], text, bool(r["anon"])
 
 

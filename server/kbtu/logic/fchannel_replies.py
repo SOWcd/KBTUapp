@@ -113,7 +113,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
         if text:  # the same words I just signed here, now as the mask: they would say whose the post is
-            _resent(con, pid, text, v.id, comment)
+            _resent(con, pid, text, v.id, comment, why="twice")
         rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
@@ -145,15 +145,15 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
 RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
-def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int = 0) -> None:
+def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int = 0, why: str = "duplicate") -> None:
     """A send repeated after its answer was lost on a bad network (the first one is in) would
-    post the same words twice in the group: refused as a duplicate. uid: my signed comment; None: the anonymous
+    post the same words twice in the group: refused as a duplicate (why "twice": the other face of the same person, never a resend). uid: my signed comment; None: the anonymous
     author's own reply (unsigned rows under my post). to: the comment it answers (the same words to another is new)."""
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
             AND r.comment_msg IS :to AND r.created_at > :since AND r.id != :skip AND {who}""",
             {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid, "skip": skip}).fetchone():
-        raise ApiError("bad_input", "duplicate")
+        raise ApiError("bad_input", why)
 
 
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
@@ -189,7 +189,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
         if mask and text:  # the same words as its mask a moment ago, now signed: they would say whose the post is
-            _resent(con, pid, text, None, to)
+            _resent(con, pid, text, None, to, why="twice")
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)
