@@ -312,7 +312,7 @@ def test_admin_prints_the_public_key_alone(env, monkeypatch, capsys):
     ali = login(c, 7, "ali")["id"]
     capsys.readouterr()
     admin.main(["gpaquest", "export", str(ali)])
-    assert json.loads(capsys.readouterr().out) == {"gpaquest": None}
+    assert json.loads(capsys.readouterr().out) == {"gpaquest": None, "gpaquestNotices": []}
 
 
 def test_the_number_never_passes_to_another_student(env):

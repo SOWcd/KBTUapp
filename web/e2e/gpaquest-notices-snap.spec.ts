@@ -21,18 +21,18 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) {
     test('the group on the Notifications page; main off greys the four', async ({ open }) => {
       const p = await settled(await open('Ali'));
       const pane = await notifications(p);
-      const main = pane.getByRole('switch', { name: ru['gq.nMain'] });
+      const main = pane.getByRole('switch', { name: ru['gq.nMain'], exact: true });
       await main.scrollIntoViewIfNeeded();
       await expect(main).toBeChecked();
-      for (const k of ['gq.nDuel', 'gq.nClan', 'gq.nFriend', 'gq.nStreak'] as const) await expect(pane.getByRole('switch', { name: ru[k] })).toBeEnabled();
+      for (const k of ['gq.nDuel', 'gq.nClan', 'gq.nFriend', 'gq.nStreak'] as const) await expect(pane.getByRole('switch', { name: ru[k], exact: true })).toBeEnabled();
       await p.page.clock.fastForward(1000);
       await expect(p.page).toHaveScreenshot(`gpaquest-notices/after-${width}.png`, { animations: 'disabled' });
-      await pane.getByRole('switch', { name: ru['gq.nDuel'] }).click();
+      await pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true }).click();
       await main.click();
       await p.page.clock.fastForward(1000);
-      await expect(pane.getByRole('switch', { name: ru['gq.nClan'] })).toBeDisabled();
-      await expect(pane.getByRole('switch', { name: ru['gq.nDuel'] })).not.toBeChecked(); // each keeps its position under the main one
-      await expect(pane.getByRole('switch', { name: ru['gq.nClan'] })).toBeChecked();
+      await expect(pane.getByRole('switch', { name: ru['gq.nClan'], exact: true })).toBeDisabled();
+      await expect(pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true })).not.toBeChecked(); // each keeps its position under the main one
+      await expect(pane.getByRole('switch', { name: ru['gq.nClan'], exact: true })).toBeChecked();
     });
 
     test('the game asks for its switches: our page over it', async ({ open, page }) => {
@@ -42,7 +42,7 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) {
       await page.getByRole('button', { name: ru['gq.name'], exact: true }).first().click();
       await page.getByRole('button', { name: ru['gq.siGuest'] }).click();
       const pane = page.getByRole('region', { name: ru['gq.name'], exact: true }).last();
-      await expect(pane.getByRole('switch', { name: ru['gq.nMain'] })).toBeVisible({ timeout: 15_000 });
+      await expect(pane.getByRole('switch', { name: ru['gq.nMain'], exact: true })).toBeVisible({ timeout: 15_000 });
       await page.clock.fastForward(1500);
       await expect(page).toHaveScreenshot(`gpaquest-notices/page-${width}.png`, { animations: 'disabled' });
       await p.back.press();
@@ -56,7 +56,7 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) {
     test('before: the Notifications page without the group', async ({ open }) => {
       const p = await settled(await open('Ali'));
       const pane = await notifications(p);
-      await expect(pane.getByRole('switch', { name: ru['gq.nMain'] })).toHaveCount(0);
+      await expect(pane.getByRole('switch', { name: ru['gq.nMain'], exact: true })).toHaveCount(0);
       await pane.evaluate((el) => { el.scrollTop = el.scrollHeight; });
       await p.page.clock.fastForward(1000);
       await expect(p.page).toHaveScreenshot(`gpaquest-notices/before-${width}.png`, { animations: 'disabled' });
