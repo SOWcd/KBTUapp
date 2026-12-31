@@ -279,7 +279,6 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it
     from .. import roll  # imports logic: here, not at the top
     roll.seatless(con, eid)
-    told = False
     if announce:
         if e["visibility"] == "leaders":  # every invited leader hears at once (always on)
             for (uid,) in _invited_leaders(con, e, exclude=v.id):
@@ -290,10 +289,8 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
                     notify(con, uid, "meeting_invite", f"mi:{eid}")
         if e["visibility"] == "public" and not e["guest_host"]:  # subscribers hear about it (can be turned off); a partner's: the feed only
             tell_followers(con, e, e["org_id"], v.id)
-            told = True
         cohost_tell(con, one(con, "SELECT * FROM events WHERE id = ?", eid), v.id)
-    out = full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
-    return {**out, "told": True} if told else out
+    return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
 
 def tell_followers(con, e, oid: int, actor: int, payload: str = "{}") -> None:
