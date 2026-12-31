@@ -96,10 +96,27 @@ export function focusBack(from: HTMLElement | null | undefined, i?: { el?: HTMLE
   const to = from?.isConnected && !from.closest('[inert]') ? from : i?.el;
   if (to?.isConnected && !to.matches('input, textarea, [contenteditable]')) to.focus({ preventScroll: true });
 }
+// The top bars (the capsule, the pills, the Home Screen strip) go with a screen as it passes over them: the screen's
+// own once it covers them, the screen's under once it has shrunk off them (Overlay.front; the strip reads data-behind,
+// lib/statusColor.ts). `done` says it has crossed, looked at each frame (the door: solid and most of the way out at 30%
+// of its opening, half folded at half its closing; the map's circle: past both top corners).
+const crossings = new WeakMap<HTMLElement, number>();
+export function cross(el: HTMLElement, o: Front | undefined, done: () => boolean, to: boolean) {
+  if (!o) return;
+  cancelAnimationFrame(crossings.get(el) ?? 0);
+  const set = (f: boolean) => { o.front = f; el.toggleAttribute('data-behind', !f); };
+  set(!to);
+  const tick = () => { if (done()) set(to); else crossings.set(el, requestAnimationFrame(tick)); };
+  crossings.set(el, requestAnimationFrame(tick));
+}
+export const stay = (el: HTMLElement) => cancelAnimationFrame(crossings.get(el) ?? 0);
+const after = (ms: number) => { const t = performance.now() + ms; return () => performance.now() >= t; };
+type Front = { front?: boolean };
 /** the opening over `el`, already in its place (the menu it was picked in has stepped under it: ui/Menu, ui/AssistPanel) */
-export function irisOpen(el: HTMLElement, i: Iris): Animation {
+export function irisOpen(el: HTMLElement, i: Iris, o?: Front): Animation {
   if (i.fly && kri.open) return kri.open(el, i);
-  if (quiet()) return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
+  if (quiet()) { cross(el, o, after(60), true); return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' }); }
+  cross(el, o, after(OPEN * 0.3), true);
   const from = small(el, i);
   el.classList.add('door-on');
   const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT });
@@ -114,18 +131,22 @@ export function irisOpen(el: HTMLElement, i: Iris): Animation {
   return a;
 }
 /** ...and Back, into the place it opened from; the caller takes the screen away when it ends */
-export function irisShut(el: HTMLElement, i: Iris): Animation {
+export function irisShut(el: HTMLElement, i: Iris, o?: Front): Animation {
   if (i.fly && kri.shut) return kri.shut(el, i);
-  if (quiet()) return el.animate({ opacity: [getComputedStyle(el).opacity, '0'] }, { duration: 120, easing: 'ease-out', fill: 'forwards' }); // from the frame on screen: Back while it fades in
+  // Back before it crossed the bars: they stay the screen's under; else its own until it is half folded
+  const off = (ms: number) => { if (o?.front === false) stay(el); else cross(el, o, after(ms / 2), false); };
+  if (quiet()) { off(120); return el.animate({ opacity: [getComputedStyle(el).opacity, '0'] }, { duration: 120, easing: 'ease-out', fill: 'forwards' }); } // from the frame on screen: Back while it fades in
   const to = home(i), was = doors.get(el);
   let a: Animation;
   if (was && was.playState !== 'finished' && was.playState !== 'idle') { // Back while it opens: home from where it stands (the way it came), in the time it took to get there
     const now = getComputedStyle(el), at = { transform: now.transform, opacity: now.opacity }, t = Number(was.currentTime) / OPEN;
     const end = { transform: (was.effect as KeyframeEffect).getKeyframes()[0].transform as string, opacity: 0 };
     doors.delete(el); was.cancel();
+    off(Math.max(140, SHUT * t));
     a = el.animate([at, end], { duration: Math.max(140, SHUT * t), easing: BACK, fill: 'forwards' });
   } else {
     const end = small(el, to); // read before the write
+    off(SHUT);
     el.classList.add('door-on');
     a = el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: end, opacity: 0 }], { duration: SHUT, easing: BACK, fill: 'forwards' });
   }

@@ -36,6 +36,7 @@
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void; replaces?: number };
   let { overlay, title, heading, actions, icon, tall = false, full = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold, replaces }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
   const tap = takeRise(), src = tap?.el;
@@ -52,7 +53,7 @@
   const landed = () => { for (const el of [panel, ...panel.children] as HTMLElement[]) el.style.transformOrigin = ''; };
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = title; overlay.icon = icon; });
+  $effect(() => { overlay.title = title; overlay.icon = icon; overlay.card = !full; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -104,7 +105,7 @@
     if (!lift) panel.style.opacity = '';
     const h = panel.offsetHeight, dh = h - height; // (its own height: mid-rise its box on the screen is still the tapped thing's)
     if (!lift && iris) {
-      height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
+      height = h; lift = irisOpen(panel, iris, overlay); lift.finished.then(covers, () => {});
       return;
     }
     if (!lift && dialog) {
@@ -231,7 +232,7 @@
       // a pull does, down from under the finger). The scrim is the closing's own: on its clock, from where it is, for as
       // long as the screen needs to get home; under the assistant's drop from rest it is simply gone (the screen's ground
       // covered it: the page comes out from under the drop in its own colours, never dimmed and brightening after)
-      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      const c = irisShut(panel, iris, overlay), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
       scrim.animate([{ opacity: back || !iris.fly ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
       c.onfinish = () => removeOverlay(overlay.id);
       return;

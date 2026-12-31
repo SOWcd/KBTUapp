@@ -10,7 +10,7 @@
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
-  import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
+  import { ui, TABS, overlays, close, back, inFront, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { joinAsk, takeJoin } from './lib/state/join.svelte';
   import { openJoinAsk } from './screens/join/said';
   import { native, nativeTabs, nativeTickets } from './lib/native';
@@ -144,15 +144,17 @@
   // It takes that overlay's own theme too (the map's switch), so it never sits light on a dark map.
   // The top overlay that speaks decides (a Pane at rest is quiet but still the top: the capsule never names the page
   // under it); a menu or an Ask says nothing and lets the one below speak.
-  const capOf = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet)));
+  const capOf = $derived([...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet)));
   // over the Feed the capsule turns into tinted dark glass (chrome.ts); a titled overlay over it (the map, a sheet) takes
   // the normal chrome (owner's video, Oct 25: the map's capsule kept the Feed's tint)
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
-  const frontOverlay = $derived([...overlays].reverse().find((o) => !o.closing));
+  const frontOverlay = $derived([...overlays].reverse().find(inFront));
   const bare = $derived(!!frontOverlay?.bare);
-  // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
-  const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
+  // the capsule's and the side pills' look: the surface they sit on, the titled or bare screen in front (a story's dark, the
+  // map's); a card sheet stops under them, so the screen under it keeps them (News over GPA Quest: still its navy)
+  const looks = $derived([...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet || o.bare) && (!o.card || o.theme)));
+  const barTheme = $derived(looks?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -311,7 +313,7 @@
       }
     } catch { /* storage blocked */ }
     count(launchedFrom(tg.startParam));
-    const offBack = backButton.onClick(() => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else close(); });
+    const offBack = backButton.onClick((slid) => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else back(slid === true); });
     // the last copy first (the instant re-open), the server's answer replaces it
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
@@ -424,7 +426,7 @@
     document.querySelector('.tab.on .scroll')?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 16 : 1) });
   }
   // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) back(); };
 </script>
 
 {#snippet banScreen(ban: NonNullable<typeof session.banned>)}
@@ -448,10 +450,10 @@
     </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
-    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
+    <div class="cap-theme {looks?.theme ? `theme-${looks.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={looks?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={looks?.tint} theme={barTheme} inert={covered || !!frontOverlay?.ownBack} hidden={!!frontOverlay?.ownBack} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

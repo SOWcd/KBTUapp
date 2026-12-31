@@ -40,6 +40,10 @@ async function back({ page, p, mode }: Stage) {
 }
 // by place, not words (a plain browser may speak English): the sheet's first button is Sign in, the second Play without; the clock is held, no wait for it to stand still
 const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.locator('.gq .acts button').nth(key === 'gq.siOk' ? 0 : 1).click({ force: true, timeout: 5000 });
+const click = (page: Page, sel: string) => page.locator(sel).first().evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const dots = (page: Page) => click(page, 'header button.more');
+/** a tile of our menu's shelf by its icon (a plain browser may speak English) */
+const place = (page: Page, icon: 'map' | 'newspaper') => click(page, `header .tile:has(svg.lucide-${icon})`);
 const away = (page: Page, hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
 const CLIPS: Clip[] = [
@@ -55,6 +59,9 @@ const CLIPS: Clip[] = [
   { name: 'back-mid-glide', frames: 40, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 19) await back(st); } },
   { name: 'close-reopen', frames: 56, at: async (st, i) => { if (i === 0) await poke(st.page, 'card'); if (i === 28) await back(st); if (i === 31) await poke(st.page, 'card'); } },
   { name: 'background-return', frames: 40, net: 'slow', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 8) await away(st.page, true); if (i === 20) await away(st.page, false); } },
+  // over the game, a place from our four dots (the web app's pills): the map, the News; open, rest, Back, then the game
+  { name: 'map-over', frames: 120, modes: ['home', 'web'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 36) await dots(st.page); if (i === 42) await place(st.page, 'map'); if (i === 92) await back(st); } },
+  { name: 'news-over', frames: 100, modes: ['home', 'web'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 36) await dots(st.page); if (i === 42) await place(st.page, 'newspaper'); if (i === 72) await back(st); } },
   { name: 'calm-open-back', frames: 36, calm: true, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 10) await button(st.page, 'gq.siOk'); if (i === 26) await back(st); } },
 ];
 
@@ -80,9 +87,18 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
     return { page, p, mode };
   }
   await before(page);
+  await page.addInitScript(() => { // what lib/statusColor.ts lends iOS and writes, as it happens
+    const log: string[] = ((window as unknown as { __strip: string[] }).__strip = []);
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement) {
+      if (n.dataset.statusSample) log.push(`box${n.dataset.statusSample}`);
+      else if (n instanceof HTMLMetaElement && n.name === 'theme-color' && !n.media?.includes('light')) log.push(`meta${n.content}`);
+    } }).observe(document, { childList: true, subtree: true });
+  });
   await page.addInitScript((home) => {
     try { for (const k of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(k, '1'); } catch { /* no storage */ }
-    if (home) Object.defineProperty(navigator, 'standalone', { value: true });
+    // the iPhone's Home Screen app (lib/tg.ts iosHomeScreen): the film's Chromium carries a Pixel's user agent
+    if (home) for (const [k, value] of [['standalone', true], ['userAgent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1']] as const)
+      Object.defineProperty(navigator, k, { value });
   }, mode === 'home');
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
   // the demo account never gets the game and may not write (deps.py): its browser session is handed to Ali (1002, the tester)
@@ -102,7 +118,17 @@ const probe = (page: Page) => page.evaluate(() => {
     `meta ${[...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((m) => m.content).join(',')}`,
     `panes ${document.querySelectorAll('.pane:has(.gq)').length}`,
     `scene ${s ? `${s.className.replace(/svelte-\S+/g, '').replace(/\s+/g, ' ').trim()} ${(+getComputedStyle(s).opacity).toFixed(2)}` : '-'}`,
-    `frame ${f ? (f.classList.contains('on') ? 'on' : 'off') : '-'}`, document.querySelector('.gq .failed') ? 'FAILED' : ''].join('  ');
+    `frame ${f ? (f.classList.contains('on') ? 'on' : 'off') : '-'}`, document.querySelector('.gq .failed') ? 'FAILED' : '',
+    // the Home Screen app's strip as iOS 26 reads it (lib/statusColor.ts: a box lent for two frames), the capsule's and the pills' look
+    `sample ${document.querySelector<HTMLElement>('[data-status-sample]')?.dataset.statusSample ?? '-'}`,
+    `cap ${document.querySelector('.cap-theme')?.className.replace(/svelte-\S+/g, '').trim() || '-'} ${(() => { const c = document.querySelector('.cap'); return c ? getComputedStyle(c).backgroundColor : '-'; })()}`,
+    `pills ${(() => { const b = document.querySelector('header.bar'); const m = document.querySelector('header button.more'); return b ? `${b.className.replace(/svelte-\S+/g, '').replace(/\s+/g, ' ').trim()} ${m ? getComputedStyle(m).backgroundColor : '-'}` : '-'; })()}`,
+    `top ${document.querySelectorAll('.sheet, .pane').length}`,
+    // each full-page layer as lib/statusColor.ts reads it: visibility, opacity, its top edge, its ground
+    `layers ${[...document.querySelectorAll<HTMLElement>('.pane, .panel, .sheet')].map((el) => { const c = getComputedStyle(el), b = el.getBoundingClientRect();
+      return `${el.classList[0]}:${c.visibility[0]}:${(+c.opacity).toFixed(2)}:${Math.round(b.top)},${Math.round(b.left)},${Math.round(b.right)}:${c.getPropertyValue('--status-ground').trim() || c.backgroundColor}`; }).join(' ')}`,
+    // the strip's lent boxes and theme-color changes since the last picture
+    `log ${((window as unknown as { __strip?: string[] }).__strip ?? []).splice(0).join(',')}`].join('  ');
 });
 
 async function film(st: Stage, clip: Clip, dir: string) {

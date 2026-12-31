@@ -97,11 +97,12 @@
         const old = ttl.cloneNode(true) as HTMLElement;
         old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
         ttl.after(old);
-        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
+        // the old words are gone before the new ones show: two names never stand over each other (owner, Dec 31: "News" and "GPA Quest")
+        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, offset: 0.45 }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
           .finished.then(() => old.remove(), () => old.remove());
       }
       rising?.cancel();
-      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
+      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
     });
   });
   const liveTop = $derived.by(() => {

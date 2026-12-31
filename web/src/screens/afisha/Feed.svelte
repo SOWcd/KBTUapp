@@ -61,6 +61,7 @@
 
   $effect(() => { overlay.title = t('page.feed'); overlay.icon = IconFeed; overlay.theme = 'dark'; overlay.feed = true; });
   const iris = takeIris();
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   let gone = false, lift: Animation | undefined;
   let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   function leave() {
@@ -68,13 +69,13 @@
     gone = true;
     chrome(true); // the bar is back in this frame: the button the Feed folds into is in its place
     // back into the round button it came out of (the door: the box whole, its close button with it), else it fades where it stands
-    (iris ? irisShut(box, iris) : root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' })).onfinish = () => removeOverlay(overlay.id);
+    (iris ? irisShut(box, iris, overlay) : root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' })).onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });
 
   onMount(() => {
     void loadPublicPosts(); // a post taken down since leaves
-    if (iris) lift = irisOpen(box, iris);
+    if (iris) lift = irisOpen(box, iris, overlay);
     else root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     chrome = hideChrome(false, true);
     // keyboard and screen readers: focus into the Feed, back to "In a row" when it goes (as Sheet does)

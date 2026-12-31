@@ -18,7 +18,7 @@
   // it (overlay.theme), so the web app's pills over the map and the menu turn in the same frame as the map.
   import { onMount, tick, untrack } from 'svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
-  import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
+  import { inFront, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import type { MapOrigin } from '../../lib/state/sheets';
   import { menuAction } from '../../ui/menu';
   import Moon from '@lucide/svelte/icons/moon';
@@ -385,7 +385,7 @@
     if (plain) followHome(); else start();
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMainOn(ver, at.u, at.v), 3.2, true);
-    door.appear(() => { if (!gone) { paintGround(); start(); } });
+    door.appear(() => { if (!gone) start(); });
     panel.focus({ preventScroll: true }); // keyboard and screen readers: into the map (the menu it was picked in is going)
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
@@ -397,7 +397,8 @@
       clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); paintFor(theme.current); };
   });
 
-  // The native header uses the same ground as the plan, after the opening has covered the page.
+  // The native header uses the same ground as the plan, once the opening has crossed the top bars (Overlay.front).
+  $effect(() => { if (overlay.bare && inFront(overlay)) untrack(() => { if (!gone) paintGround(); }); });
   function paintGround(next: Theme = look) { if (!iosHomeScreen) paint(GROUND[next === 'dark' ? 1 : 0]); }
 
   function leave() {

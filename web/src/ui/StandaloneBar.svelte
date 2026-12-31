@@ -46,7 +46,7 @@
   const one = $derived(act?.tiles ? null : act);
   const tiles = $derived<{ icon?: Component<any>; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean; count?: number }[]>(act?.tiles
     ? act.tiles.map((x) => ({ icon: x.icon, label: x.label, off: x.disabled, on: x.checked, go: () => { haptic.select(); x.onselect(trigger); } }))
-    : placeList().map((x) => ({ ...x, go: () => { if (x.map) handingOff = true; x.go(trigger); } })));
+    : placeList().map((x) => ({ ...x, go: () => { handingOff = true; x.go(trigger); } })));
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());
   // whose tiles: another screen's (or the app's again) closes the shelf
@@ -252,7 +252,7 @@
     --x: calc(148.5px - var(--more) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
   .tile:nth-child(even) { left: 106px; --x: calc(59.5px - var(--more) / 2); }
   .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
-  .handingOff :is(.shelf, .tile) { transition: none; }
+  .handingOff :is(.shelf, .tile, .chip) { transition: none; } /* the dots take the map's colours with its look, never a blank pill between */
   /* three tiles (no map here): the third under the middle of the two, its dot too */
   .tile:nth-child(3):last-child { left: 57px; --x: calc(104px - var(--more) / 2); }
   /* a third row (Games beside the map): closed, its tiles hide in the second row's dots, so the pill keeps its four */

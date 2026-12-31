@@ -61,8 +61,17 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   stat?: Screen;
   /** a tall or full sheet at rest: the sheets under it are hidden behind it (ui/Sheet) */
   covers?: boolean;
+  /** a sheet that stops under the top bars (not full): they keep the look of the screen under it, unless it has a theme
+   *  of its own (a ticket's dark) */
+  card?: boolean;
   /** A sheet temporarily taking the place of this earlier sheet, with its search and scroll kept alive. */
-  replaces?: number }
+  replaces?: number;
+  /** its surface covers the top bars, which take its look (the capsule, the pills): set by its door as it crosses them
+   *  (lib/state/sheets cross), and kept so through the start of its closing until the door crosses back; unset (no door):
+   *  while it is not closing */
+  front?: boolean;
+  /** Back on it, by a hand: true when it took a step inside itself (GPA Quest's own screens) and stays */
+  back?: () => boolean }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
  *  which the pill opens as its own shelf, the app menu's (ui/StandaloneBar), instead of running run */
 interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void;
@@ -71,7 +80,9 @@ interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; 
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */
-export const topAction = (): TopAction | null => [...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.action !== undefined))?.action ?? null;
+/** the top bars are this overlay's (Overlay.front) */
+export const inFront = (o: Overlay): boolean => o.front ?? !o.closing;
+export const topAction = (): TopAction | null => [...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet || o.action !== undefined))?.action ?? null;
 let seq = 0;
 
 /** Same component and entity id return to the live view. A key can distinguish modes or identify a contextual view.
@@ -94,6 +105,13 @@ export function open<P extends Record<string, unknown>>(component: Component<P>,
 export const backTo = $state<{ fn: (() => void) | null }>({ fn: null });
 /** KRI's "My tickets": Afisha drops its search and brings my ticket into view; List.svelte sets it while built. */
 export const toTickets: { fn: (() => void) | null } = { fn: null };
+
+/** Back by a hand (Telegram's, our pill, the phone's, Escape): the top overlay may step back inside itself first.
+ *  `slid`: the phone's swipe has already shown the screen under, so it leaves. */
+export function back(slid = false): void {
+  const o = [...overlays].reverse().find((x) => !x.closing);
+  if (slid || !o?.back?.()) close();
+}
 
 /** Ask the overlay to leave: it plays its exit animation, then calls removeOverlay(). No id: the top one, by a hand. */
 export function close(id?: number, byUser = id == null): void {

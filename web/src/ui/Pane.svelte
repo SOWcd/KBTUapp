@@ -34,6 +34,7 @@
   let gone = false, dx = 0, x0: number | null = null, lift: Animation | undefined;
   let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   const iris = takeIris(); // out of a round button (irisFrom) and back into it (the door), else the push from the right
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   let scrolled = $state(false);
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   const ms = (n: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : n);
@@ -94,7 +95,7 @@
     const opening = seed && grow(seed, ease);
     drift();
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
-    lift = opening ?? (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }));
+    lift = opening ?? (iris ? irisOpen(el, iris, overlay) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }));
     lift.finished.then(() => { if (gone) return; if (opening) rest(); under?.classList.add('pane-buried'); }, () => {});
     el.addEventListener('focusin', guard.focusin);
     // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
@@ -117,7 +118,7 @@
     undrift();
     if (dx) { lift?.cancel(); rest(); } // a swipe while it opens: the door's ripple, or the growth, stops with it
     // (a swipe goes on the way the finger took it)
-    const a = iris && !dx ? irisShut(el, iris) : el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    const a = iris && !dx ? irisShut(el, iris, overlay) : el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => {
