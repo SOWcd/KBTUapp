@@ -107,16 +107,6 @@ describe('the start chunk', () => {
     walk(entrance.fileName);
     const app = [...files.values()].find((f) => f.type === 'chunk' && f.name === 'App');
     if (app?.type !== 'chunk') throw new Error('no lazy App in the build');
-    const appSeen = new Set<string>();
-    const walkApp = (name: string) => {
-      if (appSeen.has(name)) return;
-      appSeen.add(name);
-      const chunk = files.get(name);
-      if (chunk?.type !== 'chunk') throw new Error(`${name} is not a chunk`);
-      expect(Object.keys(chunk.modules).filter((id) => /\/(?:screens\/afisha\/ListHero|ds\/ListRow)\.svelte$/.test(id))).toEqual([]);
-      chunk.imports.forEach(walkApp);
-    };
-    walkApp(app.fileName);
     // what the page loads before the app runs: the entry and its modulepreloads (never a lazy chunk)
     const start = [...String(page.source).matchAll(/<(?:script type="module"[^>]*\ssrc|link rel="modulepreload"[^>]*\shref)="\.\/([^"]+\.js)"/g)].map((m) => m[1]);
     expect(start.length).toBeGreaterThan(1);

@@ -115,7 +115,6 @@ describe('shellOf', () => {
     { fileName: 'assets/ui-UI.js', name: 'ui', imports: [] },
     { fileName: 'assets/App-A.js', name: 'App', imports: ['assets/ui-UI.js'], css: ['assets/App-A.css'] },
     { fileName: 'assets/StandaloneBar-B.js', name: 'StandaloneBar', imports: ['assets/ui-UI.js'] },
-    { fileName: 'assets/ListHero-H.js', name: 'ListHero', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/ru-R.js', name: 'ru' }, { fileName: 'assets/kk-K.js', name: 'kk' }, { fileName: 'assets/en-E.js', name: 'en' },
     { fileName: 'assets/WebEntrance-W.js', name: 'WebEntrance', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/TicketView-T.js', name: 'TicketView', imports: ['assets/qr-Q.js'], css: ['assets/TicketView-T.css'] },
@@ -139,7 +138,7 @@ describe('shellOf', () => {
     expect(s.files).toEqual([
       'assets/App-A.css', 'assets/App-A.js',
       'assets/Everything-S.css', 'assets/Everything-S.js',
-      'assets/ListHero-H.js', 'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/StandaloneBar-B.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/Today26-D.js', 'assets/WebEntrance-W.js', 'assets/awards-A.js', 'assets/en-E.js',
+      'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/StandaloneBar-B.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/Today26-D.js', 'assets/WebEntrance-W.js', 'assets/awards-A.js', 'assets/en-E.js',
       'assets/index-CSS.css', 'assets/index-ENTRY.js', 'assets/inter-cyrillic-ext-opsz-normal-X.woff2',
       'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/offlineTickets-S.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
       ...PUBLIC,
