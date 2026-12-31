@@ -16,7 +16,8 @@
   import { nowTs } from '../../lib/time';
   import { dayName, myFinals, weekNow } from '../../lib/classes';
   import { openFinals } from '../../lib/uninet';
-  import { session } from '../../lib/state/session.svelte';
+  import { areaOn, session } from '../../lib/state/session.svelte';
+  import { sw } from '../../lib/i18n/spring';
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -75,6 +76,8 @@
       {#if days.length && langs.length < LANGS.length}<Row tone="action" title={t('sched.addLang')} onclick={() => open(ScheduleHowTo, { addLang: true })} />{/if}
       <Row tone="action" title={t('sched.update')} onclick={() => sheets.schedHowTo()} />
     </Group>{/if}
+    <!-- the spring builder, while the server has it on: one quiet row into its own lazy screen, for students, not staff (the server says need_student to them) -->
+    {#if areaOn('springBuilder') && session.me?.student && !session.me.student.studentId.startsWith('staff') && session.me.student.consent !== 'staff'}<Group><Row title={sw('entry')} accessory="chevron" onclick={() => sheets.spring()} /></Group>{/if}
     <!-- a past term's week, no longer shown, can still be deleted -->
     {#if days.length || data.schedule.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
   </div>

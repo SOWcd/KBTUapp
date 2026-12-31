@@ -1,13 +1,36 @@
-# Spring builder: server and pure logic
+# Spring builder
 
-PR #1481 is merged; the builder remains off by default. No screens, menus or startup requests. `ENABLE_SPRING_BUILDER=1` is the only opt-in;
+Off by default: `ENABLE_SPRING_BUILDER=1` is the only opt-in;
 otherwise every `/api/spring` route returns 404 before authentication/body parsing and `/api/me.off` includes
 `springBuilder`. `ENABLE_TIMETABLE=0` also blocks plan reads, saves and apply. Deletion, export on the host,
 moderation and retention work while the builder is off.
 
-Proposed policy and feature consent: `server/kbtu/i18n/proposals/spring.{en,ru,kk}.html`. They are not published.
-Publish the approved policy and add the in-feature consent screen before enabling. Global consent is unchanged.
-Never request a portal password or fetch a portal page.
+Policy and feature consent: section 19 of `server/kbtu/i18n/legal/privacy.{en,ru,kk}.html`.
+Publish the approved policy before enabling. Global consent is unchanged. Never request a portal password or fetch a portal page.
+
+Words: a course's set of meetings is a **stream** (Russian "potok", Kazakh "agyn"); "group" is said only of language courses.
+Students add subjects and their streams themselves; one adds and everybody sees it. The API keeps the field name `group`.
+
+## The screen
+
+Look A (the week as a board), `web/src/screens/spring`, a lazy chunk. The only way in is one row in my timetable
+(`WeekSheet`), shown while the switch is on and I am a student; `startapp=sp` opens it too. Nothing in the start bundle
+beyond `sheets.spring`. `lib/spring/look.svelte.ts` is its state over a Source; `lib/spring/live.ts` is the Source over
+`/api/spring`. Its first screen is the feature's own consent, sent with the first write.
+
+- Saves queue one at a time with the revision they were made from; the reply is the saved plan. A 409 `plan_revision`
+  reads the plan again: fields this screen changed since its last read keep its values, the others take the server's,
+  then it saves once more and says so.
+- Apply waits for the queue, reads the plan again (review, replace, `from`), asks before replacing a timetable, and asks
+  again on every 409 `replace_week` (never a silent retry). `review_plan` / `unavailable_option` reload the plan.
+- Each refusal has its own line (quota, sign-in, policy, `spring_consent`, hidden stream).
+- Send to a friend: `startapp=sp_<ids>`, the main week's stream ids in base 36 joined by `-` (at most 8 x 6 characters,
+  within the 64-character limit), shared through Telegram's own share link. No name and nothing stored; the friend's
+  screen reads the streams by id and is titled "a friend's week".
+- The Forum: a row to the subject's card (and its review count) only where the app's subject cards are on.
+- Streams set aside on a phone are kept only on that screen (`off`, a marked shortcut).
+- e2e: `qa.py --spring` seeds a catalogue and made-up streams; flows in `web/e2e/spring.spec.ts`, pictures of every
+  state in `web/e2e/spring-snap.spec.ts` (ux artifact `spring/`), a film in `spring-film-snap.spec.ts`.
 
 ## One saved week
 
@@ -76,7 +99,8 @@ it performs no sweep. Host moderation can sweep. Downtime erasure waits for star
 
 ## API handoff
 
-Use normal authenticated, no-store requests. Example student option for `POST /api/spring/options`:
+Use normal authenticated, no-store requests. `GET /api/spring/courses` gives `{term, courses:[{code, names}]}`: the term
+open today (null from July 15 to October 31) and the catalogue's codes (`SUBJECTS_FILE`, empty without it). Example student option for `POST /api/spring/options`:
 
 ```json
 {"term":"2027-spring","code":"MATH101","subject":"Algebra","group":"A","consent":"spring1","meetings":[{"weekday":1,"begins":"09:00","ends":"10:00","kind":"lecture","room":"305"}]}
@@ -86,19 +110,20 @@ Response: `{created, option}`; option contains `{id, term, code, subject, group,
 A duplicate returns `created:false`; a hidden duplicate gives 409 `conflict` / `hidden`.
 `GET /api/spring/options?term=2027-spring&code=MATH101&after=0` returns `{options, next}` with at most 100 rows.
 `code` is optional. Pass the returned ID cursor as `after`; official entries precede student entries across pages.
+`ids=1,2,3` (at most 8) instead returns those visible streams of the term: a friend's shared week.
 `POST /api/spring/options/:id/wrong` with optional first-write consent returns `{reported:true, hidden}`.
 Own-option reports fail; duplicate reports are idempotent. Quotas give 429 `rate_limited` / `spring_add` or `spring_wrong`.
 
 `GET /api/spring/plan?term=2027-spring` returns:
 
 ```text
-{term, subjects, main, spare, options, invalid, revision, review, replace, consent}
+{term, subjects, main, spare, options, invalid, revision, review, replace, from, consent}
 ```
 
-`invalid` lists hidden/missing saved IDs. An absent plan has empty selections and `revision:0`.
+`invalid` lists hidden/missing saved IDs. `from` is my own first day of the term while it is ahead, else null. An absent plan has empty selections and `revision:0`.
 `PUT /api/spring/plan?term=2027-spring` takes `{subjects, main, spare, revision, consent?}`.
 Send the revision the edit was made from. A successful save increments it; a stale request gives 409
-`conflict` / `plan_revision`, without overwriting newer subjects/main/spare. Reload and reconcile in the future screen.
+`conflict` / `plan_revision`, without overwriting newer subjects/main/spare. The screen reloads and reconciles (above).
 
 `POST /api/spring/apply?term=2027-spring` takes `{review, replace, consent?}` and returns `{applied:true, term, classes}`.
 `review` covers main selections and their current public content/availability. Changes give 409 `review_plan`;
@@ -110,7 +135,7 @@ with the new `replace`. Never silently retry. Both checks and the calendar gate 
 `GET /api/spring/export` returns only the caller's `{options, reports, plans, consent}`. The reusable
 `spring.export_account(con, uid)` also serves host exports while off; this base has no general account export API.
 Other errors use the existing envelope: 400 `bad_input`, 401 `need_student`, 404 `not_found`.
-Localize builder errors in the eventual lazy screen. Type-only contracts are in `web/src/lib/spring/types.ts`.
+Type-only contracts are in `web/src/lib/spring/types.ts`.
 
 ## University files and host tools
 
@@ -138,7 +163,7 @@ descriptions must never enter ordinary logs or Git.
 
 ## Solver and release
 
-Load `web/src/lib/spring/solver.ts` dynamically (or use `loadSolver`), only from the future lazy screen.
+Load `web/src/lib/spring/solver.ts` dynamically (or use `loadSolver`), only from the lazy screen.
 The pure search accepts at most 8 courses x 12 options x 6 meetings, visits at most 20,000 nodes and returns
 at most 20 sets. If more than 12 options exist for a course, the student must narrow them before searching.
 Do not feed an oversized catalogue into search or silently discard options. Official entries appear first.
@@ -149,8 +174,7 @@ Rollback boundary: **the first personal builder write**, including empty plan/co
 After it, keep this image and disable the switch for emergency shutdown; older images lack erasure/replay for the
 new personal references and shorten exact class ends. Preserve existing repository rollback limits.
 
-The feature remains disabled. The proposed policy texts are not published; approval and the future consent screen
-are still prerequisites for enabling. No screens, startup requests or pictures change in this fixes branch.
+The feature remains disabled. The proposed policy texts are not published; their approval is a prerequisite for enabling.
 Regression coverage is in `server/tests/test_spring_fixes.py`, with existing import expectations updated in
 `test_spring.py`, additive migration coverage in `test_migrations.py`, and catalogue configuration coverage in
 `test_deployment_switches.py`. No local tests, type checks or builds: CI must pass before release.

@@ -26,6 +26,8 @@ export type SpringPlan = {
   revision: number;
   review: string;
   replace: string | null;
+  /** my own first day of the term while it is still ahead (YYYY-MM-DD), else null */
+  from: string | null;
   consent: boolean;
 };
 export type SpringOptionInput = Omit<SpringOption, 'id' | 'official' | 'meetings'> & { meetings: Omit<SpringMeeting, 'teacher'>[]; consent?: 'spring1' };
