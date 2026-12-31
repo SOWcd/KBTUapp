@@ -341,6 +341,11 @@ export interface Settings {
   nDigests: boolean;
   nFriends: boolean;
   nProjectPings: boolean;
+  nGpaQuest: boolean;           // GPA Quest's notices (server gpaquest_notices.py): off, none of the four below goes
+  nGqDuel: boolean;
+  nGqClan: boolean;
+  nGqFriend: boolean;
+  nGqStreak: boolean;
   showGoing: boolean;
   friendsWrite: boolean;       // explicit permission for current friends; off by default
   canFriend: boolean;           // others may send me a friend request
@@ -448,6 +453,7 @@ export interface Me {
   recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
   gpaquest?: true;              // GPA Quest's entries are mine (server ENABLE_GPAQUEST + GPAQUEST_TESTERS): absent, none
   gqSignin?: true;              // its sign-in is on for me (server ENABLE_GPAQUEST_SIGNIN, logic/gpaquest.py): the frame may get a pass
+  gqNotices?: true;             // its notices may reach me (server ENABLE_GPAQUEST_NOTICES): Settings shows their switches
   gqConsent?: boolean;          // my yes to that sign-in is kept: true to today's words, false to older ones (asked again); Settings takes it back, whatever is switched on
   outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)

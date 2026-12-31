@@ -149,7 +149,7 @@ def _best(con, uid: int, posts: list[dict], t: int) -> tuple[dict, str] | None:
 def _optional() -> str:
     from .notifications import CATEGORY_OF
     return repr(tuple(k for k, c in CATEGORY_OF.items() if c != "nForumComments" and k not in ("fch_reactions", "app_broadcast")
-                      and not k.startswith(("penpal_", "santa_"))))
+                      and not k.startswith(("penpal_", "santa_", "gq_"))))
 
 
 def _readers(con, t: int, only: tuple[int, int] | None = None, newcomers: bool = False) -> list:

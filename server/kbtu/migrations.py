@@ -1558,6 +1558,16 @@ MIGRATIONS: list[tuple[int, str]] = [
       WHERE payload NOT IN ('{}', '{"p":1}') AND (sent_at IS NOT NULL OR error IS NOT NULL);
     CREATE INDEX outbox_device_old ON bot_outbox(send_after)
       WHERE kind IN ('android_welcome', 'app_broadcast');"""),
+    # GPA Quest's notices (logic/gpaquest_notices.py): one main switch and one per kind, all on; the yes gone (taken
+    # back, the student unlinked, the account deleted): its notices, the other player's name in them, go too
+    (376, """ALTER TABLE users ADD COLUMN n_gpaquest INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE users ADD COLUMN n_gq_duel INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE users ADD COLUMN n_gq_clan INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE users ADD COLUMN n_gq_friend INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE users ADD COLUMN n_gq_streak INTEGER NOT NULL DEFAULT 1;
+    CREATE TRIGGER gpaquest_notices_gone AFTER DELETE ON gpaquest_people BEGIN
+      DELETE FROM bot_outbox WHERE user_id = OLD.user_id AND kind IN ('gq_duel', 'gq_clan', 'gq_friend', 'gq_streak');
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

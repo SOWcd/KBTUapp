@@ -24,7 +24,7 @@ from . import account, core
 from ..db import tx
 from .core import ApiError, Viewer, need_student, one, per_minute, rows
 
-CONSENT = "gq1"   # the sheet's words (web: gq.signin*); reworded: a new version, everyone is asked again
+CONSENT = "gq2"   # the sheet's words (web: gq.signin*); reworded: a new version, everyone is asked again
 LIFE = 120        # a pass's seconds
 A_MINUTE = 6      # passes per person per minute: the game asks again at times (before deleting its account), never in a loop
 _LABEL = b"kbtu-gpaquest-pass-v1"  # a new label is a new key: the game must get the new public one first
@@ -129,9 +129,10 @@ def issue(con, v: Viewer, token_key: bytes) -> str:
 
 
 def export_account(con, uid: int) -> dict:
-    """What is kept for the game about a person: the yes, when, and the number."""
+    """What is kept for the game about a person: the yes, when, and the number; and its notices to them."""
+    from .gpaquest_notices import export_account as notices
     r = one(con, "SELECT sub, version, at FROM gpaquest_people WHERE user_id = ?", uid)
-    return {"gpaquest": dict(r) if r else None}
+    return {"gpaquest": dict(r) if r else None, **notices(con, uid)}
 
 
 def restored(con) -> None:

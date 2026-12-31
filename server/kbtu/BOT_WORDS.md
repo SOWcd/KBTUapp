@@ -82,3 +82,10 @@ one "Yes, it's me" callback button (`wl:`, the attempt's digest, never the nonce
 without that tap. The tap turns it into `web_login`, which tells the person to return to the app where they started
 signing in; that screen collects the session by polling. An Apple ID linked from a browser sends
 `apple_linked` (a template with a button into the profile) to the account's Telegram.
+
+GPA Quest's notices (`gq_duel`, `gq_clan`, `gq_friend`, `gq_streak`, `logic/gpaquest_notices.py`, off until
+`ENABLE_GPAQUEST_NOTICES` and the game's public key): our fixed templates picked by the event's kind, sent when the
+game's server signs an event for one of its players who said yes to the sign-in. One field of the game's may stand in
+a duel's or a friend's: the other player's in-game name (`from`), plain text, one line, 24 characters at most,
+escaped; one with a link, an @handle or an anonymous author's mark is dropped for the template's "a player". No other
+word of the game's is ever shown; its screen id (`go`) only rides in the button's start link.

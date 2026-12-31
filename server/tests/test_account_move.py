@@ -1026,12 +1026,12 @@ def test_a_game_number_stays_with_its_account_and_never_comes_with_the_undo(env,
     Telegram's row its own (move.fold_into: a game number is never handed on)"""
     c, _ = env
     old, new, who = accounts(c, con)
-    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'mine', 'gq1', 1)", (old,))
+    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'mine', 'gq2', 1)", (old,))
     claim(c, con, new, who)
     assert move(c, con).status_code == 204
     assert [tuple(r) for r in con.execute("SELECT user_id, sub FROM gpaquest_people")] == [(old, "mine")]
     con.execute("DELETE FROM gpaquest_people")  # taken back meanwhile; the row on the old Telegram got a number of its own
-    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'theirs', 'gq1', 1)", (new,))
+    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'theirs', 'gq2', 1)", (new,))
     claim(c, con, new, who, tg=30)
     assert move(c, con, tg=30).status_code == 204
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old

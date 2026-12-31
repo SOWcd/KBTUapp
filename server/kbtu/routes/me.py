@@ -56,6 +56,9 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes kept (false: to older words; Settings takes it back)
                                    **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
                                    **({"gqConsent": x} if not demo and (x := logic.gpaquest.yes(con, v.id)) is not None else {}),
+                                   # its notices (logic/gpaquest_notices.py) may reach me: Settings shows their switches
+                                   **({"gqNotices": True} if not demo and v.student and mine["tg"]["id"] in logic.gpaquest_notices.TESTERS
+                                      and logic.one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id) else {}),  # as gpaquest_notices._WHO
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
@@ -291,6 +294,14 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/gpaquest/consent", status_code=204)
     def gq_withdraw(con: Con, v: Me):
         logic.gpaquest.withdraw(con, v)
+
+    # the game's server tells of an event for one of its players (logic/gpaquest_notices.py): no session, its signature
+    # is the proof; 204 whoever it names (known or not), 400 a bad claim, 401 a bad signature or an expired one
+    @api.post("/api/gpaquest/event", status_code=204)
+    def gq_event(con: Con, _: NoStore, body: dict = Body(...)):
+        if logic.gpaquest_notices.KEY is None:
+            raise ApiError("not_found")
+        logic.gpaquest_notices.receive(con, body.get("event"), logic.gpaquest_notices.KEY)
 
     # who is named changes with a person's own answer: never kept by a cache, the phone's or one on the way
     @api.get("/api/credits")

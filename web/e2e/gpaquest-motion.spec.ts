@@ -33,6 +33,9 @@ const tap = (page: Page, which: 'circle' | 'card' = 'circle') =>
   page.getByRole('button', { name: ru[which === 'circle' ? 'gq.name' : 'gq.title'], exact: true }).first();
 /** a tap that lands even where a pane still covers the place (the second of a double tap, a reopen as the first goes), and never waits on the held clock (a click's "stable" check hung outside Telegram) */
 const poke = (page: Page, which: 'circle' | 'card') => tap(page, which).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+/** The base film runs this spec against main's server, which may still know only the consent before this one. */
+const agree = (post: (consent: string) => Promise<unknown>) => post('gq2').catch(() => post('gq1'));
+
 async function back({ page, p, mode }: Stage) {
   if (p) return p.back.press();
   await page.evaluate(() => history.back()); // outside Telegram the phone's Back (and our pill) is history's
@@ -81,7 +84,7 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
   };
   if (clip.calm) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (mode === 'tg') {
-    if (clip.signin === 'yes') { const p0 = await open('Ali', { platform: 'ios' }); await p0.api('/api/gpaquest/consent', { consent: 'gq1' }); }
+    if (clip.signin === 'yes') { const p0 = await open('Ali', { platform: 'ios' }); await agree((consent) => p0.api('/api/gpaquest/consent', { consent })); }
     const p = await open('Ali', { platform: 'ios', beforeOpen: before });
     await page.waitForTimeout(2600);
     return { page, p, mode };
@@ -103,7 +106,10 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
   // the demo account never gets the game and may not write (deps.py): its browser session is handed to Ali (1002, the tester)
   qa.sql(`UPDATE web_sessions SET user_id = (SELECT id FROM users WHERE tg_id = 1002); UPDATE users SET can_dm = 1 WHERE tg_id = 1002;`);
-  if (clip.signin === 'yes') expect((await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent: 'gq1' }, headers: { 'x-kbtu': '1', origin: qa.url } })).ok()).toBe(true);
+  if (clip.signin === 'yes') await agree(async (consent) => {
+    const r = await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent }, headers: { 'x-kbtu': '1', origin: qa.url } });
+    if (!r.ok()) throw new Error(`consent ${consent}: ${r.status()}`);
+  });
   await page.goto(qa.url);
   await expect(tap(page)).toBeVisible();
   await page.waitForTimeout(2600);
