@@ -15,7 +15,7 @@
 export type Start = { l: number; t: number; w: number; h: number; x: number; y: number; k: number; pw: number; ph: number };
 
 // what shows of a picture that stands whole in a larger box (object-fit: contain: a wide poster on a Today card)
-function shown(el: Element): Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'> {
+export function shown(el: Element): Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'> {
   const r = el.getBoundingClientRect(), { naturalWidth: nw, naturalHeight: nh } = el as HTMLImageElement;
   if (!nw || !nh || getComputedStyle(el).objectFit !== 'contain') return r;
   const k = Math.min(r.width / nw, r.height / nh), width = nw * k, height = nh * k, left = r.left + (r.width - width) / 2, top = r.top + (r.height - height) / 2;

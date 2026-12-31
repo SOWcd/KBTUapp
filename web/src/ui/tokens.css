@@ -281,6 +281,10 @@
   --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
   --gpaquest-head: #0F2738; --gpaquest-foot: #FFFFFF; /* the outside game's own header and bottom bar, the same in both themes (afisha/GpaQuest.svelte) */
   --gpaquest-tile: linear-gradient(#214478, #122951); --gpaquest-gold: #EBC453; --gpaquest-dot: #7DA8F8; /* its badge (assets/gpaquest/badge.webp), drawn there in parts */
+  --gpaquest-head-0: rgba(15, 39, 56, 0); --gpaquest-head-70: rgba(15, 39, 56, 0.7); /* its art's foot melting into the ground (stops, not transparent: old iOS greys it) */
+  --gpaquest-glow: radial-gradient(120% 60% at 50% 30%, rgba(60, 92, 190, 0.28), rgba(60, 92, 190, 0) 70%); /* the ground's depth behind its badge */
+  --gpaquest-rim: rgba(255, 255, 255, 0.12); --gpaquest-plate: rgba(255, 255, 255, 0.06);
+  --gpaquest-sheen: linear-gradient(105deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0) 70%); /* the light that passes inside the badge while the game loads */
   --sheet: #131314;
   /* ---- light: there are no lighting effects (owner, Nov 28) ----
      Nothing glows and nothing has a halo: a card stands out by its content (a real cover, its words, its place on the

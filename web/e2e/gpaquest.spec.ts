@@ -443,7 +443,7 @@ test.describe('the opening, its faults, with sign-in', () => {
       const y = mark.getBoundingClientRect().y;
       (window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } }).Telegram.WebView.receiveEvent('back_button_pressed');
       for (let i = 0; i < 3; i++) await Promise.resolve(); // Back's effects, before the way back's first frame moves anything
-      return [y, mark.getBoundingClientRect().y, mark.getAnimations().length];
+      return [y, mark.getBoundingClientRect().y, mark.getAnimations().filter((a) => a.id === 'glide').length];
     }, ru['gq.siOk'] as string);
     expect(moving, 'the glide stopped as Back began').toBe(0);
     expect(Math.abs(after - before), 'and the badge stayed where it stood').toBeLessThan(2);

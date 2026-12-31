@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** a page's own way out of the tapped thing and back into it: `open` runs now, `shut` is the way back (null: the plain one) */
+  export type Door = (from: Element, pane: HTMLElement) => { open: Animation; shut: () => Animation | null } | null;
+</script>
+
 <script lang="ts">
   // A page pushed over another, the phone's own way (Settings' rows, like Apple's; a sheet from below reads
   // as cheap there): it slides in from the right while the page under it (a tab, a sheet, another pane) drifts left;
@@ -23,10 +28,11 @@
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
   //   grows: it comes out of the card that was tapped (lib/state/sheets riseFrom: my club's badge) and goes back into it:
-  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens; a page with a
-  //          part marked data-rise (GPA Quest's badge) comes out with that part on the card, so no copy of the card is needed
+  //          the sheet's rise (ui/rise.ts), with the card itself on top of the page, giving way as it opens
+  //   door: its own way out of the tapped thing and back into it (GPA Quest's card): given the thing, it opens the pane
+  //         and returns the way back (null when the thing is gone: the plain push off to the right)
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
-  let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; glow?: boolean; children: Snippet } = $props();
+  let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, grows = false, door, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; grows?: boolean; door?: Door; glow?: boolean; children: Snippet } = $props();
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
   const headed = $derived(!bare && title !== capsuleTitle);
 
@@ -47,7 +53,7 @@
       if (n.matches('.sheet, .pane, section.tab.on, [data-page]')) { under = n; break; }
     }
     // (the door comes out of its button, and what grows out of its card, over a page that stays put: that is the way back)
-    if (!iris && !grown) under?.classList.add('pane-host', 'pane-under');
+    if (!iris && !grown && !doorway) under?.classList.add('pane-host', 'pane-under');
   }
   function undrift() {
     const u = under;
@@ -59,24 +65,22 @@
 
   // the growth: the pane's box runs from the card's to the screen's and back, its content whole inside it, and over them
   // the card (a still copy, gone at rest). `at`: how open it is at a moment (0 the card, 1 the page)
-  const card = untrack(() => (grows ? takeRise()?.el : null));
+  const card = untrack(() => (grows || door ? takeRise()?.el : null));
+  let doorway: ReturnType<Door> | null = null;
   const ease = curve(tokens().easeSpring);
   let seed: Start | null = null, grown: Animation[] | null = null;
   let copy: HTMLElement | null = null;
   function grow(g: Start, at: (u: number) => number, stay = false): Animation {
-    const same = !!el.querySelector('[data-rise]');
     const kids = [...el.children] as HTMLElement[], src = card as HTMLElement, w = src.offsetWidth, h = src.offsetHeight, top = el.scrollTop;
-    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: same ? Math.min(1, at(u) / 0.3) : 1 }));
+    const frames = way(g, kids.map((c) => ({ x: c.offsetLeft, y: c.offsetTop - top })), (u) => ({ open: at(u), solid: 1 }));
     const last = frames[0].length - 1, mix = (a: number, b: number, o: number) => a + (b - a) * o;
     // the copy keeps the card's shape at the pane's width, whatever the pane's own stretch
     const over = frames[0].map((_, i) => { const o = at(i / last), k = mix(g.w, g.pw, o); return { transform: `scale(${g.pw / w}, ${(k / w) / (mix(g.h, g.ph, o) / g.ph)})`, opacity: Math.max(0, 1 - o * 1.7) }; });
-    if (!same) {
-      copy = src.cloneNode(true) as HTMLElement;
-      copy.inert = true; copy.setAttribute('aria-hidden', 'true');
-      Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
-      el.append(copy);
-    }
-    const all = [el, ...kids, ...(copy ? [copy] : [])];
+    copy = src.cloneNode(true) as HTMLElement;
+    copy.inert = true; copy.setAttribute('aria-hidden', 'true');
+    Object.assign(copy.style, { position: 'absolute', zIndex: '20', top: `${top}px`, left: '0', width: `${w}px`, height: `${h}px`, margin: '0' });
+    el.append(copy);
+    const all = [el, ...kids, copy];
     el.classList.add('growing');
     grown = all.map((n, i) => { n.style.transformOrigin = '0 0'; return n.animate(frames[i] ?? over, { duration: tokens().spring, fill: stay ? 'forwards' : 'none' }); });
     return grown[0];
@@ -91,8 +95,8 @@
   onMount(() => {
     overlay.quiet = bare || headed; // its own title is in view at first
     chrome = hideChrome(false, true);
-    if (card && !iris && !calm()) seed = tapped(el, card);
-    const opening = seed && grow(seed, ease);
+    if (card && !iris && !calm()) { if (door) doorway = door(card, el); else seed = tapped(el, card); }
+    const opening = doorway?.open ?? (seed && grow(seed, ease));
     drift();
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
     lift = opening ?? (iris ? irisOpen(el, iris, overlay) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }));
@@ -109,6 +113,7 @@
     gone = true;
     chrome(true); // one movement: the bar comes back in this frame (the door's button is in its place to fold into)
     // back into the card it came out of, from wherever it stands; the card gone or off the screen, or a swipe: off to the right
+    if (doorway && !dx) { undrift(); const shut = doorway.shut(); if (shut) { shut.onfinish = () => removeOverlay(overlay.id); return; } }
     if (seed && !dx && !calm()) {
       const g = grown![0], was = g.playState === 'running' ? ease(Number(g.currentTime) / tokens().spring) : 1;
       rest();

@@ -315,10 +315,10 @@ export const openers = {
   anthem: () => lazy(chunks.anthem, {}),
   /** GPA Quest, an outside study game, full screen over the app (its entries on Today, for testers: `me.gpaquest`) */
   // go: the game's own screen to open (its notice's button, startapp=gqo_<go>: no tap to rise from)
-  gpaQuest: (e?: MouseEvent, go?: string) => { // out of the game's badge on what was tapped (a circle, a row; a Today card's button lies beside it)
+  gpaQuest: (e?: MouseEvent, go?: string) => { // out of what was tapped: a circle's or a row's badge, or the whole Today card (its button covers it)
     const b = e?.currentTarget as Element | undefined;
-    if (b) riseFrom(b.querySelector('img') ?? b.parentElement?.querySelector('.av img'));
-    return lazy(chunks.gpaQuest, { go }, undefined, 'gpaquest'); // one pane: a second tap on the card beside the badge (the pane covers the badge alone as it grows) is the open one
+    if (b) riseFrom(b.querySelector('img') ?? b.parentElement);
+    return lazy(chunks.gpaQuest, { go }, undefined, 'gpaquest'); // one pane: a second tap before it covers the card is the open one
   },
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
