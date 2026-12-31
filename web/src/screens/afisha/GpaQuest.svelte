@@ -13,6 +13,7 @@
   // One scene from the tap to the game: the badge tapped on Today is the badge here (data-rise, ui/rise.ts), on the game's
   // own colour from the first frame; the answer sends the words away and the badge to the middle, its dots hop while the
   // game loads under it, then the scene fades off the game. Back: the scene again, into the badge on Today.
+  // Over the question a quiet "KBTU App × GPA Quest": a joint door, never a game of ours (owner, Dec 31).
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import { flushSync, onMount } from 'svelte';
   import { api, ApiErr } from '../../lib/api';
@@ -81,21 +82,36 @@
   }
 
   let phase = $state<'loading' | 'ready' | 'failed'>(globalThis.navigator?.onLine === false ? 'failed' : 'loading');
-  // a frame from another site tells no failure (its error page loads too): no network, or no load in 20 s, is "could not open"
+  let reached: Promise<boolean> = new Promise(() => {});
+  // a frame from another site tells no failure (its error page loads too, and the scene faded onto it): a quiet ask for
+  // the same address beside it does (no-cors: it fails only when nothing answers). That, no network, or no load in 20 s
+  // of the app in view (time away in another app is no chance to load) is "could not open"
   $effect(() => {
-    if (phase !== 'loading' || answer === 'ask') return;
-    const id = setTimeout(() => { if (phase === 'loading') phase = 'failed'; }, 20_000);
-    return () => clearTimeout(id);
+    if (phase !== 'loading' || answer === 'ask' || !src) return;
+    let live = true, id: ReturnType<typeof setTimeout> | undefined;
+    const fail = () => { if (live && phase === 'loading') phase = 'failed'; };
+    reached = fetch(src, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(() => true, () => { fail(); return false; });
+    const count = () => { clearTimeout(id); if (!document.hidden) id = setTimeout(fail, 20_000); };
+    count();
+    document.addEventListener('visibilitychange', count);
+    return () => { live = false; clearTimeout(id); document.removeEventListener('visibilitychange', count); };
   });
+  /** the frame in: reached, and the pane's opening over (a game that came at once stood in the growing box, scaled) */
+  async function loaded() {
+    if (!(await reached)) return;
+    await Promise.allSettled(el.closest('.pane')?.getAnimations().map((a) => a.finished) ?? []);
+    if (phase === 'loading') phase = 'ready';
+  }
   function retry() { phase = globalThis.navigator?.onLine === false ? 'failed' : 'loading'; } // the frame comes back new
   // the capsule and our pills: dark, on its colour; the phone's own bars take it with the tap and give it back as Back starts
   $effect(() => { overlay.theme = 'dark'; overlay.tint = 'var(--gpaquest-head)'; });
   $effect(() => {
-    if (overlay.closing) { paintFor(theme.current); return; }
+    // Back as the badge glides: it stays where it is (Pane measures it now, and it went on moving under the way back)
+    if (overlay.closing) { for (const a of mark.getAnimations()) { a.commitStyles(); a.cancel(); } paintFor(theme.current); return; }
     const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim();
     paint(of('--gpaquest-head'), of(phase === 'ready' ? '--gpaquest-foot' : '--gpaquest-head'));
   });
-  onMount(() => () => paintFor(theme.current)); // taken away without a Back
+  onMount(() => () => { if (!overlay.closing) paintFor(theme.current); }); // taken away without a Back (after one, a pane opened since has the bars)
   onMount(holdSwipes); // every drag is the game's while it is open
 </script>
 
@@ -104,12 +120,13 @@
     {#if answer !== 'ask' && src && phase !== 'failed'}
       <iframe {src} title={t('gq.name')} allow="clipboard-write; web-share; autoplay; fullscreen" referrerpolicy="no-referrer" bind:this={frame}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        class:on={phase === 'ready'} onload={() => { if (phase === 'loading') phase = 'ready'; }}></iframe>
+        class:on={phase === 'ready'} onload={loaded}></iframe>
     {/if}
     <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={phase === 'ready' && !overlay.closing}>
       <div class="room"><div class="mark" data-rise aria-hidden="true" bind:this={mark}><i class="bar"></i><i class="stem"></i><i class="dot"></i><i class="dot two"></i></div></div>
       {#if answer === 'ask'}
         <section class="ask stagger" aria-labelledby="gq-ask" out:leave>
+          <p class="with">{t('gq.siWith')}</p>
           <!-- the two names never break over a line -->
           <h2 id="gq-ask">{t('gq.siTitle').replace(/(GPA|KBTU) /g, '$1\u00a0')}</h2>
           <p>{t('gq.siText')}</p>
@@ -144,7 +161,9 @@
   .mark .two { left: 57.4%; }
   .busy .dot { animation: hop 1s var(--t-base) infinite; }
   .busy .two { animation-delay: calc(var(--t-base) + 0.5s); }
-  :global(html.lowfx) .dot { animation: none; }
+  :global(html.lowfx) .busy .dot { animation: none; } /* as strong as .busy .dot, or it never won */
+  @media (prefers-reduced-motion: reduce) { .busy .dot { animation: none; } .off .room { transform: none; } }
+  :global(html.lowfx) .off .room { transform: none; }
   @keyframes hop {
     0%, 50%, 100% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
     25% { transform: translateY(-85%); animation-timing-function: cubic-bezier(.6, 0, .8, .3); }
@@ -152,6 +171,7 @@
   .ask { flex: none; padding: 0 var(--s-6) var(--s-6); display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
   h2 { font: var(--type-title); letter-spacing: var(--track-title); text-wrap: balance; }
   .ask p { max-width: 340px; font: var(--type-body); letter-spacing: var(--track-body); color: var(--text-2); text-wrap: pretty; }
+  .ask .with { font: var(--type-label); letter-spacing: 0.01em; color: var(--text-2); white-space: nowrap; }
   .ask .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-5); }
   .links a { padding: var(--s-4) 0; font: var(--type-label); color: var(--text); text-decoration: none; }
   .acts { width: min(100%, 280px); display: flex; flex-direction: column; gap: var(--s-2); }

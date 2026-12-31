@@ -592,7 +592,7 @@ def main() -> None:
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"
     if a.gpaquest or a.gpaquest_signin:
-        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
+        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS=f"1002 {2 ** 52}" if a.demo else "1002")  # with --demo, the browser's demo account too (web_auth.DEMO_TG_ID)
     if a.gpaquest_signin:
         env["ENABLE_GPAQUEST_SIGNIN"] = "1"
     if a.mutual_names:
