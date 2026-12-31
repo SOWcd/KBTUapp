@@ -101,11 +101,11 @@ export function focusBack(from: HTMLElement | null | undefined, i?: { el?: HTMLE
 // lib/statusColor.ts). `done` says it has crossed, looked at each frame (the door: solid and most of the way out at 30%
 // of its opening, half folded at half its closing; the map's circle: past both top corners).
 const crossings = new WeakMap<HTMLElement, number>();
-export function cross(el: HTMLElement, o: Front | undefined, done: () => boolean, to: boolean | undefined) {
+export function cross(el: HTMLElement, o: Front | undefined, done: () => boolean, to: boolean) {
   if (!o) return;
   cancelAnimationFrame(crossings.get(el) ?? 0);
-  const set = (f: boolean | undefined) => { o.front = f; el.toggleAttribute('data-behind', f === false); };
-  set(to === false);
+  const set = (f: boolean) => { o.front = f; el.toggleAttribute('data-behind', !f); };
+  set(!to);
   const tick = () => { if (done()) set(to); else crossings.set(el, requestAnimationFrame(tick)); };
   crossings.set(el, requestAnimationFrame(tick));
 }
@@ -115,8 +115,8 @@ type Front = { front?: boolean };
 /** the opening over `el`, already in its place (the menu it was picked in has stepped under it: ui/Menu, ui/AssistPanel) */
 export function irisOpen(el: HTMLElement, i: Iris, o?: Front): Animation {
   if (i.fly && kri.open) return kri.open(el, i);
-  if (quiet()) { cross(el, o, after(60), undefined); return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' }); }
-  cross(el, o, after(OPEN * 0.3), undefined);
+  if (quiet()) { cross(el, o, after(60), true); return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' }); }
+  cross(el, o, after(OPEN * 0.3), true);
   const from = small(el, i);
   el.classList.add('door-on');
   const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT });

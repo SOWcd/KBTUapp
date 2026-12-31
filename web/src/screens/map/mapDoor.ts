@@ -132,7 +132,7 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
         usedIris = true;
         overlay.bare = true; // our capsule steps aside, and the pills take the map's look, as the circle crosses them
         const it = iris;
-        cross(panel, overlay, () => it.open() >= it.top || it !== iris, undefined);
+        cross(panel, overlay, () => it.open() >= it.top || it !== iris, true);
       }
       else {
         undoChrome = hideChrome(false, true);

@@ -66,8 +66,9 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   card?: boolean;
   /** A sheet temporarily taking the place of this earlier sheet, with its search and scroll kept alive. */
   replaces?: number;
-  /** its surface covers the top bars, which take its look (the capsule, the pills): set by the door while it passes
-   *  over them (lib/state/sheets irisOpen, irisShut); unset: while it is not closing */
+  /** its surface covers the top bars, which take its look (the capsule, the pills): set by its door as it crosses them
+   *  (lib/state/sheets cross), and kept so through the start of its closing until the door crosses back; unset (no door):
+   *  while it is not closing */
   front?: boolean;
   /** Back on it, by a hand: true when it took a step inside itself (GPA Quest's own screens) and stays */
   back?: () => boolean }
