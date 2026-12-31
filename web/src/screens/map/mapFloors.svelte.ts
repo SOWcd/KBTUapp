@@ -40,6 +40,8 @@ type FloorHost = {
   still: () => HTMLElement | null;
   /** the turn's moves, let go once the new floor's picture and words are here (CampusMap's turn) */
   turn: (runs: Animation[]) => void;
+  /** the stage's width, px */
+  W: () => number;
 };
 
 export function mapFloors(host: FloorHost) {

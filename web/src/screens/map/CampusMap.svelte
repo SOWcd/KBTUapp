@@ -199,7 +199,7 @@
 
   const floors = mapFloors({
     ver: () => ver, cur: () => cur, dark: () => look === 'dark', onWay: () => !!rt.route, ready: () => ready, halt,
-    pick: (n) => { cur = n; touched++; }, plan: () => plan,
+    pick: (n) => { cur = n; touched++; }, plan: () => plan, W,
     still: () => (ready && !gone ? still() : null), turn: (runs) => turn(runs),
   });
   const { goTo } = floors;
