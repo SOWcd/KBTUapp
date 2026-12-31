@@ -3,7 +3,7 @@
   .venv/bin/python -m kbtu.admin mc whitelist                        private nick,code CSV on stdout for server sync
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin gpaquest key                          GPA Quest's sign-in: our PUBLIC key as a JWK, for the game
-  .venv/bin/python -m kbtu.admin gpaquest export USER_ID                what is kept for it about that person (yes, when, number)
+  .venv/bin/python -m kbtu.admin gpaquest export USER_ID                what is kept for it about that person (yes, when, number, its notices)
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
   .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited

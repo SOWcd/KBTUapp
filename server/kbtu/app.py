@@ -327,6 +327,12 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.timings, app.state.stopping = timings.Timings(), False
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
+    gq_key = logic.gpaquest_notices.public_key(cfg.gpaquest_event_key) if cfg.enable_gpaquest_notices and cfg.enable_gpaquest \
+        and cfg.enable_gpaquest_signin and cfg.gpaquest_testers else None
+    if cfg.enable_gpaquest_notices and cfg.gpaquest_event_key and gq_key is None:
+        log.warning("GPAQUEST_EVENT_KEY is not a P-256 public JWK: GPA Quest's notices stay off")
+    logic.gpaquest_notices.TESTERS = cfg.gpaquest_testers if gq_key else frozenset()  # off: queued ones go nowhere
+    logic.gpaquest_notices.KEY = gq_key
     disabled = tuple(path for enabled, paths in (
         (cfg.enable_timetable, ("/api/me/schedule", "/api/spring/plan", "/api/spring/apply")),
         (cfg.enable_spring_builder, ("/api/spring",)),
@@ -340,6 +346,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (cfg.enable_chess_tournaments, ("/api/chess/tournaments",)),  # off unless ENABLE_CHESS_TOURNAMENTS=1
         # GPA Quest's sign-in (logic/gpaquest.on); taking the yes back (DELETE /api/gpaquest/consent) works whatever is off
         (cfg.enable_gpaquest and cfg.enable_gpaquest_signin and cfg.gpaquest_testers, ("POST /api/gpaquest/consent", "/api/gpaquest/pass")),
+        # its notices (logic/gpaquest_notices.py): on top of the sign-in, with the game's public key
+        (gq_key is not None, ("/api/gpaquest/event",)),
     ) if not enabled for path in paths)
     if disabled:
         app.add_middleware(_DisabledAreas, paths=disabled)

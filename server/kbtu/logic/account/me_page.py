@@ -12,7 +12,9 @@ from ..core import (ApiError, NO_END, PERSON, RANK, Viewer, avatar_of, name_i18n
 
 
 SETTINGS = {"lang": "lang", "theme": "theme", "nDoor": "n_door", "showGoing": "show_going", "hideFirstYear": "hide_first_year",
-            "canFriend": "can_friend", "friendsWrite": "friends_write", "showBoard": "show_board", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
+            "canFriend": "can_friend", "friendsWrite": "friends_write", "showBoard": "show_board",
+            "nGqDuel": "n_gq_duel", "nGqClan": "n_gq_clan", "nGqFriend": "n_gq_friend", "nGqStreak": "n_gq_streak",  # under nGpaQuest
+            **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
 
 
 

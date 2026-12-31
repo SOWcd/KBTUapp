@@ -129,9 +129,10 @@ def issue(con, v: Viewer, token_key: bytes) -> str:
 
 
 def export_account(con, uid: int) -> dict:
-    """What is kept for the game about a person: the yes, when, and the number."""
+    """What is kept for the game about a person: the yes, when, and the number; and its notices to them."""
+    from .gpaquest_notices import export_account as notices
     r = one(con, "SELECT sub, version, at FROM gpaquest_people WHERE user_id = ?", uid)
-    return {"gpaquest": dict(r) if r else None}
+    return {"gpaquest": dict(r) if r else None, **notices(con, uid)}
 
 
 def restored(con) -> None:

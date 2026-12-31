@@ -42,15 +42,15 @@
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import Row from '../../ui/Row.svelte';
-  import { shownNotifications, notificationGroups, cityShown, type notificationSettings } from './notificationSettings';
+  import { shownNotifications, notificationGroups, cityShown, gpaQuestKinds, type notificationSettings } from './notificationSettings';
   import { loadWebPush, setWebPush, offerWebPush, webPush } from '../../lib/webpush.svelte';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
   import { setKriGoogle } from '../../lib/kriGoogle';
   type Part = 'last' | 'first' | 'middle';
-  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
+  type Kind = 'app' | 'me' | 'notify' | 'gq' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
-  const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
+  const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], gq: ['gq.name', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
     sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart] };
   const me = $derived(session.me);
@@ -99,7 +99,7 @@
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
-  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'friendsWrite' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
+  async function set(k: (typeof notificationSettings)[number][0] | (typeof gpaQuestKinds)[number][0] | 'nGpaQuest' | 'showGoing' | 'friendsWrite' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
     haptic.tap();
     try {
       if (await saveSwitch(k, on) && !quiet) say(phrase(on ? 'say.notifyOn' : 'say.notifyOff'), on ? 'megaphone_3d' : 'crescent_moon_3d');
@@ -154,6 +154,13 @@
 {#snippet link(title: string, go: () => void, value = '', out = false)}
   <Row {title} {value} accessory={out ? 'external' : 'chevron'} onclick={() => { haptic.tap(); go(); }} />
 {/snippet}
+<!-- GPA Quest's notices (me.gqNotices): on the Notifications page, and alone as the page the game opens over itself -->
+{#snippet gqGroup()}
+  {#if me?.gqNotices}<Group small caption={t('gq.name')} footnote={t('gq.nFoot')}>
+    <Row title={t('gq.nMain')} accessory="switch" checked={me.settings.nGpaQuest} onchange={(on) => set('nGpaQuest', on)} />
+    {#each gpaQuestKinds as [k, title] (k)}<Row title={t(title)} accessory="switch" checked={me.settings[k]} disabled={!me.settings.nGpaQuest} onchange={(on) => set(k, on)} />{/each}
+  </Group>{/if}
+{/snippet}
 {#snippet act(title: string, go: () => void, red = false)}
   <Row {title} tone={red ? 'destructive' : 'action'} onclick={() => { haptic.tap(); go(); }} />
 {/snippet}
@@ -180,8 +187,11 @@
           {#each rows as [k, title] (k)}<Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} />{/each}
         </Group>{/if}
       {/each}
+      {@render gqGroup()}
       <p class="foot">{t('set.always')}</p>
     </div>
+  {:else if kind === 'gq' && me}
+    <div class="stack">{@render gqGroup()}</div>
   {:else if ['me', 'name', 'phone', 'city', 'last', 'first', 'middle', 'course', 'school'].includes(kind)}
     <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} {citySaving} title={(p) => TITLE[p][0]} />
   {:else if kind === 'privacy'}

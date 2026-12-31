@@ -257,7 +257,7 @@ export const openers = {
   removeMember: (org: Id, user: Id, name: string, request: boolean, ondone?: (done: boolean) => void) =>
     lazy(() => import('../../screens/club/RemoveSheet.svelte'), { org, user, name, request, ondone }),
   /** the pages pushed from the settings under my lanyard (Me): about me, notifications, my name, privacy and its pages, about */
-  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
+  settings: (kind: 'app' | 'me' | 'notify' | 'gq' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
     if (kind === 'donate') count('do.donate');
     return lazy(() => import('../../screens/profile/SettingsSheet.svelte'), { kind });
   },
@@ -314,10 +314,11 @@ export const openers = {
   /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
   anthem: () => lazy(chunks.anthem, {}),
   /** GPA Quest, an outside study game, full screen over the app (its entries on Today, for testers: `me.gpaquest`) */
-  gpaQuest: (e: MouseEvent) => { // out of the game's badge on what was tapped (a circle, a row; a Today card's button lies beside it)
-    const b = e.currentTarget as Element;
-    riseFrom(b.querySelector('img') ?? b.parentElement?.querySelector('.av img'));
-    return lazy(chunks.gpaQuest, {}, undefined, 'gpaquest'); // one pane: a second tap on the card beside the badge (the pane covers the badge alone as it grows) is the open one
+  // go: the game's own screen to open (its notice's button, startapp=gqo_<go>: no tap to rise from)
+  gpaQuest: (e?: MouseEvent, go?: string) => { // out of the game's badge on what was tapped (a circle, a row; a Today card's button lies beside it)
+    const b = e?.currentTarget as Element | undefined;
+    if (b) riseFrom(b.querySelector('img') ?? b.parentElement?.querySelector('.av img'));
+    return lazy(chunks.gpaQuest, { go }, undefined, 'gpaquest'); // one pane: a second tap on the card beside the badge (the pane covers the badge alone as it grows) is the open one
   },
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
@@ -562,6 +563,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     }, true, /^(\d+)_(\d+)$/],
     sn: [(id) => santaHi(Number(id)), false, REF],
     g: [(code) => sheets.spy(code), false, /^(\d{4})$/], // a game room's QR or shared link: straight into the room (server rooms.join)
+    // the bot's GPA Quest notice (server gpaquest_notices.py): the game, on its screen if the event named one; only for its testers
+    gqo: [(go) => { if (session.me?.gpaquest) void sheets.gpaQuest(undefined, go || undefined); }, true, /^([a-z0-9-]{0,64})$/],
     // mg_<event>: the bot's "a member asks to come as a guest": the event's organizer screen, its asks on top
     mg: [(s) => { const ev = Number(s); asStudent(() => { void eventDetails(ev).then(() => sheets.manage(ev), () => sheets.event(ev)); }); }, false, REF],
   };

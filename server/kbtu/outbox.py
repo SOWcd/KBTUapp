@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import bday, birthdays, chess, friend_contact, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
+from .logic import bday, birthdays, chess, friend_contact, fchannel_answers, fchannel_hot, fchannel_notices, gpaquest_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
 from .logic.core import day_start, night
 from .outbox_render import render as _render
 
@@ -43,7 +43,7 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_pick", "friend
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
                    "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
-                   "important_news", "important_last", "newcomer_day2"})
+                   "important_news", "important_last", "newcomer_day2", *gpaquest_notices.OUTBOX})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -342,9 +342,10 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 if m["kind"] in ("birthday", "bday_card") and (birthdays if m["kind"] == "birthday" else bday).render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
-                if m["kind"] in friend_contact.NOTICES and not friend_contact.notice_allowed(con, m):
+                if (m["kind"] in friend_contact.NOTICES and not friend_contact.notice_allowed(con, m)
+                        or m["kind"] in gpaquest_notices.OUTBOX and not gpaquest_notices.allowed(con, m)):
                     _mark(con, m, False, "gone")
-                    return None
+                    return None  # a yes taken back, an account on its way out or a switch off while it waited
                 if m["kind"] in chess.GAME_NOTICES:
                     if not one(con, "SELECT 1 FROM bot_outbox WHERE id = ? AND sent_at IS NULL AND error IS NULL", m["id"]):
                         return None
@@ -459,7 +460,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
         (lambda: friend_contact.notice_allowed(con, m, app=True)) if kind in friend_contact.NOTICES else
         (lambda: newcomer_notices.render(con, m) == msg) if newcomer else
-        (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
+        (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else
+        (lambda: notifications.allowed(con, "nGpaQuest", m["user_id"], m["tg_id"], True) and gpaquest_notices.allowed(con, m)) if kind in gpaquest_notices.OUTBOX else None,
         (0 if _preview(m) else day_start(now()) + 18 * 3600) if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)

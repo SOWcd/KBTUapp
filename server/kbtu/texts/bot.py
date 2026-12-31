@@ -65,6 +65,8 @@ TGC_RULES = {
 
 # a team "Form teams" made (evteams.form) is named this and a number, in the organizer's language
 TEAM_NAME = {"ru": "Команда", "kk": "Команда", "en": "Team"}
+# a GPA Quest notice whose event named nobody we may show (logic/gpaquest_notices.player)
+GQ_SOMEONE = {"ru": "Игрок", "kk": "Бір ойыншы", "en": "A player"}
 
 
 # why a forum request was hidden, said to its author (forum.hide_ask)
