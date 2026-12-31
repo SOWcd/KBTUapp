@@ -29,8 +29,9 @@ type Clip = { name: string; frames: number; signin?: 'ask' | 'yes'; net?: Net; m
   /** what the finger does at this frame (0: the opening tap) */
   at: (st: Stage, frame: number) => Promise<void> };
 
+// the card by its place (the first of Today's cards; a plain browser may speak English), the circle by the game's name
 const tap = (page: Page, which: 'circle' | 'card' = 'circle') =>
-  page.getByRole('button', { name: ru[which === 'circle' ? 'gq.name' : 'gq.title'], exact: true }).first();
+  which === 'card' ? page.locator('.hc .hit').first() : page.getByRole('button', { name: ru['gq.name'], exact: true }).first();
 /** a tap that lands even where a pane still covers the place (the second of a double tap, a reopen as the first goes), and never waits on the held clock (a click's "stable" check hung outside Telegram) */
 const poke = (page: Page, which: 'circle' | 'card') => tap(page, which).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 /** The base film runs this spec against main's server, which may still know only the consent before this one. */
