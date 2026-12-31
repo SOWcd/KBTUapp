@@ -81,7 +81,7 @@ for (const cold of [true, false]) for (const m of SHARP) {
     });
     const shots: { t: number; data: string }[] = [];
     cdp.on('Page.screencastFrame', (f) => { shots.push({ t: f.metadata.timestamp! * 1000, data: f.data }); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: 1125, maxHeight: 2436, everyNthFrame: 1 });
     await page.waitForTimeout(400);
     const t0 = await page.evaluate(() => Date.now());
     await m.move(p);
