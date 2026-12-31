@@ -32,7 +32,7 @@
     const meetings = list.map((m) => ({ ...m, begins: clock(m.begins), ends: clock(m.ends), room: m.room.trim().toUpperCase() }));
     badLabel = GROUP.test(group) && digits(group) ? '' : 'addBadLabel';
     badTime = meetings.map((m, i) => (!m.begins || !m.ends || m.begins >= m.ends ? 'addBad'
-      : meetings.slice(0, i).some((x) => x.weekday === m.weekday && x.begins < m.ends && m.begins < x.ends) ? 'addClash' : ''));
+      : meetings.slice(0, i).some((x) => x.begins && x.ends && x.begins < x.ends && x.weekday === m.weekday && x.begins < m.ends && m.begins < x.ends) ? 'addClash' : ''));
     badRoom = meetings.map((m) => !ROOM.test(m.room) || !digits(m.room));
     if (badLabel || badTime.some(Boolean) || badRoom.some(Boolean)) {
       haptic.error();

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The builder's first screen: its own consent, said before anything is stored (the server takes it with the first
-  // write). Three plain lines and one button: the lines are the whole of it.
+  // write). Four plain lines and one button: the lines are the whole of it.
   import Button from '../../ui/Button.svelte';
   import { sw } from '../../lib/i18n/spring';
 
@@ -13,6 +13,7 @@
     <li>{sw('c1')}</li>
     <li>{sw('c2')}</li>
     <li>{sw('c3')}</li>
+    <li>{sw('c4')}</li>
   </ul>
   <Button kind="primary" size="l" full onclick={onagree}>{sw('cOk')}</Button>
 </section>

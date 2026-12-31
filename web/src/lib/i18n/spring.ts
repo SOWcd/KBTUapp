@@ -14,9 +14,11 @@ const lines = [
 
   // the first use: the feature's own consent, before anything is stored
   ["cHead", "Соберём весеннюю неделю", "Көктемгі аптаны құрайық", "Let's build your spring week"],
-  ["c1", "Твои предметы, основная и запасная недели хранятся только для тебя.", "Пәндерің, негізгі және қосалқы апталарың тек өзің үшін сақталады.", "Your subjects, main and spare weeks are kept for you alone."],
+  // (the screen's lines say what the policy's section 19 says, shorter: change them together)
+  ["c1", "Предметы, основную и запасную недели другие студенты не видят. Связь с аккаунтом и даты видят операторы.", "Пәндеріңді, негізгі және қосалқы апталарыңды басқа студенттер көрмейді. Аккаунтпен байланысын және күндерін операторлар көреді.", "Other students never see your subjects, main or spare week. Operators can see the link to your account and the dates."],
   ["c2", "Поток, который ты добавишь, увидят все студенты, без твоего имени.", "Өзің қосқан ағынды барлық студент көреді, атың көрсетілмейді.", "A stream you add is seen by all students, without your name."],
-  ["c3", "Всё стирается 15 июля или вместе с аккаунтом.", "Бәрі 15 шілдеде немесе аккаунтпен бірге өшіріледі.", "Everything is erased on July 15 or with your account."],
+  ["c3", "15 июля потоки, недели и жалобы стираются. Удалишь аккаунт раньше: сотрётся твоё, а добавленные потоки останутся без связи с тобой. Согласие хранится до удаления аккаунта.", "15 шілдеде ағындар, апталар және шағымдар өшіріледі. Аккаунтты ертерек жойсаң, өз деректерің өшеді, ал қосқан ағындарың сенімен байланыссыз қалады. Келісім аккаунт жойылғанша сақталады.", "On July 15 streams, weeks and reports are erased. Delete your account sooner and your own records go, while streams you added stay, no longer linked to you. This consent is kept until the account is deleted."],
+  ["c4", "Неделя, которую ты применишь, станет твоим расписанием, и помощник будет её учитывать.", "Қолданған аптаң сабақ кестеңе айналады, көмекші оны ескереді.", "A week you apply becomes your timetable, and the assistant uses it."],
   ["cOk", "Согласиться и начать", "Келісіп, бастау", "Agree and start"],
 
   // subjects

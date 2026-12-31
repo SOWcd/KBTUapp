@@ -148,6 +148,24 @@ describe('the spring builder', () => {
     expect(s.plan.main).toHaveLength(3);
     expect(s.plan.main).toEqual(expect.arrayContaining(main));
   });
+  it('a subject with too many streams keeps the old main on screen, but it is not whole: not to be applied or sent', async () => {
+    const main = [id('MATH102', '02'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: ['MATH102', 'CSCI203'], main });
+    const real = s.source.options;
+    s.source.options = async (code: string) => (code === 'HIST101' ? Array.from({ length: 13 }, (_, i) => ({ ...ALL.find((o) => o.code === code)!, id: 900 + i })) : real(code));
+    expect(b.whole(b.main)).toEqual(main);
+    await b.addSubject('HIST101');
+    expect(b.many).toEqual(['HIST101']);
+    expect(b.main).toEqual(main);
+    expect(b.whole(b.main)).toEqual([]);
+  });
+  it('a plan that does not load is the failed screen, without the "not saved" line', async () => {
+    const s = server();
+    s.source.plan.mockRejectedValueOnce(new Error('offline'));
+    const b = new Builder(s.source); await b.ready;
+    expect(b.status).toBe('failed');
+    expect(b.note).toBeNull();
+  });
   it('setting a stream aside writes nothing unless a kept week moved', async () => {
     const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
     const { b, s } = await at({ subjects: THREE, main });

@@ -57,7 +57,9 @@
   const at = $derived(tape.findIndex((x) => x.set.length === shown.length && x.set.every((id) => shown.includes(id))));
   $effect(() => { if (at < 0 && (tape.length || shown.length)) shown = tape[0]?.set ?? []; });
   $effect(() => { if (b.note) untrack(() => { haptic.error(); say(sw(b.note!.key), 'warning_3d'); }); });
-  const link = $derived(shareArg(b.main));
+  // a main that lacks a subject (its streams still too many to search) is not saved: nothing to apply or send yet
+  const ready = $derived(b.whole(b.main).length > 0);
+  const link = $derived(ready ? shareArg(b.main) : null);
 
   const span = $derived(hours([...b.subjects.flatMap((c) => b.options[c] ?? []), ...(friend ?? [])].flatMap((o) => o.meetings)));
   const no = (code: string) => b.subjects.indexOf(code) + 1;
@@ -164,7 +166,7 @@
             {#if b.is(shown, 'main')}
               {#if b.applied}<p class="t-foot c" role="status">{sw('applied')}</p>
               {:else if b.from}<p class="t-foot c">{sw('from', { date: fromDay })}</p>
-              {:else}<Button kind="primary" size="l" full loading={busy} onclick={apply}>{sw('apply')}</Button>{/if}
+              {:else if ready}<Button kind="primary" size="l" full loading={busy} onclick={apply}>{sw('apply')}</Button>{/if}
               {#if link}<Button kind={b.applied || b.from ? 'primary' : 'secondary'} size="l" full onclick={send}>{sw('send')}</Button>{/if}
               {#if !b.spare.length}<p class="t-foot c">{sw('spareHint')}</p>{/if}
             {:else}

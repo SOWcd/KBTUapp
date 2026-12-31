@@ -98,7 +98,10 @@ export class Builder {
       await Promise.all(this.subjects.map((c) => this.fetch(c)));
       this.status = 'ready';
       await this.search();
-    } catch (e) { this.status = 'failed'; if (!refused(e, 'unavailable')) this.say(lineOf(e)); }
+    } catch (e) {
+      // the failed screen says a plain failure itself; 'failed' is a save's line, and would lie over a friend's week
+      this.status = 'failed'; const k = lineOf(e); if (k !== 'failed') this.say(k);
+    }
   }
   /** the server's plan, its fields taken where `take` says (the others stay as this screen has them) */
   private adopt(p: SpringPlan, take: Field[]) {
@@ -133,7 +136,7 @@ export class Builder {
     if (!same(spare, this.spare)) { this.spare = spare; this.dirty.add('spare'); }
   }
   /** a week the server takes: one stream per subject, none gone; else nothing yet */
-  private whole = (s: number[]) => (s.length === this.subjects.length && !s.some((id) => this.gone.includes(id)) ? [...s] : []);
+  whole = (s: number[]) => (s.length === this.subjects.length && !s.some((id) => this.gone.includes(id)) ? [...s] : []);
   private save() {
     this.applied = false;
     // a subject whose streams are still on their way: its own addSubject saves once they are here
