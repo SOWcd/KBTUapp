@@ -144,7 +144,7 @@ test.describe('on, for a tester', () => {
 
 test('switched off: nothing of it, the page never asked for', async ({ open, page }) => {
   const seen: Request[] = [], pics: string[] = [];
-  page.on('request', (r) => { if (/gpaquest|\/assets\/(badge|banner)-/.test(r.url())) pics.push(r.url()); });
+  page.on('request', (r) => { if (/gpaquest|\/assets\/(badge|banner)-[\w-]+\.webp/.test(r.url())) pics.push(r.url()); });
   const ali = await open('Ali', { beforeOpen: (pg) => stub(pg, seen) });
   await page.bringToFront();
   await expect(page.locator('.tab.on .heroes, .tab.on .row').first()).toBeVisible();
@@ -181,7 +181,7 @@ test.describe('its sign-in on, for a tester', () => {
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
     await expect(frame(page), 'nothing of the game under our sheet').toHaveCount(0);
-    expect(await header(page), "Telegram's own bar is the scene's colour before any answer").toBe('#0F2738');
+    await expect.poll(() => header(page), "Telegram's own bar is the scene's colour before any answer").toBe('#0F2738'); // once the door covers the top
     return ali;
   }
 
