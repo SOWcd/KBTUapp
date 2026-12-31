@@ -328,13 +328,14 @@ def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
     from .account import CONSENT  # here: account imports this module
     if not ids:
         return {}
+    # Unary + leaves the page's post_id index eligible without walking all live replies.
     these = json.dumps(ids)
     got = rows(con, f"""WITH said AS (
             SELECT post_id, user_id AS uid, NULL AS a, NULL AS n, NULL AS org, msg_id AS msg FROM fchan_comments
                 WHERE post_id IN (SELECT value FROM json_each(?)) AND gone = 0 AND photo_hidden = 0 AND at >= ?
             UNION ALL SELECT r.post_id, CASE WHEN s.anon = 0 AND s.org_id IS NULL THEN s.user_id END, CASE WHEN s.anon = 1 THEN s.nick_a END,
                 CASE WHEN s.anon = 1 THEN s.nick_n END, s.org_id, r.tg_msg FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-                WHERE r.post_id IN (SELECT value FROM json_each(?)) AND r.status = 'live' AND r.tg_msg > 0)
+                WHERE r.post_id IN (SELECT value FROM json_each(?)) AND +r.status = 'live' AND r.tg_msg > 0)
         SELECT f.post_id, f.uid, f.org, {PERSON_COLS} FROM (SELECT post_id, uid, org, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY MAX(msg) DESC) AS place
             FROM said WHERE uid IS NULL OR {NOT_BLOCKED.format(u='said.uid')}
             AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = said.uid AND u.banned_at IS NULL
