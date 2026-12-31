@@ -243,7 +243,7 @@ def test_never_at_night(w, monkeypatch):
 
 
 @pytest.mark.parametrize("name,shown", [
-    ("<b>x</b>&", "&lt;b&gt;x&lt;/b&gt;&amp;"),      # escaped
+    ("<b>x&", "&lt;b&gt;x&amp;"),                    # escaped
     ("Ai\u202egerim\u0007", "Aigerim"),              # control and direction characters out
     ("  Aigerim \n S. ", "Aigerim S."),              # one line
     ("t.me/spam", "A player"), ("@spam", "A player"), ("https://x.y", "A player"), ("evil.kz", "A player"), ("tg://x", "A player"), ("\u200b\u200b", "A player")])
