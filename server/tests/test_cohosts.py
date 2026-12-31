@@ -114,6 +114,9 @@ def test_cohost_can_scan_but_not_run(env):
         assert c.get(f"/api/events/{eid}/door", headers=tma(who)).status_code == 200
     assert c.post(f"/api/events/{eid}/checkin", headers=tma(CO_HEAD), json={"code": code}).json()["result"] == "ok"
     # the list for the co-host: short names, no answers; a change of time tells its leaders once
+    # Populate real saved answers: a null assertion on an unanswered registration would not test redaction.
+    con.execute("UPDATE registrations SET answers = ? WHERE event_id = ?", ('[{"q":"Building","a":"A"}]', eid))
+    assert c.get(f"/api/events/{eid}/attendees", headers=tma(HOST)).json()[0]["answers"] == [{"q": "Building", "a": "A"}]
     a = c.get(f"/api/events/{eid}/attendees", headers=tma(CO)).json()[0]
     assert a["fullName"] == "Other T" and a["answers"] is None and a["receipt"] is None
     body = {"seats": None, **EV, "title": "Anime Quiz", "startsAt": logic.core.now() + 7200}
