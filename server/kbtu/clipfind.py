@@ -322,10 +322,10 @@ def _photo_url(entry: dict) -> str:
     return next((t["url"] for t in reversed(shots) if download.allowed(t["url"], INSTAGRAM_FILES)), "")
 
 
-async def fetch(http: httpx.AsyncClient, url: str) -> Clip | Album | list[str] | None:
-    """What the link holds: a Clip, an Album (an Instagram post of photos or several items), a slideshow's photo URLs,
-    or None (nothing to send: private, deleted, ...). Paused while the source rests after failures; a failure of the
-    source itself raises (SourceDown, TimeoutError, yt-dlp's transport errors) and counts."""
+async def fetch(http: httpx.AsyncClient, url: str) -> Clip | Album | Slides | None:
+    """What the link holds: a Clip, an Album (an Instagram post of photos or several items), a slideshow's Slides
+    (photo URLs and the music), or None (nothing to send: private, deleted, ...). Paused while the source rests after
+    failures; a failure of the source itself raises (SourceDown, TimeoutError, yt-dlp's transport errors) and counts."""
     match = LINK.match(url)
     if not match:
         return None
@@ -350,7 +350,13 @@ async def fetch(http: httpx.AsyncClient, url: str) -> Clip | Album | list[str] |
     if images := data.get("images"):  # its "play" is only the music
         if not isinstance(images, list):
             return None
-        return [u for u in images[:ALBUM] if isinstance(u, str) and download.allowed(u, download.TIKTOK_FILES)] or None
+        slides = Slides(u for u in images[:ALBUM] if isinstance(u, str) and download.allowed(u, download.TIKTOK_FILES))
+        track = str(data.get("play") or "")
+        if download.allowed(track, download.TIKTOK_FILES):
+            info = data["music_info"] if isinstance(data.get("music_info"), dict) else {}
+            names = {name: " ".join(str(info.get(key) or "").split())[:64] for name, key in (("title", "title"), ("performer", "author"))}
+            slides.music = {"url": track, **{k: v for k, v in names.items() if v}}
+        return slides or None
     formats = [{"url": data[field], "ext": "mp4", "protocol": "https", "filesize": int(data.get(size) or 0)}
                for field, size in (("play", "size"), ("hdplay", "hd_size"))
                if download.allowed(str(data.get(field) or ""), download.TIKTOK_FILES) and int(data.get(size) or 0) <= MAX_BYTES]
@@ -366,4 +372,4 @@ from .clipguard import (FAILURES, Expired, Paused, SourceDown, _clock, _download
     _source, _threaded)
 from .tiktok import (ALBUM, API, CACHE_SIZE, CHECK_SECONDS, COOKIE_BYTES, COOKIES, EXTRACT_SECONDS, INSTAGRAM_FILES,  # noqa: E402
     LINK, MAX_BYTES, MAX_SECONDS, MISS_SECONDS, SENT_KEYS, SESSION_CAP, SESSION_CHAT_CAP, SESSION_HOSTS,
-    SESSION_USER_CAP, SIGNED, TIMEOUT, _PLAIN_HEADERS, _extractors, Album, Clip, key, log)
+    SESSION_USER_CAP, SIGNED, TIMEOUT, _PLAIN_HEADERS, _extractors, Album, Clip, Slides, key, log)

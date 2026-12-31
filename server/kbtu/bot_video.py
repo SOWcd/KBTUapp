@@ -1,5 +1,6 @@
 """The video replies in a group (TIKTOK=1, tiktok.py): a TikTok, YouTube Shorts or Instagram link answered with the
-video itself, or the post's photos and videos as one album, no caption; started beside the ears (bot_ears._start_videos)."""
+video itself, or the post's photos and videos as one album, no caption, a slideshow's music
+right after its photos; started beside the ears (bot_ears._start_videos)."""
 from __future__ import annotations
 
 import asyncio
@@ -10,7 +11,7 @@ import time
 
 import httpx
 
-from . import db, logic, tgc, tiktok
+from . import db, download, logic, tgc, tiktok
 from .bot import FRESH, _video_seen
 from .bot_swear import _swear_hit
 from .config import Config
@@ -95,15 +96,16 @@ async def _video_reply(http: httpx.AsyncClient, api: str, chat: dict, mid: int, 
             return None
         file_id, duration = entry
         if isinstance(file_id, tuple):  # an album's items: a slideshow's photos, a post's photos and videos
-            if len(file_id) == 1:
-                (one,) = file_id
+            shots = [m for m in file_id if m["type"] != "audio"]
+            if len(shots) == 1:
+                (one,) = shots
                 kind, media = one["type"], one["media"]
                 extra = {k: v for k, v in one.items() if k not in ("type", "media")}
                 r = await http.post(api + ("sendPhoto" if kind == "photo" else "sendVideo"),
                                     json={**chat, "reply_parameters": reply, **extra, kind: media}, timeout=60)
             else:
                 r = await http.post(api + "sendMediaGroup",
-                                    json={**chat, "reply_parameters": reply, "media": [dict(m) for m in file_id]}, timeout=60)
+                                    json={**chat, "reply_parameters": reply, "media": [dict(m) for m in shots]}, timeout=60)
         elif short_host and duration >= 180:
             return "unavailable"  # youtu.be has a stricter duration limit than /shorts/
         else:
@@ -115,6 +117,8 @@ async def _video_reply(http: httpx.AsyncClient, api: str, chat: dict, mid: int, 
             return None
         if not answer.get("ok"):
             return "refused"
+        if isinstance(file_id, tuple) and file_id[-1]["type"] == "audio":
+            await _music_send(http, api, {**form, "audio": file_id[-1]["media"]})
         tiktok.remember(alias, file_id, duration)
         return "cache"
 
@@ -222,9 +226,37 @@ async def _video_album(http: httpx.AsyncClient, api: str, form: dict, got: list[
     sent = sent if isinstance(sent, list) else [sent]
     # each item's file id (a photo's largest size): another chat gets them by id, without a second download
     media = tuple(_sent_media(m, p) for m, p in zip(sent, parts))
-    if len(sent) == len(parts) and all(media):
+    whole = len(sent) == len(parts) and all(media)
+    if music := getattr(got, "music", None):  # Telegram takes no audio into an album of photos: a message of its own
+        track = await _music(http, api, form, music)
+        media, whole = (*media, track), whole and bool(track)  # it failed: the next chat's link tries again
+    if whole:
         tiktok.remember(alias, media, 0)
     return "photos" if all(p.tracks is None for p in parts) else "album"
+
+
+async def _music(http: httpx.AsyncClient, api: str, form: dict, music: dict) -> dict | None:
+    """A slideshow's music as an audio reply to the same link; the InputMedia that sends it again, or None: it failed,
+    and the photos, already sent, stand without it."""
+    data = await download.fetch(http, music["url"], download.TIKTOK_FILES, tiktok.MUSIC_BYTES, types=tiktok.MUSIC_TYPES,
+                                seconds=tiktok.TIMEOUT)
+    if not data:
+        return None
+    ext, kind = ("m4a", "audio/mp4") if data[4:8] == b"ftyp" else ("mp3", "audio/mpeg")
+    names = {k: music[k] for k in ("title", "performer") if k in music}
+    answer = await _music_send(http, api, {**form, **names}, {"audio": (f"music.{ext}", data, kind)})
+    file_id = ((answer.get("result") or {}).get("audio") or {}).get("file_id")
+    return {"type": "audio", "media": file_id} if isinstance(file_id, str) else None
+
+
+async def _music_send(http: httpx.AsyncClient, api: str, data: dict, files: dict | None = None) -> dict:
+    """Without a sound of its own: the photos just rang. {} if it can't go (a group may forbid music)."""
+    try:
+        r = await http.post(api + "sendAudio", data={**data, "disable_notification": "true"}, files=files, timeout=60)
+        answer = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    return answer if answer.get("ok") else {}
 
 
 async def _album_send(http: httpx.AsyncClient, api: str, form: dict, parts: list[tiktok.Part]) -> dict:

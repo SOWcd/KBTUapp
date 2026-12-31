@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 from pathlib import Path
 
 import httpx
@@ -11,7 +12,7 @@ import pytest
 
 from kbtu import bot_ears, bot_groups, bot_video, db, tiktok
 from test_core import env  # noqa: F401  (env: the fixture)
-from test_tiktok import CLIP, _drain, _file_format, FORMAT, _fresh, _Http, _msg, _patch, REEL, _Resp, SHORT, _source, URL, VIDEO, YT  # noqa: F401  (_fresh: autouse)
+from test_tiktok import CFG, CLIP, _drain, _file_format, FORMAT, _fresh, _Http, _msg, _patch, REEL, _Resp, SHORT, _source, _Telegram, URL, VIDEO, YT  # noqa: F401  (_fresh: autouse)
 
 
 @pytest.mark.parametrize("cache_route", ["url", "upload"])
@@ -205,3 +206,50 @@ def test_stale_file_id_resolves_again_and_respects_short_host_limit(env, monkeyp
     asyncio.run(bot_video._tiktok(cfg, http, _msg(31, SHORT), SHORT))
     assert [b["video"] for b, _ in http.said("sendVideo")] == ["expired", FORMAT["url"]]
     assert not tiktok.cached(tiktok.key(SHORT))
+
+
+def test_slideshow_goes_with_its_music(media_dns, monkeypatch):
+    """The photos, then their music as a silent audio reply to the same link; again by file ids; without it if it fails."""
+    pics = [f"https://v1.tiktokcdn.com/p/{i}.jpg" for i in range(2)]
+    data = {"play": "https://v1.tiktokcdn.com/a", "images": pics, "music_info": {"title": "Mystery\n Girl", "author": "x" * 99}}
+    track, up = b"\0\0\0\x1cftypM4A " + b"x" * 50, [True]
+
+    def handle(req):
+        if req.headers["Host"] == "www.tikwm.com":
+            return httpx.Response(200, json={"code": 0, "data": data})
+        if req.url.path.startswith("/p/"):
+            return httpx.Response(200, content=req.url.path.encode(), headers={"content-type": "image/jpeg"})
+        return httpx.Response(200 if up[0] else 404, content=track, headers={"content-type": "audio/mp4"})
+
+    class Telegram(_Telegram):
+        def __init__(self):
+            super().__init__()
+            self.source = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+
+        async def send(self, *a, **kw):
+            return await self.source.send(*a, **kw)
+
+        async def post(self, url, json=None, data=None, files=None, **kw):
+            answer = await super().post(url, json, data, files, **kw)
+            return _Resp({"ok": True, "result": {"audio": {"file_id": "song"}}}) if url.endswith("/sendAudio") else answer
+
+    def ask(http, mid):
+        asyncio.run(bot_video._tiktok(CFG, http, _msg(31, URL, mid=mid), URL))
+        return [m for m, _, _ in http.calls if m != "sendChatAction"]
+
+    up[0] = False  # the music can't be had: the photos stand, and the next link tries again
+    assert ask(Telegram(), 6) == ["sendMediaGroup"] and not tiktok.cached(tiktok.key(URL))
+    up[0] = True
+    http = Telegram()
+    assert ask(http, 7) == ["sendMediaGroup", "sendAudio"]
+    ((said, files),) = http.said("sendAudio")
+    assert files == {"audio": ("music.m4a", track, "audio/mp4")} and said["title"] == "Mystery Girl" and said["performer"] == "x" * 64
+    assert json.loads(said["reply_parameters"])["message_id"] == 7 and said["disable_notification"] == "true" and "caption" not in said
+    http = Telegram()
+    assert ask(http, 8) == ["sendMediaGroup", "sendAudio"]  # another chat: by file ids
+    ((album, _),), ((said, files),) = http.said("sendMediaGroup"), http.said("sendAudio")
+    assert [m["type"] for m in album["media"]] == ["photo", "photo"] and said["audio"] == "song" and files is None
+    # someone else's host: no music asked for
+    data["play"] = "https://outside.example/a.mp3"
+    tiktok.forget(tiktok.key(URL))
+    assert ask(Telegram(), 9) == ["sendMediaGroup"] and tiktok.cached(tiktok.key(URL))

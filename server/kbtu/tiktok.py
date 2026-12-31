@@ -36,6 +36,8 @@ LINK = re.compile(
 MAX_BYTES = 50 * 1024 * 1024  # the most a bot may upload
 URL_BYTES = 20 * 1024 * 1024  # the most Telegram fetches by URL itself
 PHOTO_BYTES = 10 * 1024 * 1024  # and one photo
+MUSIC_BYTES = 10 * 1024 * 1024  # and a slideshow's music (a minute is about half a megabyte)
+MUSIC_TYPES = ("audio/",)
 ALBUM = 10                    # items in one album at most (Telegram's limit)
 ALBUM_BYTES = MAX_BYTES - 1024 * 1024  # an album's files together: one request, with room for the form around them
 THUMB_BYTES = 200_000         # a video's thumbnail at most
@@ -153,6 +155,11 @@ class Album:
     hosts: tuple[str, ...] = INSTAGRAM_FILES  # where its photos may come from
 
 
+class Slides(list):
+    """A TikTok slideshow's photo URLs, in order. music: its track's url, title and performer; None if it has none."""
+    music: dict | None = None
+
+
 @dataclass
 class Part:
     """One album item ready to upload: a photo, or a video (tracks: its duration, width, height) and its thumbnail."""
@@ -166,7 +173,8 @@ class Part:
 
 
 CACHE_SIZE = 512
-# A video's file id, or an album's items (a slideshow's photos, a post's photos and videos) as Telegram's InputMedia
+# A video's file id, or an album's items (a slideshow's photos and, last, its music; a post's photos and videos) as
+# Telegram's InputMedia
 _files: OrderedDict[str, tuple[str | tuple[dict, ...], float]] = OrderedDict()
 
 
