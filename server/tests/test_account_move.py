@@ -1019,3 +1019,20 @@ def test_rebind_refuses_when_the_new_row_holds_more(env, con):
     assert r.status_code == 409 and r.json()["message"] == "move_refused"
     assert con.execute("SELECT user_id FROM registrations WHERE ticket_code = 'T-1'").fetchone()[0] == new
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
+
+
+def test_a_game_number_stays_with_its_account_and_never_comes_with_the_undo(env, con):
+    """GPA Quest's number (logic/gpaquest.py) is its account's: the move keeps it there, and the undo leaves the old
+    Telegram's row its own (move.fold_into: a game number is never handed on)"""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'mine', 'gq1', 1)", (old,))
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert [tuple(r) for r in con.execute("SELECT user_id, sub FROM gpaquest_people")] == [(old, "mine")]
+    con.execute("DELETE FROM gpaquest_people")  # taken back meanwhile; the row on the old Telegram got a number of its own
+    con.execute("INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, 'theirs', 'gq1', 1)", (new,))
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old
+    assert [tuple(r) for r in con.execute("SELECT user_id, sub FROM gpaquest_people")] == [(new, "theirs")]

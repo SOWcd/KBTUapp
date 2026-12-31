@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import type { Page, Request } from '@playwright/test';
 import { test, expect, type Phone } from './fixtures';
-import ru from '../src/lib/i18n/ru';
+import ru, { type Key } from '../src/lib/i18n/ru';
 
 const FULL = /^https:\/\/gpaquest\.web\.app\/\?top=(\d+)&bottom=(\d+)$/; // the two insets, nothing else
 const OUT = 'e2e/results/gpaquest';
@@ -233,6 +233,56 @@ test.describe('its sign-in on, for a tester', () => {
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect.poll(async () => (await got(page).catch(() => [])).length).toBe(1);
     expect((await got(page))[0].data.pass).toBeNull();
+    await ali.back.press();
+  });
+
+  test('a frame inside the game, or the game frame gone to another site: "ready" gets nothing, no pass asked for', async ({ open, page }) => {
+    const passes: string[] = [];
+    await opened(open, page, passes);
+    await page.getByRole('button', { name: ru['gq.siOk'], exact: true }).click();
+    await expect.poll(async () => (await got(page)).length).toBe(1);
+    const before = passes.length;
+    // says "ready" to the app's own window from wherever it is
+    const TOP = `<!doctype html><p id="stub">top</p><script>top.postMessage({ type: 'gpaquest-ready' }, '*');</script>`;
+    await page.route('https://gpaquest.web.app/nested', (r) => r.fulfill({ contentType: 'text/html', body: TOP }));
+    await page.route(/^https:\/\/elsewhere\.test\//, (r) => r.fulfill({ contentType: 'text/html', body: TOP }));
+    const game = page.frameLocator('iframe[title="GPA Quest"]');
+    const nested = page.waitForRequest('https://gpaquest.web.app/nested');
+    await game.locator('#stub').evaluate(() => { const f = document.createElement('iframe'); f.src = 'https://gpaquest.web.app/nested'; document.body.append(f); });
+    await nested;
+    await page.waitForTimeout(800);
+    expect((await got(page)).length, 'the game itself got nothing more').toBe(1);
+    const away = page.waitForRequest(/^https:\/\/elsewhere\.test\//);
+    await game.locator('#stub').evaluate(() => { location.href = 'https://elsewhere.test/'; });
+    await away;
+    await expect(game.locator('#stub')).toHaveText('top');
+    await page.waitForTimeout(800);
+    expect(passes.length, 'neither the nested frame nor the other site made a pass be asked for').toBe(before);
+  });
+
+  test('turned off in Settings: the yes and the number go, and the next open asks again', async ({ open, page }) => {
+    const passes: string[] = [];
+    const ali = await opened(open, page, passes);
+    await page.getByRole('button', { name: ru['gq.siOk'], exact: true }).click();
+    await expect.poll(async () => (await got(page)).length).toBe(1);
+    await ali.back.press();
+    await expect(frame(page)).toHaveCount(0);
+    expect((await ali.api<{ gqConsent?: boolean }>('/api/me')).gqConsent).toBe(true);
+    const tr = (k: Key) => (ru[k] as string).replace(/\u00ad/g, '');
+    await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.profile')}`) }).click();
+    await page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
+    await page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.privacy')}`) }).click();
+    const sw = page.getByRole('region', { name: tr('set.privacy'), exact: true }).getByRole('switch', { name: tr('gq.siRow'), exact: true });
+    await expect(sw).toBeChecked();
+    await sw.locator('xpath=..').click(); // where a finger lands: its label
+    await expect(sw).toHaveCount(0); // the row goes with the yes
+    await expect.poll(async () => (await ali.api<{ gqConsent?: boolean }>('/api/me')).gqConsent).toBeUndefined();
+    await expect(ali.api('/api/gpaquest/pass', {})).rejects.toThrow(/403/);
+    for (let i = 0; i < 4 && await ali.back.shown(); i++) { await ali.back.press(); await page.waitForTimeout(400); }
+    await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.afisha')}`) }).click();
+    await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
+    await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
+    await expect(frame(page)).toHaveCount(0);
     await ali.back.press();
   });
 

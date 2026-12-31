@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 import helpers
 from helpers import BOT, delete_now, env, tma  # noqa: F401  (env is a fixture)
-from kbtu import admin, app, config, db, logic
+from kbtu import admin, app, config, db, logic, restore
 from kbtu.logic import gpaquest
 
 YES = {"consent": gpaquest.CONSENT}
@@ -101,6 +101,15 @@ def test_switched_off_or_not_a_tester_everything_is_404(env):
     assert not con.execute("SELECT 1 FROM gpaquest_people").fetchone()
 
 
+def test_switched_off_the_two_posts_are_404_before_who_and_body_taking_back_stays_open(env):
+    c, cfg = env
+    for client in (c, TestClient(app.create(replace(cfg, enable_gpaquest_signin=True, gpaquest_testers=frozenset({7}))))):
+        assert client.post("/api/gpaquest/consent", content=b"not json").status_code == 404  # nobody, no body
+        assert client.post("/api/gpaquest/pass").status_code == 404
+        assert client.delete("/api/gpaquest/consent").status_code != 404  # asks who, never hidden by the switch
+    assert _on(cfg).post("/api/gpaquest/pass").status_code != 404  # on: who is asking comes first
+
+
 def test_a_pass_needs_the_yes_and_has_exactly_its_claims(env, caplog):
     c, cfg = env
     caplog.set_level(logging.DEBUG)
@@ -151,9 +160,26 @@ def test_the_policy_in_force_comes_first_and_a_leaving_account_gets_no_pass(env)
     assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 403
     con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
     assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 204
+    assert on.post("/api/gpaquest/pass", headers=tma(7)).status_code == 200
     con.execute("UPDATE users SET delete_at = ? WHERE tg_id = 7", (logic.now() + 86400,))
-    con.close()
     assert on.post("/api/gpaquest/pass", headers=tma(7)).status_code == 403
+    con.execute("UPDATE users SET delete_at = NULL WHERE tg_id = 7")
+    me = con.execute("SELECT id FROM users WHERE tg_id = 7").fetchone()[0]
+    with pytest.raises(logic.ApiError, match="forbidden"):  # banned: the route turns the person away first, so issue() is asked directly
+        con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (me,))
+        gpaquest.issue(con, logic.Viewer(me, "user", True), cfg.token_key)
+    con.close()
+
+
+def test_an_account_on_its_way_out_cannot_say_yes(env):
+    c, cfg = env
+    on = _on(cfg)
+    login(c, 7, "ali")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET delete_at = ? WHERE tg_id = 7", (logic.now() + 86400,))
+    assert on.post("/api/gpaquest/consent", headers=tma(7), json=YES).status_code == 409
+    assert not con.execute("SELECT 1 FROM gpaquest_people").fetchone()
+    con.close()
 
 
 def test_the_number_differs_between_people_and_the_name_is_short(env):
@@ -224,7 +250,7 @@ def test_account_deletion_takes_it_a_restored_copy_asks_again(env):
     assert set(out) == {"sub", "version", "at"} and out["version"] == gpaquest.CONSENT
     delete_now(c, cfg, tma(7))
     assert [r[0] for r in con.execute("SELECT user_id FROM gpaquest_people")] == [uid]
-    gpaquest.restored(con)  # the number stays, the yes is asked again
+    restore.settle(cfg, con)  # a restored copy: the number stays, the yes is asked again
     assert gpaquest.yes(con, uid) is False
     assert on.post("/api/gpaquest/pass", headers=tma(8)).status_code == 403
     assert on.post("/api/gpaquest/consent", headers=tma(8), json=YES).status_code == 204
@@ -281,6 +307,12 @@ def test_admin_prints_the_public_key_alone(env, monkeypatch, capsys):
     d = gpaquest.key(cfg.token_key).private_numbers().private_value
     assert '"d"' not in out and str(d) not in out
     assert gpaquest.key(cfg.token_key).private_numbers().private_value == d  # derived the same every time: nothing stored
+    with pytest.raises(SystemExit, match="no such user"):  # a Telegram id by mistake is not "nothing kept"
+        admin.main(["gpaquest", "export", "777000"])
+    ali = login(c, 7, "ali")["id"]
+    capsys.readouterr()
+    admin.main(["gpaquest", "export", str(ali)])
+    assert json.loads(capsys.readouterr().out) == {"gpaquest": None}
 
 
 def test_the_number_never_passes_to_another_student(env):
