@@ -5,7 +5,7 @@ otherwise every `/api/spring` route returns 404 before authentication/body parsi
 `springBuilder`. `ENABLE_TIMETABLE=0` also blocks plan reads, saves and apply. Deletion, export on the host,
 moderation and retention work while the builder is off.
 
-Proposed policy and feature consent: `server/kbtu/i18n/proposals/spring.{en,ru,kk}.html`. They are not published.
+Policy and feature consent: section 19 of `server/kbtu/i18n/legal/privacy.{en,ru,kk}.html`.
 Publish the approved policy before enabling. Global consent is unchanged. Never request a portal password or fetch a portal page.
 
 Words: a course's set of meetings is a **stream** (Russian "potok", Kazakh "agyn"); "group" is said only of language courses.

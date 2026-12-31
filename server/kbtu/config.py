@@ -135,7 +135,7 @@ class Config:
     enable_kri: bool = True
     enable_forum: bool = True
     enable_kbtu_signin: bool = True
-    enable_spring_builder: bool = False  # ENABLE_SPRING_BUILDER=1; policy approval before enabling
+    enable_spring_builder: bool = False  # ENABLE_SPRING_BUILDER=1
     # ENABLE_PENPAL=1: the anonymous New Year pen pal (logic/penpal.py), its routes and its row; off by default
     enable_penpal: bool = False
     # ENABLE_CHESS_TOURNAMENTS=1: Chess Larpers tournaments (logic/chess_tournament.py), their routes, links and lobby row; off by default
