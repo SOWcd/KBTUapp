@@ -28,9 +28,12 @@ _OWN = f"""CASE WHEN p.anon = 0 AND p.org_id IS NULL AND p.user_id NOT IN ({_TEA
         WHERE r.post_id = p.id AND +r.status = 'live' AND r.tg_msg > COALESCE({_COPY_P}, 0)
         AND s.anon = 0 AND s.org_id IS NULL AND s.user_id = p.user_id) ELSE 0 END"""
 _TEAM_ANSWERS = _TEAM_SAID.replace("fchan_posts", "p").replace(_COPY_P, f"COALESCE({_COPY_P}, 0)")
-ANSWERS = f"MAX(0, {COMMENTS} - ({_TEAM_ANSWERS}) - ({_OWN}))"
+# The post author's own words through the bot (no fchan_signed row, shown as the author's) are no answer, and p.comments
+# never counts them.
+_VOICES = COMMENTS.replace("AND +r.status = 'live'", "AND r.id IN (SELECT reply_id FROM fchan_signed) AND +r.status = 'live'")
+ANSWERS = f"MAX(0, {_VOICES} - ({_TEAM_ANSWERS}) - ({_OWN}))"
 RULE = f"""p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
-    AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive') AND forum_asks(p.body)
+    AND COALESCE(p.topic, '') NOT IN ('team', 'mc', 'psych', 'sensitive') AND forum_asks(p.body)
     AND COALESCE(p.help_until, :now + 1) > :now AND {ANSWERS} < 2
     AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)

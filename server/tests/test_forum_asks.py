@@ -116,6 +116,23 @@ def test_anonymous_authors_signed_answer_counts_as_any_readers(world):
     assert eligible(con) == (False, False)
 
 
+def test_an_authors_own_words_through_the_bot_are_no_answer(world):
+    con, ids, _, _ = world
+    focus(con)
+    for i in range(3):
+        rid = masked(con, 1, ids[0], T, nick=i, msg=2000 + i)
+        con.execute("DELETE FROM fchan_signed WHERE reply_id = ?", (rid,))
+    assert eligible(con) == (True, True)
+
+
+@pytest.mark.parametrize("topic", ["team", "mc"])
+def test_our_own_posts_invite_nobody(world, topic):
+    con, _, _, _ = world
+    focus(con)
+    con.execute("UPDATE fchan_posts SET topic = ? WHERE id = 1", (topic,))
+    assert eligible(con) == (False, False)
+
+
 def test_team_discount_without_a_discussion_copy_for_picks(world):
     con, ids, _, _ = world
     focus(con)

@@ -203,7 +203,8 @@ def render(con, m) -> tuple[str, str | None, str] | None:
             AND b.id < ? AND json_extract(b.payload, '$.words') IN ('ask1', 'ask2') AND {fchannel_hot._LIVE}""",
             KIND, m["ref"], m["id"])[0] >= ASK_READERS:
         return None
-    topic = texts.pick(texts.FCH_TOPICS, m["lang"])[p["topic"]]
+    topics = texts.pick(texts.FCH_TOPICS, m["lang"])
+    topic = topics.get(p["topic"], topics[None])
     suffix = "_more" if p["shape"] == "ask" and p["comments"] else ""
     return (*texts.bot_message(m["lang"], f"{KIND}_{data['words']}{suffix}", topic=topic), f"fh_{pid}_a")
 
