@@ -104,7 +104,7 @@
     if (!lift) panel.style.opacity = '';
     const h = panel.offsetHeight, dh = h - height; // (its own height: mid-rise its box on the screen is still the tapped thing's)
     if (!lift && iris) {
-      height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
+      height = h; lift = irisOpen(panel, iris, overlay); lift.finished.then(covers, () => {});
       return;
     }
     if (!lift && dialog) {
@@ -231,7 +231,7 @@
       // a pull does, down from under the finger). The scrim is the closing's own: on its clock, from where it is, for as
       // long as the screen needs to get home; under the assistant's drop from rest it is simply gone (the screen's ground
       // covered it: the page comes out from under the drop in its own colours, never dimmed and brightening after)
-      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      const c = irisShut(panel, iris, overlay), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
       scrim.animate([{ opacity: back || !iris.fly ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
       c.onfinish = () => removeOverlay(overlay.id);
       return;

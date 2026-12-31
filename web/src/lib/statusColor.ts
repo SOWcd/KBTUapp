@@ -67,7 +67,7 @@ export function statusLayer(node: HTMLElement, kind: Layer = 'scrim'): { destroy
   if (!ground) return; // only enabled by paint() in the iOS Home Screen app
   layers.set(node, kind);
   const changed = new MutationObserver(refreshStatusColor);
-  changed.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  changed.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-behind'] });
   node.addEventListener('transitionrun', refreshStatusColor);
   node.addEventListener('animationstart', refreshStatusColor);
   refreshStatusColor();
@@ -94,8 +94,9 @@ const hex = (color: number[]) => '#' + color.map((c) => Math.round(c).toString(1
 
 function draw() {
   frame = 0;
-  if (!layers.size) { paint(ground); return; }
-  let color = rgb(ground), animating = false;
+  if (!layers.size) { document.documentElement.dataset.statusDebug = `0:${ground}`; paint(ground); return; } // DEBUG
+  // mixing: the colour at the top is still a blend in motion (a scrim fading); a solid layer on top settles it at once
+  let color = rgb(ground), animating = false, mixing = false;
   // Sheets and pages share a z-index and paint in DOM order. Alerts are above both.
   const stack = [...layers].sort(([a, ak], [b, bk]) =>
     Number(ak === 'alert') - Number(bk === 'alert') || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -108,7 +109,10 @@ function draw() {
     const outer = parent && getComputedStyle(parent);
     const inMotion = moving(el) || !!(parent && moving(parent));
     animating ||= inMotion;
-    if (kind === 'page' && (inMotion || style.transform !== 'none' || style.translate !== 'none' || (outer && outer.transform !== 'none'))) {
+    // a door's screen covers the top from the moment it crosses it, whole or not (lib/state/sheets cross)
+    const door = el.matches('.door-on') || !!el.querySelector(':scope > .door-on');
+    if (el.matches('[data-behind]') || el.querySelector(':scope > [data-behind]')) continue;
+    if (kind === 'page' && !door && (inMotion || style.transform !== 'none' || style.translate !== 'none' || (outer && outer.transform !== 'none'))) {
       // During a page's rise or return it may not reach the window's top yet.
       const box = el.getBoundingClientRect();
       if (box.top > 1 || box.bottom <= 0 || box.left > innerWidth / 2 || box.right < innerWidth / 2) continue;
@@ -118,7 +122,9 @@ function draw() {
     if (channels.length < 3) continue;
     const alpha = (channels[3] ?? 1) * Number(style.opacity) * Number(outer?.opacity ?? 1);
     color = color.map((under, i) => under + (channels[i] - under) * alpha);
+    if (alpha > 0.99) mixing = false; else if (inMotion) mixing = true;
   }
-  paint(hex(color), !animating);
+  paint(hex(color), !mixing);
+  document.documentElement.dataset.statusDebug = `${layers.size}:${hex(color)}:${mixing ? 'mix' : 'set'}:${animating ? 'anim' : 'rest'}`; // DEBUG, drop before merge
   if (animating) refreshStatusColor();
 }

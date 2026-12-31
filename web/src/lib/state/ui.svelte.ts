@@ -63,6 +63,9 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   covers?: boolean;
   /** A sheet temporarily taking the place of this earlier sheet, with its search and scroll kept alive. */
   replaces?: number;
+  /** its surface covers the top bars, which take its look (the capsule, the pills): set by the door while it passes
+   *  over them (lib/state/sheets irisOpen, irisShut); unset: while it is not closing */
+  front?: boolean;
   /** Back on it, by a hand: true when it took a step inside itself (GPA Quest's own screens) and stays */
   back?: () => boolean }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
@@ -73,7 +76,9 @@ interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; 
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */
-export const topAction = (): TopAction | null => [...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.action !== undefined))?.action ?? null;
+/** the top bars are this overlay's (Overlay.front) */
+export const inFront = (o: Overlay): boolean => o.front ?? !o.closing;
+export const topAction = (): TopAction | null => [...overlays].reverse().find((o) => inFront(o) && (o.title || o.quiet || o.action !== undefined))?.action ?? null;
 let seq = 0;
 
 /** Same component and entity id return to the live view. A key can distinguish modes or identify a contextual view.
