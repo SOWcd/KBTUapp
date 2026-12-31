@@ -38,7 +38,7 @@ async function back({ page, p, mode }: Stage) {
   await page.evaluate(() => history.back()); // outside Telegram the phone's Back (and our pill) is history's
   void mode;
 }
-const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.getByRole('button', { name: ru[key], exact: true }).click();
+const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.getByRole('button', { name: ru[key], exact: true }).click({ force: true, timeout: 5000 }); // the page's clock is held: no wait for it to stand still
 const away = (page: Page, hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
 const CLIPS: Clip[] = [
@@ -84,8 +84,9 @@ async function stage(mode: Mode, clip: Clip, open: (who: 'Ali', o?: { platform: 
     if (home) Object.defineProperty(navigator, 'standalone', { value: true });
   }, mode === 'home');
   expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
-  qa.sql(`UPDATE users SET can_dm = 1 WHERE tg_id = ${2 ** 52}`); // web_auth.DEMO_TG_ID: no "notifications are off" moment
-  if (clip.signin === 'yes') expect((await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent: 'gq1' } })).ok()).toBe(true);
+  // the demo account never gets the game and may not write (deps.py): its browser session is handed to Ali (1002, the tester)
+  qa.sql(`UPDATE web_sessions SET user_id = (SELECT id FROM users WHERE tg_id = 1002); UPDATE users SET can_dm = 1 WHERE tg_id = 1002;`);
+  if (clip.signin === 'yes') expect((await page.request.post(`${qa.url}/api/gpaquest/consent`, { data: { consent: 'gq1' }, headers: { 'x-kbtu': '1', origin: qa.url } })).ok()).toBe(true);
   await page.goto(qa.url);
   await expect(tap(page)).toBeVisible();
   await page.waitForTimeout(2600);
@@ -124,7 +125,7 @@ for (const signin of ['off', 'ask', 'yes'] as const) test.describe(() => {
       test.skip(!on || (mode !== 'tg' && !name.startsWith('chromium')), 'films only in their workflow; outside Telegram, Chromium');
       test.setTimeout(300_000);
       const st = await stage(mode, clip, open as never, page, qa);
-      if (clip.net === 'fail') st.p?.allow(/gpaquest\.web\.app/);
+      if (clip.net === 'fail') st.p?.allow(/gpaquest\.web\.app|net::ERR_FAILED/); // the game's page refused, on purpose
       await film(st, clip, `${OUT}/${name}-${mode}`);
     });
   }

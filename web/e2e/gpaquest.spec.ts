@@ -339,7 +339,7 @@ test.describe('the opening, its faults', () => {
   test('the game\'s page does not load: our "could not open", never the browser\'s error page', async ({ open, page }) => {
     const seen: Request[] = [];
     const ali = await open('Ali', { beforeOpen: (pg) => stub(pg, seen, true) });
-    ali.allow(/gpaquest\.web\.app/);
+    ali.allow(/gpaquest\.web\.app|net::ERR_FAILED/);
     await page.bringToFront();
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect(page.getByText(ru['gq.failed'], { exact: true })).toBeVisible({ timeout: 8000 });

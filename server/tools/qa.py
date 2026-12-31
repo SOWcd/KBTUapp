@@ -638,7 +638,7 @@ def main() -> None:
     if a.spring:
         env.update(ENABLE_SPRING_BUILDER="1", SUBJECTS_FILE=str(Path(a.db).with_name("subjects.json")))
     if a.gpaquest or a.gpaquest_signin:
-        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS=f"1002 {2 ** 52}" if a.demo else "1002")  # with --demo, the browser's demo account too (web_auth.DEMO_TG_ID)
+        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
     if a.gpaquest_signin:
         env["ENABLE_GPAQUEST_SIGNIN"] = "1"
     if a.mutual_names:
