@@ -41,24 +41,40 @@ for (const cold of [true, false]) for (const m of SHARP) {
   test(`map sharp: ${name}`, async ({ page, open }) => {
     test.setTimeout(150_000);
     if (cold) await page.route(/\/map\/.+\.webp$/, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue(); });
-    const p = await settled(await open('Ali'));
+    const p = await settled(await open('Ali', { beforeOpen: (pg) => pg.addInitScript(() => {
+      // the map's own picture read back each frame (below): WebGL keeps it only with this
+      const g = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, t: string, o?: object) => RenderingContext | null;
+      (HTMLCanvasElement.prototype as unknown as { getContext: typeof g }).getContext = function (t, o) { return g.call(this, t, /^webgl/.test(t) ? { ...o, preserveDrawingBuffer: true } : o); };
+    }) }));
+    p.allow(/\/api\/map\/rooms|Failed to load resource/); // no free rooms on the test server
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await page.bringToFront();
     await m.ready(p);
     if (!cold) { await m.move(p); await page.waitForTimeout(2000); await m.undo!(p); await page.waitForTimeout(2000); }
     await page.waitForTimeout(800);
-    // what the page does each frame: the still picture's opacity, the plan's scale, the camera; and each tile's arrival
+    const tiles: number[] = [];
+    page.on('requestfinished', (r) => { if (/\/map\/.+\.webp$/.test(r.url())) tiles.push(Date.now()); });
+    // what the page does each frame: the still picture's opacity, the plan's scale, the camera, running animations,
+    // and the map's own picture (a square in the middle of its canvas): its edge energy and, at the end, its change
     await page.evaluate(() => {
-      const w = window as unknown as { __sharp: { t: number; was: number; sc: number; cam: string; anim: number }[]; __tiles: number[]; __stop: boolean };
-      w.__sharp = []; w.__tiles = []; w.__stop = false;
-      const now = () => performance.timeOrigin + performance.now();
-      new PerformanceObserver((l) => { for (const e of l.getEntries()) if (/\/map\/.+\.webp/.test(e.name)) w.__tiles.push(performance.timeOrigin + (e as PerformanceResourceTiming).responseEnd); }).observe({ type: 'resource' });
+      type F = { t: number; was: number; sc: number; cam: string; anim: number; edge: number; d?: number };
+      const w = window as unknown as { __sharp: F[]; __stop: boolean; __greys: Float32Array[] };
+      w.__sharp = []; w.__greys = []; w.__stop = false;
+      const N = 360, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true })!;
       const frame = () => {
-        const was = document.querySelector<HTMLElement>('.was'), cv = document.querySelector<HTMLElement>('.maplibregl-canvas'), first = document.querySelector<HTMLElement>('.first');
-        const sc = cv ? new DOMMatrix(getComputedStyle(cv).transform === 'none' ? undefined : getComputedStyle(cv).transform).a : 1;
+        const was = document.querySelector<HTMLElement>('.was'), cv = document.querySelector<HTMLCanvasElement>('.maplibregl-canvas'), first = document.querySelector<HTMLElement>('.first');
+        const tf = cv ? getComputedStyle(cv).transform : 'none', sc = tf === 'none' ? 1 : new DOMMatrix(tf).a;
         const anim = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).length;
-        w.__sharp.push({ t: now(), was: !was || was.hidden ? -1 : +getComputedStyle(was).opacity, sc, cam: first?.style.transform ?? '', anim });
+        let edge = 0;
+        if (cv) {
+          g.clearRect(0, 0, N, N); g.drawImage(cv, (cv.width - N) / 2, (cv.height - N) / 2, N, N, 0, 0, N, N);
+          const { data } = g.getImageData(0, 0, N, N), v = new Float32Array(N * N);
+          for (let i = 0; i < v.length; i++) v[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) * data[i * 4 + 3] / 255;
+          for (let i = N; i < v.length; i++) edge += Math.abs(v[i] - v[i - 1]) + Math.abs(v[i] - v[i - N]);
+          edge /= v.length; w.__greys.push(v);
+        }
+        w.__sharp.push({ t: Date.now(), was: !was || was.hidden ? -1 : +getComputedStyle(was).opacity, sc, cam: first?.style.transform ?? '', anim, edge });
         if (!w.__stop) requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -67,11 +83,17 @@ for (const cold of [true, false]) for (const m of SHARP) {
     cdp.on('Page.screencastFrame', (f) => { shots.push({ t: f.metadata.timestamp! * 1000, data: f.data }); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
     await page.waitForTimeout(400);
-    const t0 = await page.evaluate(() => performance.timeOrigin + performance.now());
+    const t0 = await page.evaluate(() => Date.now());
     await m.move(p);
     await page.waitForTimeout(cold ? 3000 : 2200);
     await cdp.send('Page.stopScreencast');
-    const probe = await page.evaluate(() => { const w = window as unknown as { __sharp: { t: number; was: number; sc: number; cam: string; anim: number }[]; __tiles: number[]; __stop: boolean }; w.__stop = true; return { frames: w.__sharp, tiles: w.__tiles }; });
+    const probe = await page.evaluate(() => {
+      const w = window as unknown as { __sharp: { t: number; d?: number; edge: number }[]; __stop: boolean; __greys: Float32Array[] };
+      w.__stop = true;
+      const last = w.__greys.at(-1)!;
+      w.__sharp.forEach((f, i) => { const v = w.__greys[i]; if (!v) return; let s = 0; for (let j = 0; j < v.length; j += 2) s += Math.abs(v[j] - last[j]); f.d = s / (v.length / 2); });
+      return { frames: w.__sharp as { t: number; was: number; sc: number; cam: string; anim: number; edge: number; d: number }[] };
+    });
     expect(shots.length, 'the screencast sent frames').toBeGreaterThan(5);
 
     const dir = `e2e/results/motion/sharp/${name}`;
@@ -106,11 +128,15 @@ for (const cold of [true, false]) for (const m of SHARP) {
       let ms = 0; pf.forEach((f, i) => { if (on(f) && pf[i + 1]) ms += pf[i + 1].t - f.t; }); return Math.round(ms);
     };
     const camAt = pf.filter((f, i) => i > 0 && f.cam !== pf[i - 1].cam).map((f) => f.t), animEnd = Math.max(t0, ...pf.filter((f) => f.anim > 0).map((f) => f.t));
-    const moved = Math.max(animEnd, camAt.at(-1) ?? t0), tiles = probe.tiles.filter((t) => t > t0);
+    const moved = Math.max(animEnd, camAt.at(-1) ?? t0), e1 = pf.at(-1)!.edge;
+    // the map's picture: the last frame it still changed, and how long it was under 93% of its final edge energy once the camera stood
+    let mapFinal = t0; for (let i = pf.length - 1; i > 0; i--) if (pf[i].d > eps || pf[i - 1].d > eps) { mapFinal = pf[i].t; break; }
     const row = { move: name, double: span((f) => f.was > 0.03 && f.was < 0.97), scaled: span((f) => Math.abs(f.sc - 1) > 0.002), soft: Math.round(soft),
-      cam: camAt.length ? Math.round(camAt.at(-1)! - camAt[0]) : 0, final, tail: Math.max(0, final - rel(moved)), tiles: tiles.length, lastTile: tiles.length ? rel(Math.max(...tiles)) : 0, frames: film.length };
+      mapSoft: span((f) => f.t >= moved && f.edge < 0.93 * e1), mapTail: Math.max(0, rel(mapFinal) - rel(moved)),
+      cam: camAt.length ? Math.round(camAt.at(-1)! - camAt[0]) : 0, moved: rel(moved), final, tiles: tiles.filter((t) => t > t0).length,
+      lastTile: Math.max(0, ...tiles.filter((t) => t > t0).map(rel)), frames: film.length, rafs: pf.length };
     console.log(`MAPSHARP ${JSON.stringify(row)}`);
     writeFileSync(`${dir}/frames.csv`, ['ms,dS,dE,sharp', ...film.map((f, i) => `${rel(f.t)},${px[i].dS.toFixed(2)},${px[i].dE.toFixed(2)},${px[i].sharp.toFixed(3)}`)].join('\n'));
-    writeFileSync(`${dir}/probe.json`, JSON.stringify({ t0, ...probe, row }));
+    writeFileSync(`${dir}/probe.json`, JSON.stringify({ t0, tiles, frames: probe.frames.map(({ t, was, sc, anim, edge, d }) => ({ t: t - t0, was, sc, anim, edge, d })), row }));
   });
 }
