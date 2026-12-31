@@ -236,6 +236,7 @@
   .acts { width: min(100%, 280px); display: flex; flex-direction: column; gap: var(--s-2); }
   .failed { position: absolute; inset: calc(50% + (var(--head-bottom) + var(--mark)) / 2) 0 auto; }
   @media (max-height: 640px) {
+    .scene { --mark: 56px; } /* both buttons of the sheet stay whole on the smallest phone */
     h2 { font: var(--type-section); letter-spacing: var(--track-section); }
     .ask { gap: var(--s-2); padding-bottom: var(--s-4); }
   }
