@@ -48,7 +48,7 @@ def test_what_was_refused_goes_out_at_once(env, monkeypatch, anon):
         assert r.status_code == 200 and r.json()["state"] == "soon", (body, r.text)
         tick(w.cfg, w.tg, w.con)
     assert len(w.tg.of("sendMessage")) >= 2 * len(REFUSED)
-    assert [b["text"].split("\n")[0].rstrip("\u2063") for b in group_sends(w.tg)] == [b.split("\n")[0] for b in REFUSED]
+    assert [b["text"].split("\n")[1].rstrip("\u2063") for b in group_sends(w.tg)] == [b.split("\n")[0] for b in REFUSED]
     # the same words go out again; only the app's own retry of a send whose answer was lost is the one already in
     t[0] += 100
     for r in (post(w, "see kbtu.kz", anon=anon, again=True), comment(w, "see kbtu.kz", anon=anon, again=True)):

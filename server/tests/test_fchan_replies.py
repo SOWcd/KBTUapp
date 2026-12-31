@@ -96,7 +96,7 @@ def test_reply_flow_and_once(env, monkeypatch):
     s = group_sends(w.tg)
     assert len(s) == 1 and s[0]["reply_parameters"] == {"message_id": 60} and s[0]["parse_mode"] == "HTML"
     nick = texts.nick(*w.con.execute("SELECT nick_a, nick_n FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone())
-    assert s[0]["text"] == f"Agreed, the soup is cold\n\n<i>— {texts.FCH_REPLY_NICK.format(nick=nick)}</i>"      # the post's nick
+    assert s[0]["text"] == f"<b>{texts.FCH_REPLY_NICK.format(nick=nick)}</b>\nAgreed, the soup is cold"      # the post's nick
     assert w.c.get(f"/api/forum-posts/{w.pid}/replies", headers=tma(1)).json()[0]["state"] == "sent"
     # without a link: to the thread (the post's copy)
     t[0] += 61
@@ -496,7 +496,7 @@ def test_reply_lost_needs_explicit_again(env, monkeypatch):
     assert r.status_code == 409
     assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True, "again": True}).status_code == 204
     tick(w.cfg, w.tg, w.con)
-    assert len([b for b in group_sends(w.tg) if b["text"].startswith("Lost on the way")]) == 1
+    assert len([b for b in group_sends(w.tg) if "\nLost on the way" in b["text"]]) == 1
 
 
 def test_reply_other_not_found_keeps_reply(env, monkeypatch):

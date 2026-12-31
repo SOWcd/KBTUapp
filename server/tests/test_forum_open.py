@@ -340,7 +340,7 @@ def test_the_four_examples_stay_published_and_noted(env, monkeypatch):
         ids[text] = r["id"]
     assert asked == list(FOUR)
     tick(w.cfg, w.tg, w.con)
-    assert sorted(s["text"].split("\n")[0] for s in group_sends(w.tg)) == sorted(FOUR)      # all four in the group
+    assert sorted(s["text"].split("\n", 1)[1] for s in group_sends(w.tg)) == sorted(FOUR)      # all four in the group
     thread = [x["body"] for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if not x["tg"]]
     assert sorted(thread) == sorted(FOUR)                                                 # and in the app, for everyone
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
@@ -453,7 +453,7 @@ def test_a_hidden_comment_leaves_the_group_and_its_author_sees_why(env, monkeypa
     # a moderator brings it back: out in the group after all
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     tick(w.cfg, w.tg, w.con)
-    assert [s["text"].split("\n")[0] for s in group_sends(w.tg)] == [PHONE]
+    assert [s["text"].split("\n", 1)[1] for s in group_sends(w.tg)] == [PHONE]
 
 
 def test_an_anonymous_photo_and_a_poll_go_out_at_once(env, monkeypatch):

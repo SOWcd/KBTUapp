@@ -46,7 +46,7 @@ def test_signed_comment_flow(env, monkeypatch):
     assert row[0] is not None and row[1] is None                                    # signed: names its commenter, answers the thread
     tick(w.cfg, w.tg, w.con)
     s = group_sends(w.tg)
-    assert len(s) == 1 and s[0]["reply_parameters"] == {"message_id": 55} and s[0]["text"].startswith("The soup was fine today\n\n<i>— ")
+    assert len(s) == 1 and s[0]["reply_parameters"] == {"message_id": 55} and s[0]["text"].startswith("<b>") and s[0]["text"].endswith("</b>\nThe soup was fine today")
     assert "\U0001f3ad" not in s[0]["text"]                                         # not the anonymous author's mark
     mine = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))
     assert [(c["body"], c["mine"], c["anon"], c["state"]) for c in mine] == [("The soup was fine today", True, False, "sent")]
@@ -99,7 +99,7 @@ def test_edit_masked_comment_and_its_telegram_copy(env, monkeypatch, caplog):
     rid = w.c.post(path, headers=tma(2), json={"body": "They close early", "anon": True}).json()["id"]
     tick(w.cfg, w.tg, w.con)
     mid = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
-    signature = group_sends(w.tg)[-1]["text"].split("\n\n")[1]
+    signature = group_sends(w.tg)[-1]["text"].split("\n")[0]
     response = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1),
                         json={"body": "Thanks for checking", "to": {"id": rid, "tg": False}})
     assert response.status_code == 200
@@ -130,7 +130,7 @@ def test_edit_masked_comment_and_its_telegram_copy(env, monkeypatch, caplog):
     edits = [m for m in w.tg.of("editMessageText") if m["message_id"] == mid]
     assert len(edits) == 2 and edits[0] == edits[1]
     assert edits[-1]["chat_id"] == group_sends(w.tg)[0]["chat_id"]
-    assert edits[-1]["text"] == f"Open until seven\n\n{signature}"
+    assert edits[-1]["text"] == f"{signature}\nOpen until seven"
     assert w.con.execute("SELECT tg_msg, edit_sync FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == (mid, None)
 
 
@@ -168,7 +168,7 @@ def test_edit_comment_caption_keeps_the_photo(env, monkeypatch):
     assert w.c.post(url, headers=tma(2), json={"body": ""}).status_code == 200
     tick(w.cfg, w.tg, w.con)
     assert w.tg.of("editMessageCaption")[-1]["message_id"] == mid
-    assert w.tg.of("editMessageCaption")[-1]["caption"] == group_sends(w.tg)[0]["text"].split("\n\n")[1]
+    assert w.tg.of("editMessageCaption")[-1]["caption"] == group_sends(w.tg)[0]["text"].split("\n")[0]
     edited = app_only(w.c.get(path, headers=tma(1)))[0]
     assert edited["edited"] and edited["body"] == "" and len(edited["photos"]) == 1
 
@@ -363,7 +363,7 @@ def test_telegram_comments_only_to_students_deleted_by_their_author_and_forgotte
 
 
 def test_anonymous_comment_mark_is_not_the_authors(env, monkeypatch):
-    """An anonymous commenter's signature is marked as a comment, never the post author's bare "🎭 nick"; a Telegram
+    """An anonymous commenter's signature is its own bare masked nick, never the post author's (texts.FCH_REPLY_NICK); a Telegram
     user writing that mark is posing (tgc.posing)."""
     from kbtu import texts
     w = world(env, monkeypatch)
@@ -373,7 +373,7 @@ def test_anonymous_comment_mark_is_not_the_authors(env, monkeypatch):
     a, n = w.con.execute("SELECT nick_a, nick_n FROM fchan_signed").fetchone()
     mark = texts.FCH_COMMENT_NICK.format(nick=texts.nick(a, n))
     sent = group_sends(w.tg)[-1]["text"]
-    assert mark in sent and texts.FCH_REPLY_NICK.format(nick=texts.nick(a, n)) + "<" not in sent
+    assert sent.startswith(f"<b>{mark}</b>\n") and texts.FCH_REPLY_NICK.format(nick=texts.nick(a, n)) not in sent
     assert tgc.posing({"first_name": "Bob"}, "hi\n" + mark) and tgc.posing({"first_name": mark})
 
 
@@ -573,11 +573,11 @@ def test_the_authors_signed_comment_under_their_anonymous_post_is_a_strangers_to
     tick(w.cfg, w.tg, w.con)
     # the group: each under its short name alone, nothing of the post's mark or nick
     nick = texts.nick(*w.con.execute("SELECT nick_a, nick_n FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone())
-    sends = {m["text"].split("\n\n")[0]: m for m in group_sends(w.tg)}
+    sends = {m["text"].split("\n", 1)[1]: m for m in group_sends(w.tg)}
     for body in ("Signed by the author", "Signed by a reader"):
         m = sends[body]
         assert m["reply_parameters"] == {"message_id": 55} and "\U0001f3ad" not in m["text"] and nick not in m["text"]
-        assert m["text"].count("\n\n") == 1 and m["text"].endswith("</i>")
+        assert m["text"].count("\n") == 1 and m["text"].startswith("<b>") and "\u00b7" not in m["text"]  # never the author's mark
     # Bob's thread: the same fields, the same kinds of values
     seen = {x["id"]: x for x in app_only(w.c.get(path, headers=tma(2)))}
     ann, cats = seen[mine.json()["id"]], seen[theirs["id"]]

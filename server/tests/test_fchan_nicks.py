@@ -69,7 +69,7 @@ def test_nick_reply_signature(env, monkeypatch):
     w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks, all of you"})
     t[0] += 21
     tick(w.cfg, w.tg, w.con)
-    assert group_sends(w.tg)[-1]["text"] == f"Thanks, all of you\n\n<i>— \U0001f3ad {nick}</i>"
+    assert group_sends(w.tg)[-1]["text"] == f"<b>\U0001f3ad {nick} \u00b7 \u0430\u0432\u0442\u043e\u0440</b>\nThanks, all of you"
 
 
 def test_nick_old_posts_fall_back(env, monkeypatch):
@@ -81,7 +81,7 @@ def test_nick_old_posts_fall_back(env, monkeypatch):
     w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks, all of you"})
     t[0] += 21
     tick(w.cfg, w.tg, w.con)
-    assert group_sends(w.tg)[-1]["text"] == f"Thanks, all of you\n\n<i>— {texts.FCH_REPLY_SIGN}</i>"
+    assert group_sends(w.tg)[-1]["text"] == f"<b>{texts.FCH_REPLY_SIGN}</b>\nThanks, all of you"
 
 
 def test_no_name_poses_as_an_anonymous_author(env):
