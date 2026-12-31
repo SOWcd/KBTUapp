@@ -5,6 +5,7 @@ only. Each batch's comments here are handled before anything else the batch hold
 from __future__ import annotations
 
 import asyncio
+import functools
 import html
 import json
 import logging
@@ -193,12 +194,24 @@ def posing(sender: dict, text: str = "") -> bool:
     a rename after commenting shows on old messages and the bot never hears of it; the bot's identity is the real mark"""
     mark, nicks, _ = logic.fchannel._marks()
     return logic.fchannel.anon_mark(f"{sender.get('first_name') or ''} {sender.get('last_name') or ''}") \
-        or any(_skeleton(line) == mark or "\U0001f3ad" in line and _nick_first(_skeleton(line), nicks) for line in text.splitlines())
+        or any(_poses(line, mark, nicks) for line in text.splitlines())
 
 
-def _nick_first(s: str, nicks: frozenset[str]) -> bool:
-    """A mask's line that starts with a nick, whatever follows: bare (a commenter's), with the author's or the old comment's tail (texts.FCH_REPLY_NICK, FCH_COMMENT_NICK), or any word in any language."""
-    return any(s[:i] in nicks for i in range(len(s) + 1))
+def _poses(line: str, mark: str, nicks: frozenset[str]) -> bool:
+    """A line reading as one of the bot's signatures: the mark's words alone; after a mask, a nick or the mark first, whatever
+    follows (bare, the author's or the old comment's tail, any language's word); without the mask, a nick with a mark's tail."""
+    s = _skeleton(line)
+    if s == mark:
+        return True
+    if "\U0001f3ad" in line:
+        rest = _skeleton(line.split("\U0001f3ad", 1)[1])  # a mask after the words ("Fox, you are right 🎭") is no signature
+        return any(rest[:i] in nicks or rest[:i] == mark for i in range(len(rest) + 1))
+    return any(s[:i] in nicks and s[i:] in _tails() for i in range(len(s)))
+
+
+@functools.cache
+def _tails() -> frozenset[str]:
+    return frozenset(map(_skeleton, texts.FCH_MARK_TAILS))
 
 
 def _again(r: dict) -> bool:

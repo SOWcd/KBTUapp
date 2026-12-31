@@ -268,7 +268,7 @@ def test_reply_send_missing_and_lost(env, monkeypatch):
     w.tg.say["sendMessage"] = None
     tick(w.cfg, w.tg, w.con)
     tick(w.cfg, w.tg, w.con)
-    assert len([b for b in w.tg.of("sendMessage") if b["text"].startswith("Into the void")]) == 1
+    assert len([b for b in w.tg.of("sendMessage") if "\nInto the void" in b["text"]]) == 1
     assert w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()[:] == ("held", "lost")
 
 

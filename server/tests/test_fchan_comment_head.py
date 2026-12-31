@@ -94,9 +94,15 @@ def test_posing_new_and_old_form_in_three_languages(env, tail):
     assert tgc.posing({"first_name": "Bob"}, f"{mark.upper()}\nhi")     # case and a Latin look-alike
     assert tgc.posing({"first_name": f"{nick}{tail}"}) and tgc.posing({"first_name": "\U0001f3ad", "last_name": nick})
     assert not tgc.posing({"first_name": "Bob"}, f"{nick}{tail}, you are right")                 # no mask: words in a sentence stay
+    assert not tgc.posing({"first_name": "Bob"}, f"{nick}{tail}, you are right \U0001f3ad")       # a mask after the words: no signature
+    assert tgc.posing({"first_name": "Bob"}, f"\U0001f3ad \u3164{nick}{tail}\nhi")              # an invisible Hangul filler
+    assert tgc.posing({"first_name": "Bob"}, f"\U0001f3ad {nick.replace(chr(0x451), chr(0x435))}{tail}\nhi")  # yo typed as ye
+    assert nick != nick.replace(chr(0x451), chr(0x435)) and tgc.posing({"first_name": "\u3164" + nick.replace(chr(0x451), chr(0x435))})
+    if tail.strip():
+        assert tgc.posing({"first_name": "Bob"}, f"{nick}{tail}\nI wrote the post")             # a mark's tail claims it without the mask
 
 
 def test_posing_as_the_plain_author_mark(env):
-    for text in (f"{texts.FCH_REPLY_SIGN}\nhi", f"hi\n\n\u2014 {texts.FCH_REPLY_SIGN}", f"{texts.FCH_REPLY_SIGN[2:]}\nhi"):
+    for text in (f"{texts.FCH_REPLY_SIGN}\nhi", f"{texts.FCH_REPLY_SIGN}, \u043e\u0442\u0432\u0435\u0447\u0430\u044e\nhi", f"hi\n\n\u2014 {texts.FCH_REPLY_SIGN}", f"{texts.FCH_REPLY_SIGN[2:]}\nhi"):
         assert tgc.posing({"first_name": "Bob"}, text), text
     assert not tgc.posing({"first_name": "Bob"}, "\U0001f3ad party tonight\nwho is in?") and not tgc.posing({"first_name": "\U0001f3ad Bob"})
