@@ -2,7 +2,7 @@ import '@fontsource-variable/inter/opsz.css';
 import './ui/tokens.css';
 import './ui/base.css';
 import { mount } from 'svelte';
-import App from './App.svelte';
+import { hasWebSession, loadApp } from './lib/appChunk';
 import { boot, hapticTaps, inTelegram, on, onAndroid, tg, tgDesktop } from './lib/tg';
 import { bootOut } from './lib/boot';
 import { reloadsOnChunkError } from './lib/reload';
@@ -18,6 +18,8 @@ document.documentElement.lang = i18n.lang;
 // /ako#<secret>, /ako/o/<org>: admissions (server logic/ako.py), a page of its own in any browser, never the app's web shell
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
 const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
+// Start with the session check, never after its reply. Telegram always needs the app.
+if (inTelegram || web && hasWebSession()) void loadApp().catch(() => {});
 if (web) document.documentElement.dataset.web = '';
 if (web && 'serviceWorker' in navigator) {
   // A cold notification tap can arrive before sign-in. App.svelte takes over this opener when it mounts.
@@ -84,7 +86,7 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   // (index.html's boot screen is for outside Telegram: WebEntrance takes it over) The pills' chunk only on a computer:
   // a phone never loads it; without it (the network) the app opens as before
   else if (inTelegram) {
-    const bar = await standaloneBar;
+    const [{ default: App }, bar] = await Promise.all([loadApp(), standaloneBar]);
     hasDesktopBar = !!bar;
     pills();
     mount(App, { target: app, props: { standaloneBar: bar } }); // (App lets the boot screen go)
@@ -93,8 +95,20 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
   window.__kbStarted = true; // (the other languages load with Settings: profile/SettingsList.svelte)
 });
 
-// The service worker (sw.ts): the app opens without the network, with my tickets. Production only, and 2 s after the page
-// has loaded: never in the way of the first paint. (Telegram on iOS has no service workers: there it's the network, as before.)
+// The worker keeps the whole offline app. Install after entry, not on the signed-out page: otherwise its background
+// downloads undo the lighter entrance. Still 2 s after load at the earliest. Telegram on iOS has no service workers.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  addEventListener('load', () => setTimeout(() => void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}), 2000));
+  const register = () => {
+    const start = () => setTimeout(() => void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((registration) => {
+      if (!inTelegram) return;
+      const keep = () => registration.active?.postMessage('kb:telegram-sdk');
+      const incoming = registration.installing ?? registration.waiting;
+      if (incoming) incoming.addEventListener('statechange', () => { if (incoming.state === 'activated') keep(); });
+      keep();
+    }).catch(() => {}), 2000);
+    if (document.readyState === 'complete') start();
+    else addEventListener('load', start, { once: true });
+  };
+  if (inTelegram) register();
+  else addEventListener('kb:web-entered', register, { once: true });
 }

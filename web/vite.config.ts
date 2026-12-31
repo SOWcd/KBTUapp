@@ -25,7 +25,21 @@ function preloads(): Plugin {
         const fonts = [/inter-latin-opsz-normal.*\.woff2$/, /inter-cyrillic-opsz-normal.*\.woff2$/].map(find);
         const langs = { ru: find(/^assets\/ru-[\w-]+\.js$/), kk: find(/^assets\/kk-[\w-]+\.js$/), en: find(/^assets\/en-[\w-]+\.js$/) };
         const entrance = find(/^assets\/WebEntrance-[\w-]+\.js$/);
-        if (fonts.includes(undefined) || !langs.ru || !langs.kk || !langs.en || !entrance) throw new Error('kb-preloads: a font, a language chunk or the entrance was not found');
+        const app = find(/^assets\/App-[\w-]+\.js$/), bar = find(/^assets\/StandaloneBar-[\w-]+\.js$/);
+        if (fonts.includes(undefined) || !langs.ru || !langs.kk || !langs.en || !entrance || !app || !bar) throw new Error('kb-preloads: a font, language or launch chunk was not found');
+        // A lazy entry still starts with the HTML when needed, including its static JS and CSS dependencies.
+        // Otherwise splitting App adds a request waterfall before a returning student's first render.
+        const graph = (...roots: string[]) => {
+          const seen = new Set<string>();
+          const add = (name: string) => {
+            if (seen.has(name)) return;
+            seen.add(name);
+            const c = ctx.bundle?.[name];
+            if (c?.type === 'chunk') for (const dep of [...c.imports, ...(c.viteMetadata?.importedCss ?? [])]) add(dep);
+          };
+          roots.forEach(add);
+          return [...seen];
+        };
         // the language as i18n's detect() picks it: the kept choice, else Telegram's (from the launch URL: the SDK
         // isn't loaded yet), else the phone's, else Russian
         const pick = `(function () {
@@ -36,11 +50,21 @@ function preloads(): Plugin {
   l = (l || '').slice(0, 2);
   if (!urls[l]) l = 'ru';
   var k = document.createElement('link'); k.rel = 'modulepreload'; k.crossOrigin = ''; k.href = './' + urls[l]; document.head.appendChild(k);
-  // outside Telegram (main.ts: the app's own pages) the entrance's chunk too: it asks for the session only once it runs
+  function preload(files) {
+    files.forEach(function (file) {
+      var css = file.slice(-4) === '.css', link = document.createElement('link');
+      link.rel = css ? 'preload' : 'modulepreload'; if (css) link.as = 'style'; link.crossOrigin = ''; link.href = './' + file;
+      if (!document.querySelector('link[href="' + link.getAttribute('href') + '"]')) document.head.appendChild(link);
+    });
+  }
   var tgLaunch = /tgWebAppData=./.test(location.hash);
   try { tgLaunch = tgLaunch || /"tgWebAppData":"./.test(sessionStorage.getItem('__telegram__initParams') || ''); } catch (e) {}
-  if (tgLaunch || ['/', '/smp', '/smp/'].indexOf(location.pathname) < 0) return;
-  k = document.createElement('link'); k.rel = 'modulepreload'; k.crossOrigin = ''; k.href = './${entrance}'; document.head.appendChild(k);
+  if (/^\\/ako(\\/|$)/.test(location.pathname) || /^\\/(show|screen|kit)\\/?$/.test(location.pathname)) return;
+  if (!tgLaunch) preload(${JSON.stringify(graph(entrance))});
+  var session = false;
+  try { session = !!localStorage.getItem('kb-open'); } catch (e) {}
+  if (tgLaunch || session) preload(${JSON.stringify(graph(app))});
+  if (!tgLaunch && session) preload(${JSON.stringify(graph(bar))});
 })();`;
         return [
           ...fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: './' + f, crossorigin: '' }, injectTo: 'head' as const })),

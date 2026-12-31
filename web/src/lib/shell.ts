@@ -11,8 +11,8 @@ export const DEADLINE = 3000;
 // outside Telegram (the home-screen app, the TWA), the ticket itself, the kept tickets' block (ui/OfflineTickets) and the
 // ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it), the kept ticket reader (offlineTickets), and
 // the home screen (Today26: without its lazy chunk an offline launch has no Today card or tickets).
-// Local search stays available offline after moving out of the entry chunk.
-export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'offlineTickets', 'Menu', 'Everything', 'Today26'];
+// App, the browser's bar and the legacy hero also stay available after moving out of the entry chunk.
+export const LAZY = ['ru', 'kk', 'en', 'App', 'StandaloneBar', 'ListHero', 'WebEntrance', 'TicketView', 'OfflineTickets', 'offlineTickets', 'Menu', 'Everything', 'Today26'];
 // Inter's files for Russian, Kazakh (cyrillic-ext) and English; the other subsets load if a page ever needs them
 export const FONTS = /^assets\/inter-(?:latin|cyrillic|cyrillic-ext)-opsz-normal-[\w-]+\.woff2$/;
 // public files the page and the home screen ask for by name (not hashed: refreshed in the background)

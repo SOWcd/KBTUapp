@@ -5,10 +5,9 @@
   import SquareArrowUp from '@lucide/svelte/icons/square-arrow-up';
   import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import Send from '@lucide/svelte/icons/send';
-  import App, { banScreen } from '../App.svelte';
+  import { hasWebSession, loadApp } from '../lib/appChunk';
   import Button from '../ui/Button.svelte';
   import KbtuMark from '../ui/KbtuMark.svelte';
-  import StandaloneBar from '../ui/StandaloneBar.svelte';
   import { api, ApiErr } from '../lib/api';
   import { WEB_SESSION_CHANGE } from '../lib/api/client';
   import { unreachable } from '../lib/api/errors';
@@ -17,14 +16,16 @@
   import { backButton, inPlayApp, inTelegram, onIos, tg } from '../lib/tg';
   import { entry } from '../lib/stats';
   import { fiveTaps, layoutText } from '../lib/entranceReadout';
-  import LayoutReadout from '../ui/LayoutReadout.svelte';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
-  import { loadWebPush } from '../lib/webpush.svelte';
-  import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
   import { recovery, TICKETS } from '../lib/state/recovery';
   import type { OfflineTicket } from '../lib/offlineTickets';
+
+  let app = $state.raw<Awaited<ReturnType<typeof loadApp>>>();
+  let StandaloneBar = $state.raw<typeof import('../ui/StandaloneBar.svelte').default>();
+  const loadShell = () => Promise.all([loadApp(), import('../ui/StandaloneBar.svelte')]);
+  const loadWebPush = () => import('../lib/webpush.svelte').then((m) => m.loadWebPush());
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
@@ -137,16 +138,25 @@
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
   async function enter(limit = 0) {
+    const at = signOuts;
+    const shell = hasWebSession() ? loadShell() : undefined;
+    void shell?.catch(() => {}); // the session may fail before this speculative import does
     const me = api.me(true);
     await loadMe(false, true, await (limit ? Promise.race([me, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : me));
     // signed in at /smp: the creator's slides open (main.ts decides before the sign-in); never after the first check, which main.ts has just refused
     if (!limit && session.me?.founder && /^\/smp\/?$/.test(location.pathname)) return location.reload();
+    const [loaded, bar] = await (shell ?? loadShell());
+    if (session.banned) return;
+    if (at !== signOuts || session.revoked) { location.reload(); return; }
+    app = loaded;
+    StandaloneBar = bar.default;
     entered = true;
+    dispatchEvent(new Event('kb:web-entered'));
     if (seen && !session.me?.demo) entry('entry.collected');
     try { localStorage.removeItem(BOT); } catch { /* none kept */ }
     void telegramBack();
     void syncPush();
-    void loadWebPush().then(webPushHint);
+    void loadWebPush().then(() => import('../lib/state/pushHint')).then((m) => m.webPushHint()).catch(() => {});
   }
 
   // the iPhone app: Apple's own prompt once, then this phone's token each launch and return (it can change), for this
@@ -242,7 +252,7 @@
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();
-      if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
+      if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush().catch(() => {}); }
     };
     const timer = setInterval(() => void pollBot(), 1500);
     addEventListener('pageshow', back);
@@ -261,7 +271,11 @@
   });
 
   // the ban's screen is painted under the boot screen: it fades away over it (App does the same for itself)
-  $effect(() => { if (session.banned) requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
+  $effect(() => {
+    if (!session.banned) return;
+    if (!app) { void loadApp().then((m) => { app = m; }); return; }
+    requestAnimationFrame(() => requestAnimationFrame(bootOut));
+  });
 
   // The welcome: the boot screen's emblem lets go of its mark. Ours starts where that one stood, at that one's size,
   // and glides into its tile; the lights wake under the page, the words rise after it.
@@ -288,10 +302,10 @@
   }
 </script>
 
-{#if entered}
-  <App standaloneBar={StandaloneBar} />
+{#if entered && app}
+  <app.default standaloneBar={StandaloneBar} />
 {:else if session.banned}
-  {@render banScreen(session.banned)}
+  {#if app}{@render app.banScreen(session.banned)}{/if}
 {:else}
   <main class="entrance scroll" aria-busy={view === 'checking'}>
     {#if view !== 'checking'}
@@ -354,8 +368,12 @@
     {/if}
   </main>
   {#if readout && view === 'signin'}
-    <StandaloneBar back backOnly />
-    <div class="readout"><LayoutReadout text={readout} /></div>
+    {#await Promise.all([import('../ui/StandaloneBar.svelte'), import('../ui/LayoutReadout.svelte')]) then parts}
+      {@const Bar = parts[0].default}
+      {@const Readout = parts[1].default}
+      <Bar back backOnly />
+      <div class="readout"><Readout text={readout} /></div>
+    {/await}
   {/if}
 {/if}
 

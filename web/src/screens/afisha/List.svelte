@@ -1,6 +1,5 @@
 <script lang="ts">
   // A day is one card, one timeline: events and the optional timetable's classes by start time.
-  import ListHero from './ListHero.svelte';
   import ListRating from './ListRating.svelte';
   import ListRows from './ListRows.svelte';
   import { createListDays } from './listDays.svelte';
@@ -49,7 +48,6 @@
   import { ux } from '../../lib/ux';
   import GalleryCard from './GalleryCard.svelte';
   import Filter, { type FilterGroup } from '../../ui/Filter.svelte';
-  import ListRow from '../../ds/ListRow.svelte';
   import { afishaFilter, filterEvents, choices, pick, clearFilter } from '../../lib/state/afisha.svelte';
   import { schoolName } from '../../lib/short';
 
@@ -170,8 +168,17 @@
   const fresh = $derived(ui.pills && ux !== '26' ? null : ux);
   // the first screen's own chunk: until it is in, the list under it is not shown either (it was drawn at the top and then
   // pushed down a screen when the block came)
-  let whole = $state(ux !== '26');
-  const today26 = ux === '26' ? import('./Today26.svelte').finally(() => { whole = true; }) : null;
+  let todayReady = $state(ux !== '26');
+  const today26 = ux === '26' ? import('./Today26.svelte').finally(() => { todayReady = true; }) : null;
+  let ListHero = $state.raw<typeof import('./ListHero.svelte').default>();
+  let ListRow = $state.raw<typeof import('../../ds/ListRow.svelte').default>();
+  const needsHero = $derived(!!cards.length && !fresh);
+  const needsRow = $derived(areaOn('timetable') && !!classWeek.length);
+  $effect(() => { if (needsHero && !ListHero) void import('./ListHero.svelte').then((m) => { ListHero = m.default; }); });
+  $effect(() => { if (needsRow && !ListRow) void import('../../ds/ListRow.svelte').then((m) => { ListRow = m.default; }); });
+  const whole = $derived(todayReady && (!needsHero || !!ListHero) && (!needsRow || !!ListRow));
+  let painted = $state(false);
+  $effect(() => { if (whole) painted = true; });
   let stories = $state<ReturnType<typeof StoryRow>>();
   const storyAction = $derived(stories?.soloAction() ?? null);
   // a guest's corner of the tab bar is the map already; where the side pills are, the right one is (ui/StandaloneBar)
@@ -235,7 +242,7 @@
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
 
-<div class="page scroll" class:wait={!whole} onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
+<div class="page scroll" class:wait={!painted && !whole} onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await today26 then m}
@@ -283,7 +290,7 @@
     </Group></div>
   {/if}
 
-  {#if cards.length && !fresh}
+  {#if needsHero && ListHero}
     <ListHero {cards} {now} atCard={hero.atCard} {look} {backOf} {canGo} {tap} seen={hero.seen} {status} />
   {/if}
 
@@ -304,7 +311,7 @@
   <!-- Classes are a direct choice beside the heading; event filters keep their own button. -->
   <div class="fwrap"><Filter groups={fGroups} picked={fPicked} clear={clearFilter}>
     <div class="event-heading"><h2 class="sec events">{t('list.title')}</h2>
-      {#if areaOn('timetable') && classWeek.length}<span class="ds"><ListRow inline title={t('list.classes')} bind:toggle={() => showClasses, toggleClasses} /></span>{/if}
+      {#if needsRow && ListRow}<span class="ds"><ListRow inline title={t('list.classes')} bind:toggle={() => showClasses, toggleClasses} /></span>{/if}
     </div>
   </Filter></div>
   {#if filtering && !matched}

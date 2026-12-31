@@ -21,6 +21,7 @@ const sw = self as unknown as {
   addEventListener(type: 'fetch', fn: (e: Fetch) => void): void;
   addEventListener(type: 'push', fn: (e: Push) => void): void;
   addEventListener(type: 'notificationclick', fn: (e: Click) => void): void;
+  addEventListener(type: 'message', fn: (e: Ext & { data: unknown }) => void): void;
 };
 const scope = () => sw.registration.scope;
 
@@ -66,9 +67,19 @@ sw.addEventListener('install', (e) => {
       await cache.put(url, had && keepsAsset(had) ? had : await got(url, { cache: 'no-cache' }));
     }));
     await cache.put(scope(), page);
-    // Telegram's own file: an opaque answer, kept as it is; without it the app still opens (then as in a browser)
-    if (SHELL.sdk) await fetch(SHELL.sdk, { mode: 'no-cors' }).then((r) => cache.put(SHELL.sdk!, r)).catch(() => {});
+    // An update may still be controlled by the old worker when main sends its message. Carry its bridge forward.
+    const sdk = SHELL.sdk && await caches.match(SHELL.sdk);
+    if (sdk) await cache.put(SHELL.sdk!, sdk);
   })());
+});
+
+// Only a Telegram launch asks to keep its bridge. Browser sessions never download the SDK for the offline cache.
+sw.addEventListener('message', (e) => {
+  const sdk = SHELL.sdk;
+  if (e.data !== 'kb:telegram-sdk' || !sdk) return;
+  e.waitUntil(caches.open(SHELL.cache).then(async (cache) => {
+    if (!await cache.match(sdk)) await cache.put(sdk, await fetch(sdk, { mode: 'no-cors' }));
+  }).catch(() => {}));
 });
 
 sw.addEventListener('activate', (e) => e.waitUntil((async () => {
