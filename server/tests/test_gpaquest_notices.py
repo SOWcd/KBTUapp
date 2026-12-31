@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from helpers import delete_now, env, set_clock, tma  # noqa: F401  (env is a fixture)
 from kbtu import app, logic, outbox, outbox_chores
-from kbtu.logic import gpaquest, gpaquest_notices
+from kbtu.logic import daily, gpaquest, gpaquest_notices
 from test_gpaquest import YES, login
 
 H = 3600
@@ -210,7 +210,7 @@ def test_a_yes_to_older_words_or_an_account_leaving_stops_a_queued_one(w):
     w.con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (w.t + 86400, w.id[BEK]))
     assert w.go() == []
     assert {r[0] for r in w.con.execute("SELECT error FROM bot_outbox WHERE kind LIKE 'gq_%'")} == {"gone"}
-    logic.stats_day(w.con)  # the night's sweep: Ali's yes is to older words, so his record goes; Bek's stays
+    daily._forget_old(w.con)  # the night's sweep: Ali's yes is to older words, so his record goes; Bek's stays
     assert {r[0] for r in w.con.execute("SELECT user_id FROM bot_outbox WHERE kind LIKE 'gq_%'")} == {w.id[BEK]}
 
 
