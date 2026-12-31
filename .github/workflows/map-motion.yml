@@ -5,6 +5,10 @@ name: map-motion
 # map-frames-base, map-frames-head.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: 'which jobs, a JSON list of film, frames, sharp (sharp: e2e/map-sharp.perf.ts, real-time frames at 3x)'
+        default: '["film","frames"]'
   push:
     branches: [seams-map]
 permissions:
@@ -17,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         rev: [base, head]
-        what: [film, frames]
+        what: ${{ fromJSON(inputs.what || '["film","frames"]') }}
     defaults:
       run:
         working-directory: web
@@ -50,6 +54,13 @@ jobs:
           mkdir -p e2e/results/motion
           xvfb-run -a npx playwright test -c sheet-open.config.ts map-moves --project=iphone-375-dark --project=android-375-dark --repeat-each=2 | tee out.txt
           grep -o 'MAPMOVE.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" > e2e/results/motion/frames.txt
+        env:
+          QA_PYTHON: python
+      - if: matrix.what == 'sharp'
+        run: |
+          npx playwright install --with-deps chromium
+          xvfb-run -a npx playwright test -c sheet-open.config.ts map-sharp --project=android-375-light --repeat-each=1 --workers=1 | tee out.txt
+          mkdir -p e2e/results/motion && grep -o 'MAPSHARP.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" > e2e/results/motion/sharp.txt
         env:
           QA_PYTHON: python
       - if: always()
