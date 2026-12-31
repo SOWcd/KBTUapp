@@ -31,7 +31,7 @@ type Clip = { name: string; frames: number; signin?: 'ask' | 'yes'; net?: Net; m
 
 const tap = (page: Page, which: 'circle' | 'card' = 'circle') =>
   page.getByRole('button', { name: ru[which === 'circle' ? 'gq.name' : 'gq.title'], exact: true }).first();
-/** a tap that lands even where a pane still covers the place (the second of a double tap, a reopen as the first goes) */
+/** a tap that lands even where a pane still covers the place (the second of a double tap, a reopen as the first goes), and never waits on the held clock (a click's "stable" check hung outside Telegram) */
 const poke = (page: Page, which: 'circle' | 'card') => tap(page, which).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 async function back({ page, p, mode }: Stage) {
   if (p) return p.back.press();
@@ -42,19 +42,19 @@ const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.getByRole('bu
 const away = (page: Page, hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
 const CLIPS: Clip[] = [
-  { name: 'off-open-back', frames: 48, modes: ['tg', 'web', 'home'], at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 34) await back(st); } },
+  { name: 'off-open-back', frames: 48, modes: ['tg', 'web', 'home'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 34) await back(st); } },
   { name: 'ask-sign-in', frames: 64, signin: 'ask', modes: ['tg', 'web', 'home'], at: async (st, i) => {
-    if (i === 0) await tap(st.page).click(); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 50) await back(st); } },
-  { name: 'ask-guest', frames: 44, signin: 'ask', at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 16) await button(st.page, 'gq.siGuest'); } },
-  { name: 'consent-given', frames: 40, signin: 'yes', at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 30) await back(st); } },
-  { name: 'slow-network', frames: 60, net: 'slow', at: async (st, i) => { if (i === 0) await tap(st.page).click(); } },
-  { name: 'game-not-loading', frames: 40, net: 'fail', at: async (st, i) => { if (i === 0) await tap(st.page).click(); } },
+    if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 50) await back(st); } },
+  { name: 'ask-guest', frames: 44, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siGuest'); } },
+  { name: 'consent-given', frames: 40, signin: 'yes', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 30) await back(st); } },
+  { name: 'slow-network', frames: 60, net: 'slow', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); } },
+  { name: 'game-not-loading', frames: 40, net: 'fail', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); } },
   { name: 'double-tap-card', frames: 40, at: async (st, i) => { if (i === 0) { await poke(st.page, 'card'); await poke(st.page, 'card'); } if (i === 28) await back(st); } },
-  { name: 'back-mid-opening', frames: 30, at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 4) await back(st); } },
-  { name: 'back-mid-glide', frames: 40, signin: 'ask', at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 19) await back(st); } },
-  { name: 'close-reopen', frames: 56, at: async (st, i) => { if (i === 0) await tap(st.page, 'card').click(); if (i === 28) await back(st); if (i === 31) await poke(st.page, 'card'); } },
-  { name: 'background-return', frames: 40, net: 'slow', at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 8) await away(st.page, true); if (i === 20) await away(st.page, false); } },
-  { name: 'calm-open-back', frames: 36, calm: true, signin: 'ask', at: async (st, i) => { if (i === 0) await tap(st.page).click(); if (i === 10) await button(st.page, 'gq.siOk'); if (i === 26) await back(st); } },
+  { name: 'back-mid-opening', frames: 30, at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 4) await back(st); } },
+  { name: 'back-mid-glide', frames: 40, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 19) await back(st); } },
+  { name: 'close-reopen', frames: 56, at: async (st, i) => { if (i === 0) await poke(st.page, 'card'); if (i === 28) await back(st); if (i === 31) await poke(st.page, 'card'); } },
+  { name: 'background-return', frames: 40, net: 'slow', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 8) await away(st.page, true); if (i === 20) await away(st.page, false); } },
+  { name: 'calm-open-back', frames: 36, calm: true, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 10) await button(st.page, 'gq.siOk'); if (i === 26) await back(st); } },
 ];
 
 async function route(page: Page, net: Net = 'stub') {
