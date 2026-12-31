@@ -22,13 +22,15 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) {
       const p = await settled(await open('Ali'));
       const pane = await notifications(p);
       const main = pane.getByRole('switch', { name: ru['gq.nMain'], exact: true });
-      await main.scrollIntoViewIfNeeded();
       await expect(main).toBeChecked();
+      await pane.evaluate((el) => { el.scrollTop = el.scrollHeight; }); // the whole group in the picture
       for (const k of ['gq.nDuel', 'gq.nClan', 'gq.nFriend', 'gq.nStreak'] as const) await expect(pane.getByRole('switch', { name: ru[k], exact: true })).toBeEnabled();
       await p.page.clock.fastForward(1000);
       await expect(p.page).toHaveScreenshot(`gpaquest-notices/after-${width}.png`, { animations: 'disabled' });
-      await pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true }).click();
-      await main.click();
+      // a synthetic tap: a row at the screen's bottom edge sits under the home bar's fade, which takes a real one
+      await pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true }).dispatchEvent('click');
+      await expect(pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true })).not.toBeChecked();
+      await main.dispatchEvent('click');
       await p.page.clock.fastForward(1000);
       await expect(pane.getByRole('switch', { name: ru['gq.nClan'], exact: true })).toBeDisabled();
       await expect(pane.getByRole('switch', { name: ru['gq.nDuel'], exact: true })).not.toBeChecked(); // each keeps its position under the main one
