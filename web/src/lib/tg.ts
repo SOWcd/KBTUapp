@@ -154,6 +154,11 @@ export function hapticTaps(): void {
   });
 }
 
+let fullAt = 0; // when Telegram went full screen; 0: it already was, or never says (then the page's start)
+/** ms until Telegram's left button on a phone has turned from the app's name into «Close»: 2.5 s after its full-screen
+ *  buttons appear and 0.3 s of its own motion (Telegram-iOS FullscreenControlsComponent) */
+export const closeIn = (): number => fullAt + 2800 - performance.now();
+
 /** Start-up: full screen, no swipe-to-close while scrolling, colours that match the theme. */
 export function boot(bg: string): void {
   if (!inTelegram) return;
@@ -161,6 +166,7 @@ export function boot(bg: string): void {
   tgTry((w) => w.expand());
   if (can('7.7')) tgTry((w) => w.disableVerticalSwipes?.());
   // full screen at once on a phone only: on a computer it is the person's choice (ui/StandaloneBar's button)
+  on('fullscreenChanged', () => { if (W?.isFullscreen) fullAt ||= performance.now(); }); // before Capsule's own listener
   if (can('8.0') && !onComputer) tgTry((w) => w.requestFullscreen?.());
   // portrait only: the phone turned sideways keeps the app upright; Telegram on phones, 8.0+
   if (can('8.0') && !onComputer) tgTry((w) => w.lockOrientation?.());
