@@ -14,13 +14,29 @@
   // own colour from the first frame; the answer sends the words away and the badge to the middle, its dots hop while the
   // game loads under it, then the scene fades off the game. Back: the scene again, into the badge on Today.
   // Over the question a quiet "KBTU App × GPA Quest": a joint door, never a game of ours (owner, Dec 31).
+  // Back and the menu (owner, Dec 31), the same window and origin checks as the sign-in's: the game says
+  // {type:'gpaquest-back', can} on load and on each change; while can, every Back (ours, Telegram's, Android's, the
+  // browser's, Escape) posts {type:'kbtu-back'} and the game answers with gpaquest-back again, the same can included (its
+  // "really leave?" or a countdown). No answer within 1 s: the next Back closes. An iPhone's edge swipe has already slid the
+  // screen under into view: it closes (lib/tg.ts). {type:'gpaquest-menu', items} puts the game's items in our four dots'
+  // shelf; a tap posts {type:'kbtu-menu', id}. A new load of the frame starts at can false and our own menu.
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import ChartColumn from '@lucide/svelte/icons/chart-no-axes-column';
+  import CircleHelp from '@lucide/svelte/icons/circle-help';
+  import CircleSmall from '@lucide/svelte/icons/circle-small';
+  import Flag from '@lucide/svelte/icons/flag';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
-  import { flushSync, onMount } from 'svelte';
+  import House from '@lucide/svelte/icons/house';
+  import Settings from '@lucide/svelte/icons/settings';
+  import Trophy from '@lucide/svelte/icons/trophy';
+  import User from '@lucide/svelte/icons/user';
+  import { flushSync, onMount, untrack } from 'svelte';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { session } from '../../lib/state/session.svelte';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { paintFor, theme } from '../../lib/state/theme.svelte';
+  import { ui } from '../../lib/state/ui.svelte';
   import { holdSwipes, openLink, paint } from '../../lib/tg';
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -44,15 +60,44 @@
     const c = getComputedStyle(el), px = (v: string, max: number) => Math.min(max, Math.ceil(parseFloat(v) || 0));
     src = `${GPAQUEST_URL}?top=${px(c.paddingTop, 140)}&bottom=${px(c.paddingBottom, 80)}`;
   });
+  let can = false, asked = 0, heard = false; // a screen to step back to; when our oldest unanswered kbtu-back went; a word since the last load
+  let items = $state<{ id: string; label: string; icon: string }[]>([]);
   onMount(() => { // before the frame exists, gone with the pane
-    if (!signin) return;
     const onMessage = (e: MessageEvent) => {
-      const win = frame?.contentWindow;
-      if (e.origin !== ORIGIN || !win || e.source !== win || (e.data as { type?: unknown } | null)?.type !== 'gpaquest-ready') return;
-      void give(win);
+      const win = frame?.contentWindow, d = e.data as { type?: unknown; can?: unknown; items?: unknown } | null;
+      if (e.origin !== ORIGIN || !win || e.source !== win) return;
+      if (d?.type === 'gpaquest-ready' && signin) void give(win);
+      else if (d?.type === 'gpaquest-back') { can = d.can === true; asked = 0; heard = true; }
+      else if (d?.type === 'gpaquest-menu') { items = menuOf(d.items); heard = true; }
     };
     addEventListener('message', onMessage);
     return () => removeEventListener('message', onMessage);
+  });
+  /** Back on this pane: true when the game takes it (a step inside), false when the pane closes */
+  overlay.back = () => {
+    const win = frame?.contentWindow, now = performance.now();
+    if (!can || !win || (asked && now - asked > 1000)) return false; // its first screen, or it never answered the last one
+    asked ||= now;
+    win.postMessage({ type: 'kbtu-back' }, ORIGIN);
+    return true;
+  };
+  // ponytail: a cross-origin frame tells no navigation's start, so a word the old page sent after its load keeps its state
+  // for a new page that says nothing: a stale can costs one silent Back (1 s), a stale menu stays. Upgrade: a hello per load.
+  function reload() { if (!heard) { can = false; items = []; } heard = false; asked = 0; }
+  const ICONS: Record<string, typeof BookOpen> = { book: BookOpen, trophy: Trophy, settings: Settings, flag: Flag, user: User, help: CircleHelp, home: House, chart: ChartColumn };
+  /** the game's items, each checked alone: a bad one is dropped, at most 6 stay */
+  function menuOf(v: unknown): { id: string; label: string; icon: string }[] {
+    const ok = (x: unknown): x is { id: string; label: string; icon?: unknown } => !!x && typeof x === 'object'
+      && typeof (x as { id?: unknown }).id === 'string' && /^[a-z0-9-]{1,32}$/.test((x as { id: string }).id)
+      && typeof (x as { label?: unknown }).label === 'string' && /^[^\p{Cc}]{1,24}$/u.test((x as { label: string }).label) && !!(x as { label: string }).label.trim();
+    return (Array.isArray(v) ? v : []).filter(ok).slice(0, 6).map((x) => ({ id: x.id, label: x.label, icon: typeof x.icon === 'string' ? x.icon : '' }));
+  }
+  // the game's items in our four dots' shelf (the web app's pills; inside Telegram on a phone there are none); until then, ours.
+  // A new list is put into the same action: the shelf stays open with the new words
+  $effect(() => {
+    const tiles = items.map((x) => ({ label: x.label, icon: ICONS[x.icon] ?? CircleSmall, onselect: () => frame?.contentWindow?.postMessage({ type: 'kbtu-menu', id: x.id }, ORIGIN) }));
+    if (!ui.pills || !tiles.length) { overlay.action = undefined; return; }
+    untrack(() => { if (overlay.action?.tiles) overlay.action.tiles = tiles; else overlay.action = { label: t('web.menu'), haspopup: 'menu', tiles, run: () => {} }; });
   });
   async function give(win: Window) {
     let pass: string | null = null;
@@ -102,7 +147,7 @@
     await Promise.allSettled(el.closest('.pane')?.getAnimations().map((a) => a.finished) ?? []);
     if (phase === 'loading') phase = 'ready';
   }
-  function retry() { phase = globalThis.navigator?.onLine === false ? 'failed' : 'loading'; } // the frame comes back new
+  function retry() { heard = false; reload(); phase = globalThis.navigator?.onLine === false ? 'failed' : 'loading'; } // the frame comes back new
   // the capsule and our pills: dark, on its colour; the phone's own bars take it with the tap and give it back as Back starts
   $effect(() => { overlay.theme = 'dark'; overlay.tint = 'var(--gpaquest-head)'; });
   $effect(() => {
@@ -120,7 +165,7 @@
     {#if answer !== 'ask' && src && phase !== 'failed'}
       <iframe {src} title={t('gq.name')} allow="clipboard-write; web-share; autoplay; fullscreen" referrerpolicy="no-referrer" bind:this={frame}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        class:on={phase === 'ready'} onload={loaded}></iframe>
+        class:on={phase === 'ready'} onload={() => { reload(); void loaded(); }}></iframe>
     {/if}
     <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={phase === 'ready' && !overlay.closing}>
       <div class="room"><div class="mark" data-rise aria-hidden="true" bind:this={mark}><i class="bar"></i><i class="stem"></i><i class="dot"></i><i class="dot two"></i></div></div>

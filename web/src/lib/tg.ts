@@ -211,7 +211,7 @@ export const homeScreen = {
   android: () => onAndroid, // Telegram X (android_x) too: its launchers swallow the dialog the same way
 };
 
-let webBack: (() => void) | undefined;
+let webBack: ((slid?: boolean) => void) | undefined;
 // Outside Telegram the phone's own Back (Android's button and edge swipe, the Play app's TWA, a browser) walks history:
 // each page our Back can close has a history entry of its own, and popping one presses our Back. One entry for them all
 // made an iPhone's swipe show the picture of the first page's opener, and the real page under popped in after it (iOS
@@ -234,9 +234,10 @@ if (webHistory) addEventListener('popstate', (e) => {
   const was = have, ours = own;
   have = entry(e.state); own = false;
   if (ours || have >= was) return sync(); // our own step, or the phone's Forward: stepped back from
-  if (phoneSwipes || e.hasUAVisualTransition) landed();
+  const slid = phoneSwipes || e.hasUAVisualTransition;
+  if (slid) landed();
   closing = true;
-  webBack?.();
+  webBack?.(slid);
   setTimeout(() => { // after the app's update
     closing = false;
     if (want > have && !own) step(Math.min(want, was) - have); else sync();
@@ -265,7 +266,7 @@ export const backButton = {
     want = 0;
     if (can('6.1')) tgTry((w) => w.BackButton.hide()); else sync();
   },
-  onClick(cb: () => void) {
+  onClick(cb: (slid?: boolean) => void) {
     webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
     const off = () => { if (webBack === cb) webBack = undefined; };
     if (!inTelegram) return off;

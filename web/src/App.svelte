@@ -10,7 +10,7 @@
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
-  import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
+  import { ui, TABS, overlays, close, back, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { joinAsk, takeJoin } from './lib/state/join.svelte';
   import { openJoinAsk } from './screens/join/said';
   import { native, nativeTabs, nativeTickets } from './lib/native';
@@ -311,7 +311,7 @@
       }
     } catch { /* storage blocked */ }
     count(launchedFrom(tg.startParam));
-    const offBack = backButton.onClick(() => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else close(); });
+    const offBack = backButton.onClick((slid) => { if (!overlays.some((o) => !o.closing) && backTo.fn) backTo.fn(); else back(slid === true); });
     // the last copy first (the instant re-open), the server's answer replaces it
     const snap = session.me?.demo ? null : readCache(inTelegram ? tg.user?.id : session.me?.tg.id);
     if (snap) {
@@ -424,7 +424,7 @@
     document.querySelector('.tab.on .scroll')?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 16 : 1) });
   }
   // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) back(); };
 </script>
 
 {#snippet banScreen(ban: NonNullable<typeof session.banned>)}
