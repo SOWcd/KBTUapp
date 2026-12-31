@@ -121,8 +121,7 @@ test('Studio: a new event by hand, published, edited, on the Afisha for a studen
 });
 
 test('Studio: a co-host club is invited from the editor and accepts in its own Studio', async ({ open, qa }) => {
-  // a school (kind school): the picker lists clubs over the registry's size bar (logic/clubs.py CLUB_MIN, 5 people; qa.py
-  // has three) and schools; Ali heads it
+  // a school (kind school): the picker lists clubs and schools; Ali heads it
   admin(qa, ['org', 'debate', 'Debate Society', 'DS', 'artist_palette_3d', '--school']);
   admin(qa, ['role', '@ali', 'debate', 'president']);
   const dana = await open('Dana');

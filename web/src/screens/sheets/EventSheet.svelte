@@ -63,7 +63,7 @@
   import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase } from '../../lib/state/data.svelte';
   import { toggleJoin } from '../../lib/state/going';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
-  import { may, inner, onTeam } from '../../lib/perms';
+  import { may, inner } from '../../lib/perms';
   import { t, tn, money, friendsLine } from '../../lib/i18n/index.svelte';
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
   import { inApp } from '../../lib/native';
@@ -87,7 +87,7 @@
   let loading = $state(true), loadFailed = $state(false), retry = $state(0);
   // the club's own way in: its open round, else a request while it takes them, else its page (its footer says what is possible)
   const joinClub = (id: Id) => {
-    const o = [...data.orgs, ...data.small].find((x) => x.id === id);
+    const o = data.orgs.find((x) => x.id === id);
     if (o?.round && !o.round.applied) sheets.roundApply(id, 'link');
     else if (o?.recruiting && !o.round && !o.myRequest) toggleJoin(id);
     else sheets.club(id);
@@ -169,13 +169,10 @@
   const head = $derived(may(mem, 'events'));
   // a co-hosted event's other club (server cohosts.py): its people get their tools (EventTools), not the report button
   const coMem = $derived(e?.coHost ? session.me?.memberships.find((m) => m.org.id === e.coHost!.id) ?? null : null);
-  // the host club's own people come as guests by its President's or a Vice's yes (server seats.team_ask); a yes turns
-  // this back into the usual Going
-  const teamOnly = $derived(!preview && !!e && !going && st !== 'hold' && !e.guestHost && onTeam(e, session.me?.memberships));
   // a leaders meeting's invitee, or a club meeting's member: the footer asks yes or no
   const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
   // the footer's button signs me up (or puts me in line when full): its own branches in EventAction, in short
-  const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || teamOnly || e.guestList || shut || regShut)));
+  const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || e.guestList || shut || regShut)));
   // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
   let judged = false;
   $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });
@@ -386,7 +383,7 @@
   {#snippet footer()}
     <!-- called off: nothing to tap; the page says it once, in red under the title -->
     {#if e && soon && !cancelled}
-      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {started} {over} {shut} {regShut} {teamOnly} asked={!!asked}
+      <EventAction {id} {e} {detail} preview={!!preview} {crew} {going} {inLine} {full} {started} {over} {shut} {regShut} asked={!!asked}
         {adding} pick={() => albumBox?.pick()} all={() => albumBox?.all()} />
     {/if}
   {/snippet}

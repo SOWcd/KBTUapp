@@ -9,7 +9,7 @@ from ..logic import one, rows
 SANTA_KINDS = frozenset({"santa_open", "santa_soon", "santa_nudge", "santa_drawn", "santa_changed", "santa_wish", "santa_two", "santa_alone", "santa_eve",
                          "santa_few", "santa_wait", "santa_late", "santa_msg", "santa_reply"})
 # <prefix>:<event>[:...], each with a button to that event: quiet for whoever can't open it now (the last block has its own check)
-OPENS_EVENT = frozenset({"team_ask", "team_ask_yes", "team_ask_no", "rate", "photo_report", "photo_call", "comment_question", "comment_answer",
+OPENS_EVENT = frozenset({"rate", "photo_report", "photo_call", "comment_question", "comment_answer",
                          "volunteer_yes", "volunteer_no", "team_left", "team_consent", "team_placed", "team_removed", "team_missed",
                          "leaders_invite", "meeting_invite", "friend_invite", "u18_leave", "org_ask"})
 LOST = ("event_cancelled", "seat_removed", "receipt_rejected")  # a seat or money of theirs: they hear it whatever they can open now
@@ -53,18 +53,6 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         text, button = texts.bot_message(lang, kind, title=logic.title_in(e, lang), org=e["org_name"])
         return text, None, [[{"text": button, "url": f"https://t.me/{nick}"}]]
-    if kind == "team_ask":  # ta:<event>:<member>:<day>, to the club's President and Vices; gone once answered, withdrawn or too late
-        e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
-        p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"]) \
-            and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", e["org_id"], p["id"]) \
-            and logic.teamseats.may_decide(con, logic.seats.as_viewer(con, m["user_id"]), e["id"])  # still the club's, asker and reader
-        return (*texts.bot_message(lang, kind, name=logic.short_name(p), title=logic.title_in(e, lang)), f"mg_{e['id']}") if ok else None
-    if kind in ("team_ask_yes", "team_ask_no"):  # tad:<event>:<day>, to the member; quiet if it changed since or sign-up is over
-        e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
-        ok = e and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = ?",
-                                                e["id"], m["user_id"], kind.rsplit("_", 1)[1])
-        return (*texts.bot_message(lang, kind, **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "rate":  # rate:<event>, an hour after the end, to those checked in; not if rated already or reminders are off
         e = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         ok = e and reminders() and not one(con, "SELECT 1 FROM event_ratings WHERE event_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
@@ -82,9 +70,9 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         e = one(con, "SELECT id, title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         n = one(con, "SELECT COUNT(*) FROM event_photos WHERE event_id = ?", int(ref[1]))[0]
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang), n=n), f"ph_{e['id']}") if e and n else None
-    if kind == "photo_call":  # ph2:<event>, admin photo-call: those who came, once; quiet once guests can't add (closed, a week on)
+    if kind == "photo_call":  # ph2:<event>, admin photo-call: those who came, once
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
-        return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ph_{e['id']}") if e and logic.now() <= logic.end_of(e) + logic.ALBUM_FOR else None
+        return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ph_{e['id']}") if e else None
     if kind == "u18_leave":  # u18:<event>:<round>; a corrected age or undone check-in makes it stale
         e = one(con, """SELECT e.* FROM events e JOIN registrations r ON r.event_id = e.id
             JOIN reg_age a ON a.registration_id = r.id WHERE e.id = ? AND e.age_check = 1 AND e.status = 'published'

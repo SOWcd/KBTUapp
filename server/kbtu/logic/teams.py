@@ -360,7 +360,6 @@ def accept_invite(con, v: Viewer, token: str) -> dict:
             con.execute("UPDATE org_invites SET used_by = ?, consumed = 1 WHERE token = ?", (v.id, token))
         if member:
             con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (o["id"], v.id, core.now()))
-            joined(con, o["id"], v.id)
             if r["dept_id"]:  # departments are a set: the link's adds to any they have
                 con.execute("INSERT OR IGNORE INTO member_tags (tag_id, user_id) SELECT id, ? FROM org_tags WHERE id = ? AND department = 1", (v.id, r["dept_id"]))
         else:
@@ -411,7 +410,7 @@ from .forum import asks  # noqa: E402
 from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
-from .seats import joined, notify  # noqa: E402
+from .seats import notify  # noqa: E402
 from . import chatsync  # noqa: E402
 
 # the parts beside this module, re-exported last (they import the names above): callers keep using teams.<name>

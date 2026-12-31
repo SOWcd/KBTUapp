@@ -23,7 +23,7 @@
 
   let { overlay, org }: { overlay: Overlay; org: Id } = $props();
 
-  const o = $derived(data.orgs.find((x) => x.id === org) ?? data.small.find((x) => x.id === org));
+  const o = $derived(data.orgs.find((x) => x.id === org));
   const qs = $derived(o?.joinQuestions ?? []);
   type Draft = { questions: string; answers: Record<string, Answer> };
   const draft = useDraft<Draft>(untrack(() => `kb-join-${org}`));

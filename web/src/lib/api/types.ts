@@ -266,7 +266,6 @@ export interface AdminEvent { id: Id; title: string; status: 'draft' | 'publishe
 export type OrgCategory = 'it' | 'art' | 'sport' | 'business' | 'science' | 'volunteer';
 
 export interface Org extends OrgRef {
-  small?: boolean; // under the registry's size bar: only search shows it
   description: string;
   links: string[];              // socials: Instagram, TikTok, YouTube, a site (lib/social.ts names them); never Telegram (its chats are `chats`)
   groupLink?: string | null;    // the group invite of the round that took me (api.org only, members)
@@ -586,7 +585,6 @@ export interface EventCard {
   savedBy?: number;             // Studio, the club's Head+: how many saved it ("Save" with a purpose)
   needsVolunteers?: number | null;  // how many volunteers it asks for; null: none
   volunteersAsked?: number;     // Studio, the organizers: applications waiting for an answer
-  teamAsks?: number;            // Studio, the club's President and Vices: members asking to come as guests (server seats.team_ask)
   fromPost?: string;            // Studio, the club's Head+: a draft found in the club's channel (server autoev.py), its post's link
   /** A draft, in Studio and its editor: mine (I made it: a member's own stays theirs to edit until approved), askedAt:
    *  sent to the club's President and Vices and waiting, reason: why it came back. */
@@ -594,7 +592,6 @@ export interface EventCard {
   teamMin?: number;             // a team event (server evteams.py): its teams' size; left out: not one
   teamMax?: number;
   teamCap?: number | null;      // at most this many teams; null: no cap
-  teamAsk?: 'pending' | 'yes' | 'no';  // the host club's member: my ask to come as a guest (none: never asked)
 }
 
 /** A team of a team event (server evteams.py): its people in the order they came, the first the captain; the invite
@@ -634,9 +631,6 @@ export interface EventBracket {
   teams: { id: Id; name: string }[]; winner: Id | null;
 }
 
-/** A host club's member asking to come to its public event as a guest (server seats.team_asks) */
-export interface TeamAsk { person: PersonRef; createdAt: Ts }
-
 /** An event's one document (server organizing.put_doc): the PDF's pages rendered to pictures; title null: "Rules". */
 interface EventDoc { title: string | null; pages: Media[] }
 
@@ -667,7 +661,7 @@ export interface EventFull extends EventCard {
   photos: AlbumPhoto[];          // the guests' album (students only), oldest first by when each was taken (EXIF), else uploaded
   wideVideo?: Video | null;      // a horizontal muted clip behind the sheet
   doc?: EventDoc | null;         // its rules (a PDF the club attached), as its pages' pictures
-  canAddPhotos: boolean;        // came (checked in) or the team, from the start until a week after the end, room left
+  canAddPhotos: boolean;        // came (checked in) or the team, from the start, room left
   updates: EventUpdate[];       // the organizer's updates, newest first (pinned under the title)
   comments: number;             // questions and comments under the event
   commentsOn: boolean;

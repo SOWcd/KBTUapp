@@ -568,10 +568,17 @@ def test_volunteers(env, con):
     con.execute("UPDATE bot_outbox SET ref = ref || ':earlier' WHERE kind = 'volunteer_yes'")  # as if a second ago
     assert c.put(f"/api/events/{e['id']}/volunteers/{ids[21]}", headers=tma(20), json={"yes": True}).status_code == 200  # a double tap
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'volunteer_yes'").fetchone()[0] == 1  # told once
-    c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22))                                            # a "no" can't be undone
-    c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={})                                     # by leaving and applying again
-    assert con.execute("SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", (e["id"], ids[22])).fetchone()[0] == "no"
-    assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["volunteers"] == {"need": 1, "senior": True, "taken": 1, "mine": None, "asked": 0}
+    c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22))                                            # a "no" may withdraw
+    assert c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={}).status_code == 409           # full: no new ask
+    c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(21))                                            # the place opens
+    assert c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={"note": "again"}).status_code == 200  # and apply again
+    assert [tuple(r) for r in con.execute("SELECT status, note FROM volunteers WHERE event_id = ? AND user_id = ?", (e["id"], ids[22]))] == [("asked", "again")]
+    assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["volunteers"] == {"need": 1, "senior": True, "taken": 0, "mine": None, "asked": 1}
+    for _ in range(4):  # withdraw and apply again: six applies in 10 min, then the organizer's list is left alone
+        c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22))
+        c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={})
+    assert c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22)).status_code == 200
+    assert c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={}).status_code == 429
 
 
 def test_transfer_to_someone_who_left_a_moment_ago(env, con, monkeypatch):

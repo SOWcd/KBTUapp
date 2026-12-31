@@ -39,7 +39,7 @@
 
   let { overlay, org, source = 'club' }: { overlay: Overlay; org: Id; source?: string } = $props();
 
-  const club = $derived(data.orgs.find((o) => o.id === org) ?? data.small.find((o) => o.id === org));
+  const club = $derived(data.orgs.find((o) => o.id === org));
   const { state: round, load } = readState(() => api.round(org));
   const r = $derived(round.value);
   let picks = $state<Id[]>([]);

@@ -352,21 +352,6 @@ def test_a_moderator_out_of_the_game_still_reads_no_report_of_it(env):
 
 # ---------------------------------------------------------------- a club's Studio
 
-def test_a_vice_without_events_is_not_asked_to_decide(env):
-    from test_team_ask import _ask, _event, _member, _pings
-    from test_team_guests import _club
-    c, cfg = env
-    con = _club(c, cfg)
-    _member(con, 10), _member(con, 11, "vice"), _member(con, 12, "vice")
-    con.execute("INSERT INTO org_roles (id, org_id, name, color, level, rights, created_at) VALUES (900, 1, 'PR', '#3B6BFF', 'vice', 'posts', 0)")
-    con.execute("UPDATE org_members SET role_id = 900 WHERE user_id = ?", (uid_of(con, 11),))
-    eid = _event(c)
-    assert _ask(c, eid, 10).status_code == 200
-    assert _pings(con, "team_ask", 11) == 0 and _pings(con, "team_ask", 12) == 1
-    asks = lambda tg: next(e for e in c.get("/api/orgs/1/events", headers=tma(tg)).json() if e["id"] == eid).get("teamAsks") or 0  # noqa: E731
-    assert asks(11) == 0 and asks(12) == 1
-
-
 def test_the_creators_studio_answers_requests_and_the_chat_filter(env):
     from test_admin_create_event import _org
     from test_admin_full import _full_setup

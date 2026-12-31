@@ -70,7 +70,7 @@
   // the afisha already holds the club's upcoming events (the server's list is the same filter): they show at once
   const events = $derived(page?.events ?? (data.eventsReady ? data.events.filter((e) => e.org.id === id || e.coHost?.id === id) : null)); // and the ones it co-hosts
   // the catalog's copy when there is one, so the bell here and in Clubs is the same state
-  const o = $derived(data.orgs.find((x) => x.id === id) ?? data.small.find((x) => x.id === id) ?? fetched);
+  const o = $derived(data.orgs.find((x) => x.id === id) ?? fetched);
   const eventRating = $derived(fetched ? fetched.eventRating : o?.eventRating);
   const leaders = $derived(fetched?.leaders ?? []); // the catalog's copy has none
   // its Telegram chats, the main channel first (the server's order), all the same rows; a closed one has no way in

@@ -331,7 +331,7 @@
     clubs: 'page.clubs', profile: 'tab.profile', tickets: 'as.tickets', friends: 'page.friends', awards: 'page.awards', subjects: 'sj.title', post: 'as.post' } as const;
   const label = (a: AssistAction) => a.type === 'map' ? (!a.room ? t('as.map') : /^\d/.test(a.room) ? t('as.onMap', { room: a.room }) : placeOf(a.room))
     : a.type === 'event' ? eventById(a.id)?.title ?? t('as.event') : a.type === 'route' ? t('event.route')
-    : a.type === 'club' ? [...data.orgs, ...data.small].find((o) => o.id === a.id)?.name ?? t('as.club')
+    : a.type === 'club' ? data.orgs.find((o) => o.id === a.id)?.name ?? t('as.club')
     : a.type === 'studio' ? t('as.studio', { name: mine(a.id) }) : a.type === 'new_event' ? t('as.newEvent', { name: mine(a.id) })
     : a.type === 'settings' ? t(SET[a.kind]) : t(PLAIN[a.type]);
   const ICON = { map: MapIcon, event: CalendarDays, club: Users, timetable: CalendarClock, settings: Settings, gallery: Images, news: Newspaper, ask: MessageCircleQuestion,

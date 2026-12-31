@@ -4,7 +4,6 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Ticket from '@lucide/svelte/icons/ticket';
   import Check from '@lucide/svelte/icons/check';
-  import UsersRound from '@lucide/svelte/icons/users-round';
   import Camera from '@lucide/svelte/icons/camera';
   import Images from '@lucide/svelte/icons/images';
   import Button from '../../../ui/Button.svelte';
@@ -20,15 +19,12 @@
   import { sheets } from '../../../lib/state/sheets';
 
   type Props = { id: Id; e: EventCard; detail: EventFull | null; preview: boolean; crew: boolean; going: boolean; inLine: boolean; full: boolean;
-    started: boolean; over: boolean; shut: boolean; regShut: boolean; teamOnly: boolean; asked: boolean;
+    started: boolean; over: boolean; shut: boolean; regShut: boolean; asked: boolean;
     adding: number; pick: () => void; all: () => void };
-  let { id, e, detail, preview, crew, going, inLine, full, started, over, shut, regShut, teamOnly, asked, adding, pick, all }: Props = $props();
+  let { id, e, detail, preview, crew, going, inLine, full, started, over, shut, regShut, asked, adding, pick, all }: Props = $props();
 
   const st = $derived(e.my?.status);
   const signup = $derived(e.externalUrl ? appStartParam(e.externalUrl) : undefined);
-  // ponytail: asking to come as a guest is off (owner, Nov 14, people lost at the Talent Show door): the club's own people
-  // read a plain no; the ask flow (server seats.team_ask) stays for when it comes back, its button here in git history
-  const noGuest = $derived(teamOnly && !over && !e.externalUrl);
   // still open and I'm not in: said right over the button (closed: the button itself says so)
   const regNote = $derived(!!e.regUntil && e.regUntil > nowTs() && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
   // a 1st-year takes a paid event's free seat
@@ -48,7 +44,6 @@
 
 <div class="island glass glass-pill" inert={preview}>
 {#if st === 'hold' && e.my?.holdUntil}<p class="tnote">{t('pay.until', { time: time(e.my.holdUntil) })}</p>
-{:else if noGuest}<p class="tnote">{t('ta.cant')}</p>
 {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
 <div class="actions btns">
   {#if asked}
@@ -70,8 +65,6 @@
     <Button kind="primary" size="l" full onclick={() => sheets.deepLink(signup)}>{t('event.register')}</Button>
   {:else if e.externalUrl}
     <Button kind="primary" size="l" full onclick={() => openLink(e.externalUrl!)}>{#snippet icon()}<ExternalLink size={18} />{/snippet}{t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}</Button>
-  {:else if teamOnly}
-    <Button kind="neutral" size="l" full disabled>{#snippet icon()}<UsersRound size={18} />{/snippet}{t('event.team')}</Button>
   {:else if going && inner(e)}
     <!-- a club's own event: no ticket, just the answer, changeable until it starts -->
     <div class="ans btns">

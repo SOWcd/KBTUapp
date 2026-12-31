@@ -1,4 +1,4 @@
-"""A club of one person is off the Clubs registry (clubs.orgs) for everyone but that person; its page still opens."""
+"""A club of one person is in the Clubs registry (clubs.orgs) for everyone (owner, Dec 30: no 5-member bar); a hidden one is not."""
 from __future__ import annotations
 
 import asyncio
@@ -11,45 +11,18 @@ from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
 PRES, FAN, SECOND = 20, 30, 40
 
 
-def test_solo_club_hidden(env, con, monkeypatch):
+def test_solo_club_listed(env, con):
     c, cfg = env
-    monkeypatch.setattr(logic.clubs, "CLUB_MIN", 5)
-    for t, n in ((PRES, "pres"), (FAN, "fan"), (SECOND, "second")):
+    for t, n in ((PRES, "pres"), (FAN, "fan")):
         login(c, t, n)
     uid = lambda t: con.execute("SELECT id FROM users WHERE tg_id = ?", (t,)).fetchone()[0]  # noqa: E731
     org = new_club(con, "Lonely", True, uid(PRES))
-    ids = lambda t: [o["id"] for o in c.get("/api/orgs", headers=tma(t)).json() if not o["small"]]  # noqa: E731
-    assert org not in ids(FAN) and org in ids(PRES)  # only its one member sees it
-    assert c.get(f"/api/orgs/{org}", headers=tma(FAN)).status_code == 200  # a direct link works
-    logic.set_role(con, None, uid(SECOND), org, "member", "test")
+    ids = lambda t: [o["id"] for o in c.get("/api/orgs", headers=tma(t)).json()]  # noqa: E731
+    assert org in ids(FAN) and org in ids(PRES)
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (org,))
     logic.core._SHARED.clear()
-    assert org not in ids(FAN)  # two: still under CLUB_MIN
-    for t in range(50, 50 + logic.clubs.CLUB_MIN - 2):
-        login(c, t, f"m{t}")
-        logic.set_role(con, None, uid(t), org, "member", "test")
-    logic.core._SHARED.clear()
-    assert org in ids(FAN)  # CLUB_MIN people: a club
-
-
-def test_president_hears_the_club_is_hidden_once(env, con, monkeypatch):
-    c, cfg = env
-    monkeypatch.setattr(logic.clubs, "CLUB_MIN", 5)
-    login(c, PRES, "pres")
-    uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0]
-    org = new_club(con, "Lonely", True, uid)
-    day = 86400 * 20000 + 7 * 3600  # 12:00 in Almaty, past the job's hour
-    sent = lambda: con.execute("SELECT user_id, ref FROM bot_outbox WHERE kind = 'club_hidden'").fetchall()  # noqa: E731
-    monkeypatch.setattr(logic.core, "now", lambda: day)
-    con.execute("UPDATE orgs SET created_at = ? WHERE id = ?", (day - 86400, org))
-    logic.clubs.hidden_day(con)
-    assert not sent()  # a new club has two days
-    con.execute("UPDATE orgs SET created_at = ? WHERE id = ?", (day - 3 * 86400, org))
-    monkeypatch.setattr(logic.core, "now", lambda: day + 86400)
-    for _ in range(2):
-        logic.clubs.hidden_day(con)
-    monkeypatch.setattr(logic.core, "now", lambda: day + 2 * 86400)
-    logic.clubs.hidden_day(con)
-    assert [tuple(r) for r in sent()] == [(uid, f"chid:{org}")]
+    assert org not in ids(FAN)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'club_hidden'").fetchone()
 
 
 def test_quiet_flag(env, con, monkeypatch):

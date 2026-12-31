@@ -60,7 +60,7 @@
       haptic.error(); say(e instanceof ApiErr && e.message === 'owner' ? sw('adm.ownerGave') : t('common.error'), 'warning_3d');
     } finally { busy = false; }
   }
-  const clubs = $derived([...data.orgs, ...data.small].filter((o) => o.kind === 'club' && (o.official || o.top)).sort((x, y) => x.name.localeCompare(y.name)));
+  const clubs = $derived(data.orgs.filter((o) => o.kind === 'club' && (o.official || o.top)).sort((x, y) => x.name.localeCompare(y.name)));
   function choices(a: Manual): MenuItem[] | undefined {
     if (!held) return;
     if (a.variants) return a.variants.map((v) => ({ label: manualName(v.code, true), checked: held?.includes(v.code),

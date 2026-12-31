@@ -83,13 +83,11 @@ def spot_open(con, e: sqlite3.Row) -> bool:
 
 def spot_seat(con, e: sqlite3.Row, uid: int, t: int) -> sqlite3.Row | None:
     """A roll call's QR read by someone with no seat (roll.came): a free event seats a KBTU student on the spot, by the
-    badge walk-in's rules and the sign-up's (never the host club's own people as guests), and only where spot_open.
+    badge walk-in's rules and the sign-up's, and only where spot_open.
     The caller checked the door is open."""
     if not spot_open(con, e):
         return None
     if not one(con, "SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ? AND s.manual = 0 AND u.banned_at IS NULL", uid):
-        return None
-    if e["visibility"] == "public" and team_guest(con, e, uid) is False:
         return None
     r = _walk_in_known(con, e, uid, t)
     return None if isinstance(r, str) else r
@@ -246,5 +244,4 @@ from .cohosts import co_runs, runs  # noqa: E402
 from .crew import kind as crew_kind  # noqa: E402
 from .seats import _ticket_code, _visible, for_me, notify, promote, renew_cancelled_ticket  # noqa: E402
 from .profiles import _came  # noqa: E402
-from .teamseats import team_guest  # noqa: E402
 from .organizing import _staff_event  # noqa: E402

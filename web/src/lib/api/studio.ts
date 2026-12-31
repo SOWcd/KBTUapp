@@ -1,5 +1,5 @@
 // A club's own work: Studio, its events and their door, castings, cohosts, volunteers, appeals and the help desk.
-import type { Id, Video, Media, Attendee, DoorPerson, EventUpdate, CheckinResult, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Ts, CommentThread, ReportReason, LentStudio, MemoDraft, MemoSign, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamInvite, TeamsBoard, VolLedger, VolPerson, VolDoor, Appeal, AppealStatus, HelpQueue, RejectWhy } from './types';
+import type { Id, Video, Media, Attendee, DoorPerson, EventUpdate, CheckinResult, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Ts, CommentThread, ReportReason, LentStudio, MemoDraft, MemoSign, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamInvite, TeamsBoard, VolLedger, VolPerson, VolDoor, Appeal, AppealStatus, HelpQueue, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { ReportLogEntry, ReportMarkPatch, ReviewReason } from './types';
 import { call, uploadVideo, receiptImage } from './client';
@@ -44,9 +44,9 @@ export const studio = {
   markShowed: (app: Id, came: boolean | null): Promise<{ showed: boolean | null }> => call('POST', `/round-apps/${app}/came`, { came }),
   createEvent: (org: Id, input: EventInput): Promise<EventFull> => call('POST', `/orgs/${org}/events`, input), // a draft
   updateEvent: (id: Id, input: EventInput): Promise<EventFull> => call('PATCH', `/events/${id}`, input),
-  publishEvent: (id: Id): Promise<EventFull & { told?: boolean; tellAfter?: number | null }> => call('POST', `/events/${id}/publish`), // told: the followers heard (a public event); else from when they may
+  publishEvent: (id: Id): Promise<EventFull & { told?: boolean }> => call('POST', `/events/${id}/publish`), // told: follower notices were queued for a public event
   submitEvent: (id: Id): Promise<EventFull> => call('POST', `/events/${id}/submit`), // a member's own draft to the club's President and Vices
-  reviewEvent: (id: Id, ok: boolean, reason?: ReviewReason): Promise<EventFull & { told?: boolean; tellAfter?: number | null }> => call('POST', `/events/${id}/review`, { ok, reason }), // their answer: yes publishes it
+  reviewEvent: (id: Id, ok: boolean, reason?: ReviewReason): Promise<EventFull & { told?: boolean }> => call('POST', `/events/${id}/review`, { ok, reason }), // their answer: yes publishes it
   cancelEvent: (id: Id): Promise<EventFull> => call('POST', `/events/${id}/cancel`),
   deleteEvent: (id: Id): Promise<void> => call('DELETE', `/events/${id}`), // drafts only
   attendees: (id: Id): Promise<Attendee[]> => call('GET', `/events/${id}/attendees`), // the co-host's event team too, without receipts
@@ -133,9 +133,6 @@ export const studio = {
   removePerson: (id: Id, user: Id): Promise<void> => call('DELETE', `/events/${id}/people/${user}`), // the organizer's, before the start; the bot tells them
   removeTeam: (id: Id, team: Id, people: Id[]): Promise<void> => call('DELETE', `/events/${id}/teams/${team}`, { people }), // the roster the confirm showed: changed since, refused
   teamsRemind: (id: Id, user: Id): Promise<{ queued: boolean; consent: boolean; off?: boolean }> => call('POST', `/events/${id}/teams/people/${user}/remind`), // the bot's "agree to teams", once a day
-  /** the host club's members' asks to come as guests (server seats.team_ask): its President and Vices list and answer */
-  teamAsks: (id: Id): Promise<TeamAsk[]> => call('GET', `/events/${id}/team-asks`),
-  teamDecide: (id: Id, user: Id, yes: boolean): Promise<void> => call('PUT', `/events/${id}/team-asks/${user}`, { yes }),
   /** the bot sends the attendee list as a CSV to my chat; forbidden/'no_dm' when it can't write to me */
   exportAttendees: (id: Id): Promise<void> => call('POST', `/events/${id}/attendees/export`),
   exportMembers: (oid: Id): Promise<void> => call('POST', `/orgs/${oid}/members/export`),

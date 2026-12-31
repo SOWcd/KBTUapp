@@ -92,7 +92,7 @@ export class Editor {
   mine = $derived(session.me?.memberships.find((m) => m.org.id === this.org));
   official = $derived(!!(this.club ?? this.mine?.org)?.official);
   full = $derived(this.official || !!this.club?.top); // the Ascent's top: an official club's tools
-  // a student initiative: no @KBTUevents, its followers told once a week (KBTU's own offices are as official)
+  // a student initiative: no @KBTUevents (KBTU's own offices are as official)
   initiative = $derived(!this.official && (this.club ?? this.mine?.org)?.kind === 'club');
   saved = $state<EventFull | null>(null); // the server's copy when editing
   // the creator alone gets its President's editor here (server core.can, lent_full): a new event, or any club's he opens

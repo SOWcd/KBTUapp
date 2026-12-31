@@ -50,9 +50,9 @@ def test_channel_is_official_clubs(env):
     assert [r[0]["id"] for r in logic.channel_due(con)] == [e["id"]]  # its post still says "cancelled"
 
 
-def test_followers_told_weekly(env, monkeypatch):
-    """Rule 2: an initiative tells its followers of one event a rolling week; the others still show in the app; deleting
-    a cancelled event buys no extra message; an official club tells of each."""
+def test_followers_told_of_each_event(env, monkeypatch):
+    """Rule 2 (owner, Dec 30: the initiative's one-a-week bar is gone): an initiative's followers hear of each public
+    event, as an official club's do; a team-only event tells nobody outside the team; earlier events send nothing again."""
     c, cfg = env
     t0 = int(time.time())
     clock = [t0]
@@ -60,19 +60,15 @@ def test_followers_told_weekly(env, monkeypatch):
     con, oid = _club(c, cfg, False)
     told = lambda: con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'new_event'").fetchone()[0]  # noqa: E731
     a = _publish(c, oid, "One")
-    assert a["told"] is True and a["tellAfter"] is None and told() == 1
+    assert "tellAfter" not in a and told() == 1
     clock[0] += 3600
-    b = _publish(c, oid, "Two")
-    assert b["told"] is False and b["tellAfter"] == t0 + 7 * 86400 and told() == 1
-    assert {x["id"] for x in c.get("/api/events", headers=tma(31), params={"org": oid}).json()} >= {a["id"], b["id"]}  # its page (not the afisha: test_afisha)
-    for x in (a, b):  # cancelled and deleted: the week still counts
-        c.post(f"/api/events/{x['id']}/cancel", headers=tma(20)); c.delete(f"/api/events/{x['id']}", headers=tma(20))
-    assert _publish(c, oid, "Three")["told"] is False and told() == 1
-    clock[0] = t0 + 7 * 86400 + 1
-    assert _publish(c, oid, "Four")["told"] is True and told() == 2
-    assert "told" not in _publish(c, oid, "Team", visibility="members")  # nobody outside the team is told of it
+    _publish(c, oid, "Two")
+    assert told() == 2  # the old rule held this one back a week
+    _publish(c, oid, "Team", visibility="members")
+    assert told() == 2
     con.execute("UPDATE orgs SET official = 1 WHERE id = ?", (oid,))
-    assert _publish(c, oid, "Five")["told"] is True and _publish(c, oid, "Six")["told"] is True and told() == 4
+    _publish(c, oid, "Three")
+    assert told() == 3
 
 
 def test_news_for_everyone_is_official(env):
@@ -143,14 +139,14 @@ def test_losing_the_tick(env):
 
 
 def test_review_fixes(env):
-    """The review's: KBTU's own office (official 0, not a club) is as official; a featured post is for everyone; a
-    publish nobody heard keeps the week; the President's message on losing the check mark waits the Undo's minute."""
+    """The review's: KBTU's own office (official 0, not a club) is as official; a featured post is for everyone; the
+    President's message on losing the check mark waits the Undo's minute."""
     c, cfg = env
     con, oid = _club(c, cfg, False)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at, can_broadcast) VALUES (90, 'dmp', 'office', 'DMP', 'D', 'crown_3d', 0, 1)")
     logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0], 90, "president", "test")
     e = _publish(c, 90, "DMP day")
-    assert e["told"] is True and [r[0]["id"] for r in logic.channel_due(con)] == [e["id"]]
+    assert [r[0]["id"] for r in logic.channel_due(con)] == [e["id"]]
     _publish(c, 90, "DMP day 2")
     assert c.post("/api/orgs/90/posts", headers=tma(20), json={"title": "DMP news", "body": "x"}).status_code == 200
     pid = con.execute("INSERT INTO posts (org_id, author_id, audience, title, body, created_at) VALUES (?, NULL, 'public', 'Featured', 'x', 0)", (oid,)).lastrowid
@@ -158,15 +154,6 @@ def test_review_fixes(env):
     assert seen() == {"DMP news"}
     con.execute("UPDATE posts SET featured_until = ? WHERE id = ?", (logic.core.now() + 3600, pid))
     assert seen() == {"DMP news", "Featured"}
-    # nobody to tell: the week isn't spent
-    lone = new_club(con, "Lonely", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
-    assert _publish(c, lone, "A")["told"] is True and _publish(c, lone, "B")["told"] is True
-    # a club told before the meta key existed (the deploy): its last public event still counts, every time
-    old = new_club(con, "Older", False, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
-    c.put(f"/api/orgs/{old}/subscription", headers=tma(30))
-    _publish(c, old, "Then")
-    con.execute("DELETE FROM meta WHERE key = ?", (f"told:{old}",))
-    assert _publish(c, old, "Now")["told"] is False and _publish(c, old, "Again")["told"] is False
     off = new_club(con, "Ticked", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
     login(c, 70, "dmp"); con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 70")
     c.post(f"/api/registry/orgs/{off}/official", headers=tma(70), json={"on": False})
