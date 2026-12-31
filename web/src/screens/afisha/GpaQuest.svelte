@@ -266,17 +266,27 @@
     // crossing, Overlay.front), and again after it is gone (its own teardown paints the app's colours)
     if (overlays.slice(overlays.indexOf(overlay) + 1).some((o) => o.front !== false)) return;
     const c = getComputedStyle(document.documentElement), of = (n: string) => c.getPropertyValue(n).trim();
-    paint(of('--gpaquest-head'), of(phase === 'ready' ? '--gpaquest-foot' : '--gpaquest-head'));
+    paint(of('--gpaquest-head'), of(opened ? '--gpaquest-foot' : '--gpaquest-head'));
   });
   onMount(() => () => { if (!overlay.closing) paintFor(theme.current); }); // taken away without a Back (after one, a pane opened since has the bars)
   onMount(holdSwipes); // every drag is the game's while it is open
   // ready: the badge opens into the game, a circle out of its middle over the whole screen; the scene goes once it is over
+  // (a game that came while the icons still glide waits for them: it opens out of the badge where it lands)
+  let opened = $state(false);
   $effect(() => {
-    if (phase !== 'ready' || !frame || calm()) return;
-    const f = frame, m = mark.getBoundingClientRect(), g = el.getBoundingClientRect();
-    const x = m.left + m.width / 2 - g.left, y = m.top + m.height / 2 - g.top, r = Math.ceil(Math.hypot(Math.max(x, g.width - x), Math.max(y, g.height - y)));
-    f.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: motion().slow + 80, easing: 'cubic-bezier(.55, 0, .25, 1)' });
-    mark.animate({ transform: ['none', 'scale(1.16)'], opacity: [1, 0] }, { duration: motion().base, easing: motion().ease, fill: 'forwards', id: 'reveal' });
+    if (phase !== 'ready' || !frame) { opened = false; return; }
+    if (calm()) { opened = true; return; }
+    const f = frame;
+    let live = true;
+    void Promise.allSettled(mark.getAnimations().filter((a) => a.id === 'glide').map((a) => a.finished)).then(() => {
+      if (!live || overlay.closing) return;
+      const m = mark.getBoundingClientRect(), g = el.getBoundingClientRect();
+      const x = m.left + m.width / 2 - g.left, y = m.top + m.height / 2 - g.top, r = Math.ceil(Math.hypot(Math.max(x, g.width - x), Math.max(y, g.height - y)));
+      opened = true;
+      f.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: motion().slow + 80, easing: 'cubic-bezier(.55, 0, .25, 1)' });
+      mark.animate({ transform: ['none', 'scale(1.16)'], opacity: [1, 0] }, { duration: motion().base, easing: motion().ease, fill: 'forwards', id: 'reveal' });
+    });
+    return () => { live = false; };
   });
 </script>
 
@@ -286,9 +296,9 @@
     {#if answer !== 'ask' && src && phase !== 'failed'}
       <iframe {src} title={t('gq.name')} allow="clipboard-write; web-share; autoplay; fullscreen" referrerpolicy="no-referrer" bind:this={frame}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        class:on={phase === 'ready'} class:gone={overlay.closing} onload={() => { reload(); void loaded(); }}></iframe>
+        class:on={opened} class:gone={overlay.closing} onload={() => { reload(); void loaded(); }}></iframe>
     {/if}
-    <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={phase === 'ready' && !overlay.closing} class:in={settled} class:asked={answer !== 'ask'} class:closing={overlay.closing}>
+    <div class="scene" class:busy={answer !== 'ask' && phase === 'loading'} class:off={opened && !overlay.closing} class:in={settled} class:asked={answer !== 'ask'} class:closing={overlay.closing}>
       <div class="art" bind:this={pic} aria-hidden="true"><img src={art} alt="" width="1000" height="562" decoding="async" draggable="false" /><i class="melt" bind:this={veil}></i></div>
       <div class="room">
         <!-- the two apps' icons; on the answer KBTU App's slides into the game's -->
