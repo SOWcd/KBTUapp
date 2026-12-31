@@ -7,9 +7,13 @@ from .shared import Setup
 
 
 def add(api: APIRouter, s: Setup) -> None:
+    @api.get("/api/spring/courses")
+    def courses(con: Con, v: Me, _: NoStore):
+        return spring.courses(con, v, s.cfg.subjects_file)
+
     @api.get("/api/spring/options")
-    def options(con: Con, v: Me, _: NoStore, term: str, code: str = "", after: int = 0):
-        return spring.catalogue(con, v, term, code, after)
+    def options(con: Con, v: Me, _: NoStore, term: str, code: str = "", after: int = 0, ids: str = ""):
+        return spring.catalogue(con, v, term, code, after, ids)
 
     @api.post("/api/spring/options")
     def create(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
