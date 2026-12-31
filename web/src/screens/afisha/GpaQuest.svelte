@@ -392,7 +392,7 @@
   .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-5); margin: var(--s-1) 0 var(--s-2); }
   .links a { padding: var(--s-3) 0; font: var(--type-label); color: var(--text-2); text-decoration: underline; text-decoration-color: var(--separator); text-underline-offset: 3px; }
   .acts { width: min(100%, 360px); margin-top: auto; display: flex; flex-direction: column; gap: var(--s-1); --plain-ink: var(--text-2); }
-  .failed { position: absolute; inset: calc(50% + (var(--head-bottom) + var(--mark)) / 2) 0 auto; }
+  .failed { position: absolute; z-index: 1; /* .room fills the scene: it took the taps on Retry */ inset: calc(50% + (var(--head-bottom) + var(--mark)) / 2) 0 auto; }
   @media (prefers-reduced-motion: reduce) { .busy .dot, .busy .mark::after, .cred, .ask > *, .kbtu, .x { animation: none; } }
   @media (max-height: 640px) {
     .scene { --mark: 48px; } /* both buttons of the sheet stay whole on the smallest phone */
