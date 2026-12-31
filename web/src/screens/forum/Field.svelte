@@ -97,7 +97,7 @@
   let picked = $state<OrgRef | null>(untrack(() => (own ? null : init?.org ?? kept?.org ?? under?.org ?? null)));
   const club = $derived(secret ? null : picked);
   const clubs = $derived.by(() => {
-    const mine = !edit && !review ? session.clubs : [];
+    const mine = !edit && !review && !myPost ? session.clubs : []; // under my own anonymous post: the mask or my name alone
     return !edit && picked && !mine.some((x) => x.id === picked!.id) ? [...mine, picked] : mine;
   });
   const anon = $derived(as ? as === 'mask' : club ? false : own ?? (myPost || (veil ? !who.face : who.anon)));

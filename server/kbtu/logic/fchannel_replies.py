@@ -179,7 +179,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         if not one(con, "SELECT 1 FROM meta WHERE key = ?", f"fchcopy:{p['tg_msg']}"):
             raise ApiError("not_found", "copy")
         mask = p["anon"] and p["user_id"] == v.id  # my own anonymous post: its mask answers through reply_reserve
-        if mask and anon:
+        if mask and (anon or org is not None):  # only my own name there, never a club's voice beside the mask
             raise ApiError("conflict", "own")
         if org is not None:
             club.signature(con, v, org)

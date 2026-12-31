@@ -120,7 +120,7 @@ def test_a_comment_as_the_club(env, monkeypatch):
     con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:500', '900'), ('fchcopy:501', '901')")
     say = lambda pid, **more: c.post(f"/api/forum-posts/{pid}/thread", headers=tma(HEAD), json={"body": "Come to our stage", "org": 1, **more})  # noqa: E731
     assert say(1, anon=True).status_code == 400
-    assert say(2).status_code == 409  # under my own mask I answer as the mask alone
+    assert say(2).status_code == 409  # under my own mask: the mask or my own name, never the club
     assert say(1).status_code < 300
     con.execute("UPDATE fchan_replies SET send_at = 0")
     assert [r[3] for r in F.replies_to_send(con)] == ["IT Club"]
