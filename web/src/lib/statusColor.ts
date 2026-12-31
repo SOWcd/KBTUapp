@@ -94,7 +94,7 @@ const hex = (color: number[]) => '#' + color.map((c) => Math.round(c).toString(1
 
 function draw() {
   frame = 0;
-  if (!layers.size) { document.documentElement.dataset.statusDebug = `0:${ground}`; paint(ground); return; } // DEBUG
+  if (!layers.size) { paint(ground); return; }
   // mixing: the colour at the top is still a blend in motion (a scrim fading); a solid layer on top settles it at once
   let color = rgb(ground), animating = false, mixing = false;
   // Sheets and pages share a z-index and paint in DOM order. Alerts are above both.
@@ -125,6 +125,5 @@ function draw() {
     if (alpha > 0.99) mixing = false; else if (inMotion) mixing = true;
   }
   paint(hex(color), !mixing);
-  document.documentElement.dataset.statusDebug = `${layers.size}:${hex(color)}:${mixing ? 'mix' : 'set'}:${animating ? 'anim' : 'rest'}`; // DEBUG, drop before merge
   if (animating) refreshStatusColor();
 }

@@ -128,7 +128,6 @@ const probe = (page: Page) => page.evaluate(() => {
     `layers ${[...document.querySelectorAll<HTMLElement>('.pane, .panel, .sheet')].map((el) => { const c = getComputedStyle(el), b = el.getBoundingClientRect();
       return `${el.classList[0]}:${c.visibility[0]}:${(+c.opacity).toFixed(2)}:${Math.round(b.top)},${Math.round(b.left)},${Math.round(b.right)}:${c.getPropertyValue('--status-ground').trim() || c.backgroundColor}`; }).join(' ')}`,
     // the strip's lent boxes and theme-color changes since the last picture
-    `dbg ${document.documentElement.dataset.statusDebug ?? '-'}`,
     `log ${((window as unknown as { __strip?: string[] }).__strip ?? []).splice(0).join(',')}`].join('  ');
 });
 
