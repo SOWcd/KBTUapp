@@ -112,6 +112,8 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
+        if text:  # the same words I just signed here, now as the mask: they would say whose the post is
+            _resent(con, pid, text, v.id, comment)
         rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
@@ -155,7 +157,7 @@ def _resent(con, pid: int, text: str, uid: int | None, to: int | None, skip: int
 
 
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """A comment under any live post of the channel (not my own anonymous one: there I answer as the mask), signed with
+    """A comment under any live post of the channel (under my own anonymous one only signed: its mask answers there), signed with
     my short name or anonymous (anon: true) under a nick of its own (_comment_nick), live at once, the AI's look after;
     as many and as often as they like (owner, Dec 23). It goes under the post's copy in the group
     (or, with to, as a reply to that comment there). An anonymous one keeps my id on fchan_signed (my delete, account erasure),
@@ -176,7 +178,8 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found", "post")
         if not one(con, "SELECT 1 FROM meta WHERE key = ?", f"fchcopy:{p['tg_msg']}"):
             raise ApiError("not_found", "copy")
-        if p["anon"] and p["user_id"] == v.id:
+        mask = p["anon"] and p["user_id"] == v.id  # my own anonymous post: its mask answers through reply_reserve
+        if mask and anon:
             raise ApiError("conflict", "own")
         if org is not None:
             club.signature(con, v, org)
@@ -185,6 +188,8 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
+        if mask and text:  # the same words as its mask a moment ago, now signed: they would say whose the post is
+            _resent(con, pid, text, None, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)

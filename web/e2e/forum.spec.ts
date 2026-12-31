@@ -1256,16 +1256,46 @@ test('an answer sent masked never leaves the next one under my name, and my own 
   expect(await p.evaluate(() => { dispatchEvent(new Event('kb:web-session-ended')); return localStorage.getItem('kbtu.fb.face'); })).toBeNull();
 });
 
-test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {
+test('my own anonymous post: the switch starts on every time, off once signs one comment under my name, the phone\'s choice untouched', async ({ open }) => {
   const dana = await open('Dana');
   const p = await forum(dana);
-  const thread = await openPost(p, 'Is the library open on Sunday'), box = thread.getByRole('textbox');
+  const face = () => p.evaluate(() => [localStorage.getItem('kbtu.fb.face'), localStorage.getItem('kbtu.fb.anon')]);
+  const was = await face();
+  const thread = await openPost(p, 'Is the library open on Sunday'), box = thread.getByRole('textbox'), mask = thread.getByRole('switch');
+  const send = thread.getByRole('button', { name: s('forumb.send'), exact: true });
+  const route = () => p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/(replies|thread)$/.test(new URL(r.url()).pathname));
+  await expect(mask).toBeChecked();
   await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
-  await thread.getByRole('switch').click();
-  await expect(thread.getByRole('switch')).toBeChecked();
+  // off: my name, to the comments' route, unmasked
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  expect(await face(), 'the phone keeps its own choice').toEqual(was);
+  await box.fill('Signed under my own post');
+  // refused once: the words come back under the face they were sent with
+  dana.allow(/\/api\/forum-posts|Failed to load resource/);
+  let refuse = true;
+  await p.route(/\/api\/forum-posts\/\d+\/thread$/, (r) => { if (r.request().method() !== 'POST' || !refuse) return r.continue(); refuse = false; return r.fulfill({ status: 500, json: { error: 'server' } }); });
+  await send.click();
+  await expect(box).toHaveValue('Signed under my own post');
+  await expect(mask, 'a retry keeps the face it was written with').not.toBeChecked();
+  let sent = route();
+  await send.click();
+  const req = await sent;
+  expect(new URL(req.url()).pathname).toMatch(/\/thread$/);
+  expect(req.postDataJSON().anon).toBe(false);
+  await expect(mask, 'the next one starts masked again').toBeChecked();
+  // off and put away unsent: on again when the post opens next
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  await dana.back.press();
+  await expect(thread).toHaveCount(0);
+  await openPost(p, 'Is the library open on Sunday');
+  await expect(mask, 'on again after it was turned off').toBeChecked();
+  expect(await face()).toEqual(was);
+  // on: the mask's own route, nothing of my name on it
   await box.fill('Thanks, found the hours');
-  const sent = p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/(replies|thread)$/.test(new URL(r.url()).pathname));
-  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  sent = route();
+  await send.click();
   expect(new URL((await sent).url()).pathname, "the mask's own route").toMatch(/\/replies$/);
   await expect(thread.locator('.row.mine', { hasText: 'Thanks, found the hours' }).getByText('Dana', { exact: false })).toHaveCount(0);
 });
