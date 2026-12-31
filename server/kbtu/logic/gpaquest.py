@@ -65,7 +65,7 @@ def yes(con, uid: int) -> bool | None:
 
 def agree(con, v: Viewer, consent: object) -> None:
     """The sheet's Sign in: the yes and the number made once (a yes again keeps the number). A confirmed student on the
-    policy in force; a request that waited past the account's erasure writes nothing."""
+    policy in force, not on its way out (a yes could give no pass); a request that waited past the account's erasure writes nothing."""
     need_student(v)
     if consent != CONSENT:
         raise ApiError("bad_input")
@@ -73,6 +73,8 @@ def agree(con, v: Viewer, consent: object) -> None:
         raise ApiError("forbidden", "consent")
     with tx(con):
         core.need_current_student(con, v)
+        if one(con, "SELECT 1 FROM users WHERE id = ? AND delete_at IS NOT NULL", v.id):
+            raise ApiError("conflict", "deleting")
         con.execute("""INSERT INTO gpaquest_people (user_id, sub, version, at) VALUES (?, ?, ?, ?)
             ON CONFLICT (user_id) DO UPDATE SET version = excluded.version, at = excluded.at""",
                     (v.id, secrets.token_urlsafe(24), CONSENT, core.now()))
