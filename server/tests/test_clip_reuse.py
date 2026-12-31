@@ -211,7 +211,7 @@ def test_stale_file_id_resolves_again_and_respects_short_host_limit(env, monkeyp
 def test_slideshow_goes_with_its_music(media_dns, monkeypatch):
     """The photos, then their music as a silent audio reply to the same link; again by file ids; without it if it fails."""
     pics = [f"https://v1.tiktokcdn.com/p/{i}.jpg" for i in range(2)]
-    data = {"play": "https://v1.tiktokcdn.com/a", "images": pics, "music_info": {"title": "Mystery\n Girl", "author": "x" * 99}}
+    data = {"play": "https://v1.tiktokcdn.com/a", "images": pics, "music_info": {"title": "Mystery\n Girl", "author": "x" * 99, "duration": 55}}
     track, up = b"\0\0\0\x1cftypM4A " + b"x" * 50, [True]
 
     def handle(req):
@@ -243,7 +243,7 @@ def test_slideshow_goes_with_its_music(media_dns, monkeypatch):
     http = Telegram()
     assert ask(http, 7) == ["sendMediaGroup", "sendAudio"]
     ((said, files),) = http.said("sendAudio")
-    assert files == {"audio": ("music.m4a", track, "audio/mp4")} and said["title"] == "Mystery Girl" and said["performer"] == "x" * 64
+    assert files == {"audio": ("music.m4a", track, "audio/mp4")} and said["title"] == "Mystery Girl" and said["performer"] == "x" * 64 and said["duration"] == 55
     assert json.loads(said["reply_parameters"])["message_id"] == 7 and said["disable_notification"] == "true" and "caption" not in said
     http = Telegram()
     assert ask(http, 8) == ["sendMediaGroup", "sendAudio"]  # another chat: by file ids

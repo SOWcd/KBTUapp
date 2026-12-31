@@ -243,7 +243,7 @@ async def _music(http: httpx.AsyncClient, api: str, form: dict, music: dict) -> 
     if not data:
         return None
     ext, kind = ("m4a", "audio/mp4") if data[4:8] == b"ftyp" else ("mp3", "audio/mpeg")
-    names = {k: music[k] for k in ("title", "performer") if k in music}
+    names = {k: music[k] for k in ("title", "performer", "duration") if k in music}
     answer = await _music_send(http, api, {**form, **names}, {"audio": (f"music.{ext}", data, kind)})
     file_id = ((answer.get("result") or {}).get("audio") or {}).get("file_id")
     return {"type": "audio", "media": file_id} if isinstance(file_id, str) else None

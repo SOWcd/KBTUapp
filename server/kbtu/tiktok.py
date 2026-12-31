@@ -156,7 +156,7 @@ class Album:
 
 
 class Slides(list):
-    """A TikTok slideshow's photo URLs, in order. music: its track's url, title and performer; None if it has none."""
+    """A TikTok slideshow's photo URLs, in order. music: its track's url, title, performer and duration; None if it has none."""
     music: dict | None = None
 
 

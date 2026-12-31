@@ -355,6 +355,8 @@ async def fetch(http: httpx.AsyncClient, url: str) -> Clip | Album | Slides | No
         if download.allowed(track, download.TIKTOK_FILES):
             info = data["music_info"] if isinstance(data.get("music_info"), dict) else {}
             names = {name: " ".join(str(info.get(key) or "").split())[:64] for name, key in (("title", "title"), ("performer", "author"))}
+            seconds = info.get("duration")  # Telegram reads none from TikTok's files itself
+            names["duration"] = seconds if isinstance(seconds, int) and 0 < seconds < 3600 else 0
             slides.music = {"url": track, **{k: v for k, v in names.items() if v}}
         return slides or None
     formats = [{"url": data[field], "ext": "mp4", "protocol": "https", "filesize": int(data.get(size) or 0)}
