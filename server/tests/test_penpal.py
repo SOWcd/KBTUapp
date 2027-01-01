@@ -61,9 +61,13 @@ def test_off_switch(env):
     for method, path in (("get", "/api/penpal"), ("post", "/api/penpal/join"), ("post", "/api/penpal/msgs"),
                          ("post", "/api/penpal/leave"), ("post", "/api/penpal/report")):
         assert getattr(c, method)(path, headers=tma(10), **({"json": {}} if method == "post" else {})).status_code == 404, path
-    c, _ = _on(c, cfg, None, None)
-    assert "penpal" not in c.get("/api/me", headers=tma(10)).json().get("off", [])
+    c, con = _on(c, cfg, None, None)
+    assert "penpal" in c.get("/api/me", headers=tma(10)).json()["off"]  # no pair: no row
     assert c.get("/api/penpal", headers=tma(10)).status_code == 200
+    login(c, 11, "bota")
+    con.execute("INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (?, ?, 0, 7, 1)", (uid_of(con, 10), uid_of(con, 11)))
+    con.commit()
+    assert "penpal" not in c.get("/api/me", headers=tma(10)).json().get("off", [])  # a running chat keeps its way in
 
 
 def test_who_may_join(env, monkeypatch):

@@ -18,7 +18,7 @@ test('pen pal receives each message while the chat stays open', async ({ open, p
     const u = new URL(r.url());
     return u.pathname === '/api/penpal' && u.searchParams.has('v') && r.status() === 204;
   });
-  await page.getByRole('button', { name: ru['pp.row'], exact: true }).click();
+  await page.getByRole('button', { name: ru['cap.penpal'], exact: true }).click();
   expect((await idle).headers()['cache-control']).toBe('private, no-store');
   const sheet = page.getByRole('dialog').last();
   const messages = sheet.getByRole('log');
