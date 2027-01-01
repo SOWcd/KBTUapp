@@ -17,6 +17,10 @@ export async function browserSession(qa: Qa, context: BrowserContext, tgId = 100
     SELECT X'${digest}', id, seen_at, seen_at FROM users WHERE tg_id = ${tgId};`);
   await context.addCookies([{ name: '__Host-kb-session', value: token, domain: new URL(qa.url).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
   // qa's DOMAIN is the production host: a browser write from 127.0.0.1 carries its origin to pass the server's check.
-  await context.route(`${qa.url}/api/**`, (r) => r.request().method() === 'GET' ? r.fallback()
-    : r.continue({ headers: { ...r.request().headers(), origin: 'https://kbtu.sow.kz' } }));
+  // continue() cannot change Origin in Chromium, so the write is sent from Node and its answer handed back.
+  await context.route(`${qa.url}/api/**`, async (r) => {
+    if (r.request().method() === 'GET') return r.fallback();
+    const response = await r.fetch({ headers: { ...await r.request().allHeaders(), origin: 'https://kbtu.sow.kz' } });
+    await r.fulfill({ response });
+  });
 }
