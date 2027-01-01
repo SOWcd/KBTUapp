@@ -191,7 +191,7 @@
     // parsed once the scrim has faded in, as the 3D coin
     const timer = setTimeout(() => void import('../../ui/badge3d').then((m) => { if (!dead) { off = m.mountBadge(host, o); gl = 'on'; } }).catch(() => {}), off3d ? 0 : 300);
     off3d = true;
-    return () => { dead = true; clearTimeout(timer); off?.(); };
+    return () => { dead = true; clearTimeout(timer); off?.(); gl = ''; }; // the flat badge shows again until the next one is drawn
   });
 
   $effect(() => { overlay.title = it.ach ? t(isMedal(it.ach) || isCoin(it.ach) ? 'cap.achievement' : 'cap.badge') : it.staff ? t('cap.staff') : t('cap.badge');
