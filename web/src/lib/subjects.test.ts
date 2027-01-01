@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answerOf, byName, fold, freeWords, reviewParts, subjectOf, withAnswer, withWords } from './subjects';
+import { answerOf, byName, fold, freeWords, subjectOf, withAnswer, withWords } from './subjects';
+import { reviewParts } from './reviewParts';
 
 const CALC = '\u0418\u0441\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u0435 2';
 describe('subjects', () => {
@@ -28,10 +29,12 @@ describe('subjects', () => {
     expect(withAnswer(withAnswer(s, Q, 'T', ''), Q, 'G', '')).toBe('easy to pass');
   });
   it("shows the free words alone in the field, and a review's answers apart on its card", () => {
-    const Q = ['T', 'G'], s = withWords('T: Smith\nG: fair\n', Q, 'easy\nto pass');
+    const Q = ['T', 'G'], s = withWords('T: Smith\nG: fair\n', '', 'easy\nto pass');
     expect(s).toBe('T: Smith\nG: fair\neasy\nto pass');
     expect(freeWords(s, Q)).toBe('easy\nto pass');
-    expect(withWords('', Q, 'easy')).toBe('easy');
+    expect(withWords(s, freeWords(s, Q), 'hard')).toBe('T: Smith\nG: fair\nhard');
+    expect(withWords('T: Smith', freeWords('T: Smith', Q), 'h')).toBe('T: Smith\nh');
+    expect(withWords('old', 'old', 'new')).toBe('new');
     expect(reviewParts('\u{1F4DA} Physics\n\nTeacher: Smith\nGrading: Fair\nTip: no')).toEqual({ answers: [['Teacher', 'Smith'], ['Grading', 'Fair'], ['Tip', 'no']], words: '' });
     expect(reviewParts('Clear lectures.\nGrading: Fair')).toEqual({ answers: [], words: 'Clear lectures.\nGrading: Fair' });
   });

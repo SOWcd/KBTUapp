@@ -17,7 +17,8 @@
   import { sheets } from '../../lib/state/sheets';
   import { subj, subjectCard, keepCard, forgetCard } from '../../lib/state/subjects.svelte';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
-  import { nameOf, reviewParts } from '../../lib/subjects';
+  import { nameOf } from '../../lib/subjects';
+  import { reviewParts } from '../../lib/reviewParts';
   import { schoolShort } from '../../lib/short';
   import { dayMonth } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';

@@ -277,7 +277,7 @@
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
-        <textarea bind:this={ta} bind:value={() => words, (v) => (text = asks ? withWords(text, askLabels(), v) : v)} rows="1" maxlength={MAX - text.length + words.length} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
+        <textarea bind:this={ta} bind:value={() => words, (v) => (text = withWords(text, words, v))} rows="1" maxlength={MAX - text.length + words.length} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
                   placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>

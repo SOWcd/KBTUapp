@@ -35,19 +35,15 @@ export const answerOf = (text: string, label: string): string => lineOf(text.spl
 export function withAnswer(text: string, labels: string[], label: string, value: string): string {
   const lines = text.split('\n');
   const top = labels.map((l) => (l === label ? (value.trim() ? `${l}: ${value}` : '') : lineOf(lines, l) ?? '')).filter(Boolean);
-  const rest = freeWords(text, labels);
+  const rest = lines.filter((x) => !labels.some((l) => x.startsWith(`${l}: `))).join('\n').replace(/^\n+/, '');
   return top.length ? `${top.join('\n')}\n${rest}` : rest;
 }
-/** The words without their answers: what the field shows under the questions. */
-export const freeWords = (text: string, labels: string[]): string =>
-  text.split('\n').filter((x) => !labels.some((l) => x.startsWith(`${l}: `))).join('\n').replace(/^\n+/, '');
-/** The words with the free ones under the answers changed. */
-export const withWords = (text: string, labels: string[], words: string): string =>
-  [...text.split('\n').filter((x) => labels.some((l) => x.startsWith(`${l}: `))), words].join('\n');
-/** A review as its card shows it: the answers on top, then the free words. Told by their shape, not by the labels: a
- *  review is written in its writer's language, whatever mine is. */
-export function reviewParts(body: string): { answers: [string, string][]; words: string } {
-  const lines = reviewText(body).split('\n'), answers: [string, string][] = [];
-  for (let m; answers.length < 5 && (m = /^([^:]{2,24}): (.+)$/.exec(lines[0] ?? '')); lines.shift()) answers.push([m[1], m[2]]);
-  return { answers, words: lines.join('\n').trim() };
+/** The words under the answers on top: what the field shows under the questions. Always the text's own end. */
+export function freeWords(text: string, labels: string[]): string {
+  const lines = text.split('\n');
+  while (labels.some((l) => lines[0]?.startsWith(`${l}: `))) lines.shift();
+  return lines.join('\n');
 }
+/** The text with its end, `was` (freeWords), written anew; words given back may end at an answer, with no line after it. */
+export const withWords = (text: string, was: string, now: string): string =>
+  text.slice(0, text.length - was.length).replace(/[^\n]$/, '$&\n') + now;
