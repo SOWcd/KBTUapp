@@ -252,8 +252,10 @@ def offline_uuid(nick: str) -> str:
     return str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{nick}".encode()).digest(), version=3))
 
 
-def _issuer_ok(con, cfg, r) -> bool:
-    """The token's maker still holds the org's recruitment right (like the CSV link): a lost role, ban or deletion stops it."""
+def _issuer_ok(con, cfg, r, t: int) -> bool:
+    """The season is active and the token's maker still holds the org's recruitment right."""
+    if t >= ERASE:
+        return False
     try:
         return r["org_id"] == _team(con, Viewer(r["created_by"], "user", True), cfg)
     except ApiError:
@@ -262,7 +264,7 @@ def _issuer_ok(con, cfg, r) -> bool:
 
 def _sync_state(con, cfg, oid: int) -> dict:
     r = one(con, "SELECT org_id, created_by, created_at, fetched_at FROM mc_sync_tokens WHERE org_id = ?", oid)
-    live = bool(r) and _issuer_ok(con, cfg, r)  # a dead token shows as none, so the team makes a new one
+    live = bool(r) and _issuer_ok(con, cfg, r, core.now())
     return {"since": r["created_at"] if live else None, "fetchedAt": r["fetched_at"] if live else None}
 
 
@@ -276,9 +278,12 @@ def sync_rotate(con, v: Viewer, cfg) -> dict:
     token = secrets.token_urlsafe(32)
     with tx(con):
         oid = _team(con, v, cfg)
+        t = core.now()
+        if t >= ERASE:
+            raise ApiError("closed")
         con.execute("""INSERT INTO mc_sync_tokens (org_id, digest, created_by, created_at) VALUES (?, ?, ?, ?)
             ON CONFLICT(org_id) DO UPDATE SET digest = excluded.digest, created_by = excluded.created_by,
-            created_at = excluded.created_at, fetched_at = NULL""", (oid, hashlib.sha256(token.encode()).digest(), v.id, core.now()))
+            created_at = excluded.created_at, fetched_at = NULL""", (oid, hashlib.sha256(token.encode()).digest(), v.id, t))
         log_action(con, v.id, "mc_sync_token", f"org:{oid}")
         return {**_sync_state(con, cfg, oid), "token": token}
 
@@ -301,9 +306,9 @@ def sync_pull(con, cfg, authorization: str) -> list[dict]:
         raise ApiError("forbidden")
     with tx(con):
         r = one(con, "SELECT org_id, created_by, fetched_at FROM mc_sync_tokens WHERE digest = ?", digest)
-        if not r or not _issuer_ok(con, cfg, r):
-            raise ApiError("forbidden")
         t = core.now()
+        if not r or not _issuer_ok(con, cfg, r, t):
+            raise ApiError("forbidden")
         if r["fetched_at"] is not None and 0 <= t - r["fetched_at"] < SYNC_GAP:
             raise ApiError("rate_limited")
         con.execute("UPDATE mc_sync_tokens SET fetched_at = ? WHERE org_id = ?", (t, r["org_id"]))
@@ -317,5 +322,4 @@ def forget(con) -> None:
         con.execute("DELETE FROM mc_applications")
         con.execute("DELETE FROM mc_graduates")
         con.execute("DELETE FROM mc_used_nicks")
-    if core.now() >= ERASE + 7 * 86400:  # a week for older sync clients to pull the empty list
         con.execute("DELETE FROM mc_sync_tokens")

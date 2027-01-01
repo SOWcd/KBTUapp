@@ -276,11 +276,16 @@ def test_sync_token_scope_rotation_revocation_and_shape(env, monkeypatch):
     assert pull(third).status_code == 200
     assert TestClient(server.create(dataclasses.replace(cfg, enable_mc_smp=False))).get(
         '/api/mc/whitelist', headers={'Authorization': f'Bearer {third}'}).status_code == 404
-    clock[0] = mc_smp.ERASE + 6 * 86400
+    clock[0] = mc_smp.ERASE - 1
     mc_smp.forget(con)
     assert con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
-    clock[0] = mc_smp.ERASE + 7 * 86400
-    mc_smp.forget(con)
+    assert pull(third).status_code == 200
+    clock[0] = mc_smp.ERASE
+    assert pull(third).status_code == 403
+    assert c.get('/api/mc/sync-token', headers=tma(PRES)).json() == {'since': None, 'fetchedAt': None}
+    logic.stats_day(con)
+    assert not con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
+    assert c.post('/api/mc/sync-token', headers=tma(PRES)).status_code == 409
     assert not con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
     logs = con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'mc_sync%'").fetchall()
     assert {a for a, _ in logs} == {'mc_sync_token', 'mc_sync_revoke', 'mc_sync'}
@@ -347,7 +352,7 @@ def test_graduates_added_by_the_team_reach_the_server(env, monkeypatch):
     mc_smp.forget(con)
     assert not con.execute('SELECT 1 FROM mc_graduates').fetchone()
     r = c.get('/api/mc/whitelist', headers={'Authorization': f'Bearer {token}'})
-    assert r.status_code == 200 and r.json() == []  # the game server empties its own copy
+    assert r.status_code == 403
     logs = con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'mc_grad%'").fetchall()
     assert {a for a, _ in logs} == {'mc_grads', 'mc_grad_add', 'mc_grad_remove'}
     assert all('Miner' not in str(d) and g['code'] not in str(d) for _, d in logs)
