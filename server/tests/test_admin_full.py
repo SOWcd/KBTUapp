@@ -46,7 +46,11 @@ def test_creator_has_every_option_for_any_club(env):
     r = c.post("/api/orgs/1/events", headers=_org(60), json=_body(guestHost="Astana Hub", externalUrl="https://astanahub.com/e/1"))
     assert r.status_code == 200 and r.json()["guestHost"] == "Astana Hub"
     assert _lines(con, "staff_full")[-1] == (ids["boss"], "org:1", {"event": r.json()["id"], "guestHost": "Astana Hub"})
-    assert c.post("/api/videos", headers=_org(60, 2), json={"size": 10}).status_code == 200
+    upload = c.post("/api/videos", headers=_org(60, 2), json={"size": 4})
+    assert upload.status_code == 200
+    vid = upload.json()["id"]
+    assert c.put(f"/api/videos/{vid}?at=0", headers=tma(60), content=b"clip").json() == {"at": 4}
+    assert c.post(f"/api/videos/{vid}/done", headers=tma(60)).json()["status"] == "queued"
     assert _lines(con, "staff_video") == [(ids["boss"], "org:2", {})]
     # then he runs it as its President: the price and the payee again, the door, a co-host
     r = c.patch(f"/api/events/{eid}", headers=_as(60, eid), json=_body(price=700, payToName="Me Too", payPhone="87770000000", volunteers=6))
