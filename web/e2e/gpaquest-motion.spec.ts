@@ -25,12 +25,13 @@ const DEMO = 'qa-demo-code-for-a-plain-browser-0123456789'; // server/tools/qa.p
 type Mode = 'tg' | 'web' | 'home';
 type Net = 'stub' | 'slow' | 'fail';
 type Stage = { page: Page; p?: Phone; mode: Mode };
-type Clip = { name: string; frames: number; signin?: 'ask' | 'yes'; net?: Net; modes?: Mode[]; calm?: boolean;
+type Clip = { name: string; frames: number; signin?: 'ask' | 'yes'; net?: Net; modes?: Mode[]; calm?: boolean; step?: number;
   /** what the finger does at this frame (0: the opening tap) */
   at: (st: Stage, frame: number) => Promise<void> };
 
+// the card by its place (the first of Today's cards; a plain browser may speak English), the circle by the game's name
 const tap = (page: Page, which: 'circle' | 'card' = 'circle') =>
-  page.getByRole('button', { name: ru[which === 'circle' ? 'gq.name' : 'gq.title'], exact: true }).first();
+  which === 'card' ? page.locator('.hc .hit').first() : page.getByRole('button', { name: ru['gq.name'], exact: true }).first();
 /** a tap that lands even where a pane still covers the place (the second of a double tap, a reopen as the first goes), and never waits on the held clock (a click's "stable" check hung outside Telegram) */
 const poke = (page: Page, which: 'circle' | 'card') => tap(page, which).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 /** The base film runs this spec against main's server, which may still know only the consent before this one. */
@@ -53,6 +54,10 @@ const CLIPS: Clip[] = [
   { name: 'off-open-back', frames: 48, modes: ['tg', 'web', 'home'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 34) await back(st); } },
   { name: 'ask-sign-in', frames: 64, signin: 'ask', modes: ['tg', 'web', 'home'], at: async (st, i) => {
     if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 50) await back(st); } },
+  // the whole road from the big Today card (the owner's own, Jan 1): the card, the sign-in, the game, Back into the card;
+  // and its opening again at a picture each 10 ms, for slow motion
+  { name: 'card-road', frames: 100, signin: 'ask', modes: ['tg', 'home'], at: async (st, i) => { if (i === 0) await poke(st.page, 'card'); if (i === 34) await button(st.page, 'gq.siOk'); if (i === 76) await back(st); } },
+  { name: 'card-open-slow', frames: 70, step: 10, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'card'); } },
   { name: 'ask-guest', frames: 44, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siGuest'); } },
   { name: 'consent-given', frames: 40, signin: 'yes', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 30) await back(st); } },
   { name: 'slow-network', frames: 60, net: 'slow', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); } },
@@ -145,7 +150,7 @@ async function film(st: Stage, clip: Clip, dir: string) {
     const n = String(i).padStart(2, '0');
     await st.page.screenshot({ path: `${dir}/${clip.name}/${n}.png`, scale: 'css' });
     appendFileSync(`${dir}/${clip.name}/probe.txt`, `${n}  ${await probe(st.page)}\n`);
-    await step(40);
+    await step(clip.step ?? 40);
   }
 }
 

@@ -13,6 +13,7 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test(`GPA Quest
   await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
   await expect(page.getByRole('heading', { name: ru['gq.siTitle'] })).toBeVisible();
   await page.clock.fastForward(3000);
+  await expect(page.locator('.gq .scene.in')).toHaveCount(1); // the words come once the door has settled
   await expect(page.locator('iframe[title="GPA Quest"]')).toHaveCount(0);
   expect(asked, 'the game is not loaded under the sheet').toEqual([]);
   await p.look(`gpaquest sign-in ${width}`);
