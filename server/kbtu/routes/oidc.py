@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from ..app import Con, Me, json_body, read_upload
+from ..app import Con, Me, _visitor_ip, json_body, read_upload
 from ..db import tx
 from ..logic import ApiError, oidc
 from .shared import Setup
@@ -43,7 +43,7 @@ def add(api: APIRouter, s: Setup) -> None:
         if len(form) != len(pairs):
             return oauth_error(oidc.OAuthError("invalid_request"))  # a parameter twice
         try:
-            answer = await run_in_threadpool(oidc.exchange, con, request.headers.get("authorization", ""), form)
+            answer = await run_in_threadpool(oidc.exchange, con, request.headers.get("authorization", ""), form, _visitor_ip(request))
         except oidc.OAuthError as e:
             return oauth_error(e)
         except ApiError as e:  # rate_limited

@@ -63,6 +63,7 @@ APPS = {a.id: a for a in (
 )}
 
 ON = False
+GAME = False
 ISSUER = ""
 TESTERS: frozenset[int] = frozenset()
 SECRETS: dict[str, str] = {}
@@ -107,7 +108,8 @@ def _public(pem: str) -> rsa.RSAPublicKey:
 
 def setup(cfg) -> bool:
     """app.create: the switch, the issuer, the keys, the secrets; a key missing or wrong is one log line and all off."""
-    global ON, ISSUER, TESTERS, SECRETS, KEYS, SIGNING
+    global ON, ISSUER, TESTERS, SECRETS, KEYS, SIGNING, GAME
+    GAME = bool(cfg.enable_gpaquest and cfg.enable_gpaquest_signin)  # GPA Quest's own switches close both its doors
     ON, KEYS, SIGNING = False, [], None
     ISSUER, TESTERS, SECRETS = f"https://{cfg.domain}", cfg.signin_testers, dict(cfg.signin_secrets)
     if not cfg.enable_signin:
@@ -132,6 +134,7 @@ def app_on(app: App | None) -> bool:
 def embedded(agent: str) -> bool:
     """A third party's web view, where it can be told (RFC 8252 8.12); an iPhone's without Safari's mark, but never our
     own iOS shell (KBTUApp/)."""
+    # shortcut: an iPhone home-screen web app has no Safari/ either and is refused here; outside links open in Safari anyway
     if "KBTUApp/" in agent:
         return False
     return bool(_EMBEDDED.search(agent)) or ("AppleWebKit" in agent and "Mobile/" in agent and "Safari/" not in agent)
@@ -211,7 +214,7 @@ def shown(con, app: App, uid: int) -> str:
         return ""
     r = one(con, """SELECT u.tg_id, s.first_name, s.last_name FROM students s JOIN users u ON u.id = s.user_id
         WHERE u.id = ? AND s.manual = 0 AND u.tg_id != ? AND u.banned_at IS NULL AND u.delete_at IS NULL""", uid, web_auth.DEMO_TG_ID)
-    if not r or not (app.everyone or r["tg_id"] in TESTERS):
+    if not r or not (app.everyone or r["tg_id"] in TESTERS) or (app.id == "gpaquest" and not GAME):
         return ""
     return game_name(r["first_name"], r["last_name"])
 
@@ -299,8 +302,11 @@ def approve(con, v: Viewer, token: str, admins: frozenset[int], body: dict) -> s
     t = core.now()
     _issued(con, t, v.id, ask.app)  # the cheap refusals, before the writer lock
     name = shown(con, ask.app, v.id)
-    if not name or body.get("name") != name:
+    yes = mine(con, ask.app, v.id)
+    if not name or body.get("name") != name or ("consent" not in body and (not yes or yes["version"] != ask.app.consent)):
         raise ApiError("forbidden")
+    if ask.max_age is not None and t - web_auth.lookup(con, token, admins)["session_created_at"] > ask.max_age:
+        raise Refused(back(ask.app, ask.redirect_uri, ask.state, error="login_required"))
     with tx(con):
         session = web_auth.lookup(con, token, admins)
         if session["id"] != v.id or shown(con, ask.app, v.id) != name:
@@ -372,11 +378,12 @@ def _check(con, app: App, secret: str | None, form: dict[str, str], r, t: int):
     return None, name, yes
 
 
-def exchange(con, authorization: str, form: dict[str, str]) -> dict:
+def exchange(con, authorization: str, form: dict[str, str], ip: str = "") -> dict:
     """The token endpoint: a code for an ID token (and a short access token for userinfo). Every refusal after the code
     is found spends it; a miss never takes the writer lock."""
     app, secret = _client(authorization, form)
-    per_minute(_asks, app.id, TOKEN_MINUTE, time.monotonic())
+    # a caller with the app's secret has the app's own bound; anyone else shares one per address, so junk never starves the app
+    per_minute(_asks, app.id if app.confidential and _secret_ok(app, secret) else f"{app.id} {ip}", TOKEN_MINUTE, time.monotonic())
     if form.get("grant_type") != "authorization_code":
         raise OAuthError("unsupported_grant_type")
     code = form.get("code")
@@ -402,6 +409,7 @@ def exchange(con, authorization: str, form: dict[str, str]) -> dict:
 
 def userinfo(authorization: str) -> dict | None:
     """What the access token holds (sub, and name with `profile`), if it is ours, for userinfo, and alive."""
+    # shortcut: a withdrawal or ban reaches a token only when it ends (TOKEN_LIFE, 5 min); look up the yes if sites keep tokens longer
     if authorization[:7].lower() != "bearer ":
         return None
     try:

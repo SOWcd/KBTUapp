@@ -586,7 +586,7 @@ def main() -> None:
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--gpaquest", action="store_true", help="GPA Quest's entries on, for Ali alone (ENABLE_GPAQUEST=1, GPAQUEST_TESTERS=1002)")
     ap.add_argument("--gpaquest-signin", action="store_true", help="--gpaquest, and its sign-in with the app (ENABLE_GPAQUEST_SIGNIN=1)")
-    ap.add_argument("--signin", action="store_true", help="Sign in with KBTU App for Ali (ENABLE_SIGNIN=1, a made-up key, GPA Quest's secret QA_SECRET, a made-up public app)")
+    ap.add_argument("--signin", action="store_true", help="Sign in with KBTU App for Ali (--gpaquest-signin, ENABLE_SIGNIN=1, a made-up key, GPA Quest's secret QA_SECRET, a made-up public app)")
     ap.add_argument("--gpaquest-notices", action="store_true", help="--gpaquest-signin, and the game's notices (ENABLE_GPAQUEST_NOTICES=1, a made-up game key)")
     ap.add_argument("--spring", action="store_true", help="the spring builder on (ENABLE_SPRING_BUILDER=1) with made-up courses and groups (spring)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
@@ -644,9 +644,9 @@ def main() -> None:
         env["ENABLE_PENPAL"] = "1"
     if a.spring:
         env.update(ENABLE_SPRING_BUILDER="1", SUBJECTS_FILE=str(Path(a.db).with_name("subjects.json")))
-    if a.gpaquest or a.gpaquest_signin or a.gpaquest_notices:
+    if a.gpaquest or a.gpaquest_signin or a.gpaquest_notices or a.signin:
         env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
-    if a.gpaquest_signin or a.gpaquest_notices:
+    if a.gpaquest_signin or a.gpaquest_notices or a.signin:
         env["ENABLE_GPAQUEST_SIGNIN"] = "1"
     if a.gpaquest_notices:
         env.update(ENABLE_GPAQUEST_NOTICES="1", GPAQUEST_EVENT_KEY=json.dumps(logic.gpaquest.public_jwk(b"qa-game")))

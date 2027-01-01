@@ -40,7 +40,7 @@ def si(env, monkeypatch):
     monkeypatch.setattr(oidc, "_asks", {})
     monkeypatch.setitem(oidc.APPS, "notes", NOTES)
     monkeypatch.setitem(oidc.APPS, "other", OTHER)
-    cfg = replace(cfg, domain="kbtu.sow.kz", enable_signin=True, signin_testers=frozenset({7}), signin_key=PEM,
+    cfg = replace(cfg, domain="kbtu.sow.kz", enable_signin=True, enable_gpaquest=True, enable_gpaquest_signin=True, signin_testers=frozenset({7}), signin_key=PEM,
                   signin_secrets=frozenset({("gpaquest", hashlib.sha256(SECRET.encode()).hexdigest())}))
     return c, TestClient(app.create(cfg), follow_redirects=False), cfg
 
@@ -341,6 +341,36 @@ def test_token_endpoint_has_its_own_bound(si, monkeypatch):
     _, on, _ = si
     monkeypatch.setattr(oidc, "TOKEN_MINUTE", 2)
     assert [token(on, "A" * 43).status_code for _ in range(3)] == [400, 400, 429]
+
+
+def test_junk_without_the_secret_never_starves_the_app(si, monkeypatch):
+    _, on, _ = si
+    monkeypatch.setattr(oidc, "TOKEN_MINUTE", 2)
+    me, headers, code = ready(si, "gpaquest")
+    assert [token(on, "A" * 43, "gpaquest", verifier=None).status_code for _ in range(3)][-1] == 429
+    assert token(on, code, "gpaquest", verifier=None, secret=SECRET).status_code == 200
+
+
+def test_refusals_of_approve_never_take_the_writer_lock(si, monkeypatch):
+    _, on, cfg = si
+    me, headers = sign_in(si)
+    t = logic.now()
+    helpers.set_clock(monkeypatch, lambda: t + 100)
+    on.get("/api/me", headers=headers)  # the session's own "seen" write happens here, not under the lock below
+    with closing(db.connect(cfg.db_path)) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
+        assert approve(on, me, headers, consent=False).status_code == 403
+        assert "login_required" in approve(on, me, headers, q=query(max_age="10")).json()["redirect"]
+        assert time.monotonic() - started < 2
+        lock.rollback()
+
+
+def test_gpaquest_switches_close_its_new_door_too(si):
+    _, _, cfg = si
+    on = TestClient(app.create(replace(cfg, enable_gpaquest_signin=False)), follow_redirects=False)
+    me, headers = sign_in(si)
+    assert approve(on, me, headers, app_id="gpaquest").status_code == 403
 
 
 def test_a_miss_on_the_token_endpoint_never_takes_the_writer_lock(si):
