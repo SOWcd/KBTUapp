@@ -152,7 +152,7 @@ test.describe('a pen pal', () => {
       INSERT INTO penpal_pairs (a, b, a_mask, b_mask, created_at) VALUES (2, 3, 0, 7, ${AT});`);
     const p = await open('Ali');
     await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await page.getByRole('button', { name: tr('pp.row'), exact: true }).click();
+    await page.getByRole('button', { name: tr('cap.penpal'), exact: true }).click();
     await page.getByRole('dialog').last().getByRole('button', { name: tr('pp.more'), exact: true }).click();
     await page.getByRole('menu').getByRole('menuitem', { name: tr('cm.report'), exact: true }).click();
     await expect(page.getByText(tr('pp.reportText')).last()).toBeVisible();

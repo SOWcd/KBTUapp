@@ -39,6 +39,8 @@ def add(api: APIRouter, s: Setup) -> None:
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
         mine = logic.me(con, v)
+        # the New Year pen pal takes nobody new: only who still has a pair sees its row, until penpal.SEASON_END
+        my_off = off if "penpal" in off or logic.penpal._pair(con, v.id) else [*off, "penpal"]
         return mine | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
                                    **({"consentAccepted": True, "demo": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
@@ -48,7 +50,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
                                    **({"forumMc": True} if cfg.forum_mc and cfg.forum_channel else {}),
                                    **({"forumClubs": x} if not demo and cfg.forum_channel and (x := logic.fchannel.club.mine(con, v)) else {}),  # whom I may write as in the Forum
-                                   **({"off": off} if off else {}),
+                                   **({"off": my_off} if my_off else {}),
                                    **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # GPA Quest's entries (web screens/afisha/GpaQuest.svelte): absent, none are drawn

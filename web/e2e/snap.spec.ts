@@ -1415,7 +1415,7 @@ for (const [name, state] of Object.entries(PENPAL)) test(`the pen pal: ${name}`,
   await page.route((u) => u.pathname === '/api/penpal', (route) => route.fulfill({ json: state }));
   const p = await ali(open);
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('pp.row'), exact: true }).click();
+  await page.getByRole('button', { name: tr('cap.penpal'), exact: true }).click();
   const sheet = page.getByRole('dialog').last();
   await expect(sheet.getByText(name === 'rules' ? tr('pp.rules1') : name === 'waiting' ? tr('pp.waitT') : name === 'chat' ? 'calculus too' : tr('pp.left'), { exact: false }).first()).toBeVisible();
   await page.clock.fastForward(5000);

@@ -321,10 +321,10 @@
       {#if me.bday.offer}<ActionCard icon={Cake} title={t('bday.offer')} action={t('bday.see')} onclick={() => { haptic.tap(); sheets.bday(); }} />
       {:else}<Group><Row icon={Cake} title={t('bday.row')} value={me.bday.today ? t('common.today') : undefined} accessory="chevron" onclick={() => { haptic.tap(); sheets.bday(); }} /></Group>{/if}
     </div>{/if}
-    <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
+    <!-- the New Year pen pal: nobody new since the New Year, only who still has a pair (server routes/me.py my_off).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
     {#if rest && chessStudent && areaOn('penpal')}<div data-away><Group>
-      <Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />
+      <Row icon={Mail} title={t('cap.penpal')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->

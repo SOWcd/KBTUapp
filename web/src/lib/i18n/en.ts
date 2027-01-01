@@ -3241,8 +3241,6 @@ const en: Dict = {
   'santa.chatReportGo': "Close chat",
   'santa.chatLimit': "That's enough messages for today — continue tomorrow",
   'santa.chatOff': "No chat: it works in games of four or more, while nobody has left",
-  'pp.row': "Find a New Year pen pal",
-  'pp.title': "New Year pen pal",
   'pp.rules1': "Your profile is hidden from your pen pal. Be respectful. Threats, bullying and pressure are not allowed.",
   'pp.rules2': "Don't share your pen pal's messages, screenshots or personal data without their permission.",
   'pp.rules3': "You can leave the chat or report a message at any time.",
