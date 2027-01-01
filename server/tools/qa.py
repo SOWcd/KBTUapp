@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import base64
 import colorsys
+import hashlib
 import io
 import json
 import os
@@ -516,6 +517,9 @@ def real_app():
     shift_clock()
     if os.environ.get("QA_BDAY"):
         fake_telegram()
+    if os.environ.get("ENABLE_SIGNIN"):  # a made-up public app beside GPA Quest: the consent screen's own words
+        from kbtu.logic import oidc
+        oidc.APPS["notes"] = oidc.App("notes", "Study Notes", ("https://notes.example/back",), confidential=False, everyone=True)
     return app.create()
 
 
@@ -564,6 +568,7 @@ def fake_ai_app():
     return app.create()
 
 
+QA_SECRET = "qa-gpaquest-secret-made-up-for-a-local-server-only"  # --signin: GPA Quest's client secret here
 DEMO = "qa-demo-code-for-a-plain-browser-0123456789"  # --demo: PLAY_DEMO wants 32+ characters
 
 
@@ -581,6 +586,7 @@ def main() -> None:
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--gpaquest", action="store_true", help="GPA Quest's entries on, for Ali alone (ENABLE_GPAQUEST=1, GPAQUEST_TESTERS=1002)")
     ap.add_argument("--gpaquest-signin", action="store_true", help="--gpaquest, and its sign-in with the app (ENABLE_GPAQUEST_SIGNIN=1)")
+    ap.add_argument("--signin", action="store_true", help="Sign in with KBTU App for Ali (--gpaquest-signin, ENABLE_SIGNIN=1, a made-up key, GPA Quest's secret QA_SECRET, a made-up public app)")
     ap.add_argument("--gpaquest-notices", action="store_true", help="--gpaquest-signin, and the game's notices (ENABLE_GPAQUEST_NOTICES=1, a made-up game key)")
     ap.add_argument("--spring", action="store_true", help="the spring builder on (ENABLE_SPRING_BUILDER=1) with made-up courses and groups (spring)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
@@ -638,12 +644,19 @@ def main() -> None:
         env["ENABLE_PENPAL"] = "1"
     if a.spring:
         env.update(ENABLE_SPRING_BUILDER="1", SUBJECTS_FILE=str(Path(a.db).with_name("subjects.json")))
-    if a.gpaquest or a.gpaquest_signin or a.gpaquest_notices:
+    if a.gpaquest or a.gpaquest_signin or a.gpaquest_notices or a.signin:
         env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
-    if a.gpaquest_signin or a.gpaquest_notices:
+    if a.gpaquest_signin or a.gpaquest_notices or a.signin:
         env["ENABLE_GPAQUEST_SIGNIN"] = "1"
     if a.gpaquest_notices:
         env.update(ENABLE_GPAQUEST_NOTICES="1", GPAQUEST_EVENT_KEY=json.dumps(logic.gpaquest.public_jwk(b"qa-game")))
+    if a.signin:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        pem = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+        env.update(ENABLE_SIGNIN="1", SIGNIN_TESTERS="1002", SIGNIN_KEY=pem,
+                   SIGNIN_SECRET_GPAQUEST=hashlib.sha256(QA_SECRET.encode()).hexdigest())
     if a.mutual_names:
         env["ENABLE_MUTUAL_NAMES"] = "1"
     if a.important_news:

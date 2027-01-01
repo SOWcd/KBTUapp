@@ -1,0 +1,14 @@
+<!-- Sign in with KBTU App: copy as it is. Black on a light page, white on a dark one; at least 44 px tall, 8 px free
+     around it, never smaller than the other ways in. The words, as they are: en "Sign in with KBTU App",
+     ru "Войти через KBTU App", kk "KBTU App арқылы кіру". -->
+<button type="button" class="kbtu-signin">
+  <svg viewBox="0 0 28 24" width="21" height="18" aria-hidden="true"><g fill="currentColor"><rect x="1" y="1.5" width="26" height="4" rx="1.5"/><rect x="2" y="7" width="3" height="11" rx="1.5"/><rect x="7.25" y="7" width="3" height="11" rx="1.5"/><rect x="12.5" y="7" width="3" height="11" rx="1.5"/><rect x="17.75" y="7" width="3" height="11" rx="1.5"/><rect x="23" y="7" width="3" height="11" rx="1.5"/><rect x="0" y="19.5" width="28" height="3" rx="1.5"/></g></svg>
+  <span>Sign in with KBTU App</span>
+</button>
+<style>
+  .kbtu-signin { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box;
+    min-width: 220px; min-height: 44px; margin: 8px; padding: 0 20px; border: 0; border-radius: 999px; background: #000; color: #fff;
+    font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+  .kbtu-signin:focus-visible { outline: 2px solid #3B6BFF; outline-offset: 2px; }
+  @media (prefers-color-scheme: dark) { .kbtu-signin { background: #fff; color: #000; } }
+</style>

@@ -4,7 +4,7 @@ import type { Archived, Penpal, PenpalReport, ReportLogEntry, SantaChats, SantaM
 import type { MedalRank, StreakBoard } from './types';
 import type { DraftClass, MyMarks, Quality, ScheduleDraft } from './types';
 import type { Room, RoomMove } from './types';
-import type { GameRequest } from '../gpaquestWeb';
+import type { GameRequest, SigninAccount, SigninApp } from '../gpaquestWeb';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
 import { tg } from '../tg';
@@ -15,6 +15,7 @@ import { campus } from './campus';
 let graphRead: Promise<Graph> | undefined;
 
 const GPAQUEST_CONSENT = 'gq2'; // server gpaquest.CONSENT and the words both screens show
+const SIGNIN_CONSENT = 'si1'; // server oidc.CONSENT: the words si.* of the consent screen for any other app
 
 export const server = {
   mc: (): Promise<import('./types').McState> => call('GET', '/mc'),
@@ -184,7 +185,13 @@ export const server = {
     call('POST', '/gpaquest/browser', { ...game, account: account.account, name: account.name, ...(account.agreed ? {} : { consent: GPAQUEST_CONSENT }) }),
   gqAgree: (): Promise<void> => call('POST', '/gpaquest/consent', { consent: GPAQUEST_CONSENT }), // GPA Quest's sign-in: my yes (server gpaquest.CONSENT, web gq.si*)
   gqPass: (): Promise<{ pass: string }> => call('POST', '/gpaquest/pass'), // a new pass for the game's frame alone: never kept, never logged
-  gqWithdraw: (): Promise<void> => call('DELETE', '/gpaquest/consent'), // that yes and the game's number taken back
+  // Sign in with KBTU App (server logic/oidc.py): query is the authorize page's own, checked whole by the server
+  signinApp: (query: string): Promise<SigninApp | { redirect: string }> => call('GET', `/signin/app${query}`),
+  signinAccount: (query: string): Promise<SigninAccount> => call('GET', `/signin/account${query}`),
+  signinApprove: (query: string, app: SigninApp, account: SigninAccount): Promise<{ redirect: string }> =>
+    call('POST', '/signin/approve', { query, account: account.account, name: account.name,
+                                      ...(account.agreed ? {} : { consent: app.id === 'gpaquest' ? GPAQUEST_CONSENT : SIGNIN_CONSENT }) }),
+  signinWithdraw: (app: string): Promise<void> => call('DELETE', `/signin/apps/${encodeURIComponent(app)}`), // my yes and that app's number taken back
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),

@@ -345,7 +345,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (cfg.enable_penpal, ("/api/penpal",)),  # off unless ENABLE_PENPAL=1 (its staff reports stay readable)
         (cfg.enable_chess_tournaments, ("/api/chess/tournaments",)),  # off unless ENABLE_CHESS_TOURNAMENTS=1
         # GPA Quest's sign-in (logic/gpaquest.on); taking the yes back (DELETE /api/gpaquest/consent) works whatever is off
-        (cfg.enable_gpaquest and cfg.enable_gpaquest_signin and cfg.gpaquest_testers, ("POST /api/gpaquest/consent", "/api/gpaquest/pass")),
+        (cfg.enable_gpaquest and cfg.enable_gpaquest_signin and cfg.gpaquest_testers, ("POST /api/gpaquest/consent", "/api/gpaquest/pass",
+                                                                                       "/api/gpaquest/browser", "/api/gpaquest/token")),
+        # Sign in with KBTU App (logic/oidc.py): ENABLE_SIGNIN and a good key; taking a yes back works whatever is off
+        (logic.oidc.setup(cfg), ("/oauth", "/.well-known/openid-configuration", "/api/signin/app", "/api/signin/account", "/api/signin/approve")),
         # its notices (logic/gpaquest_notices.py): on top of the sign-in, with the game's public key
         (gq_key is not None, ("/api/gpaquest/event",)),
     ) if not enabled for path in paths)

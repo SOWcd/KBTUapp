@@ -99,6 +99,16 @@
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
+  // a yes to a site taken back at once (its row goes); the server refusing: it comes back
+  function takeBack(id: string) {
+    const m = session.me;
+    if (!m?.signins) return;
+    const was = { signins: m.signins, gq: m.gqConsent };
+    m.signins = m.signins.filter((s) => s.id !== id);
+    if (id === 'gpaquest') delete m.gqConsent;
+    api.signinWithdraw(id).catch(() => { m.signins = was.signins; if (was.gq != null) m.gqConsent = was.gq; });
+  }
+
   async function set(k: (typeof notificationSettings)[number][0] | (typeof gpaQuestKinds)[number][0] | 'nGpaQuest' | 'showGoing' | 'friendsWrite' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
     haptic.tap();
     try {
@@ -216,10 +226,10 @@
       {#if me.timetablePhoto}<Group>
         <Row title={t('tt.row')} accessory="switch" checked onchange={() => { me.timetablePhoto = false; api.timetablePhotoOff().catch(() => { me.timetablePhoto = true; }); }} />
       </Group>{/if}
-      <!-- signing in to GPA Quest with the app, my own yes (given on the game's own sheet): here only to take it back, the
-           game's number with it; shown whatever is switched on -->
-      {#if me.gqConsent != null}<Group footnote={t('gq.siFoot')}>
-        <Row title={t('gq.siRow')} accessory="switch" checked onchange={() => { const was = me.gqConsent; delete me.gqConsent; api.gqWithdraw().catch(() => { me.gqConsent = was; }); }} />
+      <!-- the sites I signed in to with the app (GPA Quest's frame too), my own yes given on their screen: here only to take
+           it back, that site's number with it; shown whatever is switched on -->
+      {#if me.signins?.length}<Group small caption={t('si.apps')} footnote={t('si.foot')}>
+        {#each me.signins as s (s.id)}<Row title={s.name} accessory="switch" checked onchange={() => takeBack(s.id)} />{/each}
       </Group>{/if}
       <Group small caption={t('set.gFriends')} footnote={t('set.suggestFoot')}>
         <!-- off, nobody can send me a friend request (my friends and the requests waiting stay) -->

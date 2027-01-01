@@ -13,7 +13,7 @@ for (const lang of ['ru', 'kk', 'en'] as const) {
     for (const [width, height] of [[320, 568], [375, 812], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await page.goto(door(qa));
-      await expect(page.locator('#gq-web-title')).toBeVisible();
+      await expect(page.locator('#si-title')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.screenshot({ path: `e2e/results/gpaquest-browser/${lang}-${width}-${theme}.png`, animations: 'disabled' });
