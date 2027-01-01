@@ -1,6 +1,6 @@
 // The Forum's two roads from a heart to a word (src/screens/forum/Post.svelte): the empty field in the row of a post
 // nobody answered, the "Reply" button after my own reaction, both on one post (the field, lit), the answer they open
-// and the writing field with its poll offer, at 375 and 320 px in both themes. Review pictures (e2e/results/ux: looked
+// and the writing field, at 375 and 320 px in both themes. Review pictures (e2e/results/ux: looked
 // at, never compared, never committed), and the checks of what the two promise.
 import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -67,20 +67,17 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`
     await expect(thread.locator('.row.mine')).toContainText('front desk');
     await back();
 
-    // a new post: the poll is offered in words once they ask something
+    // a new post: a question brings nothing new to the field, the poll is its one tool
     await page.locator('[data-compose]').click();
-    const write = page.getByRole('dialog', { name: s('fc.new'), exact: true }), offer = write.getByRole('button', { name: s('forumb.pollAsk'), exact: true });
+    const write = page.getByRole('dialog', { name: s('fc.new'), exact: true }), poll = write.getByRole('button', { name: s('forumb.poll'), exact: true });
     const text = write.getByRole('textbox', { name: s('fc.ph') });
     await text.fill('Board games on Friday evening, who is in');
-    await expect(offer).toHaveCount(0);
     await save('write');
     await text.fill('Board games on Friday evening, who is in?');
-    await expect(offer).toBeVisible();
     await save('write-ask');
-    await offer.click();
-    await expect(offer).toHaveCount(0);
+    await poll.click();
     await write.getByRole('textbox', { name: s('forumb.option').replace('{n}', '1') }).fill('I am in');
-    await write.getByRole('button', { name: s('forumb.poll'), exact: true }).click(); // the tool takes it off again
+    await poll.click(); // and takes it off again
     await text.fill('');
     await p.back.press();
     await expect(write).toHaveCount(0);

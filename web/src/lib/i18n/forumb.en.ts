@@ -22,7 +22,6 @@ const en: ForumbDict = {
   'forumb.show': "Show",
   'forumb.send': "Send",
   'forumb.first': "Reply first",
-  'forumb.pollAsk': "Add a poll",
   'forumb.mc.lead': "KBTU's Minecraft server",
   'forumb.mc.row': "Builds and coordinates",
   'forumb.mc.share': "Share a build",
