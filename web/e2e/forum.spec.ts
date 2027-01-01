@@ -141,9 +141,11 @@ async function readVisits(page: Page) {
       await route.fulfill({ status: 204 });
     } else await route.fulfill({ json: { seen: state.seen, latest: 200 } });
   });
-  await page.route('**/api/live*', (route) => route.fulfill({ json: {
-    seq: 1, posts: state.news.splice(0), gone: [], topics: {}, latest: 200,
-  } }));
+  await page.route('**/api/live*', (route) => {
+    const since = Number(new URL(route.request().url()).searchParams.get('since') ?? 1);
+    // A request only acknowledges a publication once the client asks from its sequence.
+    return route.fulfill({ json: { seq: 1 + state.news.length, posts: state.news.slice(since - 1), gone: [], topics: {}, latest: 200 } });
+  });
   return state;
 }
 
@@ -198,7 +200,9 @@ test('the new-post pill admits a row that is then read in the viewport', async (
   await page.addStyleTag({ content: '[data-post] { min-height: 120vh; }' });
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
   await expect.poll(() => visits.marked.includes(101)).toBe(true);
-  await page.locator('[data-post="98"]').scrollIntoViewIfNeeded();
+  const older = page.locator('[data-post="98"]');
+  await older.scrollIntoViewIfNeeded();
+  await expect(older).toBeInViewport();
   const incoming = readPost(200);
   posts = [incoming, ...posts];
   visits.news.push(incoming);

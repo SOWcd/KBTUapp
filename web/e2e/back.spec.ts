@@ -351,9 +351,15 @@ test('the assistant closed by hand goes on if opened again soon, later it starts
     await expect(kri.getByRole('button', { name: tr('page.friends'), exact: true })).toBeVisible();
   };
   const kept = async () => { await expect(kri.getByText(answer, { exact: true })).toBeVisible(); await expect(box).toHaveValue('and the library'); };
-  // ten minutes on (AGAIN in lib/state/assistant.svelte.ts): a conversation closed by hand is not come back to
-  const later = () => page.evaluate(() => { const was = Date.now.bind(Date); Date.now = () => was() + 11 * 60_000; });
-  const clean = async () => { await expect(kri.locator('.sculpture')).toBeVisible(); await expect(kri.locator('.q, .ans')).toHaveCount(0); await expect(box).toHaveValue(''); };
+  const reopenLater = (after: string) => test.step(`a clean opening after ${after}`, async () => {
+    // Wait for the old sheet's removal before moving past the conversation's ten-minute window.
+    await expect(page.getByRole('dialog', { name: tr('as.title'), exact: true, includeHidden: true })).toHaveCount(0);
+    await page.evaluate(() => { const was = Date.now.bind(Date); Date.now = () => was() + 11 * 60_000; });
+    await openKri();
+    await expect(kri.locator('.q, .ans'), 'the previous conversation expired').toHaveCount(0);
+    await expect(box).toHaveValue('');
+    await expect(kri.locator('.sculpture')).toBeVisible();
+  });
 
   await openKri();
   await ask();
@@ -377,10 +383,7 @@ test('the assistant closed by hand goes on if opened again soon, later it starts
   await openKri(); // closed by hand a moment ago: the talk goes on
   await expect(kri.getByText(answer, { exact: true })).toBeVisible();
   await ali.back.press();
-  await expect(kri).toHaveCount(0);
-  await later();
-  await openKri();
-  await clean();
+  await reopenLater('Back');
   await ask();
   expect(asked.at(-1)).toMatchObject({ history: [], said: [] }); // nothing of the last one reaches the model
 
@@ -388,10 +391,7 @@ test('the assistant closed by hand goes on if opened again soon, later it starts
   await box.fill('and the library');
   await ali.back.press();
   await page.getByRole('button', { name: tr('ed.leaveGo'), exact: true }).click();
-  await expect(kri).toHaveCount(0);
-  await later();
-  await openKri();
-  await clean();
+  await reopenLater('confirming the draft can be left');
 
   // a ready question goes out beside what I am writing, never over it
   await box.fill('and the library');
