@@ -16,4 +16,7 @@ export async function browserSession(qa: Qa, context: BrowserContext, tgId = 100
   qa.sql(`INSERT INTO web_sessions (digest, user_id, created_at, last_used_at)
     SELECT X'${digest}', id, seen_at, seen_at FROM users WHERE tg_id = ${tgId};`);
   await context.addCookies([{ name: '__Host-kb-session', value: token, domain: new URL(qa.url).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
+  // qa's DOMAIN is the production host: a browser write from 127.0.0.1 carries its origin to pass the server's check.
+  await context.route(`${qa.url}/api/**`, (r) => r.request().method() === 'GET' ? r.fallback()
+    : r.continue({ headers: { ...r.request().headers(), origin: 'https://kbtu.sow.kz' } }));
 }
