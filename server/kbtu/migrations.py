@@ -1579,6 +1579,38 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX gpaquest_codes_expires ON gpaquest_codes(expires_at);"""),
     (378, """ALTER TABLE events ADD COLUMN create_key TEXT;
     CREATE UNIQUE INDEX events_create_key ON events(org_id, created_by, create_key) WHERE create_key IS NOT NULL;"""),
+    # Sign in with KBTU App (logic/oidc.py): my yes and number per outside app (GPA Quest keeps gpaquest_people), gone
+    # with the student as GPA Quest's; codes kept as digests, spent ones until their minute ends (the rate limits count them)
+    (379, """CREATE TABLE signin_people (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      app TEXT NOT NULL,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, app)) STRICT;
+    CREATE TABLE signin_codes (
+      digest BLOB PRIMARY KEY,
+      app TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
+      redirect_uri TEXT NOT NULL,
+      challenge TEXT,
+      nonce TEXT,
+      profile INTEGER NOT NULL,
+      auth_time INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      spent INTEGER NOT NULL DEFAULT 0) STRICT;
+    CREATE INDEX signin_codes_user ON signin_codes(user_id, at);
+    CREATE INDEX signin_codes_app ON signin_codes(app, at);
+    CREATE INDEX signin_codes_session ON signin_codes(session);
+    CREATE INDEX signin_codes_expires ON signin_codes(expires_at);
+    CREATE TRIGGER signin_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM signin_people WHERE user_id = OLD.user_id;
+    END;
+    CREATE TRIGGER signin_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM signin_people WHERE user_id = OLD.user_id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

@@ -149,9 +149,25 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     def page() -> Response:
         return Response((dist / "index.html").read_text(encoding="utf-8"), media_type="text/html", headers={"Cache-Control": "no-cache"})
 
+    # GPA Quest's first browser door: to be deleted when the game has moved over to /oauth/authorize
     @api.api_route("/gpaquest", methods=["GET", "HEAD"])
     @api.api_route("/gpaquest/", methods=["GET", "HEAD"], include_in_schema=False)
     def gpaquest_page():
+        return door_page()
+
+    @api.api_route("/oauth/authorize", methods=["GET", "HEAD"])
+    def authorize_page(request: Request):
+        """Sign in with KBTU App (logic/oidc.py): an error the verified site may hear goes back at once (303); an unknown
+        app or address still gets the page, which shows its own error and never redirects."""
+        try:
+            logic.oidc.parse(request.url.query)
+        except logic.oidc.Refused as e:
+            return RedirectResponse(e.url, status_code=303, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        except logic.oidc.Broken:
+            pass
+        return door_page()
+
+    def door_page() -> Response:
         html = (dist / "index.html").read_text(encoding="utf-8")
         # This top-level browser route uses the web entrance, with no third-party script in the approval document.
         html = re.sub(r'<(?:link|script) [^>]*https://telegram\.org[^>]*>(?:</script>)?', "", html)

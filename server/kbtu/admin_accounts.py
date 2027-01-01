@@ -9,7 +9,7 @@ import time
 
 from . import admin_common as cli, db
 from .admin_common import CLI_ID, EVENT_STDIN, _user, print
-from .logic import gpaquest, ARCHIVE, STUDENT_ID, ApiError, fix_identity, guests, log_action, now, one, rows
+from .logic import oidc, ARCHIVE, STUDENT_ID, ApiError, fix_identity, guests, log_action, now, one, rows
 from .logic.account import move
 from .logic.account.signin import end_access, staff_row
 from .logic.core import is_staff
@@ -25,7 +25,7 @@ def _staff_undo(con, uid: int) -> int:
     """The row a staff-ok or DMP's-list sign-in made (a policy version, not 'staff': `staff` typed by hand stays)."""
     with db.tx(con):
         if one(con, "SELECT 1 FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", uid, f"staff{uid}"):
-            gpaquest.forget(con, uid)
+            oidc.forget(con, uid)
         gone = con.execute("DELETE FROM students WHERE user_id = ? AND student_id = ? AND consent_version != 'staff'", (uid, f"staff{uid}")).rowcount
         if gone:
             for table in ("timetable_reads", "timetable_yes"):
@@ -87,7 +87,7 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
         cli._confirm(f"Unlink the KBTU account from Telegram {u['tg_id']}", confirmed)
         with db.tx(con):
             u = _confirmed_user(con, u)
-            gpaquest.forget(con, u["id"])
+            oidc.forget(con, u["id"])
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
             for t in ("schedule_classes", "timetable_reads", "timetable_yes"):
                 con.execute(f"DELETE FROM {t} WHERE user_id = ?", (u["id"],))

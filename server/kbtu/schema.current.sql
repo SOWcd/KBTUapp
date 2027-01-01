@@ -1955,6 +1955,26 @@ CREATE TABLE short_links (
         created_at INTEGER NOT NULL,
         CHECK ((kind = 'event') = (event_id IS NOT NULL))
     ) STRICT;
+CREATE TABLE signin_codes (
+      digest BLOB PRIMARY KEY,
+      app TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
+      redirect_uri TEXT NOT NULL,
+      challenge TEXT,
+      nonce TEXT,
+      profile INTEGER NOT NULL,
+      auth_time INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      spent INTEGER NOT NULL DEFAULT 0) STRICT;
+CREATE TABLE signin_people (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      app TEXT NOT NULL,
+      sub TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, app)) STRICT;
 CREATE TABLE skills (
         id         INTEGER PRIMARY KEY,
         name       TEXT NOT NULL UNIQUE,                  -- normalised: lowercase, single spaces
@@ -2703,6 +2723,10 @@ CREATE INDEX saved_by_event ON saved_events(event_id);
 CREATE INDEX schedule_by_user ON schedule_classes(user_id, weekday);
 CREATE INDEX server_errors_by_at ON server_errors(at);
 CREATE INDEX short_links_by_org ON short_links(org_id);
+CREATE INDEX signin_codes_app ON signin_codes(app, at);
+CREATE INDEX signin_codes_expires ON signin_codes(expires_at);
+CREATE INDEX signin_codes_session ON signin_codes(session);
+CREATE INDEX signin_codes_user ON signin_codes(user_id, at);
 CREATE INDEX sponsor_consents_by_user ON sponsor_consents(user_id, id);
 CREATE INDEX spring_options_author ON spring_options (author_id, code, created_at);
 CREATE INDEX spring_options_page ON spring_options (term, hidden, official DESC, id);
@@ -3108,6 +3132,12 @@ CREATE TRIGGER sid_freed_fix AFTER UPDATE OF student_id ON students WHEN OLD.stu
 CREATE TRIGGER sid_freed_gone AFTER DELETE ON students
     BEGIN
       UPDATE bot_outbox SET send_after = 0 WHERE kind = 'sid_free' AND ref = 'sf:' || OLD.student_id AND sent_at IS NULL;
+    END;
+CREATE TRIGGER signin_student_changed AFTER UPDATE OF student_id ON students WHEN OLD.student_id IS NOT NEW.student_id BEGIN
+      DELETE FROM signin_people WHERE user_id = OLD.user_id;
+    END;
+CREATE TRIGGER signin_student_gone AFTER DELETE ON students BEGIN
+      DELETE FROM signin_people WHERE user_id = OLD.user_id;
     END;
 CREATE TRIGGER signup_phone_changed AFTER UPDATE OF phone ON students WHEN old.phone IS NOT new.phone BEGIN
         UPDATE registrations SET phone_shared = 0 WHERE user_id = old.user_id AND phone_shared = 1;

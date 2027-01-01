@@ -24,14 +24,32 @@
   import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
   import { recovery, TICKETS } from '../lib/state/recovery';
-  import { BOT_LOGIN, BOT_AGE, BOT_RETRY, GQ_PATH, gameRequest, gameReturn, rejectedGame, resumeBotGame } from '../lib/gpaquestWeb';
+  import { BOT_LOGIN, BOT_AGE, BOT_RETRY, GQ_PATH, SI_PATH, dropDoor, gameRequest, gameReturn, keepDoor, rejectedGame, resumeBotGame,
+    type SigninAccount, type SigninApp } from '../lib/gpaquestWeb';
   import type { OfflineTicket } from '../lib/offlineTickets';
 
+  // a sign-in request for another site is open here: GPA Quest's first door, or any app's (server logic/oidc.py)
   const gameDoor = GQ_PATH.test(location.pathname);
   const game = gameDoor ? gameRequest(location.search) : null;
+  const siDoor = SI_PATH.test(location.pathname);
+  const door = !!game || siDoor;
   const resumingGame = resumeBotGame();
-  let GameQuestion = $state.raw<typeof import('./GpaQuestWeb.svelte').default>();
-  let gameAccount = $state.raw<Awaited<ReturnType<typeof api.gqBrowser>>>();
+  let Consent = $state.raw<typeof import('./SignInWeb.svelte').default>();
+  let doorAccount = $state.raw<SigninAccount>();
+  let siApp = $state.raw<SigninApp>(); // the site this request is from, as the server checked it
+  let embedded = $state(false); // a third party's web view: the page says to open it in a browser
+  const GQ_APP = { id: 'gpaquest', name: 'GPA Quest', privacy: 'https://gpaquest.web.app/privacy/', terms: 'https://gpaquest.web.app/pravila/' };
+  // back to the site: denied (Cancel, an account that may not sign in) or unavailable, at its verified address alone
+  function leave(kind: 'denied' | 'unavailable') {
+    if (game) gameReturn(game.state, { error: kind });
+    else if (siApp) location.replace(kind === 'denied' ? siApp.deny : siApp.fail);
+  }
+  async function approveDoor() {
+    try {
+      if (game) gameReturn(game.state, await api.gqApprove(game, doorAccount!));
+      else location.replace((await api.signinApprove(location.search, siApp!, doorAccount!)).redirect);
+    } catch { leave('unavailable'); }
+  }
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
@@ -46,12 +64,12 @@
     backButton.show();
     return () => { off(); backButton.hide(); };
   });
-  let view = $state<'checking' | 'signin' | 'offline' | 'error'>('checking');
+  let view = $state<'checking' | 'signin' | 'offline' | 'error' | 'broken'>('checking');
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
   // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
   const START = /^[A-Za-z0-9_-]{1,64}$/; // a start param, as Telegram takes it
-  let bot = $state<{ nonce: string; url: string; until: number; start?: string; game?: string } | null>(resumingGame ? null : keptBot());
+  let bot = $state<{ nonce: string; url: string; until: number; start?: string } | null>(resumingGame ? null : keptBot());
   let polling = false, signed = false;
   // The stores' reviewers have no Telegram: a visible username + password (the password is PLAY_DEMO's code)
   let pwOpen = $state(false), pwUser = $state(''), pwPass = $state('');
@@ -72,9 +90,9 @@
     if (typeof kept?.start === 'string' && START.test(kept.start) && typeof kept.until === 'number' && kept.until + BOT_RETRY > Date.now()
         && (!back || kept.nonce === back)) tg.startParam ||= kept.start;
     if (back && /^[0-9a-f]{32}$/.test(back)) {
-      const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE,
-        ...(game ? { game: new URLSearchParams(game).toString() } : {}) };
+      const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE };
       try { localStorage.setItem(BOT_LOGIN, JSON.stringify(b)); } catch { /* this page still completes the return */ }
+      if (door) keepDoor(back, b.until);
       return b;
     }
     try {
@@ -94,9 +112,9 @@
       const until = Date.now() + BOT_AGE;
       const { nonce: n, url } = await api.webBotStart();
       signed = false;
-      bot = { nonce: n, url, until, ...(START.test(tg.startParam) ? { start: tg.startParam } : {}),
-        ...(game ? { game: new URLSearchParams(game).toString() } : {}) };
+      bot = { nonce: n, url, until, ...(START.test(tg.startParam) ? { start: tg.startParam } : {}) };
       try { localStorage.setItem(BOT_LOGIN, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
+      if (door) keepDoor(n, until);
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
     } catch { tab?.close(); loginFailed = true; }
@@ -119,6 +137,7 @@
   }
 
   function clearBot() {
+    dropDoor(bot?.nonce);
     bot = null;
     try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
   }
@@ -147,15 +166,15 @@
   async function enter(limit = 0) {
     const timed = <T,>(answer: Promise<T>): Promise<T> =>
       limit ? Promise.race([answer, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : answer;
-    if (game) {
+    if (door) {
       try {
-        const [question, account] = await timed(Promise.all([import('./GpaQuestWeb.svelte'), api.gqBrowser()]));
-        GameQuestion = question.default;
-        gameAccount = account;
+        const [question, account] = await timed(Promise.all([import('./SignInWeb.svelte'), game ? api.gqBrowser() : api.signinAccount(location.search)]));
+        Consent = question.default;
+        doorAccount = account;
       } catch (e) {
         if (e instanceof ApiErr && e.code === 'unauthorized' || unreachable(e)) throw e;
-        try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
-        return gameReturn(game.state, { error: 'unavailable' });
+        clearBot();
+        return leave(!game && e instanceof ApiErr && (e.code === 'not_found' || e.code === 'forbidden') ? 'denied' : 'unavailable');
       }
     } else {
       await loadMe(false, true, await timed(api.me(true)));
@@ -164,8 +183,9 @@
     }
     entered = true;
     if (seen && !session.me?.demo) entry('entry.collected');
+    dropDoor(bot?.nonce);
     try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
-    if (game) return; // the original tab and query survive the system sign-in sheets and Telegram's return
+    if (door) return; // the original tab and query survive the system sign-in sheets and Telegram's return
     void telegramBack();
     void syncPush();
     void loadWebPush().then(webPushHint);
@@ -225,7 +245,7 @@
     try { await enter(8000); }
     catch (e) {
       if (session.banned) {
-        if (game) gameReturn(game.state, { error: 'unavailable' });
+        if (door) leave('unavailable');
         return;
       }
       let next: 'signin' | 'offline' | 'error' = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
@@ -233,11 +253,11 @@
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
       const start = new URLSearchParams(location.search).get('startapp');
-      if (!game && next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
+      if (!door && next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
       kept = [];
-      if (game && next !== 'signin') { view = next; return; }
+      if (door && next !== 'signin') { view = next; return; }
       if (next !== 'signin') {
         const at = signOuts;
         const read = await import('../lib/offlineTickets').then((m) => m.keptTickets, () => undefined);
@@ -259,7 +279,16 @@
   onMount(() => {
     if (resumingGame) return;
     if (gameDoor && !game) return rejectedGame(location.search);
-    void check();
+    if (!siDoor) void check();
+    // the site and its address are checked before anyone signs in: an unknown one is our error page, never a redirect
+    else api.signinApp(location.search).then((a) => {
+      if ('redirect' in a) return location.replace(a.redirect);
+      siApp = a;
+      void check();
+    }, (e) => {
+      embedded = e instanceof ApiErr && e.message === 'embedded';
+      view = unreachable(e) ? 'offline' : 'broken';
+    });
     // (the first check gave up waiting, then its 401 came: no one's tickets stay on the screen of a browser signed out)
     const ended = () => {
       if (entered) { location.reload(); return; }
@@ -270,7 +299,7 @@
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();
-      if (!game && entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
+      if (!door && entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
     };
     const timer = setInterval(() => void pollBot(), 1500);
     addEventListener('pageshow', back);
@@ -317,8 +346,8 @@
 </script>
 
 {#if entered}
-  {#if game && GameQuestion && gameAccount}
-    <GameQuestion {game} account={gameAccount} />
+  {#if door && Consent && doorAccount}
+    <Consent app={siApp ?? GQ_APP} account={doorAccount} approve={approveDoor} cancel={() => leave('denied')} />
   {:else}
     <App standaloneBar={StandaloneBar} />
   {/if}
@@ -338,8 +367,8 @@
           <span class="tile">{@render mark()}</span>
         {/if}
         {#if view !== 'signin'}
-          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.server')}</p>
-          <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
+          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : view === 'broken' ? (embedded ? 'si.embedded' : 'si.broken') : 'common.server')}</p>
+          {#if view !== 'broken'}<div class="retry in" style:--i={2}><Button kind="primary" onclick={siDoor && !siApp ? () => location.reload() : check}>{t('common.retry')}</Button></div>{/if}
           {#if kept.length && Tickets}<div class="kept in" style:--i={3}><Tickets tickets={kept} /></div>{/if}
         {:else}
           <h1 class="fs-title in" style:--i={1}>{t('web.hello')}</h1>

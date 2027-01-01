@@ -58,6 +58,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes kept (false: to older words; Settings takes it back)
                                    **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
                                    **({"gqConsent": x} if not demo and (x := logic.gpaquest.yes(con, v.id)) is not None else {}),
+                                   # the apps I signed in to with the app (logic/oidc.py), GPA Quest too: Settings takes each back
+                                   **({"signins": x} if not demo and (x := logic.oidc.signed_in(con, v.id)) else {}),
                                    # its notices (logic/gpaquest_notices.py) may reach me: Settings shows their switches
                                    **({"gqNotices": True} if not demo and v.student and mine["tg"]["id"] in logic.gpaquest_notices.TESTERS
                                       and logic.one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id) else {}),  # as gpaquest_notices._WHO
