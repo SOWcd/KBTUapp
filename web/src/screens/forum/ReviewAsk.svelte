@@ -39,7 +39,7 @@
 </div>
 
 <style>
-  .ask { flex: none; display: grid; gap: var(--s-2); }
+  .ask { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); } /* never wider than the card: the answers scroll, not the card */
   input { height: var(--tap); padding: 0 var(--s-3); border: 0; outline: 0; border-radius: var(--r-s); background: var(--fill); color: var(--text); font: 450 var(--fs-row)/1.3 var(--font-text); }
   input:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
   input::placeholder { color: var(--text-3); }
