@@ -123,22 +123,18 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
   const replay = method === 'GET' || (method === 'POST' && REPEATABLE.test(path));
-  const akoRead = method === 'GET' && /^\/orgs\/\d+\/ako(?:[/?]|$)/.test(path);
-  const loginPoll = path === '/web/bot/finish';
   for (let resumed = false; ; resumed = true) {
     if (resumed) await visible(account);
     if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
     let hidden = document.hidden;
-    // Login polls and admissions reads need a short deadline even on older iOS without AbortSignal.timeout.
-    const short = loginPoll || akoRead ? new AbortController() : null;
-    const shortMs = 8000;
-    const deadline = akoRead ? Date.now() + shortMs : 0;
-    const timer = short ? setTimeout(() => short.abort(), shortMs) : undefined;
-    const changed = () => { hidden ||= document.hidden; if (loginPoll && document.hidden) short?.abort(); };
+    // A login poll must not hold up the next foreground check, including on older iOS without AbortSignal.timeout.
+    const poll = path === '/web/bot/finish' ? new AbortController() : null;
+    const pollTimer = poll ? setTimeout(() => poll.abort(), 8000) : undefined;
+    const changed = () => { hidden ||= document.hidden; if (document.hidden) poll?.abort(); };
     document.addEventListener('visibilitychange', changed);
     // A resumed read gets a fresh timeout; the old one may have expired while the app was away.
     // Use a separate timeout on older webviews that cannot combine abort signals.
-    const timeout = !raw && (short?.signal ?? AbortSignal.timeout?.(100_000));
+    const timeout = !raw && (poll?.signal ?? AbortSignal.timeout?.(100_000));
     const fallback = timeout && !AbortSignal.any ? new AbortController() : null;
     const cancel = () => fallback?.abort();
     if (fallback && timeout) {
@@ -164,18 +160,13 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         const x = await p.catch(() => null);
         // (no network at all: no restart to wait out; the kept tickets show at once, not 8 s later)
         if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden || globalThis.navigator?.onLine === false) || account.aborted) break;
-        const delay = ms * (1 + Math.random() / 2); // never all phones in the same second
-        if (akoRead && (short?.signal.aborted || Date.now() + delay >= deadline)) break;
-        await new Promise((ok) => setTimeout(ok, delay));
+        await new Promise((ok) => setTimeout(ok, ms * (1 + Math.random() / 2))); // never all phones in the same second
         p = send();
       }
       r = await p;
       // asked with a session that no longer works (expired, then a sign-in of any kind): none of its answers is this one's
       if (early && !r.ok) delete (window as { __kbFirst?: First }).__kbFirst;
-      if (r.status !== 204) data = await r.json().catch((e) => {
-        if (akoRead && short?.signal.aborted) throw e;
-        return null;
-      });
+      if (r.status !== 204) data = await r.json().catch(() => null);
       break;
     } catch {
       hidden ||= document.hidden;
@@ -184,7 +175,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       if (account.aborted || !hidden || !replay || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
       document.removeEventListener('visibilitychange', changed);
-      clearTimeout(timer);
+      clearTimeout(pollTimer);
       if (fallback && timeout) {
         account.removeEventListener('abort', cancel);
         timeout.removeEventListener('abort', cancel);

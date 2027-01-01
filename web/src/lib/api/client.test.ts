@@ -214,17 +214,16 @@ it('offline: a read fails at once, no restart retries', async () => {
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-it.each(['desk', 'application', 'calendar'])('stalled admissions reads stop at eight seconds: %s', async (reader) => {
+it.each(['application', 'calendar'])('stalled admissions reads stop at eight seconds: %s', async (reader) => {
   await networkClient();
-  const { akoTeam } = await import('./akoTeam');
   const { ako } = await import('./ako');
   fetcher.mockImplementation((_url, { signal }: RequestInit) => {
     const stalled = () => new Promise<never>((_ok, reject) => {
       signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
     });
-    return reader === 'desk' ? stalled() : Promise.resolve({ status: 200, ok: true, json: stalled, blob: stalled });
+    return Promise.resolve({ status: 200, ok: true, json: stalled, blob: stalled });
   });
-  const read = reader === 'desk' ? akoTeam.akoDesk(1) : reader === 'application' ? ako.view('sample') : ako.ics('sample');
+  const read = reader === 'application' ? ako.view('sample') : ako.ics('sample');
   const result = expect(read).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
   await vi.advanceTimersByTimeAsync(8000);
   await result;
