@@ -681,7 +681,7 @@ for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, 
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
-// The corner is the emblem of the lanyard worn, on every card; my own has the QR key at the strip's end: the Creator, a
+// The corner is the emblem of the lanyard worn, on every card; my own turns over by a tap: the Creator, a
 // club's President, a student in two clubs, one in none in the school's lanyard and in KBTU's; each one's own card, its QR side, the QR full screen and the invite, then the same
 // person seen by someone else. Saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
 test.describe('the badge\'s corner', () => {
@@ -706,7 +706,7 @@ test.describe('the badge\'s corner', () => {
     await expect(key).toBeVisible();
     await expect(page.locator('.hang .badge > .medal')).toHaveCount(1);
     await save(p, 'own');
-    await page.setViewportSize({ width: 320, height: 568 }); // the narrowest phone: the emblem, the name and the key all fit
+    await page.setViewportSize({ width: 320, height: 568 }); // the narrowest phone: the emblem and the name fit
     await save(p, 'own-320');
     await page.setViewportSize({ width: 375, height: 812 });
     await key.click();
