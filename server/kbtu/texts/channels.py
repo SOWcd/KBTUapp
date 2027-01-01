@@ -46,8 +46,10 @@ FORUM_PLUS_FALLBACK = {
 }
 FCH_REPLY_SIGN = "🎭 Автор поста"  # the anonymous author's replies in the group (tgc._replies); a Telegram name with it is deleted (tgc.posing)
 FCH_TEAM_SIGN = "KBTU App"  # the team's daily question (fchannel_question): no person's name, no Telegram name or nick may be it
-FCH_REPLY_NICK = "🎭 {nick}"  # Reuse the post's nickname so readers can identify its anonymous author in the thread.
-FCH_COMMENT_NICK = "🎭 {nick} · комментарий"  # an anonymous commenter from the app: never the post author's bare mark (tgc.posing)
+FCH_REPLY_NICK = "🎭 {nick} · автор"  # the post's nick, marked as its author's, so readers can tell its anonymous author in the thread
+FCH_COMMENT_NICK = "🎭 {nick}"  # an anonymous commenter from the app: a nick of its own (never the post's), never the author's mark (tgc.posing).
+FCH_MARK_TAILS = ("автор", "авторы", "автор поста", "пост авторы", "комментарий", "пікір", "author", "post author", "comment")  # a nick with one of these, mask or not, poses (tgc.posing)
+# Comments sent before Jan 2027 signed "🎭 {nick} · комментарий" and "🎭 {nick}" under the words; tgc.posing catches every form
 # An anonymous post's nick (fchannel.pick_nick) uses an adjective (masculine,
 # feminine, neuter) agreeing with the noun's gender (0 m, 1 f, 2 n). Stored as indexes: APPEND-ONLY, never reorder or
 # change a meaning (it renames every post). The app's three languages: web/src/lib/i18n/nicks.ts, the same order
