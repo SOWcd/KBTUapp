@@ -58,7 +58,7 @@ test('the launch mark after a start that was told the whole screen for 3 s stays
     Object.defineProperty(screen, 'height', { value: SCREEN });
     localStorage.setItem('kb-bar', '0'); // what such a start left behind before Jan 1
   }, SCREEN);
-  const centre = () => page.locator('#boot .em').evaluate((m) => { const r = m.getBoundingClientRect(); return r.top + r.height / 2; });
+  const centre = () => page.locator('#boot .em').filter({ visible: true }).first().evaluate((m) => { const r = m.getBoundingClientRect(); return r.top + r.height / 2; });
   await page.goto(qa.url, { waitUntil: 'commit' });
   expect(Math.abs(await centre() + BAR - SCREEN * .45)).toBeLessThanOrEqual(1);
   await page.waitForTimeout(3500); // the script measures at 3 s
