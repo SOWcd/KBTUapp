@@ -60,6 +60,7 @@ APPS = {a.id: a for a in (
     # Firebase (Identity Platform) returns to its own handler; its OIDC client sends no PKCE, so it has a secret
     App("gpaquest", "GPA Quest", ("https://gpaquest.firebaseapp.com/__/auth/handler", "https://gpaquest.web.app/__/auth/handler"),
         confidential=True, consent=gpaquest.CONSENT, privacy="https://gpaquest.web.app/privacy/", terms="https://gpaquest.web.app/pravila/"),
+    App("try", "Sow.kz", ("https://sow.kz/signin-try",), confidential=False),  # our own page outside the app, to try the whole way
 )}
 
 ON = False
