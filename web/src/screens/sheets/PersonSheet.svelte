@@ -31,7 +31,6 @@
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import EventRow from '../../ui/EventRow.svelte';
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
-  import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { personCard, keepPerson } from '../../lib/state/cards';
@@ -49,13 +48,10 @@
   import { count } from '../../lib/stats';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import { nameOf } from '../../lib/short';
-  import { cw } from '../../lib/i18n/cv';
-  import { cvDrafts } from '../profile/cvDraft.svelte';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { chess, warmChess } from '../../lib/api/chess';
   import { chessError, confirmChessConsent } from '../../lib/games/chess';
   import { cw as chessWord } from '../../lib/i18n/chess';
-  import { singleAction } from '../../ui/guard';
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
@@ -172,16 +168,6 @@
   const welcome = () => { haptic.ok(); burst(); say(t('fr.accepted', { name: shown!.name }), 'partying_face_3d'); };
   const asked = (r: { friendship: Friendship }) => { count('do.friend'); if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); setTimeout(() => void askDm(undefined, false, 'friend'), 1300); } };
   const ask = () => act(() => api.askFriend(id), asked, 'requested');
-  const canAttach = $derived(cvDrafts.current?.owner === session.me?.id && !!cvDrafts.current?.draft.basics.name && !session.me?.student?.manual);
-  const askWithCv = singleAction(async () => {
-    const local = cvDrafts.current;
-    if (!local || local.owner !== session.me?.id || !canAttach) return;
-    const yes = await sheets.ask({ title: cw('attachTitle'), text: cw('attachText'), ok: cw('sendCv'), cancel: t('common.cancel') });
-    if (!yes) return;
-    const { cvDocument, FRIEND_CV_CONSENT } = await import('../profile/cv');
-    if (local.owner !== session.me?.id || overlay.closing || shown?.friendship !== 'none') return;
-    await act(() => askFriendWithCv(id, cvDocument(local.draft), FRIEND_CV_CONSENT), asked, 'requested');
-  });
   // the invite's tap: a guest signs in first (a Microsoft round trip comes back to this landing: `again`); one tap, friends
   function addByLink() {
     if (!invite) return;
@@ -276,7 +262,6 @@
               <Button kind="neutral" size="m" disabled>{t('fr.closed')}</Button>
             {:else}
               <Button kind="primary" size="m" loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
-              {#if canAttach}<Button kind="neutral" size="m" disabled={acting} onclick={askWithCv}>{cw('attach')}</Button>{/if}
             {/if}
           {/if}
           {#if canChallenge}

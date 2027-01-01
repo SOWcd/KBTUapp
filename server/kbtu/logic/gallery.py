@@ -40,9 +40,9 @@ def _shape(f, v: Viewer) -> dict:
 
 
 def _open() -> str:
-    """SQL: the event `e` of the club `o` shows its album in the Gallery (args: on_afisha_args, my id)."""
+    """SQL: the event `e` of the club `o` shows its album in the Gallery (args: on_afisha_args)."""
     return f"""e.status = 'published' AND e.hidden_at IS NULL AND e.visibility = 'public' AND e.meeting = 0 AND o.status != 'hidden'
-            AND e.school IS NULL AND {on_afisha()} AND {GUESTS_SEEN.format(e='e.id')} AND (e.first_year = 0 OR (SELECT hide_first_year FROM users WHERE id = ?) = 0)"""
+            AND e.school IS NULL AND {on_afisha()} AND {GUESTS_SEEN.format(e='e.id')}"""
 
 
 def albums(con, v: Viewer) -> list[dict]:
@@ -54,7 +54,7 @@ def albums(con, v: Viewer) -> list[dict]:
             FROM event_photos p JOIN files f ON f.id = p.file_id JOIN events e ON e.id = p.event_id JOIN orgs o ON o.id = e.org_id
             WHERE {_open()} AND {PHOTO_SHOWN} GROUP BY e.id)
         SELECT a.eid, a.title, a.i18n, a.starts_at, a.n, a.cover_file_id, a.cover_focus, c.* FROM a JOIN files c ON c.id = COALESCE(a.cover_file_id, a.newest)
-        ORDER BY a.newest DESC LIMIT ?""", *on_afisha_args(v), v.id, v.id, ALBUMS)
+        ORDER BY a.newest DESC LIMIT ?""", *on_afisha_args(v), v.id, ALBUMS)
     return [{"id": a["eid"], "title": a["title"], "n": a["n"], "at": a["starts_at"],
              "cover": {**media_shape(a), "focus": [float(c) for c in a["cover_focus"].split(",")] if a["cover_file_id"] and a["cover_focus"] else None},
              **({"i18n": {k: {"title": x["title"]} for k, x in json.loads(a["i18n"]).items()}} if a["i18n"] else {})} for a in found]
@@ -91,7 +91,7 @@ def feed(con, v: Viewer, before: int | None = None, limit: int = PAGE, topic: st
         SELECT f.*, x.event_id, x.uid, g.user_id AS poster, g.created_at AS posted, g.topic, g.place, e.title, e.i18n, s.first_name, s.last_name, u.nick
         FROM x JOIN files f ON f.id = x.file_id LEFT JOIN gallery_photos g ON g.file_id = f.id LEFT JOIN events e ON e.id = x.event_id
         LEFT JOIN users u ON u.id = x.uid LEFT JOIN students s ON s.user_id = x.uid
-        ORDER BY f.id DESC LIMIT ?""", int(topic in (None, "events")), mark, *on_afisha_args(v), v.id, v.id, v.id, v.id, n + 1,
+        ORDER BY f.id DESC LIMIT ?""", int(topic in (None, "events")), mark, *on_afisha_args(v), v.id, v.id, v.id, n + 1,
                  int(on(v) and topic != "events"), mark, topic, v.id, v.id, v.id, n + 1, n + 1)
     out = {"photos": [_shape(f, v) for f in found[:n]], "more": len(found) > n}
     if before is None and topic is None:

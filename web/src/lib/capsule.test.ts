@@ -173,7 +173,7 @@ it('uses one or two words in every language, including dynamic title tables', ()
 it('detects new, wrong, long, interpolated and iconless capsules', () => {
   const source = (title: string, icon = 'Info') => `<script>import Sheet from '../../ui/Sheet.svelte';</script><Sheet title={${title}} icon={${icon}} />`;
   expect(capsules('new.svelte', source("t('cap.about')"))).toEqual([{ title: "t('cap.about')", icon: 'Info' }]);
-  expect(capsules('new.svelte', source("t('cv.title')"))).not.toEqual(capsules('new.svelte', source("t('cap.about')")));
+  expect(capsules('new.svelte', source("t('cap.club')"))).not.toEqual(capsules('new.svelte', source("t('cap.about')")));
   expect(capsules('new.svelte', source("t('cap.about')", 'null'))[0].icon).toBe('null');
   expect(translations('index.svelte', 'cap.about').at(-1)).toBe('About');
   expect(shortLabel('About')).toBe(true);

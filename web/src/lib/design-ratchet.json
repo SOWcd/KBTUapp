@@ -145,7 +145,6 @@
   "hex": 0,
   "mix": 0,
   "weight": 0,
-  "legacy": 4,
   "rawColor": 1
  },
  "screens/map/CampusMap.svelte": {
