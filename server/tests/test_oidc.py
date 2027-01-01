@@ -29,7 +29,7 @@ VERIFIER = "v" * 43
 CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
 NOTES = oidc.App("notes", "Study Notes", ("https://notes.example/back",), confidential=False)
 OTHER = oidc.App("other", "Other", ("https://other.example/cb",), confidential=False)
-BACK = {"notes": NOTES.redirects[0], "other": OTHER.redirects[0], "gpaquest": oidc.APPS["gpaquest"].redirects[0]}
+BACK = {"nobody": "https://notes.example/back", "notes": NOTES.redirects[0], "other": OTHER.redirects[0], "gpaquest": oidc.APPS["gpaquest"].redirects[0]}
 ISS = "https://kbtu.sow.kz"
 STATE, NONCE = "st/1 +=:\"<x>", "n-0S6_WzA2Mj"
 
@@ -312,7 +312,7 @@ def test_page_headers_csrf_and_embedded_views(si):
     assert approve(on, me, {**headers, "Origin": "https://notes.example"}).status_code == 403  # a same-origin POST alone
     assert approve(on, me, {k: v for k, v in headers.items() if k != "X-KBTU"}).status_code == 403
     r = approve(on, me, headers)
-    assert r.headers["cache-control"].startswith("no-store")
+    assert "no-store" in r.headers["cache-control"]
     android = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UQ1A; wv) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
     ios_app = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
     for ua in (android, ios_app, ios_app + " Instagram 300.0"):

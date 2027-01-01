@@ -165,9 +165,9 @@ class Config:
     # published keys during a change; SIGNIN_SECRET_<APP> is a confidential app's secret's SHA-256 in hex. Off: all 404
     enable_signin: bool = False
     signin_testers: frozenset[int] = frozenset()
-    signin_key: str = ""
-    signin_key_old: str = ""
-    signin_secrets: frozenset[tuple[str, str]] = frozenset()
+    signin_key: str = field(default="", repr=False)
+    signin_key_old: str = field(default="", repr=False)
+    signin_secrets: frozenset[tuple[str, str]] = field(default=frozenset(), repr=False)
     mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
