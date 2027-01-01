@@ -345,6 +345,7 @@
   /* the icons: just under the art's foot while it asks, alone in the middle after the answer */
   .room { position: relative; z-index: 1; flex: none; display: grid; justify-items: center; align-content: end; padding: max(var(--s-2), calc(56.2% - var(--head-bottom) - 6px - var(--mark) * 0.6)) var(--s-6) var(--s-4); }
   .asked .room { flex: 1 0 auto; align-content: center; padding: var(--s-2); }
+  .asked .room:last-child { position: absolute; inset: 0; } /* alone: the middle of the whole screen, not of what the capsule leaves (owner, Jan 1) */
   .pair { position: relative; display: flex; align-items: center; gap: var(--s-3); }
   .kbtu, .mark { width: var(--mark); aspect-ratio: 1; clip-path: inset(0 round 26%); }
   .kbtu img { display: block; width: 100%; height: 100%; }
