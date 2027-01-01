@@ -26,11 +26,13 @@
          value={answerOf(text, labels[0])} oninput={(e) => put(labels[0], e.currentTarget.value)} />
   {#each QS as x (x.q)}
     {@const label = t(x.q)}
-    <div class="chips" role="group" aria-label={label}>
-      <span class="ql">{label}</span>
-      {#each Array.from({ length: x.n }, (_, i) => t(`${x.q}.${i + 1}` as Key)) as a (a)}
-        <button aria-pressed={picked(label).includes(a)} class:on={picked(label).includes(a)} onclick={() => tap(label, a, x.many)}>{a}</button>
-      {/each}
+    <div class="q" role="group" aria-label={label}>
+      <span class="ql" aria-hidden="true">{label}</span>
+      <div class="chips">
+        {#each Array.from({ length: x.n }, (_, i) => t(`${x.q}.${i + 1}` as Key)) as a (a)}
+          <button aria-pressed={picked(label).includes(a)} class:on={picked(label).includes(a)} onclick={() => tap(label, a, x.many)}>{a}</button>
+        {/each}
+      </div>
     </div>
   {/each}
   <p class="fine">{t('rq.fair')}</p>
@@ -41,9 +43,10 @@
   input { height: var(--tap); padding: 0 var(--s-3); border: 0; outline: 0; border-radius: var(--r-s); background: var(--fill); color: var(--text); font: 450 var(--fs-row)/1.3 var(--font-text); }
   input:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
   input::placeholder { color: var(--text-3); }
-  /* a question and its answers on one line that scrolls sideways on a narrow phone; the chips are the composer's own
-     (its poll's days, a build's worlds) */
-  .ql { flex: none; font: var(--type-cap); color: var(--text-2); }
+  /* a question and its answers on one line: the questions in one column, the answers scroll sideways on a narrow
+     phone; the chips are the composer's own (its poll's days, a build's worlds) */
+  .q { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--s-2); }
+  .ql { font: var(--type-cap); color: var(--text-2); overflow-wrap: anywhere; }
   .chips { display: flex; align-items: center; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; padding-block: 6px; margin-block: -6px; }
   .chips::-webkit-scrollbar { display: none; }
   .chips button { position: relative; flex: none; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
