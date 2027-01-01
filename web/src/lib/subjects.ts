@@ -25,3 +25,16 @@ export function subjectOf(c: ClassItem, index: Map<string, Subject>): Subject | 
 
 /** A review's words without its first line, the subject's name the server put on it for the channel (📚 <name>). */
 export const reviewText = (body: string): string => body.replace(/^\u{1F4DA}[^\n]*\n+/u, '');
+
+// A review's answers are lines of its own words, "<question>: <answer>", on top in the questions' order, the free words
+// under them: the draft, a refusal's give-back and the Forum keep them as they keep any words, and the writer sees the post.
+const lineOf = (lines: string[], label: string): string | undefined => lines.find((l) => l.startsWith(`${label}: `));
+/** The answer a review's words give to one question ('' when none). */
+export const answerOf = (text: string, label: string): string => lineOf(text.split('\n'), label)?.slice(label.length + 2) ?? '';
+/** The words with one question's answer put in its place (a blank answer takes its line out). */
+export function withAnswer(text: string, labels: string[], label: string, value: string): string {
+  const lines = text.split('\n');
+  const top = labels.map((l) => (l === label ? (value.trim() ? `${l}: ${value}` : '') : lineOf(lines, l) ?? '')).filter(Boolean);
+  const rest = lines.filter((x) => !labels.some((l) => x.startsWith(`${l}: `))).join('\n').replace(/^\n+/, '');
+  return top.length ? `${top.join('\n')}\n${rest}` : rest;
+}

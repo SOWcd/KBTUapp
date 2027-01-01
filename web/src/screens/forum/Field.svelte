@@ -40,6 +40,7 @@
   import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, face, flip, me, who, type Draft } from './shared.svelte';
+  import ReviewAsk from './ReviewAsk.svelte';
 
   const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
   let { mode, id, start, as, myPost = false, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
@@ -260,6 +261,7 @@
     {/if}
 
     {@render top?.()}
+    {#if !edit && init?.topic?.startsWith('sj:')}<ReviewAsk bind:text />{/if}
     <div class="row">
       <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       <div class="col">
