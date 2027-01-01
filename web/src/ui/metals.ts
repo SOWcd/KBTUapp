@@ -1,4 +1,4 @@
-// The awards' metals (ui/Medallion, ui/Pin, ui/Shield): the bezel's reflection as six stops round the light, then the
+// The awards' metals (ui/Medal's level plate, ui/Pin, ui/Shield): the bezel's reflection as six stops round the light, then the
 // metal's highlight, body, shade and deepest tone.
 export const METALS = {
   b: { rim: ['rgb(255, 226, 194)', 'rgb(216, 148, 98)', 'rgb(160, 92, 52)', 'rgb(84, 42, 20)', 'rgb(176, 106, 64)', 'rgb(236, 178, 130)'], hi: 'rgb(255, 232, 206)', body: 'rgb(210, 140, 92)', lo: 'rgb(136, 74, 40)', deep: 'rgb(56, 28, 12)' },

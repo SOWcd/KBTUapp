@@ -29,19 +29,7 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      # the medals in the looks the owner picks from (e2e/badges-snap.spec.ts): pictures only, never committed
-      - run: e2e/linux.sh e2e/badges-snap.spec.ts --project=snap-dark --project=snap-light
-        env:
-          QA_PYTHON: python
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: badges
-          path: web/e2e/results/badges
-          retention-days: 14
-          if-no-files-found: ignore
-      - if: always()
-        run: e2e/linux.sh e2e/snap.spec.ts e2e/answers-summary-snap.spec.ts e2e/friend-contact-snap.spec.ts e2e/friends-look-snap.spec.ts e2e/ako-snap.spec.ts e2e/turn-snap.spec.ts e2e/gallery-snap.spec.ts e2e/first-steps-snap.spec.ts e2e/come-snap.spec.ts e2e/forum-mc-snap.spec.ts e2e/forum-clubs-snap.spec.ts e2e/timetable-photo-snap.spec.ts e2e/gpaquest-signin-snap.spec.ts e2e/gpaquest-notices-snap.spec.ts e2e/desktop.spec.ts e2e/kit.spec.ts --project=snap-dark --project=snap-light --project=desktop --project=kit --update-snapshots=all
+      - run: e2e/linux.sh e2e/snap.spec.ts e2e/answers-summary-snap.spec.ts e2e/friend-contact-snap.spec.ts e2e/friends-look-snap.spec.ts e2e/ako-snap.spec.ts e2e/turn-snap.spec.ts e2e/gallery-snap.spec.ts e2e/first-steps-snap.spec.ts e2e/come-snap.spec.ts e2e/forum-mc-snap.spec.ts e2e/forum-clubs-snap.spec.ts e2e/timetable-photo-snap.spec.ts e2e/gpaquest-signin-snap.spec.ts e2e/gpaquest-notices-snap.spec.ts e2e/desktop.spec.ts e2e/kit.spec.ts --project=snap-dark --project=snap-light --project=desktop --project=kit --update-snapshots=all
         env:
           QA_PYTHON: python
       # the Gallery's screens (e2e/gallery-snap.spec.ts): pictures only, never committed

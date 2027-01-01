@@ -6,7 +6,7 @@
   // ponytail: no earned date (nothing records it until the unlock moment ships).
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
-  import { achHow, activistBars, artOf, awardTier, isCoin, isMedal, isMedallion, isRound, metalLetter, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
+  import { achHow, activistBars, artOf, awardTier, hasBadge, isCoin, isMedal, isMedallion, isRound, metalLetter, metalOf, variantHow, variantName, type ShelfItem } from '../../lib/awards';
   import { close, removeOverlay, hideChrome, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, type Key } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
@@ -17,8 +17,7 @@
   import { phrase } from '../../lib/state/data.svelte';
   import { glass, recenter } from '../../ui/glass';
   import Award from '../../ui/Award.svelte';
-  import { paintCoinBack } from '../../ui/coinback';
-  import MedalArt, { newBadge } from '../../ui/Medal.svelte';
+  import MedalArt from '../../ui/Medal.svelte';
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -110,9 +109,9 @@
   const band = (m: string, e: string) => [m, e, e, WHITE, e, e, m, e, e, WHITE, e, e, m]; // the initiation's: metal, enamel, white
   const VIOLETS = [GOLD, VIOLET, VIOLET, NAVY, NAVY, GOLD, NAVY, NAVY, VIOLET, VIOLET, GOLD]; // First 500's
   const RIBBON: Record<string, string[]> = { medal_init26p_2: band(ROSE, AMETHYST), medal_init26_2: band(GOLD, ROYAL), medal_init26f_2: band(SILVER, ROYAL), medal_first500: VIOLETS };
-  // review only (?badges=1, ui/Medal): an enamel badge is its own 3D object (ui/badge3d, a lazy chunk): no coin's disc
-  // round it; the still picture shows until its first frame, and stays without WebGL
-  const enamel = $derived(!!a && a.level > 0 && newBadge(a.code));
+  // an enamel badge is its own 3D object (ui/badge3d, a lazy chunk): no coin's disc round it; the still picture
+  // (ui/Medal) shows until its first frame, and stays without WebGL
+  const enamel = $derived(!!va && va.level > 0 && hasBadge(va));
   const round = $derived(a ? isRound(a) : !!it.founder || !!it.idea); // a pin is a shield: no coin's edge, no rays
   const glow = $derived(it.staff ? (it.staff === 'admin' ? GLOW[3] : STEEL) : it.founder || it.idea ? GLOW[0] : !va || !va.level ? '' : DRAWN[artOf(va)] ?? (isMedallion(va) && !tiers ? GLOW[va.code === 'club_founder' ? 2 : 3] : tiers ? GLOW[metalOf(va.level, va.levels.length) + 1] : GLOW[0]));
   // the coin's edge (a real coin): its metal; the seals' silver rim, the idea's blue. None on a medal
@@ -134,12 +133,6 @@
   // and the capsule's title flickered). There it is one flat layer that tilts; the 3D (three.js) medals keep their spin.
   // ponytail: no edge on Android; the facet band (32 small planes, not the old 22 full discs) is the upgrade to try there
   const layered = $derived(!!edge && !onAndroid && !enamel);
-  // a drawing's back (ui/Medallion): the coins' reverse struck in its own metal. The rest (the coins without WebGL, the
-  // seals) keep the mirrored face
-  const drawn = $derived(!!va?.level && isMedallion(va));
-  const rim = $derived(!drawn ? undefined : va!.levels.length > 1 ? metalLetter(va!) : va!.code === 'club_founder' ? 's' : 'g');
-  let backCanvas = $state<HTMLCanvasElement>();
-  $effect(() => { if (backCanvas) paintCoinBack(backCanvas, rim ?? 'g'); });
 
   // a finger turns the coin round its upright axis, a flick spins it past its back, then it settles face up (Apple's
   // award view); on top of the tilt. --spin is written straight on .big: no re-render per frame
@@ -192,7 +185,7 @@
   // the enamel badge in the level shown (another level tapped in the row: that level's metal, on a new turn)
   $effect(() => {
     if (!enamel || !va) return;
-    const o = { code: va.code, metal: va.levels.length > 1 ? metalLetter(va) : 'g', mark: va.levels.length > 1 ? awardTier(va, va.level) : '', size: SIZE, still: calm(),
+    const o = { code: va.code, metal: va.levels.length > 1 ? metalLetter(va) : va.code === 'club_founder' ? 's' : 'g', mark: va.levels.length > 1 ? awardTier(va, va.level) : '', size: SIZE, still: calm(),
       state: () => ({ x: tiltOf('--gx'), y: tiltOf('--gy'), spin }), watch: stage };
     let off: (() => void) | undefined, dead = false;
     // parsed once the scrim has faded in, as the 3D coin
@@ -253,7 +246,7 @@
   <div class="page">
   <div class="stage" bind:this={stage} class:dim={!landed} class:hangs={!!gl && !enamel} class:lit={lit} class:spins={layered || !!gl} style:--glow={glow} use:glass role="presentation" onpointerdown={grab} onpointermove={move} onpointerup={drop} onpointercancel={drop}>
     {#if lit}<span class="rays" aria-hidden="true"></span><span class="halo" aria-hidden="true"></span><span class="shade" aria-hidden="true"></span>{/if}
-    <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" class:struck={drawn} aria-hidden="true">{#if drawn}<canvas bind:this={backCanvas}></canvas><span class="shine"></span>{:else}<Award it={shown} size={SIZE} />{/if}</span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep />{#if !enamel}<span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
+    <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" aria-hidden="true"><Award it={shown} size={SIZE} /></span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep />{#if !enamel}<span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
   </div>
   <h2 class="name">{it.name}</h2>
   {#if kicker}<p class="kick">{kicker}</p>{/if}
@@ -401,13 +394,12 @@
   .halo, .rays, .shade { transition: opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .dim :is(.halo, .rays, .shade) { opacity: 0; }
   .gl { position: absolute; inset: 0; pointer-events: none; }
-  /* the face hides when it turns away; a drawn medal's back is ui/coinback's reverse; the others' the same disc, mirrored, darker and flatter */
+  /* the face hides when it turns away; its back the same disc, mirrored, darker and flatter */
   .face { position: relative; display: inline-flex; }
   .coin .face { -webkit-backface-visibility: hidden; backface-visibility: hidden; isolation: isolate; }
   .back { position: absolute; inset: 0; display: inline-flex; -webkit-backface-visibility: hidden; backface-visibility: hidden;
     transform: translateZ(calc(var(--th) * -1)) rotateY(180deg) scaleX(-1); }
-  .coin .back:not(.struck) > :global(:first-child) { filter: grayscale(0.55) brightness(0.62) contrast(1.15); }
-  .back canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); } /* .back mirrors: the relief's light stays on its upper left */
+  .coin .back > :global(:first-child) { filter: grayscale(0.55) brightness(0.62) contrast(1.15); }
   .back::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), inset 0 -1px 2px rgba(255, 255, 255, 0.18); }
   /* the edge: a facet stands on the circle, square to the face (its width runs into the depth, its height along the
      rim). Soft milling across it, six ridges a facet so they tile round the coin; its edges catch a little light; a

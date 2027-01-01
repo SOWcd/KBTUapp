@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The app's staff seal by the name (Hero only: never in rows or lists): a shield in the awards' craft (ui/Medallion):
+  // The app's staff seal by the name (Hero only: never in rows or lists): a shield in the awards' craft:
   // a polished frame with its chamfers, enamel recessed in it, a five-point star struck in the frame's metal.
   // 'moderator': silver on steel-blue enamel; 'admin': gold on enamel dark as ink. A tap by the name opens what it is
   // (AwardSheet). One inline SVG, gradients only, no filters.

@@ -1,4 +1,4 @@
-// Review only (?badges=1, ui/Medal): seven medals as enamel badges, each with its own outline, cloisonné cells of
+// The medals as enamel badges (ui/Medal), each with its own outline, cloisonné cells of
 // glossy enamel between wires of the level's metal, a true edge and a struck back. One small WebGL program of our own
 // (no three.js): the drawing below is rasterised once into a colour map and a relief (wires round as a tube, enamel
 // swelling between them), then lit per pixel by a drawn studio, so the light travels as the badge turns. The same code
@@ -26,6 +26,7 @@ const ROSETTE = (n: number, r: number, lobe: number) => {
   return d + 'Z';
 };
 const WINDOW = 'M-66-74H30C36-74 40-70 42-64C46-50 52-44 66-40C72-38 76-34 76-28V56a22 22 0 0 1-22 22H-66a22 22 0 0 1-22-22V-52a22 22 0 0 1 22-22Z';
+const HEART = 'M0 88C-88 30-98-18-82-54C-64-90-16-86 0-46C16-86 64-90 82-54C98-18 88 30 0 88Z';
 const GLINT = 'M70-98C73-79 79-73 98-70C79-67 73-61 70-42C67-61 61-67 42-70C61-73 67-79 70-98Z';
 
 const PINK = '#f2357f', LIME = '#b4e41a', CYAN = '#1fd3d6', ORANGE = '#ff7a1a', YELLOW = '#ffcf1f', RED = '#ee3340', VIOLET = '#7a48f5',
@@ -77,6 +78,94 @@ export const ART: Record<string, Art> = {
     [band(YELLOW, 10), 'M-31-24H-51L-53.5-3C-49-7-31-8-31 9C-31 18-38 24-45 24C-50 24-54 21-55.5 17', [1, 1, 2, 10]],
     [band(YELLOW, 10), 'M-13-11a13 13 0 0 1 26 0V11a13 13 0 0 1-26 0Z', [1, 1, 1, 10]], [band(YELLOW, 10), 'M29-11a13 13 0 0 1 26 0V11a13 13 0 0 1-26 0Z', [1, 1, 0, 10]],
     ['M', STAR5, [0.4, 0.4, 0, -40]],
+  ] },
+  // Bright idea: the bulb that lit when your idea shipped
+  ideas: { out: 'M-24 40C-28 20-60 6-60-30C-60-66-33-92 0-92C33-92 60-66 60-30C60 6 28 20 24 40ZM-30 36H30V72a8 8 0 0 1-8 8H-22a8 8 0 0 1-8-8ZM-15 76H15L8 94H-8Z', base: YELLOW, cells: [
+    [WHITE, 'M-44-30C-46-58-28-76-6-78C-26-66-34-50-34-30Z'],
+    [band(ORANGE, 11), 'M-16 40V2C-16-18 16-18 16 2V40'],
+    [NAVY, 'M-40 36H40V100H-40Z'], ['', 'M-40 50H40'], ['', 'M-40 64H40'],
+    ['M', 'M-15 76H15L8 94H-8Z'],
+  ] },
+  // Recruiter: the call that brought your friends in
+  referral: { out: 'M-86-24H-54L22-70C32-76 44-70 44-60V60C44 70 32 76 22 70L-54 24H-86a8 8 0 0 1-8-8V-16a8 8 0 0 1 8-8ZM-52 18H-28L-20 58a10 10 0 0 1-10 12H-40a10 10 0 0 1-10-9ZM54-30C66-18 66 18 54 30L62 38C80 20 80-20 62-38ZM70-52C90-30 90 30 70 52L78 60C100 34 100-34 78-60Z', base: RED, cells: [
+    [band(YELLOW, 16), 'M-16-60V60'],
+    [WHITE, 'M22-80H48V80H22Z'],
+    [NAVY, 'M-100-30H-54V30H-100Z'], [NAVY, 'M-52 24H-28L-20 58a10 10 0 0 1-10 12H-40a10 10 0 0 1-10-9Z'],
+    [CYAN, 'M54-30C66-18 66 18 54 30L62 38C80 20 80-20 62-38Z'], [CYAN, 'M70-52C90-30 90 30 70 52L78 60C100 34 100-34 78-60Z'],
+  ] },
+  // Bug hunter: the bug itself, caught
+  bugs: { out: 'M0-50C44-50 78-20 78 18C78 62 42 92 0 92C-42 92-78 62-78 18C-78-20-44-50 0-50ZM-34-42C-34-72-18-84 0-84C18-84 34-72 34-42Z', base: RED, cells: [
+    [COAL, 'M-34-40C-34-72-18-84 0-84C18-84 34-72 34-40C22-48 12-50 0-50C-12-50-22-48-34-40Z'], [WHITE, DOT(-14, -66, 6.5)], [WHITE, DOT(14, -66, 6.5)],
+    ['', 'M0-50V96'],
+    [COAL, DOT(-40, -2, 13)], [COAL, DOT(40, -2, 13)], [COAL, DOT(-32, 50, 11)], [COAL, DOT(32, 50, 11)], [COAL, DOT(-14, -34, 7)], [COAL, DOT(14, -34, 7)],
+  ] },
+  // Couch critic: the couch you judge from
+  critic: { out: 'M-70-40a16 16 0 0 1 16-16H54a16 16 0 0 1 16 16V4H-70ZM-96-6a18 18 0 0 1 36 0V60H-96ZM60-6a18 18 0 0 1 36 0V60H60ZM-96 8H96V56a10 10 0 0 1-10 10H-86a10 10 0 0 1-10-10ZM-84 60H-66L-70 84H-80ZM66 60H84L80 84H70Z', base: VIOLET, cells: [
+    [PINK, 'M-70-40a16 16 0 0 1 16-16H54a16 16 0 0 1 16 16V4H-70Z'], ['', 'M0-56V40'],
+    [PINK, 'M-60 4H60V36a6 6 0 0 1-6 6H-54a6 6 0 0 1-6-6Z'],
+    ['M', 'M-84 66H-66L-70 84H-80Z'], ['M', 'M66 66H84L80 84H70Z'],
+  ] },
+  // Attendance required: the meeting's day, ticked
+  dmp: { out: 'M-74-70H74a14 14 0 0 1 14 14V76a14 14 0 0 1-14 14H-74a14 14 0 0 1-14-14V-56a14 14 0 0 1 14-14ZM-48-94a9 9 0 0 1 18 0V-56H-48ZM30-94a9 9 0 0 1 18 0V-56H30Z', base: WHITE, cells: [
+    [RED, 'M-100-100H100V-30H-100Z'],
+    ['M', 'M-48-94a9 9 0 0 1 18 0V-50H-48Z'], ['M', 'M30-94a9 9 0 0 1 18 0V-50H30Z'],
+    [band(BLUE, 18), 'M-40 28L-12 54L42 0'],
+  ] },
+  // Seasons: all four of them, with you at each
+  season: { out: DOT(0, -44, 48) + DOT(44, 0, 48) + DOT(0, 44, 48) + DOT(-44, 0, 48), base: LIME, cells: [
+    [YELLOW, 'M0 0L100-100V100Z'], [ORANGE, 'M0 0L100 100H-100Z'], [CYAN, 'M0 0L-100 100V-100Z'],
+    [WHITE, 'M0-34C3-9 9-3 34 0C9 3 3 9 0 34C-3 9-9 3-34 0C-9-3-3-9 0-34Z'],
+  ] },
+  // Soul of the party: a heart given to every event, and one inside it
+  soul: { out: HEART, base: RED, cells: [
+    [PINK, HEART, [0.6, 0.6, 0, 10]],
+    [WHITE, HEART, [0.24, 0.24, 0, 20]],
+  ] },
+  // Patron: a cut stone, what your gift is worth to the app
+  sponsor: { out: 'M-40-70H40L92-22L0 88L-92-22Z', base: BLUE, cells: [
+    [WHITE, 'M-40-70L-92-22H-20Z'], [CYAN, 'M-40-70L-20-22H20L40-70Z'],
+    [CYAN, 'M0 88L-20-22H20Z'], [NAVY, 'M0 88L20-22H92Z'],
+  ] },
+  // Teambuilding thunder: the storm a club's own people make together
+  team: { out: 'M-58 20C-84 20-96 2-96-16C-96-38-78-52-58-50C-54-76-30-90-6-88C18-86 34-72 40-54C64-62 92-46 92-18C92 6 74 20 54 20ZM-4 8H36L16 42H38L-20 98L-6 56H-28Z', base: WHITE, cells: [
+    [CYAN, 'M-100-4H100V40H-100Z'],
+    [YELLOW, 'M-4 8H36L16 42H38L-20 98L-6 56H-28Z'],
+  ] },
+  // Anthem: KBTU's anthem, heard to its last note
+  anthem: { out: 'M-76 20C-76-40-42-82 0-82S76-40 76 20H60C60-30 32-64 0-64S-60-30-60 20ZM-94 14a14 14 0 0 1 14-14H-52a10 10 0 0 1 10 10V76a10 10 0 0 1-10 10H-80a14 14 0 0 1-14-14ZM94 14a14 14 0 0 0-14-14H52a10 10 0 0 0-10 10V76a10 10 0 0 0 10 10H80a14 14 0 0 0 14-14ZM-24 38a16 13 0 1 0 32 0V-16C16-10 24-4 26 8C30-8 24-22 8-36H-4V28a16 13 0 0 0-20 10Z', base: VIOLET, cells: [
+    ['M', 'M-76 20C-76-40-42-82 0-82S76-40 76 20H60C60-30 32-64 0-64S-60-30-60 20Z'],
+    [COAL, 'M-58 0H-40V100H-58Z'], [COAL, 'M40 0H58V100H40Z'],
+    [YELLOW, 'M-24 38a16 13 0 1 0 32 0V-16C16-10 24-4 26 8C30-8 24-22 8-36H-4V28a16 13 0 0 0-20 10Z'],
+  ] },
+  // Sunday: inside when KBTU is locked
+  sunday: { out: 'M-44-20V-44C-44-72-24-92 0-92S44-72 44-44V-20H26V-44C26-60 14-74 0-74S-26-60-26-44V-20ZM-62-26H62a14 14 0 0 1 14 14V76a14 14 0 0 1-14 14H-62a14 14 0 0 1-14-14V-12a14 14 0 0 1 14-14Z', base: BLUE, cells: [
+    ['M', 'M-44-18V-44C-44-72-24-92 0-92S44-72 44-44V-18H26V-44C26-60 14-74 0-74S-26-60-26-44V-18Z'],
+    [NAVY, 'M-100 56H100V100H-100Z'],
+    [COAL, DOT(0, 14, 14) + 'M-7 20H7L11 50H-11Z'],
+  ] },
+  // Fuel: a star gifted to keep the app running
+  supporter: { out: 'M0-83L27.1-28.3L87.4-19.5L43.7 23.3L54.1 83.5L0 55L-54.1 83.5L-43.7 23.3L-87.4-19.5L-27.1-28.3Z', base: YELLOW, cells: [
+    [ORANGE, 'M0 9L0-83L27.1-28.3ZM0 9L87.4-19.5L43.7 23.3ZM0 9L54.1 83.5L0 55ZM0 9L-54.1 83.5L-43.7 23.3ZM0 9L-87.4-19.5L-27.1-28.3Z'],
+  ] },
+  // Club founder: the club you launched
+  club_founder: { out: 'M0-96C30-70 40-36 40 10V50H-40V10C-40-36-30-70 0-96ZM-40 6L-74 42V74L-40 56ZM40 6L74 42V74L40 56ZM-24 48H24L18 66H-18ZM-16 66H16C16 80 8 90 0 98C-8 90-16 80-16 66Z', base: WHITE, cells: [
+    [RED, 'M-100-100H100V-52H-100Z'],
+    [CYAN, DOT(0, -12, 17)],
+    [RED, 'M-40 6L-74 42V74L-40 56Z'], [RED, 'M40 6L74 42V74L40 56Z'],
+    ['M', 'M-24 50H24L18 66H-18Z'],
+    [ORANGE, 'M-16 66H16C16 80 8 90 0 98C-8 90-16 80-16 66Z'],
+  ] },
+  // A laugh with the maker: the face that laughed with you
+  creator_laugh: { out: 'M-82-66C-40-86 40-86 82-66C90-8 66 60 0 90C-66 60-90-8-82-66Z', base: YELLOW, cells: [
+    [band(COAL, 10), 'M-54-28C-46-44-28-44-20-28'], [band(COAL, 10), 'M20-28C28-44 46-44 54-28'],
+    [COAL, 'M-44 2H44C44 34 24 56 0 56C-24 56-44 34-44 2Z'], [PINK, 'M-24 48C-16 38 16 38 24 48C16 54 8 56 0 56C-8 56-16 54-24 48Z'],
+    [CYAN, 'M-66-10C-58 4-54 12-60 18C-66 24-76 18-74 10C-72 4-68-2-66-10Z'], [CYAN, 'M66-10C58 4 54 12 60 18C66 24 76 18 74 10C72 4 68-2 66-10Z'],
+  ] },
+  // Activist: the microphone you spoke into
+  activist: { out: 'M-34-58a34 34 0 0 1 68 0V-6a34 34 0 0 1-68 0ZM-56-20H-42V-6a42 42 0 0 0 84 0V-20H56V-6a56 56 0 0 1-49 55.6V74H30V90H-30V74H-7V49.6A56 56 0 0 1-56-6Z', base: PINK, cells: [
+    ['', 'M-40-64H40'], ['', 'M-40-44H40'], ['', 'M-40-24H40'], ['', 'M0-96V-10'],
+    [NAVY, 'M-40-10H40V40H-40Z'],
+    ['M', 'M-56-20H-42V-6a42 42 0 0 0 84 0V-20H56V-6a56 56 0 0 1-49 55.6V74H30V90H-30V74H-7V49.6A56 56 0 0 1-56-6Z'],
   ] },
 };
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   // A pin (awards plan): a one-time award for a moment, an upright enamel shield in a polished gold frame, so it never
-  // reads as a medal (round, levels) or a status (the seal by the name). The medals' craft (ui/Medallion) in another
+  // reads as a medal (round, levels) or a status (the seal by the name). The medals' craft (ui/badge3d) in another
   // shape, one inline SVG: the frame's chamfers, the enamel recessed in the event's own colour with the sunburst cut
   // and the iridescence in its depth, the event's emoji riding the tilt over it (base.css .z), the light on the glass
   // following it, the year small from 64 px. Gradients only, no filters, no image files.
