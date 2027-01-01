@@ -18,7 +18,7 @@ for (const icon of [
     Object.defineProperty(navigator, 'standalone', { value: true });
     Object.defineProperty(screen, 'width', { value: 402 });
     Object.defineProperty(screen, 'height', { value: SCREEN });
-    if (kept !== null) localStorage.setItem('kb-bar', kept);
+    if (kept !== null) localStorage.setItem('kb-strip', kept);
     const seen: number[][] = [];
     (window as unknown as { seen: number[][] }).seen = seen;
     const look = () => {
@@ -45,7 +45,26 @@ for (const icon of [
   expect(all.at(-1)![0]).toBe(icon.height);
   for (const [h, y] of all) expect(Math.abs(y + icon.top - SCREEN * .45), `the mark at ${y + icon.top} of the screen, the window ${h}`).toBeLessThanOrEqual(1);
   // and the strip of this launch is there for the next one
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('kb-bar')), { timeout: 6000 }).toBe(String(icon.inset ? 0 : icon.top));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('kb-strip')), { timeout: 6000 }).toBe(String(icon.inset ? 0 : icon.top));
+});
+
+test('the launch mark after a start that was told the whole screen for 3 s stays at 45%', async ({ page, qa }, info) => {
+  test.skip(!info.project.name.includes('-375-'), 'one phone size: the test sets its own');
+  await page.setViewportSize({ width: W, height: SCREEN });
+  await page.route(/\.js(\?|$)/, (r) => r.abort());
+  await page.addInitScript((SCREEN) => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    Object.defineProperty(screen, 'width', { value: 402 });
+    Object.defineProperty(screen, 'height', { value: SCREEN });
+    localStorage.setItem('kb-bar', '0'); // what such a start left behind before Jan 1
+  }, SCREEN);
+  const centre = () => page.locator('#boot .em').filter({ visible: true }).first().evaluate((m) => { const r = m.getBoundingClientRect(); return r.top + r.height / 2; });
+  await page.goto(qa.url, { waitUntil: 'commit' });
+  expect(Math.abs(await centre() + BAR - SCREEN * .45)).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(3500); // the script measures at 3 s
+  expect(await page.evaluate(() => localStorage.getItem('kb-strip'))).toBeNull();
+  await page.reload({ waitUntil: 'commit' });
+  expect(Math.abs(await centre() + BAR - SCREEN * .45)).toBeLessThanOrEqual(1);
 });
 
 // Four launch looks, one at random each time (owner, Nov 24 and Dec 30); each draws its rings, in both the usual and the calm motion.
