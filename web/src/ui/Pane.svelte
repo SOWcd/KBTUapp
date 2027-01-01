@@ -158,7 +158,7 @@
 <style>
   .pane { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); padding: var(--page-top) var(--gutter) 0; background: var(--bg);
     box-shadow: -18px 0 40px -16px rgba(0, 0, 0, 0.45); touch-action: pan-y; }
-  :global(:root[data-web]) .pane { bottom: 0; height: auto; }
+  :global(:root[data-web='']) .pane { bottom: 0; height: auto; }
   .pane:focus { outline: none; }
   .pane:global(.growing) { overflow: hidden; box-shadow: none; }
   /* the scroll edge: content fades out under the capsule instead of running into it. A strip of the page's own colour

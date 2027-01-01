@@ -36,7 +36,7 @@ async function settingsPage(p: Phone, k: Key) {
 test('sign-in: the Telegram link opens the app as that student, and a forged one is refused', async ({ open, qa, page }) => {
   const ali = await open('Ali');
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  const name = page.locator('.nm').first();
+  const name = page.locator('.hang .nm');
   await expect(name).toHaveText('Ali N'); // first name and initial, as everywhere in the app
   await ali.look('signed in as Ali');
 

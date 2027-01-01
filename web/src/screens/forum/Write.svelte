@@ -244,7 +244,7 @@
 
 <style>
   .write { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; overflow: clip; }
-  :global(:root[data-web]) .write { bottom: 0; height: auto; }
+  :global(:root[data-web='']) .write { bottom: 0; height: auto; }
   /* one clock and one curve for the whole window: the keyboard's (--kb-ms, --kb-ease). On a quicker curve the card
      dived under the keyboard and was gone while the keyboard was still half up */
   .scrim { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--scrim); opacity: 0; transition: opacity var(--kb-ms) var(--kb-ease); }
