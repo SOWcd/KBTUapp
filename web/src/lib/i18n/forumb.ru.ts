@@ -21,7 +21,6 @@ const ru = {
   'forumb.show': "Показать",
   'forumb.send': "Отправить",
   'forumb.first': "Ответить первым",
-  'forumb.pollAsk': "Добавить опрос",
   'forumb.mc.lead': "Minecraft-сервер КБТУ",
   'forumb.mc.row': "Постройки и координаты",
   'forumb.mc.share': "Показать постройку",
