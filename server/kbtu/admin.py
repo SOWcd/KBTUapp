@@ -3,7 +3,7 @@
   .venv/bin/python -m kbtu.admin mc whitelist                        private nick,code CSV on stdout for server sync
   .venv/bin/python -m kbtu.admin users                                  who opened the app
   .venv/bin/python -m kbtu.admin gpaquest key                          GPA Quest's sign-in: our PUBLIC key as a JWK, for the game
-  .venv/bin/python -m kbtu.admin gpaquest export USER_ID                what is kept for it about that person (yes, when, number, its notices)
+  .venv/bin/python -m kbtu.admin gpaquest export USER_ID                what is kept about that person for it and other apps signed in to (oidc.py)
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
   .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited
@@ -345,13 +345,13 @@ def main(args: list[str]) -> None:
         print(json.dumps(admin_spring.run(con, cfg, args), ensure_ascii=False))
         return
     if cmd == "gpaquest":  # GPA Quest's sign-in (logic/gpaquest.py): the public key only, or what is kept about one person
-        from .logic import gpaquest
+        from .logic import gpaquest, oidc
         if args == ["gpaquest", "key"]:
             print(json.dumps(gpaquest.public_jwk(cfg.token_key)))
         elif len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
             if not 0 < (uid := int(args[2])) <= 2**53 - 1 or not con.execute("SELECT 1 FROM users WHERE id = ?", (uid,)).fetchone():
                 sys.exit("gpaquest export: no such user id")  # a Telegram id by mistake is not "nothing kept"
-            print(json.dumps(gpaquest.export_account(con, uid)))
+            print(json.dumps({**gpaquest.export_account(con, uid), **oidc.export_account(con, uid)}))
         else:
             sys.exit("usage: admin gpaquest key | export USER_ID")
         return

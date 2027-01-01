@@ -89,8 +89,8 @@ def fix_identity(con, uid: int, col: str, raw: object, admin: bool = False) -> N
         if held:
             raise _Taken(v, held[0])  # the once isn't spent; update_me counts the try and asks the holder (id_clash)
         if col == "student_id":
-            from .. import gpaquest  # imports account: here, not at the top
-            gpaquest.forget(con, uid)  # its number belongs to the student behind the old ID
+            from .. import oidc  # imports account: here, not at the top
+            oidc.forget(con, uid)  # every app's number belongs to the student behind the old ID
         con.execute(f"UPDATE students SET {col} = ?, fixed = ? WHERE user_id = ?",
                     (v, s["fixed"] if admin or col in LAT_COLS and s[col] is None  # an empty Latin one filled: not spent
                      else ",".join(filter(None, [*s["fixed"].split(","), col])), uid))

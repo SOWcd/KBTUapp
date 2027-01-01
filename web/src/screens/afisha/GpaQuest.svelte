@@ -200,8 +200,9 @@
   };
   function signIn() {
     go('yes');
-    if (session.me) session.me.gqConsent = true;
-    agreed = api.gqAgree().catch(() => { if (session.me) delete session.me.gqConsent; });
+    const me = session.me, was = me?.signins;
+    if (me) { me.gqConsent = true; me.signins = [...(was ?? []).filter((s) => s.id !== 'gpaquest'), { id: 'gpaquest', name: 'GPA Quest' }]; }
+    agreed = api.gqAgree().catch(() => { if (me) { delete me.gqConsent; me.signins = was; } });
   }
 
   let phase = $state<'loading' | 'ready' | 'failed'>(globalThis.navigator?.onLine === false ? 'failed' : 'loading');

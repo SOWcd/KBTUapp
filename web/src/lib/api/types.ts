@@ -453,6 +453,7 @@ export interface Me {
   gpaquest?: true;              // GPA Quest's entries are mine (server ENABLE_GPAQUEST + GPAQUEST_TESTERS): absent, none
   gqSignin?: true;              // its sign-in is on for me (server ENABLE_GPAQUEST_SIGNIN, logic/gpaquest.py): the frame may get a pass
   gqNotices?: true;             // its notices may reach me (server ENABLE_GPAQUEST_NOTICES): Settings shows their switches
+  signins?: { id: string; name: string; old?: true }[]; // the apps I signed in to with the app (server oidc.signed_in), GPA Quest too: Settings takes each back
   gqConsent?: boolean;          // my yes to that sign-in is kept: true to today's words, false to older ones (asked again); Settings takes it back, whatever is switched on
   outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from .. import akosend, auth, db, logic, msauth, webpush
 from .. import checkin as qr
 from ..app import NAME, STUDENT_ID, Con, Me, _app_or_mini, _mini_app_only, _signed_in, _upsert, _viewer_user, _visitor_ip, _web_csrf
-from ..logic import ApiError, Viewer, gpaquest, web_auth
+from ..logic import ApiError, Viewer, oidc, web_auth
 from .shared import Setup
 
 
@@ -283,7 +283,7 @@ def add(api: APIRouter, s: Setup) -> None:
             elif held:
                 logic.id_clash(con, sid, v.id, taken["user_id"])  # the holder asked to check theirs; I hear once it's freed
             if taken and not held:
-                gpaquest.forget(con, taken["user_id"])
+                oidc.forget(con, taken["user_id"])
                 for t in ("students", "schedule_classes"):  # typed in, never confirmed: gives way (as admin.py unlink)
                     con.execute(f"DELETE FROM {t} WHERE user_id = ?", (taken["user_id"],))
             if not held:

@@ -160,6 +160,14 @@ class Config:
     # (logic/gpaquest_notices.py); GPAQUEST_EVENT_KEY is the game's PUBLIC JWK (it signs, we check). Either missing: the route is 404
     enable_gpaquest_notices: bool = False
     gpaquest_event_key: str = ""
+    # ENABLE_SIGNIN=1 with SIGNIN_KEY (an RSA private PEM, \n for newlines): "Sign in with KBTU App" for outside sites
+    # (logic/oidc.py), for the Telegram ids in SIGNIN_TESTERS unless an app is for everyone; SIGNIN_KEY_OLD stays in the
+    # published keys during a change; SIGNIN_SECRET_<APP> is a confidential app's secret's SHA-256 in hex. Off: all 404
+    enable_signin: bool = False
+    signin_testers: frozenset[int] = frozenset()
+    signin_key: str = field(default="", repr=False)
+    signin_key_old: str = field(default="", repr=False)
+    signin_secrets: frozenset[tuple[str, str]] = field(default=frozenset(), repr=False)
     mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
     # member list by a one-time code sent to their listed e-mail (logic/memberlist.py); either empty: off
@@ -249,6 +257,8 @@ def load() -> Config:
         events_channel=env.get("NEWS_CHANNEL") or env.get("EVENTS_CHANNEL") or "@KBTUevents",  # Accept EVENTS_CHANNEL so existing deployments can keep their configuration.
         admins=frozenset(int(x) for x in env.get("ADMIN_TG_IDS", "").replace(",", " ").split()),
         gpaquest_testers=frozenset(int(x) for x in s("GPAQUEST_TESTERS").replace(",", " ").split() if x.isdigit()),  # a typo is left out, never a crash
+        signin_testers=frozenset(int(x) for x in s("SIGNIN_TESTERS").replace(",", " ").split() if x.isdigit()),
+        signin_secrets=frozenset((k.removeprefix("SIGNIN_SECRET_").lower(), v.strip()) for k, v in env.items() if k.startswith("SIGNIN_SECRET_") and v.strip()),
         old_dir=env.get("OLD_DIR") or None,
         background=env.get("BACKGROUND", "1") != "0",  # 0: no postman (tools/loadtest.py)
         **{f: s(f.upper()) != "0" for f in ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum",
@@ -257,9 +267,9 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org", "timetable_photo_model", "gpaquest_event_key")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_spring_builder", "enable_credit_thanks", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news", "timetable_photo", "enable_gpaquest", "enable_gpaquest_signin", "enable_gpaquest_notices")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_spring_builder", "enable_credit_thanks", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news", "timetable_photo", "enable_gpaquest", "enable_gpaquest_signin", "enable_gpaquest_notices", "enable_signin")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "ask", "gallery", "library")},
-        **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
+        **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key", "signin_key", "signin_key_old")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},
         **{f"wallet_{k}": s(f"WALLET_PASS_{k.upper()}") for k in ("cert", "key", "type_id")},
         forum=env.get("FORUM", "0") == "1",

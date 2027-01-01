@@ -93,6 +93,8 @@ def copy(con: sqlite3.Connection, out: str) -> None:
             new.execute("DELETE FROM bot_outbox WHERE kind = ?", (UNCOPIED,))
             if new.execute("SELECT 1 FROM sqlite_master WHERE name = 'gpaquest_codes'").fetchone():
                 new.execute("DELETE FROM gpaquest_codes")
+            if new.execute("SELECT 1 FROM sqlite_master WHERE name = 'signin_codes'").fetchone():
+                new.execute("DELETE FROM signin_codes")
             new.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('copied', ?)", (str(int(time.time())),))
         tmp.replace(out)
     except BaseException:
