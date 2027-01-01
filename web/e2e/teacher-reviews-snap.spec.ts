@@ -4,7 +4,7 @@
 // again, the draft keeps them. Compared with e2e/snapshots/ in the Linux browser (PW_WS), as snap.spec.ts does.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test, expect, type Phone } from './fixtures';
+import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string;
@@ -18,10 +18,19 @@ const NEW = [`${s('rq.teacher')}: ${TEACHER}`, `${s('rq.grade')}: ${s('rq.grade.
   `${s('rq.exams')}: ${s('rq.exams.1')}, ${s('rq.exams.2')}`, `${s('rq.pass')}: ${s('rq.pass.2')}`, FREE].join('\n');
 const sq = (x: string) => `'${x.replace(/'/g, "''")}'`;
 
+/** the way in a student takes: the Forum, its places, Reviews (after the Afisha is in: the clock's jump in shot() would
+ *  call a half-loaded app offline) */
+async function reviews(open: (who: 'Ali') => Promise<Phone>) {
+  const p = await settled(await open('Ali')), page = p.page;
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
+  await page.getByRole('button', { name: s('fc.places'), exact: true }).click();
+  await page.getByRole('menuitem', { name: s('rv.title'), exact: true }).click();
+  return { p, list: page.getByRole('dialog', { name: s('cap.reviews'), exact: true }) };
+}
+
 async function shot(p: Phone, name: string) {
   await p.look(name);
   if (!process.env.PW_WS) return;
-  await p.page.waitForLoadState('networkidle'); // the Afisha in under the sheet, or the clock's jump calls the app offline
   await p.page.clock.fastForward(5000);
   await expect(p.page).toHaveScreenshot(`${name}.png`, { style: '* { --gx: 0 !important; --gy: 0 !important; }' });
 }
@@ -39,8 +48,8 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
 
     // the way in: Reviews, the subject, its card with the new review and the old one
-    const p = await open('Ali', { path: '/?startapp=rv' });
-    await page.getByRole('dialog', { name: s('cap.reviews'), exact: true }).getByRole('button', { name: new RegExp(CALC) }).first().click();
+    const { p, list } = await reviews(open);
+    await list.getByRole('button', { name: new RegExp(CALC) }).first().click();
     await expect(page.locator('p.rt', { hasText: FREE })).toBeVisible(); // the card's, not the Forum's under it
     await expect(page.locator('p.rt', { hasText: OLD })).toBeVisible();
     await shot(p, `teacher-reviews-card-${width}`);
@@ -71,7 +80,9 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
       { id: 'c0ffee0002', codes: ['PHYS1101'], names: { ru: PHYS, kk: PHYS, en: 'Physics 1' }, alt: [], credits: 5, school: null },
     ] }));
     await page.setViewportSize({ width, height });
-    const p = await open('Ali', { path: '/?startapp=sj_c0ffee0002' });
+    const { p, list } = await reviews(open);
+    await list.getByRole('searchbox').fill(PHYS.slice(0, 4));
+    await list.getByRole('button', { name: new RegExp(PHYS) }).first().click();
     await expect(page.getByText(s('rv.none'))).toBeVisible();
     await expect(page.getByRole('button', { name: s('rv.write') })).toBeVisible();
     await shot(p, `teacher-reviews-empty-${width}`);
