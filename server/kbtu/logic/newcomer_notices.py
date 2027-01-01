@@ -1,4 +1,4 @@
-"""One day-two Afisha notice inside the smart notices' queue, preferences, holdout and limits.
+"""One day-two Afisha notice inside the smart notices' queue, preferences and limits.
 Only an approval switch enables it; the migration fixes the earliest account creation time.
 The outbox's permanent (user, kind, ref) key remembers the one attempt, including failed sends.
 """
@@ -33,16 +33,14 @@ def daytime(t: int) -> bool:
 
 def event_count(con, uid: int, t: int) -> int:
     """Only future published events this student can actually see on their Afisha; no titles leave the app."""
-    u = one(con, """SELECT u.role, u.hide_first_year FROM users u JOIN students s ON s.user_id = u.id
+    u = one(con, """SELECT u.role FROM users u JOIN students s ON s.user_id = u.id
         WHERE u.id = ? AND s.manual = 0""", uid)
     if not u:
         return 0
     v = core.Viewer(uid, u["role"], True)
     found = rows(con, f"""SELECT * FROM events e WHERE e.starts_at > ? AND e.starts_at <= ?
-        AND e.status = 'published' AND e.hidden_at IS NULL AND e.ended_at IS NULL AND {on_afisha()}
-        AND (? = 0 OR e.first_year = 0 OR e.id IN
-            (SELECT event_id FROM registrations WHERE user_id = ? AND status != 'cancelled'))""",
-        t, t + 7 * DAY, *on_afisha_args(v), u["hide_first_year"], uid)
+        AND e.status = 'published' AND e.hidden_at IS NULL AND e.ended_at IS NULL AND {on_afisha()}""",
+        t, t + 7 * DAY, *on_afisha_args(v))
     return len(visible_events(con, v, found))
 
 
@@ -71,7 +69,7 @@ def is_preview(m) -> bool:
 def render(con, m) -> tuple[str, str, str] | None:
     t, uid = core.now(), m["user_id"]
     if is_preview(m):
-        # Preview has no age/holdout gate and never enables the round or spends a real newcomer's one notice.
+        # Preview has no age gate and never enables the round or spends a real newcomer's one notice.
         if not one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NULL AND delete_at IS NULL", uid):
             return None
     elif not enabled(con) or not daytime(t) or not _fresh(con, uid, t, m["id"]) \

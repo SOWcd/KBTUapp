@@ -8,6 +8,8 @@ import { appendFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
+import kk from '../src/lib/i18n/kk';
+import en from '../src/lib/i18n/en';
 import clubWords from '../src/lib/i18n/club.ru';
 import forumWords from '../src/lib/i18n/forumb.ru';
 import { RU_SPOTS } from '../src/lib/i18n/spots';
@@ -88,6 +90,25 @@ async function shot(p: Phone, name: string, part?: Locator, stopped = false, pla
 
 const ali = async (open: (who: 'Ali') => Promise<Phone>) => settled(await open('Ali'));
 
+for (const [lang, words] of [['ru', main], ['kk', kk], ['en', en]] as const) {
+  test(`Forum delete reasons and extra day, ${lang}`, async ({ open, page, qa }) => {
+    qa.sql(`DELETE FROM fchan_comments WHERE post_id = 1;
+      UPDATE fchan_posts SET comments = 0, anon = 1, nick_a = 3, nick_n = 7 WHERE id = 1;`);
+    await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
+    const p = await ali(open);
+    await page.getByRole('navigation', { name: words['nav.label'] }).getByRole('button', { name: words['tab.forum'] }).click(); // not exact: its name may tell of new posts
+    await page.locator('[data-post="1"]').getByRole('button', { name: words['common.more'], exact: true }).click();
+    await page.getByRole('menuitem', { name: words['fc.delete'], exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: words['fc.deleteWhy'] });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: words['fc.deleteReason.unanswered'], exact: true }).click();
+    for (const [width, height] of [[375, 812], [320, 568], [430, 932]]) {
+      await page.setViewportSize({ width, height });
+      await shot(p, `forum-delete-why-${lang}-${width}`);
+    }
+  });
+}
+
 test('Afisha, the top', async ({ open }) => {
   await shot(await ali(open), 'afisha');
 });
@@ -96,6 +117,13 @@ test('Afisha, the top', async ({ open }) => {
 test('Afisha, the forum card', async ({ open }) => {
   const p = await ali(open);
   const card = p.page.locator('.heroes .slot', { hasText: tr('tab.forum') }).first();
+  // its feed comes after the launch, and the set in view never changes: the card joins while the Afisha is out of sight
+  const tab = (k: 'tab.forum' | 'tab.afisha') => p.page.locator('nav').getByRole('button', { name: new RegExp(`^${tr(k)}`) });
+  await expect(async () => {
+    await tab('tab.forum').click();
+    await tab('tab.afisha').click();
+    await expect(card).toBeAttached({ timeout: 1000 });
+  }).toPass();
   await shot(p, 'afisha-forum-card', undefined, false, () => card.evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'instant' })));
 });
 
@@ -351,6 +379,25 @@ test('an event over a poster with words at its top', async ({ open }, info) => {
 // called off: its cover goes grey. By its link: the Afisha lists no cancelled event to tap
 test('a cancelled event', async ({ open }) => eventSheet(await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover', { status: 'cancelled' }), 'event-cancelled', false, true));
 // the island with a note in it (a sign-up deadline), the sheet scrolled to its end: the last row stays clear of the island
+// an event's own questions at sign-up: my name is the profile's, shown and never a field, and still sent under its label
+test("an event's questions", async ({ open, qa }) => {
+  const Q = [{ label: 'Chess.com username', kind: 'text', required: true }, { label: 'Full name', kind: 'text', required: true }, { label: 'Your level', kind: 'choice', options: ['Beginner', 'I play sometimes', 'Rated player'], required: false }];
+  qa.sql(`UPDATE events SET questions = '${JSON.stringify(Q)}' WHERE id = 2; DELETE FROM registrations WHERE event_id = 2 AND user_id = 2;`);
+  const p = await settled(await open('Ali', { path: '/?startapp=ev_2' }));
+  await p.page.getByRole('dialog').last().getByRole('button', { name: tr('event.go'), exact: true }).click();
+  const form = p.page.getByRole('dialog').filter({ hasText: tr('qs.sub') });
+  await expect(form.getByText('Ali Nurlanov', { exact: true })).toBeVisible();
+  await expect(form.getByRole('textbox')).toHaveCount(1);
+  await shot(p, 'event-form', form);
+  await form.getByRole('button', { name: tr('event.go'), exact: true }).click(); // the required one is empty
+  await expect(form.getByText(tr('ed.need'))).toHaveCount(1);
+  await expect(form.getByRole('textbox')).toBeFocused();
+  await form.getByRole('textbox').fill('ali_plays');
+  await form.getByRole('button', { name: 'Rated player', exact: true }).click();
+  const sent = p.page.waitForRequest((r) => !!r.postData()?.includes('ali_plays'));
+  await form.getByRole('button', { name: tr('event.go'), exact: true }).click();
+  expect((await sent).postDataJSON().answers).toEqual([{ q: 'Chess.com username', a: 'ali_plays' }, { q: 'Full name', a: 'Ali Nurlanov' }, { q: 'Your level', a: 'Rated player' }]);
+});
 test('an event, its end over the island', async ({ open }) => eventSheet(await changed(await open('Ali'), (e) => ({ regUntil: e.startsAt - 3600 })), 'event-end', true));
 // The event's sheet in its three looks (lib/ux eventLook), for the owner to pick from: with no cover, over a dark poster
 // and over a near-white one, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
@@ -692,13 +739,13 @@ test('Profile with the badge', async ({ open }) => {
   await shot(p, 'profile');
 });
 
-// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end (Feedback, Made together)
+// the cards under the badge: the two squares, the weeks in a row, games, the term; then the page's end
 for (const [name, at] of [['profile-cards', 'duo'], ['profile-end', 'end']] as const) {
   test(`Profile, ${name}`, async ({ open }) => {
     const p = await ali(open);
     await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const friends = p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first();
-    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('fb.title')}`) })).toBeVisible();
+    await expect(p.page.getByRole('button', { name: new RegExp(`^${tr('set.schedule')}`) })).toBeVisible();
     await shot(p, name, undefined, false, () => friends.evaluate((el: HTMLElement, at) => el.closest('.scroll')!.scrollTo(0, at === 'end' ? 1e6 : el.offsetTop - 180), at));
   });
 }
@@ -867,8 +914,8 @@ test('the anthem', async ({ open }) => {
 });
 
 // the app's menu in both its homes (the four dots beside the tabs; the web bar's shelf), in each language: every name whole,
-// the rows even (four and three; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
-for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [4, 3]], ['shelf', 'tdesktop', [2, 2, 2]]] as const)
+// the rows even (three and two; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
+for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [3, 2]], ['shelf', 'tdesktop', [2, 2, 1]]] as const)
   test(`the app's menu, ${home}, ${lang}`, async ({ open, page }, info) => {
     await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
     const p = await settled(await open('Ali', { platform }));
@@ -999,7 +1046,7 @@ test('the assistant\'s welcome', async ({ open }) => {
 });
 
 // the map as it opens (the floors, the small search in the middle), its search open (a room typed, "Find the exit"
-// beside "Find"), then its menu: five tiles, the other look, "free now" and the three maps (a timetable with no rooms: this server has none)
+// beside "Find"), then its menu: three preview choices and two independent switches (this server has no timetable rooms)
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -1014,13 +1061,13 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map-search');
   await pad.getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(p.page.getByRole('menuitemradio', { name: tr('map.freeNow'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('menuitemcheckbox', { name: tr('map.freeNow'), exact: true })).toBeVisible();
   await shot(p, 'map-menu');
 });
 
 // the map's menu in the web app's bar (the Home Screen app's, and Telegram's on a computer): the right pill opens the
-// same shelf as the app menu over the Afisha, with the map's tiles (the other look, "free now", Uni-Q's plan, the 2023
-// plan); then Uni-Q's plan picked: its tile lit, the plan inverted in the dark look, Uni-Q's credit under it
+// same glass shelf as the app menu over the Afisha, with three map previews and separate switches.
+// Then Uni-Q's plan picked: its row checked, the plan inverted in the dark look, Uni-Q's credit under it
 test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
   const p = await settled(await open('Ali', { platform: 'tdesktop' }));
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -1030,14 +1077,14 @@ test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
   await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
-  const look = new RegExp(`^(${tr('theme.light')}|${tr('theme.dark')})$`);
-  await expect(p.page.getByRole('menuitem', { name: look })).toBeVisible();
+  await expect(bar.getByRole('group', { name: tr('map.versionsTitle'), exact: true })).toBeVisible();
+  await expect(bar.getByRole('menuitemcheckbox', { name: tr('map.darkMap'), exact: true })).toBeVisible();
   await shot(p, 'map-web-menu');
-  await bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
+  await bar.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
   await expect(p.page.getByText(tr('map.noteMain'), { exact: true })).toBeVisible();
   await shot(p, 'map-web-uniq');
   await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(bar.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
   await shot(p, 'map-web-uniq-menu');
 });
 
@@ -1074,7 +1121,7 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   const others: string[] = [], floors = new Set<string>();
   page.on('request', (r) => {
     const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
-    if (m && !r.url().includes(`/f${m[2]}/6/`)) (/^k7d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+    if (m && !r.url().includes(`/f${m[2]}/6/`)) (/^k8d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
   });
   const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
@@ -1118,41 +1165,39 @@ test('the campus map: a way on one floor', async ({ open }) => {
   await shot(p, 'map-way-one-320');
 });
 
-// a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the
-// tile lit, the plan's tiles asked for, the way on it, and the next route opens on it. This way goes through the
-// basement, so the 2023 plan (no basement) is dimmed. At 390x844, saved as a review
-// artifact (e2e/results/ux: looked at, never compared, never committed)
-test.describe('the campus map: a way on the map the person picks', () => {
+// a way asked for while Uni-Q's plan is shown: ours comes back by itself with the way on it, and until the way is over the
+// two old maps wait in the menu with the reason. At 390x844, saved as a review artifact (e2e/results/ux: looked at,
+// never compared, never committed)
+test.describe('the campus map: a way is drawn on ours only', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  test('Uni-Q\'s plan', async ({ open }, info) => {
+  test('asked for on Uni-Q\'s plan', async ({ open }, info) => {
     const p = await ali(open), { page } = p;
     await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
-    const old: string[] = [];
-    page.on('request', (r) => { if (/\/map\/u\d\/f\d\/(?!6\/)/.test(r.url())) old.push(r.url()); });
     const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
     await (await mapItem(page, tr('map.open'))).click();
+    const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
+    const version = (v: 'kbtu' | 'main' | 'old') => page.getByRole('menuitemradio', { name: tr(`map.ver.${v}`), exact: true });
+    await more.click();
+    await version('main').click();
+    await expect(page.locator('.panel.paper')).toBeVisible();
+    // a room is still found on it
     await page.getByRole('button', { name: tr('map.find') }).click();
     await type('251');
     await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+    await expect(page.locator('.panel.paper')).toBeVisible();
     await page.getByRole('button', { name: tr('map.routeHere') }).click();
-    await type('47');
+    await expect(page.locator('.panel:not(.paper)')).toBeVisible();
+    await type('305');
     await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
     await page.locator('button.row.best').click();
     await expect(page.locator('.was ~ .plan svg.way path.now')).toBeVisible();
-    expect(old).toEqual([]); // ours by default
-    const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toBeDisabled();
-    await page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
-    await expect(page.locator('.panel.paper')).toBeVisible();
-    await expect(page.locator('.was ~ .plan svg.way path.now')).toBeVisible();
-    await expect.poll(() => old.length).toBeGreaterThan(0);
-    await page.waitForTimeout(1200); // the plan's tiles in
-    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });
-    await more.click();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
-    expect(await page.evaluate(() => [localStorage.getItem('kb-route-map'), localStorage.getItem('kb-map')])).toEqual(['main', null]); // the map's own pick untouched
+    await expect(version('kbtu')).toHaveAttribute('aria-checked', 'true');
+    for (const v of ['main', 'old'] as const) {
+      await expect(version(v)).toBeDisabled();
+      await expect(version(v)).toHaveAccessibleDescription(tr('map.versionRoute'));
+    }
+    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-menu-${info.project.name}.png`, animations: 'disabled' });
   });
 });
 

@@ -65,7 +65,7 @@
   let asked = $state(false), broke = $state(false);
   function ask(): void {
     broke = false; asked = false;
-    api.orgs().then((orgs) => { if (!data.orgs.length) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); } }, () => { broke = true; })
+    api.orgs().then((orgs) => { if (!data.orgs.length) data.orgs = orgs; }, () => { broke = true; })
       .finally(() => { asked = true; });
   }
   onMount(() => { if (!data.orgs.length) ask(); });
@@ -157,14 +157,14 @@
   // search answers in place, under its field; the field goes to the top as it is tapped, clear of the keyboard
   let q = $state(''), typing = $state(false);
   const seeking = $derived(!!q.trim());
-  const found = $derived(seeking ? [...data.orgs, ...data.small].filter((o) => clubHit(o, q.trim())).sort(byName) : []);
+  const found = $derived(seeking ? data.orgs.filter((o) => clubHit(o, q.trim())).sort(byName) : []);
   function seek(e: FocusEvent): void {
     const field = e.currentTarget as HTMLElement, page = field.closest('.scroll');
     typing = true;
     requestAnimationFrame(() => { if (page) page.scrollTo({ top: page.scrollTop + field.getBoundingClientRect().top - page.getBoundingClientRect().top - parseFloat(getComputedStyle(page).paddingTop), behavior: still ? 'instant' : 'smooth' }); });
   }
 
-  const status = (o: Org) => (o.myRequest === 'pending' || o.round?.applied ? t('join.sent') : o.myRequest === 'rejected' ? t('join.notNow') : '');
+  const status = (o: Org) => (o.myRequest === 'pending' || o.round?.applied ? t('join.sent') : '');
   function line(o: Org): string {
     if (SCHOOLISH.has(o.kind)) return o.abbr && o.abbr !== nameOf(o) ? o.name : '';
     return outside(o) && status(o) || (doorOpen(o) && o.round ? roundDue(o.round.closesAt) : clubSub(o, next));
@@ -185,7 +185,7 @@
       </span>
       {#if doorOpen(o) && !status(o) && !act}<span class="door">{t('tag.recruiting')}</span>{/if}
     </button>
-    {#if act}<Button kind={status(o) ? 'neutral' : 'primary'} size="s" disabled={!o.round && o.myRequest === 'rejected'} onclick={() => apply(o)}>{status(o) || t('join.apply')}</Button>{/if}
+    {#if act}<Button kind={status(o) ? 'neutral' : 'primary'} size="s" onclick={() => apply(o)}>{status(o) || t('join.apply')}</Button>{/if}
   </div>
 {/snippet}
 
@@ -235,7 +235,7 @@
                   {:else if o.round && !o.round.closed}
                     <Button {kind} onclick={() => sheets.roundApply(o.id, 'join')}>{t('join.apply')}</Button>
                     {#if d.why !== 'due'}<span class="due">{roundDue(o.round.closesAt)}</span>{/if}
-                  {:else if o.recruiting && o.myRequest !== 'rejected'}<Button {kind} onclick={() => toggleJoin(o.id)}>{t('join.apply')}</Button>
+                  {:else if o.recruiting}<Button {kind} onclick={() => toggleJoin(o.id)}>{t('join.apply')}</Button>
                   {:else}<Button {kind} onclick={() => toggleSub(o.id)}>{t('club.follow')}</Button>{/if}
                   <span class="pass"><IconButton icon={X} kind="plain" label={cw('cla.no')} onclick={() => pass(o)} /></span>
                 </div>

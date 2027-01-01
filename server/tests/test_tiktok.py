@@ -116,7 +116,7 @@ def test_fetch(media_dns):
     assert _fetch(_tikwm({"code": 0, "data": {"play": "http://v1.tiktokcdn.com/v.mp4"}})) is None  # https only
     assert _fetch(_tikwm({"code": 0, "data": {"play": "https://v1.tiktokcdn.com/v.mp4", "size": tiktok.MAX_BYTES + 1}})) is None
     assert _fetch(_tikwm({"code": 0, "data": {"play": "https://outside.example/file.mp4"}})) is None
-    # a slideshow: its photos in order (its "play" is the music), ten at most, a missing one skipped, none: nothing
+    # a slideshow: its photos in order (its "play" is the music: test_clip_reuse), ten at most, a missing one skipped, none: nothing
     pics = [f"https://v1.tiktokcdn.com/p/{i}.jpg" for i in range(12)]
     got = _fetch(_tikwm({"code": 0, "data": {"play": "https://v1.tiktokcdn.com/a.mp3", "images": pics}}))
     assert got == [f"/p/{i}.jpg".encode() for i in range(tiktok.ALBUM)]

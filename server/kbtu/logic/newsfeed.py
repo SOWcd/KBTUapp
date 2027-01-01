@@ -88,15 +88,14 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
         elif scope == "all":
             sql += f" AND (featured_until > ? OR {_REACH})"  # a featured post is for everyone
             args += [core.now(), v.id, v.id]
-            # a casting of a club under CLUB_MIN goes by direct link only: its own and its followers still see it
-            sql += """ AND (casting_to IS NULL OR org_id IN (SELECT org_id FROM subscriptions WHERE user_id = ?)
-                OR org_id IN (SELECT org_id FROM org_members WHERE user_id = ?) OR org_id IN (SELECT id FROM orgs o WHERE kind != 'club'
-                OR (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) >= ?))"""
-            args += [v.id, v.id, clubs.CLUB_MIN]
         else:
             raise ApiError("bad_input")
     if scope == "all":  # News: a wider window, ranked, so a good older video is not buried under a busy channel
-        return post_shapes(con, v, rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100])
+        top = rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100]
+        # then the newest videos that did not get in: the Feed stands them between the events (web lib/feedMix.ts)
+        more = rows(con, sql + f""" AND id IN (SELECT post_id FROM yt_videos UNION ALL SELECT post_id FROM tt_videos)
+            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
+        return post_shapes(con, v, top + rank(con, v, more))
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
 
 
@@ -106,6 +105,7 @@ def get_post(con, v: Viewer, pid: int) -> dict:
 
 
 RANK_POOL = 400  # the newest posts News ranks; the top 100 are sent
+MORE_VIDEOS = 20  # older videos sent after them
 
 
 def rank(con, v: Viewer, found: list) -> list:
@@ -169,12 +169,11 @@ def _casting_input(c: object) -> tuple[int, int, str]:
 
 def castings(con, v: Viewer) -> list[dict]:
     """The Clubs tab's "Recruiting" strip: castings not over yet, soonest first, the same for every viewer: the strip is how students
-    find a casting, an initiative's too; a club under CLUB_MIN isn't in the registry, so not here either, not even for its own people."""
+    find a casting, an initiative's too."""
     return post_shapes(con, v, rows(con, f"""SELECT * FROM posts WHERE hidden_at IS NULL AND audience = 'public'
         AND casting_to > ? AND casting_cancelled_at IS NULL
-        AND org_id IN (SELECT id FROM orgs o WHERE status = 'active' AND kind NOT IN ('office','app')
-            AND (kind != 'club' OR (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) >= ?))
-        ORDER BY casting_from, id LIMIT 30""", core.now(), clubs.CLUB_MIN))
+        AND org_id IN (SELECT id FROM orgs WHERE status = 'active' AND kind NOT IN ('office','app'))
+        ORDER BY casting_from, id LIMIT 30""", core.now()))
 
 
 def cancel_casting(con, v: Viewer, pid: int) -> dict:

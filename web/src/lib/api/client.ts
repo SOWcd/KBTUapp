@@ -67,7 +67,7 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
   if (o && method === 'POST' && (path === '/photos' || path === '/photos?logo=1' || path === '/videos' || path === `/orgs/${o}/events` || path === `/orgs/${o}/events/fill`)) return orgHead();
   const id = event === undefined ? /^\/events\/(\d+)(?:[/?]|$)/.exec(path)?.[1] : String(event);
   // A personal action always uses the student's own authority, even while Admin has the event open.
-  if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|team-ask|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
+  if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
   // the borrowed Studio's requests and recruitment go by their own id, a co-host invite by the other club's event (server deps.py)
   if (o && staffOrg.full && (/^\/(?:rounds|round-apps|round-slots|join-requests|removals)\/\d+(?:[/?]|$)/.test(path) && !/^\/rounds\/\d+\/(?:apply|book)$/.test(path)
     || /^\/events\/\d+\/cohost\/answer$/.test(path))) return orgHead();
@@ -104,7 +104,10 @@ const demoRead = (path: string) => {
 };
 export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
-if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+// the Forum's face (screens/forum/shared.svelte.ts who) goes with the session, its code loaded or not: the next person
+// on this phone never writes under a name, or a mask, they did not choose
+const clearFace = () => { try { localStorage.removeItem('kbtu.fb.anon'); localStorage.removeItem('kbtu.fb.face'); } catch { /* blocked: nothing was kept */ } };
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) { addEventListener(event, clearDemo); addEventListener(event, clearFace); }
 
 // exported for the calls kept out of the start bundle: akoTeam.ts (the admissions desk), assistantStream.ts
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {

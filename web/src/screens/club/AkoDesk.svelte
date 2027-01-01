@@ -193,7 +193,7 @@
     {:else if tab === 'apps'}
       <section class="part">
         {#if !desk.apps.length}
-          <EmptyState icon={Inbox} title={aw('akd.empty')} text={aw('akd.emptyLead')} action={manage ? { label: aw('akd.new'), onclick: newApp } : undefined} />
+          <EmptyState icon={Inbox} text={aw(manage ? 'akd.emptyLead' : 'akd.empty')} action={manage ? { label: aw('akd.new'), onclick: newApp } : undefined} />
         {:else}
           {#if desk.apps.length > 8}
             <label class="find"><Search size={18} /><input type="search" bind:value={q} placeholder={aw('akd.search')} aria-label={aw('akd.search')} enterkeyhint="search" autocomplete="off" /></label>
@@ -222,7 +222,7 @@
     {:else}
       <section class="part">
         {#if !days.length}
-          <EmptyState icon={CalendarClock} title={aw('akd.noSlots')} text={aw('akd.noSlotsLead')} action={manage ? { label: aw('akd.addDay'), onclick: addDay } : undefined} />
+          <EmptyState icon={CalendarClock} text={aw(manage ? 'akd.noSlotsLead' : 'akd.noSlots')} action={manage ? { label: aw('akd.addDay'), onclick: addDay } : undefined} />
         {:else}
           {#each days as d (d.key)}
             <div class="day">

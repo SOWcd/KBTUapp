@@ -14,6 +14,7 @@ from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, in
 
 CLUBS_MAX, CLUBS_MORE = 5000, 2000  # a question about which clubs: their own list, then the rest of it by name and state alone
 CLUBS_HEAD = "The clubs of the app"   # its first words: with them the model gets the rule for such answers (assistant.CLUBS_RULE)
+PICTURES = "screenshots of the portal's timetable, picked under the timetable button or sent to the app's bot, then checked and saved; or "
 Q_MAX = 300               # a question's length, kept in feedback at most this
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 FACTS_MAX, CARD_MAX = 6000, 2000   # the data message's bound: the brief, then the page the student asked from
@@ -123,7 +124,9 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     school = s["school"] if s else None
     mine = school_keys().get(school.casefold(), {school.casefold()}) if school else set()
     dean = next((r for r in facts if r["kind"] == "dean" and r["school"] and r["school"].casefold() in mine), None)
-    lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty).",
+    # the coming two weeks' dates spelled out: a model counting "Friday" or "the 5th" from today's date alone miscounts
+    ahead = [time.strftime("%a %d %b %Y", time.gmtime(calendar.timegm(local) + d * 86400)) for d in range(1, 14)]
+    lines = [f"Now: {WEEKDAYS[local.tm_wday]}, {time.strftime('%d %B %Y, %H:%M', local)} (Almaty). The coming days: tomorrow {ahead[0]}; {'; '.join(ahead[1:])}.",
              f"The student: school {school or 'unknown'}{f' ({_name(dean, lang)})' if dean else ''}, year {s['course'] if s and s['course'] else 'unknown'}"
              f"{f' (so most likely intake {intake(s)})' if intake(s) else ''}, programme unknown."]
     lines.append("KBTU psychological service: consultations are free and confidential.")
@@ -142,7 +145,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         # between terms; on the last day of classes too, once its last one is over (a week not here: unknown, so not yet)
         off = no_classes(s, dated(0), term) or week and no_classes(s, dated(1), term)
         if not week and not off:  # most askers never added it: the answer is how, not "I don't know"
-            lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
+            lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: "
+                            + PICTURES * timetable_photo.ON + "the portal's Schedule page "
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
@@ -167,6 +171,11 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                             "begin and the first class. Add no date, day or class of your own.")
         elif week and None not in (on(0), on(1)):
             lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
+        if week and not off:  # a later day's classes are our server's words, put in after the model
+            lines.append("Their classes on any day after tomorrow: the app has them and puts them in itself. Asked about such a day (a weekday, a "
+                         "date, \"what do I have on the 5th\", a bare \"and on Tuesday?\"), your text is [CLASSES YYYY-MM-DD], exactly so, with that day's date from the coming "
+                         "days, and the timetable button (known true). Never write yourself that such a day has classes, has none or isn't loaded, even if another day had none: you can't see it. "
+                         "Today's and tomorrow's are above: no placeholder for them.")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:
         lines.append("The timetable is unavailable.")
@@ -249,16 +258,15 @@ def _castings(con) -> dict[int, tuple[int, str]]:
 
 
 def clubs_list(con, q: str) -> tuple[str, set[int]]:
-    """The registry's clubs (clubs.listed: CLUB_MIN people) as any student sees them, for "who recruits now?" and "which
+    """The registry's clubs as any student sees them, for "who recruits now?" and "which
     club suits me?": each one's interest, whether and till when it recruits, its own words, its public events; and their
     ids. Nothing of whether the student applied. Who recruits first, the soonest date on top; past the bound the clubs
     the question's words don't find go by name and state alone, those that don't recruit first."""
-    from .clubs import CLUB_MIN
     t = now()
-    got = rows(con, """SELECT * FROM (SELECT o.id, o.name, o.category, o.description, o.i18n, o.recruiting,
+    got = rows(con, """SELECT o.id, o.name, o.category, o.description, o.i18n, o.recruiting,
           (SELECT COUNT(*) FROM org_members m WHERE m.org_id = o.id) AS members,
           (SELECT MIN(closes_at) FROM rounds r WHERE r.org_id = o.id AND r.status = 'open' AND r.closes_at > ?) AS round
-        FROM orgs o WHERE o.kind = 'club' AND o.status = 'active') WHERE members >= ?""", t, CLUB_MIN)
+        FROM orgs o WHERE o.kind = 'club' AND o.status = 'active'""", t)
     if not got:
         return "", set()
     cast, events = _castings(con), {}
@@ -360,4 +368,5 @@ def club_page(con, oid: int) -> tuple[str, str] | None:
     return "; ".join(str(b) for b in bits if b), o["description"]
 
 
+from . import timetable_photo  # noqa: E402
 from .seats import on_afisha, on_afisha_args  # noqa: E402  (seats imports the other domains last too)

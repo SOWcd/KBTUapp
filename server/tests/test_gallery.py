@@ -89,14 +89,6 @@ def test_an_initiative_off_the_afisha_only_for_those_it_is_theirs(env):
     assert _ids(c) == [fid] and _ids(c, CY) == []
 
 
-def test_hide_first_year_is_kept(env):
-    c, con, oid = _setup(env)
-    fid = _photo(con, _event(con, c, oid, first_year=1), c.ids[BO])
-    assert _ids(c) == [fid]
-    con.execute("UPDATE users SET hide_first_year = 1 WHERE id = ?", (c.ids[AL],))
-    assert _ids(c) == [] and _ids(c, CY) == [fid]
-
-
 def _report(c, who, fid):
     return c.post("/api/reports", headers=tma(who), json={"target": "photo", "id": fid, "reason": "spam"})
 

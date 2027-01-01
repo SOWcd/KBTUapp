@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ loadEvents: vi.fn(async () => {}), loadPublicPosts: vi.fn(async () => {}), loadNews: vi.fn(async () => {}), loadCastings: vi.fn(async () => true),
-  channelFeed: vi.fn(), activated: () => {} }));
+  channelFeed: vi.fn(), activated: () => {}, deactivated: () => {} }));
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { channelFeed: h.channelFeed } }));
 vi.mock('../api/client', () => ({ authHeaders: () => ({ Authorization: 'tma x' }) }));
-vi.mock('../tg', () => ({ on: (_: string, f: () => void) => { h.activated = f; return () => {}; } }));
+vi.mock('../tg', () => ({ on: (e: 'activated' | 'deactivated', f: () => void) => { h[e] = f; return () => {}; } }));
 vi.mock('./data.svelte', () => ({ loadEvents: h.loadEvents, loadPublicPosts: h.loadPublicPosts, loadNews: h.loadNews, loadCastings: h.loadCastings }));
 vi.mock('./recovery', () => ({ accountClosed: () => false, accountRequest: () => new AbortController().signal }));
 import { channel, pages } from './channel.svelte';
@@ -44,6 +44,7 @@ afterEach(() => { stop(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 it('asks for the number first, then waits from it, one request at a time and a second apart', async () => {
   expect(asks.map((a) => a.url)).toEqual(['/api/live', '/api/live?since=10']);
   expect(h.channelFeed).toHaveBeenCalledTimes(1); // what the feed missed before the first number
+  h.channelFeed.mockResolvedValue({ posts: [post(4), post(3), post(2)], cursor: null });
   asks[1].answer({ seq: 11, posts: [post(2), post(4)], gone: [1], topics: {}, latest: 4 });
   await settle();
   expect(channel.feed!.map((p) => p.id)).toEqual([4, 3, 2]);
@@ -51,6 +52,20 @@ it('asks for the number first, then waits from it, one request at a time and a s
   expect(asks).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(1000);
   expect(asks[2].url).toBe('/api/live?since=11');
+});
+
+it('reloads the server rank for a new team publication but keeps comment updates in place', async () => {
+  pages.new.posts = [post(1), post(3, { comments: 2 })];
+  h.channelFeed.mockClear().mockResolvedValue({ posts: [post(1), post(4, { topic: 'team' }), post(3, { comments: 2 })], cursor: null });
+  asks[1].answer({ seq: 11, posts: [post(4, { topic: 'team' })], gone: [], topics: {}, latest: 4 });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(channel.feed!.map((p) => p.id)).toEqual([1, 4, 3]);
+  expect(h.channelFeed).toHaveBeenCalledTimes(1);
+  asks[2].answer({ seq: 12, posts: [post(1, { comments: 1 })], gone: [], topics: {}, latest: 4 });
+  await settle();
+  expect(channel.feed!.map((p) => p.id)).toEqual([1, 4, 3]);
+  expect(channel.feed![0].comments).toBe(1);
+  expect(h.channelFeed).toHaveBeenCalledTimes(1);
 });
 
 it('drops the line in the background and asks from the same number the moment it is back', async () => {
@@ -65,6 +80,16 @@ it('drops the line in the background and asks from the same number the moment it
   await settle();
   expect(asks[2].signal.aborted).toBe(true);
   expect(asks[3].url).toBe('/api/live?since=10');
+});
+
+it('asks nothing while Telegram is minimized with the page never hidden', async () => {
+  h.deactivated();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asks[1].signal.aborted).toBe(true);
+  expect(asks).toHaveLength(2);
+  h.activated();
+  await settle();
+  expect(asks[2].url).toBe('/api/live?since=10');
 });
 
 it('asks further and further apart while the server is down, and at once when the network is back', async () => {
@@ -166,7 +191,7 @@ it('keeps older pages on the initial handshake without scheduling whole-list rel
   asks.at(-1)!.answer({ seq: 50, reset: true });
   await vi.advanceTimersByTimeAsync(8000);
   expect(pages.new.posts?.map((p) => p.id)).toEqual([4, 3, 2, 1]);
-  expect(pages.new.cursor).toBe('old');
+  expect(pages.new.cursor).toBe('fresh');
   expect(h.loadEvents).not.toHaveBeenCalled();
   expect(h.loadNews).not.toHaveBeenCalled();
 });

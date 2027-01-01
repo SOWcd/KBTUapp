@@ -23,7 +23,6 @@
   import Inbox from '@lucide/svelte/icons/inbox';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import X from '@lucide/svelte/icons/x';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Camera from '@lucide/svelte/icons/camera';
   import Backpack from '@lucide/svelte/icons/backpack';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
@@ -153,7 +152,7 @@
     <p class="fs-title" use:fitTitle>{t('set.privacy')}</p><i class="k">fs-title 34/700, use:fitTitle (down to 24: one word never breaks)</i>
     <p class="fs-t1">Dana Seitova</p><i class="k">fs-t1 28/700</i>
     <p class="fs-sec">{t('clubs.popular')}</p><i class="k">fs-sec 22/700</i>
-    <p class="fs-t3 num">2 000 ₸</p><i class="k">fs-t3 20/700</i>
+    <p class="fs-t3 num">{money(2000)}</p><i class="k">fs-t3 20/700</i>
     <p class="fs-row">{t('set.remind')}</p><i class="k">fs-row 17/450: menu-like rows</i>
     <p class="fs-body">{t('event.cancelReg')} · {t('power.title')}</p><i class="k">fs-body 15/450: data rows, text</i>
     <p class="fs-sub">{t('set.always')}</p><i class="k">fs-sub 13/450: captions, footnotes</i>
@@ -220,7 +219,7 @@
   <div class="stack">
     <Group caption="Line icons: Settings' rows">
       <Row icon={MapPin} title="" placeholder={t('ed.place')} accessory="chevron" onclick={() => {}} />
-      <Row icon={Ticket} title={t('event.ticket')} value="2 000 ₸" accessory="chevron" onclick={() => {}} />
+      <Row icon={Ticket} title={t('event.ticket')} value={money(2000)} accessory="chevron" onclick={() => {}} />
       <Row icon={Users} title={t('set.showGoing')} accessory="switch" checked={sw1} onchange={(v) => (sw1 = v)} />
       <Row icon={CalendarDays} title={t('set.calShort')} invalid accessory="chevron" onclick={() => {}} />
     </Group>
@@ -254,15 +253,10 @@
     <Group><Row tone="action" title={t('set.calShort')} onclick={() => {}} /></Group>
     <Group><Row tone="destructive" title={t('sched.del')} onclick={ask} /></Group>
   </div>
-  <i class="k">the same rows: ui/Row (above) and Settings' base.css .set-row (below) match pixel for pixel</i>
   <div id="lab-row"><Group>
     <Row icon={Languages} title={t('me.guestLang')} value={LANG_FULL[i18n.lang]} accessory="chevron" onclick={() => {}} />
     <Row icon={Bell} title={t('set.showGoing')} accessory="chevron" onclick={() => {}} />
   </Group></div>
-  <div id="lab-setrow" class="set-group">
-    <button class="set-row"><span class="ic"><Languages size={20} strokeWidth={2} /></span><span class="lb">{t('me.guestLang')}</span><span class="val">{LANG_FULL[i18n.lang]}</span><ChevronRight class="chev" size={18} /></button>
-    <button class="set-row"><span class="ic"><Bell size={20} strokeWidth={2} /></span><span class="lb">{t('set.showGoing')}</span><ChevronRight class="chev" size={18} /></button>
-  </div>
   {#snippet av()}<Avatar person={me} size={54} tappable={false} />{/snippet}
   {#snippet avSmall()}<Avatar person={{ id: 2, name: 'Ali Nurlanov' }} size={32} tappable={false} />{/snippet}
   {#snippet emoji()}<Emoji name="popcorn_3d" size={32} />{/snippet}
@@ -320,7 +314,7 @@
 
   <h2 class="lh">EmptyState · Skeleton</h2>
   <div class="card-ish">
-    <EmptyState icon={Inbox} title={t('news.emptyTitle')} text={t('cm.empty')} action={{ label: t('inv.title'), onclick: () => {} }} />
+    <EmptyState icon={Inbox} title={t('news.emptyTitle')} action={{ label: t('inv.title'), onclick: () => {} }} />
   </div>
   <div class="card-ish"><EmptyState icon={CircleCheck} tone="success" title={t('cm.empty')} /></div>
   <div class="card-ish"><EmptyState onretry={() => say(t('common.retry'))} text={t('common.offline')} /></div>

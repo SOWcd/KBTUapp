@@ -114,6 +114,9 @@ def test_cohost_can_scan_but_not_run(env):
         assert c.get(f"/api/events/{eid}/door", headers=tma(who)).status_code == 200
     assert c.post(f"/api/events/{eid}/checkin", headers=tma(CO_HEAD), json={"code": code}).json()["result"] == "ok"
     # the list for the co-host: short names, no answers; a change of time tells its leaders once
+    # Populate real saved answers: a null assertion on an unanswered registration would not test redaction.
+    con.execute("UPDATE registrations SET answers = ? WHERE event_id = ?", ('[{"q":"Building","a":"A"}]', eid))
+    assert c.get(f"/api/events/{eid}/attendees", headers=tma(HOST)).json()[0]["answers"] == [{"q": "Building", "a": "A"}]
     a = c.get(f"/api/events/{eid}/attendees", headers=tma(CO)).json()[0]
     assert a["fullName"] == "Other T" and a["answers"] is None and a["receipt"] is None
     body = {"seats": None, **EV, "title": "Anime Quiz", "startsAt": logic.core.now() + 7200}
@@ -144,7 +147,7 @@ def test_cohost_can_scan_but_not_run(env):
     for who in (CO_HEAD, CO_MEMBER):
         listed = {x["id"]: x for x in c.get(f"/api/orgs/{co}/events", headers=tma(who)).json()}
         assert eid in listed and draft not in listed and pending not in listed, who
-        assert all(listed[eid][k] == 0 for k in ("questions", "toCheck", "savedBy", "volunteersAsked", "teamAsks"))
+        assert all(listed[eid][k] == 0 for k in ("questions", "toCheck", "savedBy", "volunteersAsked"))
     # a taken-down (or deleted, still undoable) event and a hidden host's: not in the co-host's list either (review)
     con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (eid,))
     assert eid not in [x["id"] for x in c.get(f"/api/orgs/{co}/events", headers=tma(CO_MEMBER)).json()]
@@ -254,8 +257,9 @@ def test_paid_receipts_stay_with_the_host(env):
     assert c.get(f"/api/events/{e['id']}", headers=tma(CO)).json()["payPhone"] is None
 
 
-def test_feed_dedupe_and_weekly_limit(env, monkeypatch):
-    """Both clubs' followers hear once each, someone following both once; an initiative co-host under its own week."""
+def test_feed_dedupe_each_event(env, monkeypatch):
+    """Both clubs' followers hear once each, someone following both once; an initiative co-host's of each event (owner,
+    Dec 30: the one-a-week bar is gone)."""
     c, cfg = env
     t0 = int(time.time())
     clock = [t0]
@@ -269,17 +273,12 @@ def test_feed_dedupe_and_weekly_limit(env, monkeypatch):
     assert heard(FAN) == 0
     c.post(f"/api/events/{e['id']}/publish", headers=tma(HOST))
     assert heard(FAN) == 1 and heard(BOTH) == 1
-    # a second one the same week: JCC's week is used, so its fan hears nothing (and Crystal's too)
+    # a second one an hour later: the old rule held it back a week
     clock[0] += 3600
     x = _event(c, host)
     c.put(f"/api/events/{x['id']}/cohost", headers=tma(HOST), json={"orgId": co})
-    c.post(f"/api/events/{x['id']}/cohost/answer", headers=tma(CO), json={"yes": True})  # accepted once out: told now, if at all
-    assert heard(FAN) == 1 and heard(BOTH) == 1
-    clock[0] = t0 + 7 * 86400 + 1
-    y = _event(c, host)
-    c.put(f"/api/events/{y['id']}/cohost", headers=tma(HOST), json={"orgId": co})
-    c.post(f"/api/events/{y['id']}/cohost/answer", headers=tma(CO), json={"yes": True})
-    assert heard(FAN) == 2 and heard(BOTH) == 2  # a new week: once each, not twice for the one who follows both
+    c.post(f"/api/events/{x['id']}/cohost/answer", headers=tma(CO), json={"yes": True})  # accepted once out: told now
+    assert heard(FAN) == 2 and heard(BOTH) == 2  # once each, not twice for the one who follows both
 
 
 def test_withdrawing_doesnt_reset_the_limit(env):

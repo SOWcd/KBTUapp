@@ -98,7 +98,12 @@
   {#if !s}
     <div class="body"><p class="sub" role="status">{t('psy.load')}</p><Skeleton kind="rows" n={4} /></div>
   {:else if s.booked}
-    <EmptyState icon={CalendarCheck} tone="success" title={whenLine(s.booked)} text={`${t('psy.done')}. ${t('psy.doneText')}`} action={{ label: t('psy.forget'), onclick: forget }} />
+    <!-- booked: that it went through, when and where, and how to change it; the one thing to do here is quiet -->
+    <div class="body">
+      <p class="sub">{t('psy.sub')}</p>
+      <Group footnote={t('psy.doneText')}><Row icon={CalendarCheck} title={whenLine(s.booked)} subtitle={t('psy.done')} /></Group>
+      <Group><Row tone="action" title={t('psy.forget')} onclick={forget} /></Group>
+    </div>
   {:else if !s.slots?.length}
     <EmptyState icon={HeartHandshake} title={t(unsure ? 'psy.unsure' : s.slots ? 'psy.none' : 'psy.fail')} action={{ label: t('psy.site'), onclick: link }} />
   {:else}

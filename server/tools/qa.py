@@ -414,6 +414,47 @@ def covers(path: str, folder: str) -> None:
 
 
 
+# --spring: made-up spring courses, a group each "label u|s  day begins ends kind room, ..." (u: the university's, s: a
+# student's, Dana's). No course, room or person here is real.
+SPRING = [
+    ("MATH102", "Calculus II", "01 u 1 09:00 10:50 L 305, 3 09:00 09:50 P 412", "02 u 2 11:00 12:50 L 305, 4 11:00 11:50 P 412", "03 s 1 14:00 15:50 L 201, 5 10:00 10:50 P 207"),
+    ("PHYS102", "Physics II", "01 u 1 11:00 12:50 L 144, 3 14:00 15:50 B 121", "02 u 2 09:00 10:50 L 144, 4 14:00 15:50 B 121"),
+    ("CSCI203", "Algorithms and Data Structures", "01 u 3 11:00 12:50 L 501, 5 11:00 12:50 B 268", "02 u 4 09:00 10:50 L 501, 5 14:00 15:50 B 268", "03 s 2 14:00 15:50 L 501, 6 10:00 11:50 B 268"),
+    ("CSCI241", "Databases", "01 u 2 14:00 15:50 L 437, 4 16:00 17:50 B 262", "02 u 1 16:00 17:50 L 437, 3 16:00 17:50 B 262"),
+    ("LANG112", "Academic Writing", "01 u 1 08:00 08:50 P 318, 4 08:00 08:50 P 318", "02 u 2 16:00 16:50 P 320, 5 09:00 09:50 P 320", "03 s 3 13:00 13:50 P 322, 5 13:00 13:50 P 322"),
+    ("HIST101", "Modern History of Kazakhstan", "01 u 5 16:00 17:50 L 150", "02 u 6 09:00 10:50 L 150"),
+    ("MATH204", "Discrete Mathematics", "01 u 4 11:00 12:50 L 310, 6 12:00 12:50 P 310", "02 u 5 08:00 08:50 L 310, 3 18:00 18:50 P 310"),
+    ("KAZ102", "Kazakh Language", "01 u 2 13:00 13:50 P 226, 4 13:00 13:50 P 226", "02 u 1 13:00 13:50 P 226, 3 13:00 13:50 P 226"),
+    ("STAT201", "Probability and Statistics", "01 u 1 11:00 12:50 L 229, 2 09:00 10:50 P 229"),
+    ("ECON101", "Microeconomics"),
+]
+
+
+def spring(path: str, subjects_file: str) -> None:
+    """--spring: the builder's catalogue (SUBJECTS_FILE) and this term's groups, the university's and Dana's."""
+    from kbtu.logic import spring as sp
+    Path(subjects_file).write_text(json.dumps({"subjects": [{"id": code.lower(), "codes": [code], "names": {"ru": title, "kk": title, "en": title}, "alt": [], "credits": None, "school": None}
+                                                            for code, title, *_ in SPRING]}), encoding="utf-8")
+    term, kind = sp.current_term(), {"L": "lecture", "P": "practice", "B": "lab"}
+    if not term:
+        return
+    official, mine = [], []
+    for code, title, *groups in SPRING:
+        for g in groups:
+            head, *rest = g.split(", ")
+            label, by, *first = head.split(" ")
+            meetings = [dict(zip(("weekday", "begins", "ends", "kind", "room"), m.split(" "))) for m in [" ".join(first), *rest]]
+            for m in meetings:
+                m["weekday"], m["kind"] = int(m["weekday"]), kind[m["kind"]]
+            (official if by == "u" else mine).append({"term": term, "code": code, "subject": title, "group": label, "meetings": meetings})
+    con = db.connect(path)
+    sp.import_official(con, official, dry_run=False, subjects_file=subjects_file)
+    with db.tx(con):
+        for item in mine:
+            sp._insert(con, sp.validate(item), 1)
+    con.close()
+
+
 def shift_clock() -> None:
     """--now: every time.time() runs QA_CLOCK seconds off the real one (the server's rules read time.time())."""
     off, real = float(os.environ.get("QA_CLOCK", "0")), time.time
@@ -538,6 +579,10 @@ def main() -> None:
     ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
     ap.add_argument("--forum-mc", action="store_true", help="--mc, and its place in the Forum with a few builds (FORUM_MC=1, builds)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
+    ap.add_argument("--gpaquest", action="store_true", help="GPA Quest's entries on, for Ali alone (ENABLE_GPAQUEST=1, GPAQUEST_TESTERS=1002)")
+    ap.add_argument("--gpaquest-signin", action="store_true", help="--gpaquest, and its sign-in with the app (ENABLE_GPAQUEST_SIGNIN=1)")
+    ap.add_argument("--gpaquest-notices", action="store_true", help="--gpaquest-signin, and the game's notices (ENABLE_GPAQUEST_NOTICES=1, a made-up game key)")
+    ap.add_argument("--spring", action="store_true", help="the spring builder on (ENABLE_SPRING_BUILDER=1) with made-up courses and groups (spring)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
     ap.add_argument("--bday", action="store_true", help="the birthday card on: Dana's birthday today, two greeted chats (bday)")
     ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
@@ -560,6 +605,8 @@ def main() -> None:
         clubs(a.db, a.media_cache)
     if a.covers:
         covers(a.db, a.covers)
+    if a.spring:
+        spring(a.db, str(Path(a.db).with_name("subjects.json")))
     if os.environ.get("MEMBERS_MAIL_FROM"):  # a client's deployment (the brand workflow): Bota hasn't confirmed herself yet
         con = db.connect(a.db)
         with db.tx(con):
@@ -589,6 +636,14 @@ def main() -> None:
         env["QA_BDAY"] = "1"
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"
+    if a.spring:
+        env.update(ENABLE_SPRING_BUILDER="1", SUBJECTS_FILE=str(Path(a.db).with_name("subjects.json")))
+    if a.gpaquest or a.gpaquest_signin or a.gpaquest_notices:
+        env.update(ENABLE_GPAQUEST="1", GPAQUEST_TESTERS="1002")
+    if a.gpaquest_signin or a.gpaquest_notices:
+        env["ENABLE_GPAQUEST_SIGNIN"] = "1"
+    if a.gpaquest_notices:
+        env.update(ENABLE_GPAQUEST_NOTICES="1", GPAQUEST_EVENT_KEY=json.dumps(logic.gpaquest.public_jwk(b"qa-game")))
     if a.mutual_names:
         env["ENABLE_MUTUAL_NAMES"] = "1"
     if a.important_news:

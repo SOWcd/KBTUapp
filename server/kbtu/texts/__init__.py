@@ -3,11 +3,11 @@ the source and kk/en follow it; a user's language comes from users.lang. Only se
 Telegram: from the client we take ids, never text.
 One module per area; every name is re-exported here, so callers keep writing texts.<name>."""
 # ruff: noqa: F401
-from .bot import (ASK_WHY, bday_chat, FCH_TOPICS, BOT, FORUM_FLAG, bot_message, broadcast_message, NOTICES, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
-                  CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, CLUB_CHAT, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
+from .bot import (ASK_WHY, bday_chat, FCH_TOPICS, BOT, bot_message, broadcast_message, NOTICES, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
+                  CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, CLUB_CHAT, GQ_SOMEONE, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
-from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_COMMENT_NICK, FCH_REPLY_NICK, FCH_REPLY_SIGN, FCH_TEAM_SIGN, FORUM_BUTTON, FORUM_PLUS_FALLBACK,
-                       FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
+from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_COMMENT_NICK, FCH_MARK_TAILS, FCH_REPLY_NICK, FCH_REPLY_SIGN, FCH_TEAM_SIGN, FORUM_BUTTON, FORUM_PLUS_FALLBACK,
+                       FORUM_RULES, nick, NICK_ADJ, NICK_NOUN, NICK_STUDENT)
 from .exports import (attendees_csv, _cell, CSV_CAPTION, RESEARCH_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
                       MEMBERS_GUESS, MEMBERS_HEAD, REGISTRY_CAPTION, ROLL_HEADER, roll_csv, registry_csv, REGISTRY_HEAD, TEAM_LOG_CAPTION,

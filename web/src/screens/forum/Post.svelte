@@ -2,7 +2,7 @@
   // One post, the same in the feed's column and at the top of its own screen (so it can rise out of its row with
   // nothing changing under the eye): the author's face, the line "name · when", the words, photos, a poll, an ask for
   // help, then one quiet row: the reactions at its left, the answers (the faces of those who wrote, then the count) at
-  // its right; Share waits behind the dots. In the feed the whole post is one tap (it opens at once); a double tap is a
+  // its right; Share waits behind the dots in the feed and stands by the answers on the post's own screen (one tap). In the feed the whole post is one tap (it opens at once); a double tap is a
   // heart, in the feed and on the post's own screen. A tap on the reactions offers the five, the heart one of them: no
   // "like" apart from the rest (a helper, Dec 24); with mine among them the chip wears a grey outline, and a tap on mine
   // takes it back.
@@ -47,7 +47,7 @@
   import { i18n, t as text, tn, type Key } from '../../lib/i18n/index.svelte';
   import { ago, dayMonthShort, nowTs, time } from '../../lib/time';
   import { haptic, openLink, shareCard } from '../../lib/tg';
-  import { count, type ForumRoad } from '../../lib/stats';
+  import { count, type ForumDrop, type ForumRoad } from '../../lib/stats';
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
   import { BUILD, spotOf, spotText } from '../../lib/build';
   import { subj } from '../../lib/state/subjects.svelte';
@@ -260,18 +260,35 @@
   });
   function coming() { haptic.tap(); count('do.coming'); gate(() => void toggleComing(post).catch(fail)); }
 
-  // ---- pass it on (behind the dots): our bot's card (its opening words, a button into it by id only: never whose)
+  // ---- pass it on (the feed: behind the dots; its own screen: by the answers): our bot's card (its opening words, a button into it by id only: never whose)
   function share() {
     haptic.tap(); count('do.share');
     shareCard({ kind: 'fp', id: String(post.id) }).then((sent) => { if (sent) say(phrase('say.shared'), 'party_popper_3d'); }).catch(() => fail());
   }
 
   // ---- the menu behind the dots
+  let kept = $state(false); // asked for here: the sheet offers it no more, whatever card it reads
+  async function keep() {
+    kept = true;
+    try {
+      const { until } = await api.keepChannelPost(post.id);
+      touched(); haptic.ok();
+      say(text('fc.keepUntil', { until: `${dayMonthShort(until)} ${time(until)}` }));
+    } catch (e) { kept = false; fail(e); }
+    void loadChannel();
+  }
   async function remove() {
-    if (!await sheets.ask({ title: t('fc.deleteAsk'), text: t('fc.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
+    let reason: ForumDrop | '' = '';
+    if (!await sheets.ask({ title: post.mine ? text('fc.deleteWhy') : t('fc.deleteAsk'),
+      text: post.mine ? text('fc.deleteWhyText') : t('fc.deleteText'),
+      ok: t('fc.delete'), cancel: t('common.cancel'), danger: true,
+      choices: post.mine ? { label: text('fc.deleteWhy'), items: (['unanswered', 'changed', 'recognised', 'other'] as const).map((value) =>
+        ({ value, label: text(`fc.deleteReason.${value}`) })), done: (value) => { reason = value as ForumDrop | ''; } } : undefined,
+      alternative: post.mine && live && post.canKeep && !kept ? { label: text('fc.keepDay'), run: () => void keep() } : undefined,
+    })) return;
     const undo = removeChannelPost(post.id);
     haptic.ok(); ongone?.();
-    try { await api.deleteChannelPost(post.id); touched(); } catch (e) { undo(); fail(e); }
+    try { await api.deleteChannelPost(post.id); touched(); if (reason) count(`forum.drop.${reason}`); } catch (e) { undo(); fail(e); }
   }
   // my live post's words (and photos) again, in the writing field: the same checks as a new post
   function edit() {
@@ -286,7 +303,7 @@
   }
   function more(e: MouseEvent) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
-    if (live && !demo) items.push({ label: t('event.share'), icon: Share, onselect: share });
+    if (live && !demo && !full) items.push({ label: t('event.share'), icon: Share, onselect: share });
     if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     const wrote = post.by; // a club's post: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: t('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
@@ -461,6 +478,7 @@
             {#if post.comments}<span class="n">{post.comments}</span>{/if}
           </button>
         {:else}
+        {#if full && !demo}<button class="act sh" aria-label={t('event.share')} onclick={share}><Share size={19} /></button>{/if}
         <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el, undefined, translation))}>
           {#if post.faces.length}
             <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={20} tappable={false} />{/each}</span>
@@ -590,6 +608,8 @@
     color: var(--text-2); font: var(--type-sub); font-variant-numeric: tabular-nums; -webkit-touch-callout: none; user-select: none; }
   .act::after { content: ''; position: absolute; inset: -4px 0; }
   .act:active { background: var(--fill); }
+  .sh { margin-left: auto; } /* by the answers at the row's right end, never in the middle */
+  .sh::after { inset: -4px -5px; } /* 45 x 44: the glyph's chip is narrower than a finger */
   /* the reactions: a bare glyph while there are none (it stands where the words begin), a quiet chip once there are;
      with mine among them the chip wears a grey outline */
   .rx:not(.has) { margin-left: -8px; }

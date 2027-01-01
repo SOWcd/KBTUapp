@@ -61,6 +61,7 @@
   import { withReportConsent } from '../../lib/reports';
   import { nameOf } from '../../lib/short';
   import { photosFirst } from '../../lib/faces';
+  import { SANTA_ON } from '../../lib/santa';
   import Avatar from '../../ui/Avatar.svelte';
   import { creator } from '../../lib/state/creator.svelte';
 
@@ -185,7 +186,6 @@
   const giveBack = (ev: MouseEvent, e: EventCard) => { haptic.tap(); menu(ev.currentTarget as Element, WHY.map((r) => ({ label: t(`rv.why.${r}`), onselect: () => void answer(e, r) })), 'end'); };
   const checking = $derived(events.filter((e) => e.status !== 'cancelled' && (e.toCheck ?? 0) > 0));
   const volunteering = $derived(upcoming.filter((e) => (e.volunteersAsked ?? 0) > 0)); // volunteers waiting for an answer
-  const guesting = $derived(presVice && staff ? upcoming.filter((e) => (e.teamAsks ?? 0) > 0) : []); // our own people asking to come as guests: the President's and the Vices' to answer
   // drafts found in our channel's posts (server autoev.py): check and publish, one tap into the editor
   const found = $derived(staff ? drafts.filter((e) => e.fromPost && !over(e)) : []);
   // the week the coming Wednesday's memo to DMP covers (from Thursday on, the week after next; as the server's _next_week)
@@ -234,7 +234,7 @@
   let all = $state(false);
   const going = (e: EventCard) => `${e.taken}${e.seats ? ' / ' + e.seats : ''}`;
   const when = (e: EventCard) => `${relDay(e.startsAt)}, ${time(e.startsAt)} · ${placeOf(e.place, e.online)}`;
-  const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length + guesting.length
+  const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length
     + (claims ? 1 : 0) + (alone ? 1 : 0) + (memoDue ? 1 : 0) + (askRecruit ? 1 : 0) + (noUser ? 1 : 0));
   // a club made by mistake (club presidents): its President deletes it while nobody else is in it and no event
   // went out (the server checks it too, logic.delete_org); otherwise the row says why
@@ -304,9 +304,6 @@
                 <IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => openRow(e)} /></span>{/snippet}
             </Row>
           {/each}
-          {#each guesting as e (e.id)}
-            <Row icon={UsersRound} title={e.title} subtitle={t('ta.caption')} count={e.teamAsks} accessory="chevron" onclick={() => sheets.manage(e.id)} />
-          {/each}
         </Group>
       </Section>
     {/if}
@@ -360,7 +357,7 @@
         {#if may(m, 'memo')}<Row icon={Mail} title={t('studio.memoShort')} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
         <!-- the volunteers ledger's club alone keeps the old sessions page: its leaving QR and door hand-over live only there -->
         {#if vol?.ledger && (staff || presVice)}<Row icon={QrCode} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(undefined, m.org.id); }} />{/if}
-        {#if staff}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
+        {#if staff && (SANTA_ON || santa)}<Row icon={Gift} title={t('santa.title')} value={santa ? tn('santa.playing', santa.taken) : undefined} accessory="chevron" onclick={startSanta} />{/if}
         {#if path}<Row icon={MountainSnow} title={t('op.title')} value={path.steps.top ? t('op.atTop') : t('op.level', { n: level })} accessory="chevron" onclick={openAscent} />{/if}
         {#if vol?.ledger}<Row icon={HandHeart} title={sw('ledg.title')} value={data.vol ? swn('ledg.count', data.vol.people.length) : undefined} accessory="chevron" onclick={() => sheets.volLedger()} />{/if}
         {#if vol?.mine}{@const mine = vol.mine}<Row icon={Clock} title={sw('ledg.mine')} value={volLine(mine)} accessory="chevron" onclick={() => sheets.volPerson(mine.id, true)} />{/if}

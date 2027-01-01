@@ -50,7 +50,6 @@ export const data = $state({
   galleryState: 'new' as 'new' | 'ready' | 'failed', // the Gallery's first page: not here yet, here, or the load failed with nothing to show
   galleryPosted: 0, // my posts started (postGallery): the Gallery scrolls to where they land
   orgs: [] as Org[],
-  small: [] as Org[], // under the registry's size bar: search alone finds them
   schedule: [] as ClassItem[],
   scheduleReady: false,
   posts: [] as Post[],
@@ -203,7 +202,8 @@ export function loadEvents(): Promise<void> {
 }
 export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
   loadChats(false, account);
-  void loadMyPast(account);
+  // (awaited with the rest: the launch's first screen is whole only with the rating question these events may bring)
+  const mine = loadMyPast(account);
   const at = taps, ratedAt = ratingTaps;
   pastLive = false;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
@@ -215,10 +215,11 @@ export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
       (e) => { data.error = true; data.offline = unreachable(e); })
       .finally(() => { data.eventsReady = true; }),
     api.orgs().then((orgs) => {
-      if (at === taps) { data.orgs = orgs.filter((o) => !o.small); data.small = orgs.filter((o) => o.small); }
+      if (at === taps) data.orgs = orgs;
     }),
     loadSchedule(), loadPublicPosts(), loadCastings(),
     api.pastEvents().then((past) => { if (turn === afishaTurn) { data.past = rated(past, ratedAt); pastLive = true; } }),
+    mine,
   ]);
 }
 
@@ -423,7 +424,6 @@ export function errorText(e: unknown): string {
     if (e.code === 'full') return t('event.full');
     if (e.code === 'rate_limited' && e.message === 'unchecked') return t('pay.queue'); // a paid event's receipts wait for the organizer
     if (e.code === 'guest_list') return t('event.guestList'); // tickets only from the organizers' list
-    if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
     if (e.code === 'conflict' && e.message === 'answers') return t('qs.changed'); // the questions changed meanwhile (changeGoing reads them anew)
   }
   const key = failKey(kindOf(e));
@@ -439,6 +439,13 @@ export const goingPending = new SvelteSet<Id>();
 export const registrationRetries = new SvelteMap<Id, () => void>();
 export const confirmationPending = (id: Id): boolean => registrationRetries.has(id);
 export function retryRegistrationReads(): void { for (const retry of registrationRetries.values()) retry(); }
+
+/** the week as the server saved it (the check screen's Save): over any older read still on its way */
+export function keepSchedule(items: ClassItem[]): void {
+  scheduleLoad = null;
+  data.schedule = joinClasses(items);
+  data.scheduleReady = true;
+}
 
 /** My week deleted (the Week sheet): gone from every screen at once, back if the server says no; the classes I skip
  *  go too once it's done (unseen without the week) */

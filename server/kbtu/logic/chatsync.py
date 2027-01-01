@@ -114,7 +114,6 @@ def _do(con, link, uid: int, op: str) -> bool:
         return True
     if not con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now())).rowcount:
         return False
-    joined(con, oid, uid)
     con.execute("UPDATE join_requests SET status = 'accepted', decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'", (core.now(), oid, uid))
     log_action(con, None, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "member", "by": "sync", "sync": chat}))
     stats.bump(con, "sync.add")
@@ -336,7 +335,6 @@ def add_back(con, v: Viewer, oid: int, uid: int) -> None:
         if uid not in in_group(con, oid):
             raise ApiError("not_found")
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now()))
-        joined(con, oid, uid)
         con.execute("UPDATE join_requests SET status = 'accepted', decided_by = ?, decided_at = ? WHERE org_id = ? AND user_id = ? AND status = 'pending'",
                     (v.id, core.now(), oid, uid))
         log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": "member", "by": "team"}))
@@ -386,4 +384,3 @@ def links(con) -> list:
 
 from . import chatlist, chatseen, stats  # noqa: E402
 from .teams import _remove, banned, set_dept  # noqa: E402
-from .seats import joined  # noqa: E402

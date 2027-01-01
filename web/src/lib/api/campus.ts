@@ -52,6 +52,7 @@ export const campus = {
   channelPostWhy: (id: Id, body: string): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-posts/${id}/why`, { body }), // the AI's reason for my refused or held post, once
   channelReplyWhy: (id: Id): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-replies/${id}/why`), // the same for my held reply
   deleteChannelPost: (id: Id): Promise<void> => call('DELETE', `/forum-posts/${id}`), // mine: the bot takes it out of the channel
+  keepChannelPost: (id: Id): Promise<{ until: number }> => call('POST', `/forum-posts/${id}/keep`), // mine, live, unanswered: another day on top, once
   // mine, live: the same AI look as a new post; done: changed (the bot edits the channel message in place), held: a moderator first
   editChannelPost: (id: Id, body: string, photos: Id[] = []): Promise<{ id: Id; post: Id; state: 'done' | 'held' | 'gone' }> => call('POST', `/forum-posts/${id}/edit`, { body, photos }),
   channelEditDecide: (id: Id, ok: boolean): Promise<void> => call('POST', `/forum-edits/${id}/mod`, { ok }), // moderators: a waiting edit out, or declined (the post as it was)

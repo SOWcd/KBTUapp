@@ -106,6 +106,7 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
+  canKeep?: boolean; // mine alone: it can have another day on top (keepChannelPost)
   person: PersonRef | null /* a signed post's author; never on an anonymous one, nor a club's */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** signed as a club (sign: its name); by: who of its team wrote it, to that team and the owner alone */
   org?: OrgRef | null; by?: PersonRef; ours?: boolean /* I may write as that club: edit it if I wrote it, delete it whoever did */
@@ -265,7 +266,6 @@ export interface AdminEvent { id: Id; title: string; status: 'draft' | 'publishe
 export type OrgCategory = 'it' | 'art' | 'sport' | 'business' | 'science' | 'volunteer';
 
 export interface Org extends OrgRef {
-  small?: boolean; // under the registry's size bar: only search shows it
   description: string;
   links: string[];              // socials: Instagram, TikTok, YouTube, a site (lib/social.ts names them); never Telegram (its chats are `chats`)
   groupLink?: string | null;    // the group invite of the round that took me (api.org only, members)
@@ -281,7 +281,7 @@ export interface Org extends OrgRef {
   membersHidden: boolean;       // the club hides its member list from outsiders
   leaders?: Member[];           // President and Vice, from api.org only
   chats?: OrgChat[];            // its Telegram chats, the main channel first, from api.org only
-  myRequest: 'pending' | 'rejected' | null; // my application; rejected = declined < 30 days ago, no new one yet
+  myRequest: 'pending' | null; // my application
   round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean; closed?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick; closed: its intake is over, only on my own application
   subscribed: boolean;
   myRole: OrgRole | null;
@@ -341,12 +341,17 @@ export interface Settings {
   nDigests: boolean;
   nFriends: boolean;
   nProjectPings: boolean;
+  nGpaQuest: boolean;           // GPA Quest's notices (server gpaquest_notices.py): off, none of the four below goes
+  nGqDuel: boolean;
+  nGqClan: boolean;
+  nGqFriend: boolean;
+  nGqStreak: boolean;
   showGoing: boolean;
+  friendsWrite: boolean;       // explicit permission for current friends; off by default
   canFriend: boolean;           // others may send me a friend request
   showBoard: boolean;           // show me in the app-wide student leaderboards
   suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
   mutualNames: boolean;         // my own yes to be named as a mutual friend in others' suggestions (server pymk.NAME_CONSENT)
-  hideFirstYear: boolean;
 }
 
 export type Fixable = 'studentId' | 'lastName' | 'firstName' | 'middleName' | 'lastLat' | 'firstLat' | 'middleLat' | 'course' | 'school';
@@ -385,7 +390,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews' | 'translate';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews' | 'translate' | 'springBuilder';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
@@ -410,6 +415,7 @@ export interface Me {
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
   forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
+  friendWrite?: true;  // GET /api/me only: Write on a friend's profile is on (`admin friend-write`)
   forumClubs?: OrgRef[]; // GET /api/me only: the clubs I may write as in the Forum; absent: none
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
@@ -418,6 +424,7 @@ export interface Me {
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
   kriVoice?: boolean;  // GET /api/me only: the assistant's mic is here (the server has speech-to-text); my own yes to it (server assistant.VOICE_YES); absent: no mic
+  timetablePhoto?: boolean; // GET /api/me only: the timetable can come from a picture (TIMETABLE_PHOTO); my own yes to it (server timetable_photo.PHOTO_YES); absent: off
   kriDislike?: boolean | null; // GET /api/me only: my choice for the assistant's 👎 (server assistant.DISLIKE_YES): send its words, only rate, null: not asked
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
@@ -443,6 +450,10 @@ export interface Me {
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
   recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
+  gpaquest?: true;              // GPA Quest's entries are mine (server ENABLE_GPAQUEST + GPAQUEST_TESTERS): absent, none
+  gqSignin?: true;              // its sign-in is on for me (server ENABLE_GPAQUEST_SIGNIN, logic/gpaquest.py): the frame may get a pass
+  gqNotices?: true;             // its notices may reach me (server ENABLE_GPAQUEST_NOTICES): Settings shows their switches
+  gqConsent?: boolean;          // my yes to that sign-in is kept: true to today's words, false to older ones (asked again); Settings takes it back, whatever is switched on
   outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
@@ -452,6 +463,7 @@ export interface Me {
   // an ask to come into one of them is due (server appchats.asks; absent: none, and always while `admin join` is off).
   // look: a, a card in the page's flow; b, a sheet. ask: on the Afisha; forum: on the Forum tab, notice: with the phone's notices
   join?: { look: 'a' | 'b'; ask?: 'channel' | 'group'; forum?: true; notice?: true };
+  joinOffer?: true;             // the post-signup offer is enabled on this server
   chessInvites?: number;
   game?: { game: Room['game']; id: Id } | null; // a game I'm still in (server rooms.mine): the launch opens it again
   androidApp?: boolean; // opened the installed Android app (Google Play) in the last 90 days: no install row, no tester sheet
@@ -578,7 +590,6 @@ export interface EventCard {
   savedBy?: number;             // Studio, the club's Head+: how many saved it ("Save" with a purpose)
   needsVolunteers?: number | null;  // how many volunteers it asks for; null: none
   volunteersAsked?: number;     // Studio, the organizers: applications waiting for an answer
-  teamAsks?: number;            // Studio, the club's President and Vices: members asking to come as guests (server seats.team_ask)
   fromPost?: string;            // Studio, the club's Head+: a draft found in the club's channel (server autoev.py), its post's link
   /** A draft, in Studio and its editor: mine (I made it: a member's own stays theirs to edit until approved), askedAt:
    *  sent to the club's President and Vices and waiting, reason: why it came back. */
@@ -586,7 +597,6 @@ export interface EventCard {
   teamMin?: number;             // a team event (server evteams.py): its teams' size; left out: not one
   teamMax?: number;
   teamCap?: number | null;      // at most this many teams; null: no cap
-  teamAsk?: 'pending' | 'yes' | 'no';  // the host club's member: my ask to come as a guest (none: never asked)
 }
 
 /** A team of a team event (server evteams.py): its people in the order they came, the first the captain; the invite
@@ -626,9 +636,6 @@ export interface EventBracket {
   teams: { id: Id; name: string }[]; winner: Id | null;
 }
 
-/** A host club's member asking to come to its public event as a guest (server seats.team_asks) */
-export interface TeamAsk { person: PersonRef; createdAt: Ts }
-
 /** An event's one document (server organizing.put_doc): the PDF's pages rendered to pictures; title null: "Rules". */
 interface EventDoc { title: string | null; pages: Media[] }
 
@@ -659,7 +666,7 @@ export interface EventFull extends EventCard {
   photos: AlbumPhoto[];          // the guests' album (students only), oldest first by when each was taken (EXIF), else uploaded
   wideVideo?: Video | null;      // a horizontal muted clip behind the sheet
   doc?: EventDoc | null;         // its rules (a PDF the club attached), as its pages' pictures
-  canAddPhotos: boolean;        // came (checked in) or the team, from the start until a week after the end, room left
+  canAddPhotos: boolean;        // came (checked in) or the team, from the start, room left
   updates: EventUpdate[];       // the organizer's updates, newest first (pinned under the title)
   comments: number;             // questions and comments under the event
   commentsOn: boolean;
@@ -855,6 +862,11 @@ export interface ClassItem { weekday: number; begins: string; ends: string; subj
   names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */;
   term?: string /* the term it is for ("2027-spring"); none in a copy the phone kept from before: autumn's */ }
 
+/** A class my picture of the timetable said (GET /api/me/schedule/draft): `check` is what to look at; a day or a time out of view is null */
+export type DraftClass = Pick<ClassItem, 'subject' | 'kind' | 'room' | 'teacher'> & { weekday: number | null; begins: string | null; ends: string | null; check: ('day' | 'time' | 'subject' | 'room' | 'teacher')[] };
+/** what my pictures of the last day said, joined: the days a Save replaces, the term it is for, the other one it may be for, mine now and my saved week's, the last picture in it */
+export interface ScheduleDraft { pictures: number; days: number[]; classes: DraftClass[]; term: string; other: string | null; now: string; saved: string | null; upto: number; reads: number[]; revision: number }
+
 export type TextEntity = [kind: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' | 'code' | 'pre' | 'blockquote' | 'text_link' | 'url',
   offset: number, length: number, url?: string | null];
 
@@ -979,6 +991,9 @@ export interface PersonCard extends PersonRef {
   shelf: string[];
   awards: Awards;
   friendship: 'none' | 'requested' | 'incoming' | 'friends';
+  contactRequest?: Id;        // my pending question from this friend
+  contactAllowed?: true;      // this friend answered Yes to my request
+  contactGiven?: true;        // I answered Yes to theirs: mine to take back
   cvAvailable?: true;           // only for the recipient of a pending request with a shared CV
   friendsSince: Ts | null;
   going: EventCard[];           // only when friends and they allow it
@@ -1014,7 +1029,7 @@ export interface MedalRank { person: PersonRef; levels: number }
  *  with ENABLE_MUTUAL_NAMES, the mutual friends who said yes themselves; the rest of mutualFriends stays a number. */
 export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number; mutualNamed?: PersonRef[] }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
-export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
+export interface Friends { contactRequests?: { id: Id; person: PersonRef }[]; friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
 export type Friendship = PersonCard['friendship'];
 /** A student found by @username, and where the two of us stand. */
 export interface FoundStudent { person: PersonRef; course: number | null; school: string | null; friendship: Friendship; me: boolean; closed?: boolean }
@@ -1142,7 +1157,7 @@ export type ResearchAnswers = Record<string, string | string[]>;
 export interface ResearchSurvey { slug: string; title: string; about: string; answers: number; answered: boolean; spec: ResearchSpec; mine?: boolean; closed?: boolean }
 export type ResearchQuestionInput = Omit<ResearchQuestion, 'id' | 'hint'>;
 /** a public Google or Microsoft form read by the server; skipped: questions the builder can't hold, by label */
-export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'scale' | 'limit' }[] }
+export interface ResearchImport { title: string; goal: string; questions: ResearchQuestionInput[]; skipped: { label: string; why: 'type' | 'file' | 'scale' | 'options' | 'limit' }[] }
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {

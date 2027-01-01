@@ -81,7 +81,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       these two classes and tokens.css's --glass-*; nothing draws a glass of its own (lib/design.test.ts). The recipe:
       a body over one backdrop filter, a rim bright only on the arc that faces the light (--hx) with a dim reflection
       opposite (--ox), the glass's thickness and the light it catches inside the edge, a sheen from its top, a lift.
-      Black and white. Static paint: nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector
+      Black and white, but for a hint of colour on the lit arc's two shoulders (--glass-glow-*). Static paint: nothing repaints unless the phone moves (--gx/--gy from glass.ts). No selector
       here names a theme: a theme only changes the tokens, so no component's own rule can lose to one.
       Two strengths (tokens.css says what each is for):
       `.glass`             thick: what is read (menus, alerts, panels, cards over the map). Its body stays clear: its
@@ -89,6 +89,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       `.glass.glass-pill`  regular: what is glanced at (bars, islands, buttons, toasts). It adds the light spot under
                            the arc (on a large piece it read as a flashlight), its own shade at the foot, the soft
                            shade under its words, and it swells under the finger (--swell).
+      `.glass.glass-calm`  the tile menu's ground: thick's recipe, a denser body and a filter that adds no colour.
       Never glass on glass: a glass piece inside another is a quiet fill on it.
    2. SOLID SURFACE for content: .surface, ui/Card, ui/Group, ui/Sheet.
    3. QUIET FILL for flat controls inside content: --fill, no rim (ui/Button secondary, ui/Chip).
@@ -122,12 +123,19 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 .glass::after {
   padding: var(--glass-rim-w);
   background:
+    radial-gradient(ellipse 24% 90% at calc(var(--hx) - 18%) 0%, var(--glass-glow-a), transparent),
+    radial-gradient(ellipse 24% 90% at calc(var(--hx) + 20%) 0%, var(--glass-glow-b), transparent),
     linear-gradient(var(--glass-rim-base) 0 0),
     radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
     radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
+}
+.glass-calm {
+  background-color: var(--glass-calm);
+  -webkit-backdrop-filter: var(--glass-filter-calm);
+  backdrop-filter: var(--glass-filter-calm);
 }
 .glass-pill {
   background-color: var(--glass-regular);
@@ -136,8 +144,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   box-shadow: var(--glass-lift);
 }
 .glass-pill::before {
-  background:
-    radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
+  background: radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
     radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%),
     linear-gradient(var(--glass-sheen), var(--glass-sheen-lo) 48%); /* the body catches light: glass is seen on pure black */
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
@@ -192,14 +199,18 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .field ::placeholder { color: var(--text-3); }
 .field.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
 /* Settings' list-row switch (ui/Row). */
-.sw-on input[role="switch"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px;
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"]) { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px;
   background: var(--line-2); transition: background-color var(--t-base); }
-.sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"])::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
   box-shadow: var(--elev-2); transition: transform var(--t-base) var(--ease); }
-/* on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
-   track and a blue knob (tokens.css --switch-on, --switch-knob) */
-.sw-on input[role="switch"]:checked { background: var(--switch-on); }
-.sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
+/* on: the app's own ink (tokens.css --switch-on, --switch-knob), and never told by colour alone: the knob crosses over
+   and carries a tick */
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"])::before { content: ''; position: absolute; z-index: 1; left: 12.5px; top: 9px; width: 5px; height: 9px; box-sizing: border-box;
+  border: solid var(--switch-on); border-width: 0 1.75px 1.75px 0; opacity: 0; transform: rotate(45deg);
+  transition: transform var(--t-base) var(--ease), opacity var(--t-fast); }
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"]):checked::before { opacity: 1; transform: translateX(20px) rotate(45deg); }
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"]):checked { background: var(--switch-on); }
+.sw-on input:is([role="switch"], [role="menuitemcheckbox"]):checked::after { transform: translateX(20px); background: var(--switch-knob); }
 
 /* the app's mark in the middle of a profile QR (the badge's corner, the full QR): a rounded square in the
    brand gradient, the shape of the badge photo */
@@ -212,10 +223,10 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .tone-feed { opacity: 0; }
 /* a bar's body is its .tone-base layer (the tab bar, the capsule, the top bar's pills and the shelf its menu opens
    into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
-   The layer is the glass's own strength: thick's clear body for the tile menu, regular for the bars.
+   The layer is the glass's own strength: the calm body for the tile menu, regular for the bars.
    Under a light sheet the tab bar is solid; bar-solid (Telegram on Android): no live blur, solid */
 .glass.bar-body { background-color: transparent; }
-.glass > .tone-base { background: var(--glass-clear); }
+.glass > .tone-base { background: var(--glass-calm); }
 .glass-pill > .tone-base { background: var(--glass-regular); }
 html[data-theme='light'][data-sheet] .bar-body:not(.top-glass) > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -301,19 +312,6 @@ html.lowfx .stagger > * { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
-
-/* Settings' lists, the phone's own way (like Apple's): rows in a rounded group, a short label, the value
-   in grey and a chevron on the right; what needs saying goes in a small footnote under the group, never under a row */
-.set-group { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-group); background: var(--surface); }
-.set-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 10px 16px; text-align: left;
-  font: var(--fw-row) var(--fs-row)/1.25 var(--font-text); color: var(--text); }
-.set-row + .set-row::before { content: ''; position: absolute; top: 0; right: 0; left: 52px; height: 0.5px; background: var(--line-2); }
-button.set-row:active { background: var(--surface-2); }
-.set-row > .lb { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long label takes two lines on a narrow phone, never "…" */
-.set-row > .val { flex: none; max-width: 50%; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-row > .chev { flex: none; margin-right: -4px; color: var(--text-3); opacity: 0.6; }
-/* a row's mark: a plain grey glyph, no tile (the line between rows starts at the label: 16 + 24 + 12) */
-.set-row > .ic { flex: none; width: 24px; display: grid; place-items: center; color: var(--text-2); }
 
 /* the page under a pushed one (ui/Pane: a tab, a sheet, another pane) drifts left and dims, as the phone does; the host
    keeps its transition until it is back in place */

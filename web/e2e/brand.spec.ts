@@ -43,12 +43,12 @@ test('the brand and the areas switched off', async ({ open }) => {
 
   await nav.getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await expect(page.getByRole('button', { name: tr('me.settings'), exact: true })).toBeVisible();
+  await expect(page.getByText(tr('set.schedule'), { exact: true })).toHaveCount(0); // no timetable here: no row for it
   await shot(p, 'profile');
 
   await page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
   const list = page.getByRole('region', { name: tr('me.settings') });
   await expect(list).toBeVisible();
-  await expect(list.getByText(tr('set.schedule'))).toHaveCount(0); // no timetable here: no row for it
   await shot(p, 'settings');
 });
 

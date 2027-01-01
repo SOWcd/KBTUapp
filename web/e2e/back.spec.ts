@@ -173,6 +173,45 @@ test('Back closes the full-screen campus map back to the home screen', async ({ 
   await atHome(dana);
 });
 
+test('the hidden capsule button cannot take focus, and the map returns it to the room button', async ({ open }) => {
+  const dana = await open('Dana'), { page } = dana;
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await atHome(dana);
+  const live = page.locator('.cap button.live');
+  await expect(live).toHaveClass(/\boff\b/);
+  await live.focus();
+  await expect(live).not.toBeFocused();
+  await expect(page.locator('.cap').getByRole('button')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+  const event = dialog(page, 'cap.event', 'Board games night');
+  await expect(event).toBeFocused(); // it takes the focus a frame after it opens: not after the map has it
+  const room = event.getByRole('button', { name: /305/ });
+  await room.press('Enter');
+  const map = page.locator('.map-shell > .panel');
+  await expect(map).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveCount(0);
+  await expect(room).toBeFocused();
+});
+
+test('a cached sheet picked from a menu returns focus to the menu trigger', async ({ open }) => {
+  const { page } = await open('Dana');
+  await nav(page).getByRole('button', { name: tr('tab.forum') }).click();
+  const trigger = page.getByRole('button', { name: tr('fc.places'), exact: true });
+  const item = page.getByRole('menuitem', { name: tr('research.title'), exact: true });
+  const research = dialog(page, 'research.title');
+  for (let i = 0; i < 2; i++) { // the second opening uses the cached sheet
+    await trigger.press('Enter');
+    await item.press('Enter');
+    await expect(research).toBeFocused();
+    await expect(item).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(research).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test('the campus map takes a finger, or Back, in the middle of its opening', async ({ open }) => {
   const dana = await open('Dana');
   const { page } = dana;
@@ -294,7 +333,7 @@ test('Back pressed while my badge is still turning to its QR side turns it face 
   await dana.look('badge face on after a quick back');
 });
 
-test('the assistant closed by hand starts clean; an answer\'s button and Back find the conversation as it was', async ({ open }) => {
+test('the assistant closed by hand goes on if opened again soon, later it starts clean; an answer\'s button and Back find the conversation as it was', async ({ open }) => {
   const ali = await open('Ali');
   const { page } = ali;
   await atHome(ali);
@@ -312,7 +351,15 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
     await expect(kri.getByRole('button', { name: tr('page.friends'), exact: true })).toBeVisible();
   };
   const kept = async () => { await expect(kri.getByText(answer, { exact: true })).toBeVisible(); await expect(box).toHaveValue('and the library'); };
-  const clean = async () => { await expect(kri.locator('.sculpture')).toBeVisible(); await expect(kri.locator('.q, .ans')).toHaveCount(0); await expect(box).toHaveValue(''); };
+  const reopenLater = (after: string) => test.step(`a clean opening after ${after}`, async () => {
+    // Wait for the old sheet's removal before moving past the conversation's ten-minute window.
+    await expect(page.getByRole('dialog', { name: tr('as.title'), exact: true, includeHidden: true })).toHaveCount(0);
+    await page.evaluate(() => { const was = Date.now.bind(Date); Date.now = () => was() + 11 * 60_000; });
+    await openKri();
+    await expect(kri.locator('.q, .ans'), 'the previous conversation expired').toHaveCount(0);
+    await expect(box).toHaveValue('');
+    await expect(kri.locator('.sculpture')).toBeVisible();
+  });
 
   await openKri();
   await ask();
@@ -333,8 +380,10 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await box.fill('');
   await ali.back.press();
   await expect(kri).toHaveCount(0);
-  await openKri();
-  await clean();
+  await openKri(); // closed by hand a moment ago: the talk goes on
+  await expect(kri.getByText(answer, { exact: true })).toBeVisible();
+  await ali.back.press();
+  await reopenLater('Back');
   await ask();
   expect(asked.at(-1)).toMatchObject({ history: [], said: [] }); // nothing of the last one reaches the model
 
@@ -342,9 +391,7 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await box.fill('and the library');
   await ali.back.press();
   await page.getByRole('button', { name: tr('ed.leaveGo'), exact: true }).click();
-  await expect(kri).toHaveCount(0);
-  await openKri();
-  await clean();
+  await reopenLater('confirming the draft can be left');
 
   // a ready question goes out beside what I am writing, never over it
   await box.fill('and the library');

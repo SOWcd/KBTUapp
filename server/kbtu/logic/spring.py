@@ -52,6 +52,36 @@ def term_name(value) -> str:
     return value
 
 
+def current_term() -> str | None:
+    """The term the builder plans today (Almaty): next spring from November 1, this spring until July 14, else none."""
+    today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date()
+    year = today.year + (today.month >= 11)
+    return f"{year}-spring" if today < dt.date(year, 7, 15) else None
+
+
+def courses(con, v: Viewer, path: str) -> dict:
+    """The term and the catalogue's courses a student may name: one per code, its names as subjects.json has them."""
+    need_student(con, v)
+    try:
+        cat = subjects.catalogue(path)
+    except ApiError:
+        cat = {}
+    seen: dict[str, dict] = {}
+    for item in cat.values():
+        for code in item["codes"]:
+            seen.setdefault(code.upper(), {"code": code.upper(), "names": item["names"]})
+    return {"term": current_term(), "courses": list(seen.values())}
+
+
+def _starts(con, v: Viewer, term: str) -> str | None:
+    """The student's own first day of `term` while it is still ahead, else None."""
+    from .assistant_campus import my_terms
+    student = one(con, "SELECT student_id, school FROM students WHERE user_id = ?", v.id)
+    starts = next((begins for name, begins, *_ in my_terms(student) if name == term), None)
+    today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date().isoformat()
+    return starts if starts and today < starts else None
+
+
 def need_student(con, v: Viewer) -> None:
     core.need_current_student(con, v)
     if not v.student or core.is_staff(one(con, "SELECT student_id, consent_version FROM students WHERE user_id = ?", v.id)):
@@ -170,9 +200,16 @@ def add_option(con, v: Viewer, body: dict, *, subjects_file: str = "") -> dict:
         return {"option": _shape(one(con, "SELECT * FROM spring_options WHERE id = ?", oid)), "created": True}
 
 
-def catalogue(con, v: Viewer, term, code: str = "", after: int = 0) -> dict:
+def catalogue(con, v: Viewer, term, code: str = "", after: int = 0, ids: str = "") -> dict:
     need_student(con, v)
     term = term_name(term)
+    if ids:  # a friend's week: its groups by id (a shared link carries nothing else)
+        wanted = ids.split(",")
+        if len(wanted) > MAX_SUBJECTS or not all(re.fullmatch(r"[1-9][0-9]{0,15}", x) for x in wanted):
+            raise ApiError("bad_input", "ids")
+        found = rows(con, f"SELECT * FROM spring_options WHERE term = ? AND hidden = 0 AND id IN ({','.join('?' for _ in wanted)}) ORDER BY id",
+                     term, *map(int, wanted))
+        return {"options": [_shape(r) for r in found], "next": None}
     if type(after) is not int or not 0 <= after <= 2**53 - 1:
         raise ApiError("bad_input", "after")
     code = _code(code) if code else ""
@@ -276,12 +313,11 @@ def plan(con, v: Viewer, term) -> dict:
         options = [_shape(x) for x in rows(con, f"SELECT * FROM spring_options WHERE hidden = 0 AND id IN ({','.join('?' for _ in ids)})", *ids)] if ids else []
         return {"term": term, **got, "options": options, "invalid": sorted(ids - {o["id"] for o in options}),
                 "revision": r["revision"] if r else 0, "review": _review(term, got["subjects"], got["main"], options),
-                "replace": _replacement(con, v.id), "consent": bool(one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT))}
+                "replace": _replacement(con, v.id), "from": _starts(con, v, term), "consent": bool(one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT))}
 
 
 def apply(con, v: Viewer, term, body: dict) -> dict:
     from .account.schedules import my_term
-    from .assistant_campus import my_terms
     term = term_name(term)
     replacement = body.get("replace")
     if replacement is not None and (not isinstance(replacement, str) or not re.fullmatch(r"[0-9a-f]{64}", replacement)):
@@ -290,10 +326,7 @@ def apply(con, v: Viewer, term, body: dict) -> dict:
         _agree(con, v, body)
         term_name(term)
         if my_term(con, v.id) != term:
-            student = one(con, "SELECT student_id, school FROM students WHERE user_id = ?", v.id)
-            starts = next((begins for name, begins, *_ in my_terms(student) if name == term), None)
-            today = dt.datetime.fromtimestamp(core.now() + core.TZ, dt.timezone.utc).date().isoformat()
-            if starts and today < starts:
+            if starts := _starts(con, v, term):
                 raise ApiError("spring_not_started", extra={"from": starts})
             raise ApiError("conflict", "term")
         p = one(con, "SELECT * FROM spring_plans WHERE user_id = ? AND term = ?", v.id, term)

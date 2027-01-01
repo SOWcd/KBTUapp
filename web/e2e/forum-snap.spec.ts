@@ -328,3 +328,19 @@ test('stickers and other wordless comments, in Kazakh', async ({ open, qa, page 
   await expect.poll(async () => frames.add((await stickers.nth(1).screenshot()).toString('base64')).size, 'the video sticker moves').toBeGreaterThan(1);
   if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/forum-stickers-kk-${theme}.png` });
 });
+
+// my own anonymous post: the field starts under its mask, and off once signs one answer with my name
+test.describe('at 375: the field under my own anonymous post', () => {
+  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2 });
+  test('masked, then my name', async ({ open }, info) => {
+    const p = await settled(await open('Dana')), page = await forum(p), save = saver(p, 375, info.project.metadata.theme as string);
+    await page.locator('[data-post] article', { hasText: 'Is the library open on Sunday' }).locator('.open').click({ position: { x: 200, y: 22 } });
+    const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true }), face = thread.getByRole('switch', { name: s('forumb.face'), exact: true });
+    await thread.getByRole('textbox').fill('Thanks, found the hours');
+    await expect(face).toHaveAttribute('aria-checked', 'true');
+    await save('own-masked');
+    await face.click();
+    await expect(face).toHaveAttribute('aria-checked', 'false');
+    await save('own-signed');
+  });
+});

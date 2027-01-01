@@ -2,6 +2,8 @@
 
   .venv/bin/python -m kbtu.admin mc whitelist                        private nick,code CSV on stdout for server sync
   .venv/bin/python -m kbtu.admin users                                  who opened the app
+  .venv/bin/python -m kbtu.admin gpaquest key                          GPA Quest's sign-in: our PUBLIC key as a JWK, for the game
+  .venv/bin/python -m kbtu.admin gpaquest export USER_ID                what is kept for it about that person (yes, when, number, its notices)
   .venv/bin/python -m kbtu.admin orgs                                   clubs and their teams
   .venv/bin/python -m kbtu.admin rename <slug> "<name>"                 an org's name as is (its slug and lanyard stay)
   .venv/bin/python -m kbtu.admin org-logo <slug> <https://t.me/channel> the channel's avatar as the org's logo, audited
@@ -103,26 +105,31 @@
                                 <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
-                                repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
+                                repeats, and nobody is messaged about a doubt; off: every old rule is
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
-                                about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
+                                about a person hide at once (off: they stay up with a note in Admin); help: no AI answer to a
                                 person in distress
   .venv/bin/python -m kbtu.admin bday [on | off]   the birthday card, off by default (logic/bday.py): the card, its signing and
                                 the greetings in the chats that asked; alone: on or off, and how many chats greet
+  .venv/bin/python -m kbtu.admin friend-write [on | off | export USER_ID]   Write on a friend's profile (logic/friend_contact.py), off by default: the
+                                button, the question, opening a username and both notices; off: a No, taking a Yes back and
+                                the export still work. Only turn on after the owner approves the wording
+                                export: what is kept of one person, as JSON, on their request
   .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
                                 posts; off by default: no new ones, the ones out stay
   .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
                                 comment in the Forum (never masked words); medal: its medal too; off (the default)
   .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
-                                by default: on (after the owner's yes) one post worth joining to four students in five, in
-                                place of the hot post, and authors hear 2 to 12 minutes late; off drops what waits.
-                                stats: four weeks, both groups, counts only; dry: how many would go today, by shape
+                                by default: on (after the owner's yes) one post worth joining a day at most, in
+                                place of the hot post, and masked authors hear 1 to 3 minutes late; off drops what waits.
+                                stats: four weeks, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
-  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group
+  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off | offer on|off]   the app's asks to come into its Telegram channel and group
                                 and the Forum's channel (logic/appchats.py): a, a row in the page's flow; b, a sheet; off (the
                                 default). notice on: the Forum's ask offers the phone's own notices too; only once a notice
-                                about new posts exists. Sends nothing to anyone. Alone: the switch and the counts so far
+                                about new posts exists. offer on: once after a successful sign-up, off by default.
+                                Sends nothing to anyone. Alone: the switches and the counts so far
   .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
                                 daily question, signed "KBTU App": one waiting poll (2-6 options) a day at 19:00 Almaty, in the
                                 app and the channel; list: what waits and what went out; drop: a waiting one; off by default
@@ -336,6 +343,17 @@ def main(args: list[str]) -> None:
         from . import admin_spring
         print(json.dumps(admin_spring.run(con, cfg, args), ensure_ascii=False))
         return
+    if cmd == "gpaquest":  # GPA Quest's sign-in (logic/gpaquest.py): the public key only, or what is kept about one person
+        from .logic import gpaquest
+        if args == ["gpaquest", "key"]:
+            print(json.dumps(gpaquest.public_jwk(cfg.token_key)))
+        elif len(args) == 3 and args[1] == "export" and args[2].isascii() and args[2].isdigit():
+            if not 0 < (uid := int(args[2])) <= 2**53 - 1 or not con.execute("SELECT 1 FROM users WHERE id = ?", (uid,)).fetchone():
+                sys.exit("gpaquest export: no such user id")  # a Telegram id by mistake is not "nothing kept"
+            print(json.dumps(gpaquest.export_account(con, uid)))
+        else:
+            sys.exit("usage: admin gpaquest key | export USER_ID")
+        return
     if cmd == "mc":
         if args != ["mc", "whitelist"]:
             sys.exit("usage: admin mc whitelist")
@@ -360,7 +378,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "newcomer-notices", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "newcomer-notices", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday", "friend-write"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

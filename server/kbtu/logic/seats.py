@@ -2,14 +2,12 @@
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - seats.py         what the other domains share: who sees an event (_visible, school_ok, the Afisha's filter), _event,
-                   ticket codes, notify and notify_staff, the waitlist (promote, sweep_holds), a member's guest seats
-                   (joined), the reminder, the signed keys (ICS_KEY, REF_KEY: app.create sets them here)
+                   ticket codes, notify and notify_staff, the waitlist (promote, sweep_holds), the reminder, the signed keys (ICS_KEY, REF_KEY: app.create sets them here)
 - afisha.py        the Afisha's lists, upcoming and past, and one event's page
 - volunteering.py  an event's volunteers
 - evchats.py       an event's own Telegram group; the bot guarding join requests
 - evchannel.py     the events channel's posts
 - evcal.py         calendars: one event's .ics, my feed and its secret
-- teamseats.py     a host club's member asking to come as a guest
 - signup.py        signing up (its answers), stepping out, a seat removed, +N seats, saved events
 - receipts.py      a Kaspi receipt in, its checks and flags, the organizer's review, a seat given by hand
 """
@@ -316,30 +314,6 @@ def promote(con, e: sqlite3.Row) -> None:
         notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{t}")  # a hold: pay within 30 min; each promotion its own
 
 
-# a host club's member's guest seat at its own upcoming public event: a free event's, or a waitlist place anywhere (a
-# paid seat or hold stays to preserve payments, and a check-in stays as an attendance record).
-# A President's or a Vice's seat stays, and so does a member's whom one of them let in (team_ask).
-# ponytail: clubs whose own people sign up to its events like anyone (CyberSport's members play its
-# cups); a per-club switch in Admin if more clubs want it
-GUESTS_OK = frozenset({"cybersportkbtu"})
-
-
-TEAM_SEATS = """SELECT e.* FROM registrations r JOIN events e ON e.id = r.event_id WHERE r.user_id = ? AND e.org_id = ?
-    AND e.status = 'published' AND e.visibility = 'public' AND e.team_max IS NULL AND e.starts_at > ? AND e.guest_list = 0
-    AND (SELECT slug FROM orgs WHERE id = e.org_id) NOT IN ({}) AND r.checked_in_at IS NULL
-    AND (r.status = 'waitlist' OR r.status IN ('going', 'hold') AND e.price IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM team_asks a WHERE a.event_id = e.id AND a.user_id = r.user_id AND a.status = 'yes')
-    AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = e.org_id AND m.user_id = r.user_id AND m.role IN ('president', 'vice'))""".format(", ".join(f"'{x}'" for x in sorted(GUESTS_OK)))
-
-
-def joined(con, oid: int, uid: int) -> None:
-    """Someone is now in club oid (any path that adds a member, inside its transaction): their guest seats at its own
-    upcoming events go back ('removed', no message: they're the team) and the waitlist moves into them."""
-    for e in rows(con, TEAM_SEATS, uid, oid, core.now()):
-        _seat_out(con, one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], uid), "removed", captain=False)
-        promote(con, e)
-
-
 def _remind(con, uid: int, e: sqlite3.Row) -> None:
     """The 2-hour reminder, unless the person turned it off; ref carries the start, so a moved event re-arms it."""
     if one(con, "SELECT n_remind FROM users WHERE id = ?", uid)[0] and e["starts_at"] - 7200 > core.now():
@@ -355,7 +329,6 @@ from .volunteering import _volunteers_view, volunteer_apply, volunteer_leave, vo
 from .evchats import _chat_ok, chat_start, chat_set, chat_claim, chat_join, guard_join, GUARD_TTL, guard_token, guard_read  # noqa: E402,F401
 from .evchannel import channel_due, _unpost, channel_gone, channel_discussion  # noqa: E402,F401
 from .evcal import _ics_text, _fold, title_in, _vevent, _calendar, event_ics, cal_token, reset_cal_token, calendar_owner, cal_feed  # noqa: E402,F401
-from .teamseats import team_guest, team_ask, team_unask, _team_decider, team_asks, team_decide  # noqa: E402,F401
 from .signup import ANSWER_MAX, _answers, register, add_seats, unregister, _seat_out, remove_seats, set_saved  # noqa: E402,F401
 from .receipts import (RECEIPT_TRIES, receipt_open, _receipt_slot, add_receipt, _receipt_flags, AUDIT, SPOT, PARTIAL, RESENT,  # noqa: E402,F401
     UNCHECKED_CAP, _unchecked, _audit, _same_minute, _receipt_clean, receipt_path, REJECT_WHY, review_receipt, seat_by_hand)

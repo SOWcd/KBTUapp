@@ -146,11 +146,11 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login hero-shape",
+               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login hero-shape strap.spec",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine (three at a time: with four one took 60 of its 90 s); recordings and paces run in real time, one at a time
                '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
-               '--project=webkit-375-dark --project=webkit-375-light forum-motion -g "motion: " --workers=1',
+               '--project=webkit-375-dark --project=webkit-375-light forum-motion launch-fade -g "motion: " --workers=1',
                '--project=chromium-375-dark shell-motion -g "pace " --workers=1',
                # a switch of tab (e2e/tabs-motion.spec.ts): its films, then its pace in real time
                '--project=webkit-375-dark --project=chromium-375-dark tabs-motion -g "film" --workers=2',
@@ -237,6 +237,14 @@ jobs:
           path: web/e2e/results/mutual
           retention-days: 14
           if-no-files-found: ignore
+      # GPA Quest's three entries and its window at 375 and 320 px in both themes (e2e/gpaquest.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpaquest-${{ strategy.job-index }}
+          path: web/e2e/results/gpaquest
+          retention-days: 14
+          if-no-files-found: ignore
       # the lost-Telegram rebind screen at 390x844 (e2e/rebind.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7
@@ -261,7 +269,7 @@ jobs:
           path: web/e2e/results/memberprofile
           retention-days: 14
           if-no-files-found: ignore
-      # club videos in News at 375 and 320 px, both themes (e2e/news-videos.spec.ts), for a person to look at
+      # club videos in News and in the Feed at 375 and 320 px, both themes (e2e/news-videos.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7
         with:
@@ -292,6 +300,14 @@ jobs:
         with:
           name: gate-seam
           path: web/e2e/results/gate-seam-*/*.webm
+          retention-days: 14
+          if-no-files-found: ignore
+      # a cold start with slow answers as videos, both themes, and its times (e2e/start-seam.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=standalone-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: start-seam
+          path: web/e2e/results/start-seam
           retention-days: 14
           if-no-files-found: ignore
       # the campus map turned between its three maps, as videos and pictures, both themes (e2e/map-versions.spec.ts), for a person to look at
@@ -328,8 +344,8 @@ jobs:
           compression-level: 0  # PNGs are already compressed
           retention-days: 14
           if-no-files-found: ignore
-      # review pictures from each snapshot shard, including successful runs
-      - if: always() && contains(matrix.part, '--project=snap-dark')
+      # review pictures from each snapshot shard and the phone's own parts, including successful runs
+      - if: always() && (contains(matrix.part, '--project=snap-dark') || contains(matrix.part, '--project=chromium-375-dark --shard'))
         uses: actions/upload-artifact@v7
         with:
           name: ux-${{ strategy.job-index }}

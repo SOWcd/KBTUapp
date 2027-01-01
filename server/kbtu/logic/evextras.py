@@ -113,8 +113,7 @@ def invite_friend(con, v: Viewer, eid: int, uid: object) -> list[dict]:
     return event_invites(con, v, eid)
 
 
-ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX = 10, 40, 300  # a guest's photos, the organizing team's (the photographer's set), all
-ALBUM_FOR = 7 * 86400                            # photos are added from the start until a week after the end
+ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX = 50, 50, 1000  # a guest's photos, the organizing team's (the photographer's set), all
 PHOTO_REPORT_AT = 3                              # the third photo tells everyone who came (an hour after the end at the earliest)
 
 
@@ -151,7 +150,7 @@ def _album_view(con, v: Viewer, e: sqlite3.Row) -> dict:
 
 def _album_room(con, v: Viewer, e: sqlite3.Row) -> int:
     """How many more photos I may add to this event's album now."""
-    if not v.student or e["status"] != "published" or not e["starts_at"] <= core.now() <= end_of(e) + ALBUM_FOR:
+    if not v.student or e["status"] != "published" or e["starts_at"] > core.now():
         return 0
     if not one(con, f"SELECT {core.GUESTS_SEEN.format(e='?')}", e["id"], e["id"])[0]:
         return 0  # a private-guests org's (a psychological service): no album, its faces and names would say who came

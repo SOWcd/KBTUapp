@@ -5,11 +5,11 @@ import { t, i18n, type Key } from '../i18n/index.svelte';
 import { moment as whenFree, say } from './ui.svelte';
 import { asStudent, loadMe, session } from './session.svelte';
 import { sheets } from './sheets';
-import { onTeam } from '../perms';
 import { canAskWrite, haptic, inTelegram, requestWriteAccess } from '../tg';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { accountRequest } from './recovery';
+import { joinAfterSignup } from './join.svelte';
 import { eventById, confirmationPending, registrationRetries, put, cardFor, goingPending, goingBusy, phrase, errorText, eventDetails, writing, data, studioChanged, listTap } from './data.svelte';
 
 /** A club member's link to an event (ev_<id>_<code>, "My link"): the code is kept on the phone, so a guest's sign-in
@@ -90,7 +90,6 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
     if (!before || before.status === 'cancelled') return;
     if (rejoin && before.my?.status !== 'cancelled' || only && registered(before.my)) return;
     const leaving = cancel || registered(before.my);
-    if (!leaving && onTeam(before, session.me?.memberships)) { haptic.tap(); say(t('event.team'), 'raising_hands_3d_default'); return; }
     if (!leaving) count('signup.tap'); // the questions below may each lose it: the funnel's tap -> done
     // a team event's sign-up is its teams consent: one who hasn't agreed (or took it back) is asked
     // first, every way in; a no signs nobody up. The waitlist isn't a sign-up yet: asked when it is a ticket.
@@ -154,7 +153,10 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       else if (st === 'going') { if (!sure) haptic.ok(); burst(false, undefined, after.emoji); say(phrase('say.going'), 'party_popper_3d'); }
       else if (st === 'waitlist') { haptic.tap(); say(phrase('say.wait'), 'pleading_face_3d'); }
       else if (st === 'hold') { haptic.tap(); say(phrase('say.hold'), 'sparkles_3d'); onPaid?.(after); }
-      if (!leaving && st !== 'hold') setTimeout(() => void askDm(id), 1300);
+      if (!leaving && st !== 'hold') {
+        const offer = st === 'going' ? joinAfterSignup(id) : Promise.resolve(false);
+        setTimeout(() => void offer.then((shown) => { if (!shown && !account.aborted) void askDm(id); }), 1300);
+      }
     } catch (e) {
       if (sure) for (const card of [before, eventById(id)]) if (card) Object.assign(card, was);
       if (!leaving) count('signup.fail');
@@ -231,7 +233,7 @@ export function toggleSaved(id: Id, only = guest()): void {
 /** Apply to join, or withdraw a pending application after a question. The button answers at once. */
 export function toggleJoin(id: Id): void {
   asStudent(() => writing(async () => {
-    const o = [...data.orgs, ...data.small].find((x) => x.id === id); if (!o) return;
+    const o = data.orgs.find((x) => x.id === id); if (!o) return;
     const on = o.myRequest !== 'pending';
     if (on) count('join.tap');
     if (on && o.joinQuestions?.length) { sheets.joinApply(id); return; } // the club's own questions first
@@ -256,7 +258,7 @@ export function toggleJoin(id: Id): void {
 
 export function toggleSub(id: Id, only = guest()): void {
   asStudent(() => writing(async () => {
-    const o = [...data.orgs, ...data.small].find((x) => x.id === id); if (!o || only && o.subscribed) return;
+    const o = data.orgs.find((x) => x.id === id); if (!o || only && o.subscribed) return;
     const on = !o.subscribed;
     o.subscribed = on; o.subscribers += on ? 1 : -1;
     haptic.tap();

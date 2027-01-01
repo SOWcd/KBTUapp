@@ -46,8 +46,10 @@ FORUM_PLUS_FALLBACK = {
 }
 FCH_REPLY_SIGN = "🎭 Автор поста"  # the anonymous author's replies in the group (tgc._replies); a Telegram name with it is deleted (tgc.posing)
 FCH_TEAM_SIGN = "KBTU App"  # the team's daily question (fchannel_question): no person's name, no Telegram name or nick may be it
-FCH_REPLY_NICK = "🎭 {nick}"  # Reuse the post's nickname so readers can identify its anonymous author in the thread.
-FCH_COMMENT_NICK = "🎭 {nick} · комментарий"  # an anonymous commenter from the app: never the post author's bare mark (tgc.posing)
+FCH_REPLY_NICK = "🎭 {nick} · автор"  # the post's nick, marked as its author's, so readers can tell its anonymous author in the thread
+FCH_COMMENT_NICK = "🎭 {nick}"  # an anonymous commenter from the app: a nick of its own (never the post's), never the author's mark (tgc.posing).
+FCH_MARK_TAILS = ("автор", "авторы", "автор поста", "пост авторы", "комментарий", "пікір", "author", "post author", "comment")  # a nick with one of these, mask or not, poses (tgc.posing)
+# Comments sent before Jan 2027 signed "🎭 {nick} · комментарий" and "🎭 {nick}" under the words; tgc.posing catches every form
 # An anonymous post's nick (fchannel.pick_nick) uses an adjective (masculine,
 # feminine, neuter) agreeing with the noun's gender (0 m, 1 f, 2 n). Stored as indexes: APPEND-ONLY, never reorder or
 # change a meaning (it renames every post). The app's three languages: web/src/lib/i18n/nicks.ts, the same order
@@ -66,6 +68,17 @@ NICK_ADJ = [
     ("Северный", "Северная", "Северное"), ("Южный", "Южная", "Южное"), ("Ясный", "Ясная", "Ясное"),
     ("Тёплый", "Тёплая", "Тёплое"), ("Снежный", "Снежная", "Снежное"), ("Светлый", "Светлая", "Светлое"),
     ("Щедрый", "Щедрая", "Щедрое"),
+    # the student ones, NICK_STUDENT on
+    ("Сонный", "Сонная", "Сонное"), ("Голодный", "Голодная", "Голодное"), ("Опоздавший", "Опоздавшая", "Опоздавшее"),
+    ("Невыспавшийся", "Невыспавшаяся", "Невыспавшееся"), ("Растерянный", "Растерянная", "Растерянное"), ("Загадочный", "Загадочная", "Загадочное"),
+    ("Внезапный", "Внезапная", "Внезапное"), ("Вечный", "Вечная", "Вечное"), ("Легендарный", "Легендарная", "Легендарное"),
+    ("Недописанный", "Недописанная", "Недописанное"), ("Потерянный", "Потерянная", "Потерянное"), ("Подозрительный", "Подозрительная", "Подозрительное"),
+    ("Бодрый", "Бодрая", "Бодрое"), ("Ленивый", "Ленивая", "Ленивое"), ("Важный", "Важная", "Важное"),
+    ("Кофейный", "Кофейная", "Кофейное"), ("Космический", "Космическая", "Космическое"), ("Хрустящий", "Хрустящая", "Хрустящее"),
+    ("Драматичный", "Драматичная", "Драматичное"), ("Философский", "Философская", "Философское"), ("Невозмутимый", "Невозмутимая", "Невозмутимое"),
+    ("Паникующий", "Паникующая", "Паникующее"), ("Прогулявший", "Прогулявшая", "Прогулявшее"), ("Забывчивый", "Забывчивая", "Забывчивое"),
+    ("Мятый", "Мятая", "Мятое"), ("Танцующий", "Танцующая", "Танцующее"), ("Эпичный", "Эпичная", "Эпичное"),
+    ("Секретный", "Секретная", "Секретное"), ("Бесплатный", "Бесплатная", "Бесплатное"), ("Турбо", "Турбо", "Турбо"),
 ]
 NICK_NOUN = [
     ("Лиса", 1), ("Барс", 0), ("Беркут", 0), ("Сокол", 0), ("Сова", 1), ("Ёж", 0), ("Заяц", 0), ("Белка", 1),
@@ -74,10 +87,27 @@ NICK_NOUN = [
     ("Комета", 1), ("Галактика", 1), ("Планета", 1), ("Метеор", 0), ("Сияние", 2), ("Облако", 2), ("Ветер", 0),
     ("Ручей", 0), ("Река", 1), ("Океан", 0), ("Вулкан", 0), ("Кедр", 0), ("Тюльпан", 0), ("Ромашка", 1), ("Клён", 0),
     ("Эхо", 2),
+    # the student ones, NICK_STUDENT on
+    ("Ретейк", 0), ("Дедлайн", 0), ("Дошик", 0), ("Силлабус", 0), ("Баурсак", 0), ("Самса", 1), ("Плов", 0),
+    ("Лагман", 0), ("Пельмень", 0), ("Шаурма", 1), ("Сырок", 0), ("Какао", 2), ("Будильник", 0), ("Рюкзак", 0),
+    ("Лифт", 0), ("Турникет", 0), ("Вайфай", 0), ("Конспект", 0), ("Флешка", 1), ("Сессия", 1), ("Капибара", 1),
+    ("Хомяк", 0), ("Ленивец", 0), ("Голубь", 0), ("Кактус", 0), ("Тапок", 0), ("Зонт", 0), ("Одеяло", 2),
+    ("Расписание", 2), ("Термокружка", 1),
 ]
+NICK_STUDENT = 40  # both lists: from here on the funny student words, what new nicks are made of (fchannel_post.draw_nick)
 
 
 def nick(a: int, n: int) -> str:
     """A post's nick in Russian, the channel's language: "Тихая Лиса"."""
     word, g = NICK_NOUN[n]
     return f"{NICK_ADJ[a][g]} {word}"
+
+
+# Requests, not stems: Unicode whole words, case-insensitive, with flexible whitespace between words.
+FORUM_REQUEST = re.compile(r"\b(?:"
+    r"посоветуй(?:те)?|порекомендуй(?:те)?|подскажи(?:те)?|расскажи(?:те)?|кто\s+знает|есть\s+ли\s+кто|"
+    r"нужна\s+помощь|нужен\s+совет|сделай(?:те)?\s+тир\s*лист|составь(?:те)?\s+тир\s*лист|"
+    r"кеңес\s+беріңдер|кеңес\s+беріңіз|ұсыныңыз|ұсыныңдар|айтыңызшы|айтыңдаршы|кім\s+біледі|"
+    r"білетіндер\s+бар\s+ма|көмек\s+керек|"
+    r"advise|recommend|tell\s+me|who\s+knows|is\s+there\s+anyone|need\s+help|make\s+a\s+tier\s+list"
+    r")\b", re.IGNORECASE)

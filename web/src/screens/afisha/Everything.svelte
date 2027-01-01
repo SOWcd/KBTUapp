@@ -98,7 +98,7 @@
     const wing = areaOn('map') ? campusPlace(q) : null, room = roomOf(q.trim()), floor = floorOf(room);
     const out: { [K in Kind]: Found<Extract<Item, { kind: K }>['x']>[] } = {
       event: rank(q, events, (e) => [...namesOf(e, 'title', 'place'), ...namesOf(e.org, 'name', 'short', 'abbr')], 6),
-      club: rank(q, [...data.orgs, ...data.small], (o) => namesOf(o, 'name', 'short', 'abbr')),
+      club: rank(q, data.orgs, (o) => namesOf(o, 'name', 'short', 'abbr')),
       person: rank(q, people, (p) => (farPeople.has(p.person.id) ? Math.max(1, score(q, p.names)) : p.names)),
       // a post's title as a name; its text only by whole words, a step below
       news: rank(q, news, (p) => Math.max(score(q, [p.title, typeof p.orig?.title === 'string' ? p.orig.title : null]), textScore(q, p.body) - 1)),

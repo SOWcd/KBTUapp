@@ -377,13 +377,13 @@ def test_who_recruits_now_and_nothing_of_my_applications(env, con, monkeypatch):
     for q in asks:
         msgs, ok = assistant.prompt(con, v, {"q": q}, "en")
         facts = msgs[1]["content"]
-        assert assistant.CLUBS_RULE in msgs[0]["content"] and ok["club"] >= {1, 2, 3, 4, 5} and 6 not in ok["club"]
-        assert "The clubs of the app: 3 recruit with an end date, 1 take applications any time, 1 don't recruit now." in facts
+        assert assistant.CLUBS_RULE in msgs[0]["content"] and ok["club"] >= {1, 2, 3, 4, 5, 7} and 6 not in ok["club"]
+        assert "The clubs of the app: 3 recruit with an end date, 2 take applications any time, 1 don't recruit now." in facts
         assert [facts.index(f"[club {i}] ") for i in (5, 2, 1, 3, 4)] == sorted(facts.index(f"[club {i}] ") for i in range(1, 6))
         assert "[club 2] Soon; category: volunteer; RECRUITS: applications until Fri 22 Jan 2027 11:00. About: it has written nothing about itself. Its events: Shelter day" in facts
         assert "RECRUITS: a casting in person, Wed 20 Jan 2027 12:00 to Wed 20 Jan 2027 13:00, Room 305. About: Theatre." in facts
         assert "[club 3] Always; category: sport; RECRUITS: applications any time" in facts and "[club 4] Shut; category: art; not recruiting now" in facts
-        assert "[club 7] Tiny; category" not in facts and "Gone" not in facts
+        assert "[club 7] Tiny; category: art; RECRUITS: applications any time" in facts and "Gone" not in facts  # a club of none is listed too
     # my own applications change nothing of what the model gets
     con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at) VALUES (1, ?, '[]', '{}', 0, 0)", (ann["id"],))
     con.execute("INSERT INTO join_requests (org_id, user_id, created_at) VALUES (3, ?, 0)", (ann["id"],))

@@ -1,0 +1,71 @@
+name: anthem-motion
+# A push that changes the anthem's sheet (web/src/screens/sheets/AnthemSheet.svelte, anthemRing.ts;
+# web/e2e/anthem-motion.spec.ts), on the code before and on the branch's, the same film: the opening out of the menu as
+# pictures, one at each 40 ms of its own clock, and as strips (WebKit and Chromium, both themes; reduced motion, power
+# saving and no WebGL in Chromium); the whole song in real time as one recording with a picture at each moment (the wait
+# before the play, a verse, a chorus, the award won and owned), both themes; 320 px; and the frames made and late in the
+# opening on a 4x slower CPU (the ANTHEM lines, in the job's summary and in pace.txt). The artifacts
+# `anthem-motion-<rev>-<set>`; old is the last sheet before #1364, base is main, head is the joined screen.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [web/e2e/anthem-motion.spec.ts, web/e2e/anthem.ts, .github/workflows/anthem-motion.yml, web/src/screens/sheets/AnthemSheet.svelte, web/src/screens/sheets/anthemRing.ts]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [old, base, head]
+        # WebKit takes seconds a picture, a reel is the song's length twice: jobs of their own
+        set: [webkit, chromium, reel-dark, reel-light]
+        include:
+          - { set: webkit, args: '--project=webkit-375-dark --project=webkit-375-light -g "film: "' }
+          - { set: chromium, args: '--project=chromium-375-dark --project=chromium-375-light --project=chromium-320-dark --project=chromium-320-light -g "film: |pace |small: "' }
+          - { set: reel-dark, args: '--project=chromium-375-dark -g "reel: "' }
+          - { set: reel-light, args: '--project=chromium-375-light -g "reel: "' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        # main's code under the branch's film
+        run: git checkout origin/main -- src
+      - if: matrix.rev == 'old'
+        # Only the historical screen: today's timing data, player, server and recording harness stay in place.
+        run: git show '711777b5~1:web/src/screens/sheets/AnthemSheet.svelte' > src/screens/sheets/AnthemSheet.svelte
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} anthem-motion --workers=1 --retries=1 | tee out.txt
+        timeout-minutes: 60
+        env:
+          QA_PYTHON: python
+          ANTHEM_MOTION: 1
+      - if: always() && matrix.set == 'chromium'
+        run: mkdir -p e2e/results/motion/anthem && grep -o 'ANTHEM {.*' out.txt | sort | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/motion/anthem/pace.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: anthem-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion/anthem
+          compression-level: 0  # PNGs and the recording are already compressed
+          retention-days: 14
+          if-no-files-found: ignore

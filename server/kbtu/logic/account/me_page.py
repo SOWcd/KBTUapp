@@ -12,7 +12,9 @@ from ..core import (ApiError, NO_END, PERSON, RANK, Viewer, avatar_of, name_i18n
 
 
 SETTINGS = {"lang": "lang", "theme": "theme", "nDoor": "n_door", "showGoing": "show_going", "hideFirstYear": "hide_first_year",
-            "canFriend": "can_friend", "showBoard": "show_board", **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
+            "canFriend": "can_friend", "friendsWrite": "friends_write", "showBoard": "show_board",
+            "nGqDuel": "n_gq_duel", "nGqClan": "n_gq_clan", "nGqFriend": "n_gq_friend", "nGqStreak": "n_gq_streak",  # under nGpaQuest
+            **{k: col for k, (col, _) in notifications.CATEGORIES.items()}}
 
 
 
@@ -84,6 +86,7 @@ def _play_seen(con, uid: int, first: bool) -> None:
 
 
 def me(con, v: Viewer) -> dict:
+    from .. import friend_contact
     from ... import checkin, push, roster
     if v.student and roster.due(con, v.id):  # a read first: the write lock only when a row would join
         db.maybe(con, roster.match, con, v.id)  # A matching club roster row can add a membership. Skip the match if the database is busy.
@@ -152,7 +155,8 @@ def me(con, v: Viewer) -> dict:
         "no": (0 if u["is_founder"] else u["card_no"]) if s else None,
         "oversee": any(m["can_oversee"] and m["role"] != "member" for m in members),
         "bio": u["bio"], "showcase": [x for x in u["showcase"].split(",") if x],
-        "settings": {**{k: (u[c] if k in ("lang", "theme") else bool(u[c])) for k, c in SETTINGS.items()}, "suggestMe": pymk.is_on(con, v.id),
+        "settings": {**{k: (u[c] if k in ("lang", "theme") else bool(u[c])) for k, c in SETTINGS.items() if k != "hideFirstYear"},
+                     "suggestMe": pymk.is_on(con, v.id),
                      "mutualNames": pymk.names_on(con, v.id)},
         # oversee: this org is DMP and I lead in it: Studio shows the registry with it picked
         "memberships": [_membership(con, m, mains, logos, desks) for m in members],
@@ -164,11 +168,13 @@ def me(con, v: Viewer) -> dict:
         "dmpHi": org_ref(con, d) if dmp and dmp["greeted_at"] is None
                  and (d := one(con, "SELECT * FROM orgs WHERE slug = 'dmp' AND status = 'active'")) else None,
         "counters": {"tickets": tickets, "unreadBroadcasts": unread_broadcasts(con, v),
-                     "friendRequests": one(con, "SELECT COUNT(*) FROM friend_requests WHERE to_id = ? AND status = 'pending'", v.id)[0] if v.student else 0,
+                     "friendRequests": (one(con, "SELECT COUNT(*) FROM friend_requests WHERE to_id = ? AND status = 'pending'", v.id)[0]
+                                        + friend_contact.incoming_count(con, v)) if v.student else 0,
                      "inbox": inbox.count(con, v, forum=caller.get("forum_enabled", True))},  # Admin's shield (logic/inbox.py)
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
         **({"join": j} if (j := appchats.asks(con, v.id)) else {}),  # an ask to come into one, when one is due (off by default)
+        **({"joinOffer": True} if s and appchats.offer_on(con) else {}),
         "skin": _skin(con, v.id) if s else None,
         "looks": granted(con, v.id) if s else [],  # the archived lanyards unlocked for me (the picker's lock)
         "frame": u["frame"] if s and u["frame"] in FRAMES else None,

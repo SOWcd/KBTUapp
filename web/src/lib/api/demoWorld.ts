@@ -106,7 +106,7 @@ export function world(t: number): World {
  *  has a provider, money or real people behind it is left out. */
 export function student(me: Me): Me {
   const mine = { ...me };
-  for (const k of ['library', 'appeals', 'ask', 'subjects', 'psych', 'vol', 'mcOrg', 'outsideEvents', 'wallet', 'claims', 'reports', 'kriVoice', 'kriGoogle', 'kriDislike', 'forumPlus', 'donate', 'chessInvites', 'game', 'logins'] as const) delete mine[k];
+  for (const k of ['library', 'appeals', 'ask', 'subjects', 'psych', 'vol', 'mcOrg', 'outsideEvents', 'wallet', 'claims', 'reports', 'kriVoice', 'timetablePhoto', 'kriGoogle', 'kriDislike', 'forumPlus', 'donate', 'chessInvites', 'game', 'logins'] as const) delete mine[k];
   return { ...mine, demo: true, name: 'Demo S.', nick: null, avatar: null, support: [], board: true, forumChannel: true, consentAccepted: true,
     off: [...new Set<NonNullable<Me['off']>[number]>([...(me.off ?? []), 'penpal', 'mc', 'chessTournaments', 'mutualNames'])],
     student: { studentId: '24B000000', firstName: 'Demo', lastName: 'Student', middleName: null, email: null, phone: null, course: 3, courseMin: 3, school: null, program: null, syncedAt: 0,

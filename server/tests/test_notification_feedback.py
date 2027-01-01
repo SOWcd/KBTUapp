@@ -175,6 +175,7 @@ def test_every_optional_kind_uses_its_settings_switch(env, con, monkeypatch, lan
     monkeypatch.setattr(outbox, "_take", lambda *_: ("Template", None, [app, actions]))
     monkeypatch.setattr(outbox.chess, "invitation_sender", lambda *_: "Friend")
     monkeypatch.setattr(outbox.chess, "game_notice_allowed", lambda *_: True)
+    monkeypatch.setattr(outbox.gpaquest_notices, "allowed", lambda *_: True)  # the game's yes, a tester (test_gpaquest_notices.py)
     messages, edits = [], []
     sent_at = logic.now()
 

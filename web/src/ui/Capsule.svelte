@@ -10,12 +10,12 @@
   //
   // Geometry is the prototype's, approved on an iPhone: a 184 px window whose right edge sits 94 px
   // right of centre. On a phone Telegram's left button first shows the app name, then turns into
-  // the narrower «Close» about 2.5 s after the webview opens; until then the window is 32 px
-  // narrower on the left, then it grows into the freed space. «Close» is in Telegram's own language, and it is
+  // the narrower «Close» (lib/tg closeIn); until then the window is 32 px
+  // narrower on the left, then it grows into the freed space: late is harmless, early slides under the name. «Close» is in Telegram's own language, and it is
   // wider in most of them than in English: the Russian one ends ~9 px further right (two iPhones), close
   // enough to touch. So outside English and Kazakh (short words) the window gives up 10 px more on the left.
   import { onMount, untrack, type Component } from 'svelte';
-  import { inTelegram, onAndroid, tg } from '../lib/tg';
+  import { closeIn, inTelegram, on, onAndroid, tg } from '../lib/tg';
   import { countdown } from '../lib/time';
   import { glass } from './glass';
   import { chrome } from './chrome';
@@ -29,9 +29,8 @@
   type Props = { live?: Live | null; title?: string | null; icon?: Component<any> | null; spin?: boolean; tint?: string | null };
   let { live = null, title = null, icon = null, spin = false, tint = null }: Props = $props();
 
-  const BOOT_MS = 2550; // from the webview opening; matched to Telegram's «KBTU App» → «Close» on iPhone
   const phone = inTelegram && /^(ios|android)$/.test(tg.platform);
-  let booting = $state(phone && performance.now() < BOOT_MS);
+  let booting = $state(phone && closeIn() > 0);
   const wideClose = phone && !/^(en|kk)\b/i.test(tg.user?.language_code ?? 'en');
 
   let now = $state(Date.now() / 1000);
@@ -39,8 +38,12 @@
   const mode = $derived(title ? 'title' : live ? 'live' : 'none');
 
   onMount(() => {
-    const boot = booting ? setTimeout(() => (booting = false), BOOT_MS - performance.now()) : undefined;
-    return () => clearTimeout(boot);
+    if (!booting) return;
+    let boot = 0;
+    const wait = () => { clearTimeout(boot); boot = window.setTimeout(() => (booting = false), closeIn()); };
+    wait();
+    const off = on('fullscreenChanged', wait); // full screen came after us: counted from there
+    return () => { clearTimeout(boot); off(); };
   });
   // the clock ticks each second only while it is on screen counting down to an event (hh:mm:ss); every other status is
   // a fixed label (the anthem's time left comes ready from App), so it reads no clock and nothing ticks
@@ -97,11 +100,12 @@
         const old = ttl.cloneNode(true) as HTMLElement;
         old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
         ttl.after(old);
-        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
+        // the old words are gone before the new ones show: two names never stand over each other (owner, Dec 31: "News" and "GPA Quest")
+        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, offset: 0.45 }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
           .finished.then(() => old.remove(), () => old.remove());
       }
       rising?.cancel();
-      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
+      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 0, offset: 0.4 }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
     });
   });
   const liveTop = $derived.by(() => {
@@ -114,10 +118,11 @@
 
 <!-- its glass, clear or solid, is the top row's (base.css .top-glass). bar-solid: on Android its live blur over a sheet or the
      WebGL medal dropped the title for seconds -->
-<div class="cap glass glass-pill bar-body top-glass" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:bar-solid={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
+<div class="cap glass glass-pill bar-body top-glass" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:bar-solid={onAndroid} inert={mode === 'none'} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
   <span class="tone-base" aria-hidden="true"></span><span class="tone-feed" aria-hidden="true"></span>
   <!-- live status -->
-  <button class="layer live" class:off={mode !== 'live'} onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
+  <button class="layer live" class:off={mode !== 'live'} disabled={mode !== 'live'} aria-hidden={mode !== 'live' || undefined}
+    onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
     {#if live}
       <span class="lv"><Emoji name={live.emoji} size={20} /></span>
       <span class="lt"><b class="num">{liveTop}</b> <i class="ellipsis">{live.title}</i></span>

@@ -92,6 +92,12 @@ def card(con, v: Viewer, e: sqlite3.Row) -> dict:
     return cards(con, v, [e])[0]
 
 
+def receipt_warnings(receipt: sqlite3.Row | None) -> list[str]:
+    if not receipt or receipt["status"] != "accepted" or receipt["reviewed_at"] is not None:
+        return []
+    return [x for x in receipt["flags"].split(",") if x and x not in ("spot", "partial", "resent")]
+
+
 def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[dict]:
     """Event cards (types.ts EventCard). A list asks each thing once for all its events: card by card, the Afisha of a
     few hundred events is 1200 queries and the slowest call of the app's start. share: the lists everyone
@@ -107,7 +113,6 @@ def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[d
         WHERE c.registration_id IN ({_qs(regs)}) AND c.created_at >= r.created_at ORDER BY c.id""", *regs)}  # the last one of this seat wins
     rated = dict(rows(con, f"SELECT event_id, score FROM event_ratings WHERE user_id = ? AND event_id IN ({q})", v.id, *ids))
     saved = {r[0] for r in rows(con, f"SELECT event_id FROM saved_events WHERE user_id = ? AND event_id IN ({q})", v.id, *ids)}
-    asks = dict(rows(con, f"SELECT event_id, status FROM team_asks WHERE user_id = ? AND event_id IN ({q})", v.id, *ids))  # seats.team_ask
     friends: dict[int, list] = {}
     if v.student:  # friends see where you go only if you allow it; guests see nobody; nobody at a private-guests org's (GUESTS_SEEN)
         for p in rows(con, f"""SELECT {PERSON_COLS}, r.event_id AS ev FROM registrations r JOIN users u ON u.id = r.user_id
@@ -120,13 +125,12 @@ def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[d
         if reg:
             my = {"status": reg["status"], "cancelReason": reg["cancel_reason"], "ticketCode": reg["ticket_code"].partition("-")[2] if reg["status"] == "going" else None,
                   "holdUntil": reg["hold_until"], "checkedInAt": reg["checked_in_at"], "receipt": c["status"] if (c := receipts.get(reg["id"])) else "none",
-                  "receiptFlags": [x for x in c["flags"].split(",") if x and x not in ("spot", "partial", "resent")] if c and c["status"] == "accepted" and c["reviewed_at"] is None else [],
+                  "receiptFlags": receipt_warnings(c),
                   "free": bool(reg["free"]),
                   "ics": f"/api/events/{e['id']}/ics?k={core.ics_sig(e['id'])}" if reg["status"] == "going" and e["visibility"] == "public" and not e["school"] else None,
                   "rating": rated.get(e["id"]) if reg["checked_in_at"] is not None else None,
                   "ratingDismissed": bool(reg["rating_dismissed"]), "note": reg["note"]}
-        out.append({**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
-                    **({"teamAsk": a} if (a := asks.get(e["id"])) else {})})
+        out.append({**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], [])})
     return out
 
 

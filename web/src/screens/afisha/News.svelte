@@ -20,7 +20,7 @@
   import Linked from '../../ui/Linked.svelte';
   import RichText from '../../ui/RichText.svelte';
   import { videoLinks } from '../../lib/social';
-  import { player } from '../../lib/embed';
+  import { clip } from '../../lib/embed';
   import NewsVideo from './NewsVideo.svelte';
   import { api, type Post } from '../../lib/api';
   import { areaOn, session, loadMe } from '../../lib/state/session.svelte';
@@ -96,14 +96,9 @@
     addEventListener('message', on);
     return { destroy: () => removeEventListener('message', on) };
   }
-  // a club's YouTube or TikTok video plays in its place too (NewsVideo): the post's first video link that names a
-  // video. One plays at a time; one that won't load says so and leaves its link
+  // a club's YouTube or TikTok video plays in its place too (NewsVideo, lib/embed clip). One plays at a time; one that
+  // won't load says so and leaves its link
   let live = $state<number | null>(null);
-  function clip(p: Post) {
-    if (p.titleFmt || p.fmt || p.tg) return null;
-    const l = videoLinks(p.body)[0], pl = l && player(l.url);
-    return pl ? { label: l.label, player: pl } : null;
-  }
   function playClip(id: number) {
     haptic.tap();
     if (navigator.onLine === false) return say(t('common.error'), 'warning_3d'); // nothing to wait for: the link is under it
@@ -154,7 +149,7 @@
     try { await api.updatePost(p.id, { pinned: !p.pinned }); haptic.ok(); say(phrase(p.pinned ? 'news.unpinSay' : 'news.pinSay'), 'sparkles_3d'); void loadNews(); void loadPublicPosts(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
-  // up to 100 posts: the first screen's few in the tap's frame, the rest after it paints, 10 ms of them a frame (all at
+  // up to 120 posts: the first screen's few in the tap's frame, the rest after it paints, 10 ms of them a frame (all at
   // once kept every open of this sheet over half a second, stats tti.sheet.news; the other 95 in one go 360 ms in were
   // one long freeze on a mid Android, issue #71)
   // in the server's order (logic/newsfeed.py rank: fresh, watched, videos, your clubs, no run of one club); a club's pin
@@ -242,7 +237,7 @@
     {:else if !casts.length && data.postsFailed}
       <EmptyState onretry={() => void loadPublicPosts()} />
     {:else if !casts.length}
-      <EmptyState icon={Newspaper} title={t('news.emptyTitle')} text={t('news.emptyText')} />
+      <EmptyState icon={Newspaper} title={t('news.emptyTitle')} />
     {/if}
   {:else}
     <Skeleton kind="cards" n={3} />

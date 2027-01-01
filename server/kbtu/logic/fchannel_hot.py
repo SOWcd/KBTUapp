@@ -48,13 +48,13 @@ _VOICES = """(SELECT COUNT(DISTINCT w) FROM
 # p is hot: HOT_PEOPLE voices commented or replied within the hour (params: since, since, HOT_PEOPLE)
 _HOT = f"p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND {_VOICES.replace(':since', '?')} >= ?"
 # u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
-_MISSED = """(p.anon = 1 OR u.id != p.user_id)
+_MISSED = """(p.anon = 1 OR p.org_id IS NOT NULL OR u.id != p.user_id)
     AND (p.anon = 1 OR p.org_id IS NOT NULL OR NOT EXISTS
         (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = p.user_id))
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.post_id = p.id AND h.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id
-        WHERE r.post_id = p.id AND g.user_id = u.id AND g.anon = 0)"""
+        WHERE r.post_id = p.id AND g.user_id = u.id AND g.anon = 0 AND g.org_id IS NULL)"""
 
 
 def hot_round(con) -> None:
@@ -92,7 +92,7 @@ def _queue(con, t: int) -> None:
                 told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t + fchannel_notices.wait(con)))
+                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t + fchannel_notices.wait(con, f"fr:{r['id']}")))
 
 
 def hot_render(con, m) -> tuple[str, str | None, str] | None:

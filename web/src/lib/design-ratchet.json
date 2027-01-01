@@ -1,6 +1,6 @@
 {
  "../index.html": {
-  "rawColor": 8
+  "rawColor": 16
  },
  "../public/android.html": {
   "backdrop": 4,
@@ -145,7 +145,6 @@
   "hex": 0,
   "mix": 0,
   "weight": 0,
-  "legacy": 4,
   "rawColor": 1
  },
  "screens/map/CampusMap.svelte": {

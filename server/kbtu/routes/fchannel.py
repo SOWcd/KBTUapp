@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import ai, db, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
-from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus, fchannel_translate
+from ..logic import ApiError, fchannel_feed, fchannel_comment_photos as comment_photos, fchannel_plus, fchannel_translate
 from .shared import Setup
 
 log = logging.getLogger("kbtu.forum")
@@ -66,7 +66,7 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None,
                    tag: str | None = None):
-        # one order, the newest first; `order`: what older app copies still send; tag: one topic's posts (ai.POST_TAGS)
+        # one public order; `order`: what older app copies still send; tag: one topic's posts (ai.POST_TAGS)
         return F.feed_page(con, v, "new", cursor, plus=cfg.forum_plus, tag=tag)
 
     @api.get("/api/forum-posts/feed/post/{pid}")
@@ -164,6 +164,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def fchan_drop(pid: int, con: Con, v: FChan):
         F.delete(con, v, pid)
 
+    @api.post("/api/forum-posts/{pid}/keep")
+    def fchan_keep(pid: int, con: Con, v: FChanWrite):
+        return fchannel_feed.keep_day(con, v, pid)
+
     @api.get("/api/forum-posts/mod")
     def fchan_mod(con: Con, v: FChan):
         return F.mod_queue(con, v)
@@ -196,6 +200,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
+        if not before and not cursor and F.untold(con, v.id, pid):  # before the answers are read: one that lands in between queues its notice anew
+            db.maybe(con, F.read, con, v.id, pid)
         return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
     @api.post("/api/forum-posts/{pid}/translate")

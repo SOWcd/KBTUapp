@@ -4,15 +4,15 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
+NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_answer_more fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
     chess_invite chess_started chess_finished birthday bday_card research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
-    sched_ok sched_old sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
-    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed fch_flag
+    sched_pic_ask sched_pic_receipt sched_pic_reading sched_pic_ok sched_pic_part sched_pic_not sched_pic_limit sched_pic_fail sched_ok sched_old sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
+    fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
     fch_moved fch_reply_removed fch_reply_deleted fch_comments fch_comment_reply tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
@@ -41,7 +41,6 @@ RU = {
     "receipt_ok_team": ("Чек принят", "Ты идёшь на {title}! Дальше команда: создай свою, вступи по ссылке друга или жди."),
     "receipt_check": ("Проверь чек", "Билет на {title} твой, но чек не похож на оплату: {why}."),
     "casting_open": ("Кастинг", "{org}: {when}. Без записи, просто приходи."),
-    "club_hidden": ("Клуб пока не виден", "{org}: нужно {need} участников, сейчас {n}. Позови своих."),
     "round_open": ("Набор в клуб", "{org} набирает людей до {until}. Заявка — минута."),
     "round_interview": ("Первый этап пройден", "{org}: выбери время собеседования."),
     "round_iv_nudge": ("Выбери время собеседования", "{org} ждёт твой выбор."),
@@ -63,9 +62,6 @@ RU = {
     "roster_claim": ("Проверь участника", "{name} просит подтвердить запись в списке {org}."),
     "join_yes": ("Тебя приняли", "{org} — добро пожаловать в команду!"),
     "join_no": ("Ответ клуба", "{org} пока не может тебя принять. Загляни в другие клубы."),
-    "team_ask": ("Просьба прийти гостем", "{name} из команды — на {title}"),
-    "team_ask_yes": ("Можно гостем", "Запишись на {title}\n{when} · {place}"),
-    "team_ask_no": ("Гостем пока нельзя", "{title}: ты в команде."),
     "donation_confirmed": ("Спасибо за поддержку", "Поддержка подтверждена. Медаль SPONSOR — в приложении."),
     "donation_rejected": ("Чек поддержки отклонён", "Проверь его и при необходимости прикрепи другой."),
     "android_welcome": ("Спасибо за установку", "Ты помогаешь KBTU App выйти в Google Play для всех."),
@@ -86,7 +82,13 @@ RU = {
     "santa_wait": ("Жеребьёвки не было", "{title}: проведи её сам или продли срок"),
     "santa_late": ("День подарков", "{title}: жеребьёвки не было — проведи её в игре"),
     "friend_request": ("Заявка в друзья", "{name} хочет добавить тебя в друзья"),
+    "friend_contact_ask": ("Запрос на переписку", "Друг хочет написать тебе в Telegram. Реши в приложении, показать ли ему твой @username."),
+    "friend_contact_yes": ("Друг разрешил написать", "Чтобы открыть чат в Telegram, нажми «Написать» в профиле друга."),
     "friend_new": ("Новый друг", "{name} — теперь видно, кто куда идёт"),
+    "gq_duel": ("Вызов на дуэль", "{who} ждёт тебя в GPA Quest"),
+    "gq_clan": ("GPA Quest: клан", "В твоём клане новости — загляни"),
+    "gq_friend": ("Заявка в друзья", "{who} хочет дружить с тобой в GPA Quest"),
+    "gq_streak": ("GPA Quest: общая серия", "Ваша общая серия ждёт тебя — загляни сегодня"),
     "friend_invite": ("Приглашение", "{name} зовёт тебя на {title}\n{when} · {place}"),
     "crew_added": ("Помощь на входе", "{org}: {title}\n{when} · {place} · сканер в карточке события"),
     "volunteer_yes": ("Ты волонтёр", "{title} ({org})\n{when} · {place}"),
@@ -172,7 +174,9 @@ RU = {
     "fch_pick_poll1": "Стоит заглянуть",
     "fch_pick_poll2": "Стоит заглянуть",
     "fch_pick_ask1": "Стоит заглянуть",
+    "fch_pick_ask1_more": "Стоит заглянуть",
     "fch_pick_ask2": "Стоит заглянуть",
+    "fch_pick_ask2_more": "Стоит заглянуть",
     "newcomer_day2": "Афиша на неделю",
     "fch_hot": "Горячо на форуме",
     "fch_reactions": "Реакции на твой пост",
@@ -213,7 +217,6 @@ KK = {
     "receipt_ok_team": ("Чек қабылданды", "Сен {title} іс-шарасына барасың! Енді команда: өзіңдікін құр, досыңның сілтемесімен кір немесе күт."),
     "receipt_check": ("Чекті тексер", "{title} билеті сенікі, бірақ чек төлемге ұқсамайды: {why}."),
     "casting_open": ("Кастинг", "{org}: {when}. Жазылудың қажеті жоқ, жай ғана кел."),
-    "club_hidden": ("Клуб әзірге көрінбейді", "{org}: {need} қатысушы керек, қазір {n}. Өз адамдарыңды шақыр."),
     "round_open": ("Клубқа қабылдау", "{org} адам қабылдайды, мерзімі: {until}. Өтінім — бір минут."),
     "round_interview": ("Бірінші кезеңнен өттің", "{org}: сұхбат уақытын таңда."),
     "round_iv_nudge": ("Сұхбат уақытын таңда", "{org} сенің таңдауыңды күтіп отыр."),
@@ -235,9 +238,6 @@ KK = {
     "roster_claim": ("Мүшені тексер", "{name} {org} тізіміндегі жазбаны растауды сұрайды."),
     "join_yes": ("Сені қабылдады", "{org} — командаға қош келдің!"),
     "join_no": ("Клуб жауабы", "{org} әзірге сені қабылдай алмайды. Басқа клубтарды қарап шық."),
-    "team_ask": ("Қонақ болып келу өтініші", "Командадан {name} — {title}"),
-    "team_ask_yes": ("Қонақ болуға болады", "{title} іс-шарасына жазыл\n{when} · {place}"),
-    "team_ask_no": ("Әзірге қонақ болмайсың", "{title}: сен командадасың."),
     "donation_confirmed": ("Қолдауың үшін рақмет", "Қолдау расталды. SPONSOR медалі қосымшада."),
     "donation_rejected": ("Қолдау чегі қабылданбады", "Тексеріп, қажет болса басқа чек тірке."),
     "android_welcome": ("Орнатқаның үшін рақмет", "Сен KBTU App-тың Google Play-де бәріне ашылуына көмектесесің."),
@@ -258,7 +258,13 @@ KK = {
     "santa_wait": ("Жеребе тартылмады", "{title}: өзің тарт немесе мерзімді ұзарт"),
     "santa_late": ("Сыйлық күні", "{title}: жеребе тартылмады — оны ойында тарт"),
     "friend_request": ("Достыққа өтінім", "{name} сені досқа қосқысы келеді"),
+    "friend_contact_ask": ("Хабарласу сұрауы", "Досың саған Telegram-да жазғысы келеді. Оған @username-іңді көрсетесің бе? Қолданбада шеш."),
+    "friend_contact_yes": ("Досың жазуға рұқсат берді", "Telegram чатын ашу үшін досыңның профиліндегі «Жазу» түймесін бас."),
     "friend_new": ("Жаңа дос", "{name} — енді кім қайда баратыны көрінеді"),
+    "gq_duel": ("Жекпе-жекке шақыру", "{who} сені GPA Quest-те күтіп тұр"),
+    "gq_clan": ("GPA Quest: клан", "Кланыңда жаңалық бар — кіріп шық"),
+    "gq_friend": ("Достыққа өтінім", "{who} GPA Quest-те сенімен дос болғысы келеді"),
+    "gq_streak": ("GPA Quest: ортақ серия", "Ортақ серияларың сені күтіп тұр — бүгін кіріп шық"),
     "friend_invite": ("Шақыру", "{name} сені {title} іс-шарасына шақырады\n{when} · {place}"),
     "crew_added": ("Кіреберісте көмек", "{org}: {title}\n{when} · {place} · сканер іс-шара карточкасында"),
     "volunteer_yes": ("Сен волонтерсің", "{title} ({org})\n{when} · {place}"),
@@ -344,7 +350,9 @@ KK = {
     "fch_pick_poll1": "Қосылуға тұрарлық",
     "fch_pick_poll2": "Қосылуға тұрарлық",
     "fch_pick_ask1": "Қосылуға тұрарлық",
+    "fch_pick_ask1_more": "Қосылуға тұрарлық",
     "fch_pick_ask2": "Қосылуға тұрарлық",
+    "fch_pick_ask2_more": "Қосылуға тұрарлық",
     "newcomer_day2": "Апталық Афиша",
     "fch_hot": "Форумда қызу талқылау",
     "fch_reactions": "Постыңа реакциялар",
@@ -385,7 +393,6 @@ EN = {
     "receipt_ok_team": ("Receipt accepted", "You're going to {title}! Next, a team: make one, join a friend's link or wait."),
     "receipt_check": ("Check your receipt", "The ticket to {title} is yours, but the receipt doesn't look like a payment for it: {why}."),
     "casting_open": ("Casting", "{org}: {when}. No sign-up, just come."),
-    "club_hidden": ("Club not visible yet", "{org}: needs {need} members, now {n}. Invite your people."),
     "round_open": ("Club recruitment", "{org} is recruiting until {until}. Applying takes a minute."),
     "round_interview": ("First stage passed", "{org}: pick your interview time."),
     "round_iv_nudge": ("Pick an interview time", "{org} is waiting for your choice."),
@@ -407,9 +414,6 @@ EN = {
     "roster_claim": ("Confirm a member", "{name} asks to confirm their entry in {org}'s list."),
     "join_yes": ("You're in", "{org} — welcome to the team!"),
     "join_no": ("Club reply", "{org} can't take you yet. Have a look at other clubs."),
-    "team_ask": ("Guest request", "{name} from the team — {title}"),
-    "team_ask_yes": ("You can come as a guest", "Sign up for {title}\n{when} · {place}"),
-    "team_ask_no": ("Not as a guest yet", "{title}: you're on the team."),
     "donation_confirmed": ("Thanks for your support", "Support confirmed. The SPONSOR medal is in the app."),
     "donation_rejected": ("Support receipt rejected", "Check it and attach another if needed."),
     "android_welcome": ("Thanks for installing", "You're helping KBTU App launch on Google Play for everyone."),
@@ -430,7 +434,13 @@ EN = {
     "santa_wait": ("No draw yet", "{title}: run it yourself or extend the deadline"),
     "santa_late": ("Gift day", "{title}: there was no draw — run it in the game"),
     "friend_request": ("Friend request", "{name} wants to add you as a friend"),
+    "friend_contact_ask": ("Telegram contact request", "A friend wants to message you. Decide in the app whether to share your @username."),
+    "friend_contact_yes": ("Your friend said yes", "Tap Message on your friend’s profile to open the chat in Telegram."),
     "friend_new": ("New friend", "{name} — now you see who's going where"),
+    "gq_duel": ("Duel challenge", "{who} is waiting for you in GPA Quest"),
+    "gq_clan": ("GPA Quest: clan", "There's news in your clan — take a look"),
+    "gq_friend": ("Friend request", "{who} wants to be friends in GPA Quest"),
+    "gq_streak": ("GPA Quest: shared streak", "Your shared streak is waiting — drop in today"),
     "friend_invite": ("Invitation", "{name} invites you to {title}\n{when} · {place}"),
     "crew_added": ("Help at the door", "{org}: {title}\n{when} · {place} · the scanner is on the event card"),
     "volunteer_yes": ("You're a volunteer", "{title} ({org})\n{when} · {place}"),
@@ -516,7 +526,9 @@ EN = {
     "fch_pick_poll1": "Worth joining",
     "fch_pick_poll2": "Worth joining",
     "fch_pick_ask1": "Worth joining",
+    "fch_pick_ask1_more": "Worth joining",
     "fch_pick_ask2": "Worth joining",
+    "fch_pick_ask2_more": "Worth joining",
     "newcomer_day2": "The week ahead",
     "fch_hot": "Hot on the forum",
     "fch_reactions": "Reactions to your post",

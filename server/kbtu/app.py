@@ -87,7 +87,7 @@ class _Secure:
 
 
 class _DisabledAreas:
-    """Refuse disabled namespaces before auth, body parsing or the frontend fallback."""
+    """Refuse disabled namespaces before auth, body parsing or the frontend fallback; "POST /api/x" refuses that method alone."""
     def __init__(self, app, paths: tuple[str, ...]):
         self.app = app
         self.paths = frozenset(paths)
@@ -99,7 +99,7 @@ class _DisabledAreas:
             root = scope.get("root_path", "")
             if root and (path == root or path.startswith(root + "/")):
                 path = path[len(root):]
-            if path in self.paths or path.startswith(self.prefixes):
+            if path in self.paths or f"{scope['method']} {path}" in self.paths or path.startswith(self.prefixes):
                 return await JSONResponse({"error": "not_found", "message": ""}, status_code=404)(scope, receive, send)
         await self.app(scope, receive, send)
 
@@ -250,6 +250,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         logic.replay_deletions(con)
         from .logic import spring
         spring.sweep(con)  # expired builder data is erased before serving, including restored copies and switch-off
+        logic.timetable_photo.forget(con)
         if restore.copied(con):
             restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)
@@ -326,6 +327,12 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.timings, app.state.stopping = timings.Timings(), False
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
+    gq_key = logic.gpaquest_notices.public_key(cfg.gpaquest_event_key) if cfg.enable_gpaquest_notices and cfg.enable_gpaquest \
+        and cfg.enable_gpaquest_signin and cfg.gpaquest_testers else None
+    if cfg.enable_gpaquest_notices and cfg.gpaquest_event_key and gq_key is None:
+        log.warning("GPAQUEST_EVENT_KEY is not a P-256 public JWK: GPA Quest's notices stay off")
+    logic.gpaquest_notices.TESTERS = cfg.gpaquest_testers if gq_key else frozenset()  # off: queued ones go nowhere
+    logic.gpaquest_notices.KEY = gq_key
     disabled = tuple(path for enabled, paths in (
         (cfg.enable_timetable, ("/api/me/schedule", "/api/spring/plan", "/api/spring/apply")),
         (cfg.enable_spring_builder, ("/api/spring",)),
@@ -337,6 +344,10 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         (cfg.enable_mc_smp, ("/api/mc",)),
         (cfg.enable_penpal, ("/api/penpal",)),  # off unless ENABLE_PENPAL=1 (its staff reports stay readable)
         (cfg.enable_chess_tournaments, ("/api/chess/tournaments",)),  # off unless ENABLE_CHESS_TOURNAMENTS=1
+        # GPA Quest's sign-in (logic/gpaquest.on); taking the yes back (DELETE /api/gpaquest/consent) works whatever is off
+        (cfg.enable_gpaquest and cfg.enable_gpaquest_signin and cfg.gpaquest_testers, ("POST /api/gpaquest/consent", "/api/gpaquest/pass")),
+        # its notices (logic/gpaquest_notices.py): on top of the sign-in, with the game's public key
+        (gq_key is not None, ("/api/gpaquest/event",)),
     ) if not enabled for path in paths)
     if disabled:
         app.add_middleware(_DisabledAreas, paths=disabled)
@@ -354,6 +365,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.appeals.ASK = cfg.ask  # the bot's answer messages go only where the desk opens
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
+    logic.timetable_photo.ON = logic.timetable_photo.on(cfg)  # TIMETABLE_PHOTO: the assistant names pictures as the way to add a timetable
     logic.newsfeed.IMPORTANT = cfg.important_news  # IMPORTANT_NEWS: off, the tag messages the members alone, as before
     logic.gallery.MODE = cfg.gallery  # GALLERY: who posts to the Gallery ("all", "staff"); empty: the albums alone
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off

@@ -12,6 +12,7 @@
   import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, barThrough, overlays, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
+  import { statusLayer } from '../lib/statusColor';
   import { calm } from './fold';
   import { motion as tokens } from './motion';
   import { tapped, way, curve, type Start } from './rise';
@@ -32,9 +33,10 @@
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
   type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
-    children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title, heading, actions, icon, tall = false, full = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
+    children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void; replaces?: number };
+  let { overlay, title, heading, actions, icon, tall = false, full = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold, replaces }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
+  if (iris && !iris.fly) overlay.front = false; // behind the top bars from its first frame, until its door crosses them (irisOpen); the assistant's own opening crosses nothing
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
   const tap = takeRise(), src = tap?.el;
@@ -51,7 +53,7 @@
   const landed = () => { for (const el of [panel, ...panel.children] as HTMLElement[]) el.style.transformOrigin = ''; };
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = title; overlay.icon = icon; });
+  $effect(() => { overlay.title = title; overlay.icon = icon; overlay.card = !full; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -83,6 +85,9 @@
   // sheet left drawn under the top one held its GPU tiles, and Android ran out: Team, a member and their profile over
   // the Studio drew the profile's badge alone, black under it, stale pieces of the sheets below over it (Dec 22)
   const buried = $derived(overlays.some((o) => o.id > overlay.id && !o.closing && o.covers));
+  const replaced = $derived(overlays.some((o) => o.replaces === overlay.id));
+  const sharesScrim = $derived(replaces != null && overlays.some((o) => o.id === replaces && !o.closing));
+  const statusPage = (node: HTMLElement) => statusLayer(node, 'page')?.destroy;
   const covers = () => { if (!gone && (tall || full) && !dialog) overlay.covers = true; };
 
   // the rise, and any height change after it, on one spring. The panel sits on the bottom edge, so a taller one would
@@ -100,7 +105,7 @@
     if (!lift) panel.style.opacity = '';
     const h = panel.offsetHeight, dh = h - height; // (its own height: mid-rise its box on the screen is still the tapped thing's)
     if (!lift && iris) {
-      height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
+      height = h; lift = irisOpen(panel, iris, overlay); lift.finished.then(covers, () => {});
       return;
     }
     if (!lift && dialog) {
@@ -227,7 +232,7 @@
       // a pull does, down from under the finger). The scrim is the closing's own: on its clock, from where it is, for as
       // long as the screen needs to get home; under the assistant's drop from rest it is simply gone (the screen's ground
       // covered it: the page comes out from under the drop in its own colours, never dimmed and brightening after)
-      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      const c = irisShut(panel, iris, overlay), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
       scrim.animate([{ opacity: back || !iris.fly ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
       c.onfinish = () => removeOverlay(overlay.id);
       return;
@@ -319,6 +324,7 @@
   onMount(() => {
     // opener: what the tap focused, when a stand-in field took the focus before the sheet mounted (the assistant)
     const from = opener ?? document.activeElement as HTMLElement | null;
+    if (replaces != null) overlay.replaces = replaces;
     // a frame later: focus needs the sheet laid out, and at mount that was a whole extra layout inside the tap (the frame
     // lays it out anyway right after); a sheet closed within that frame has no panel any more (WebKit threw on it)
     requestAnimationFrame(() => { if (panel?.isConnected && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); });
@@ -341,14 +347,15 @@
       panel.removeEventListener('focusin', guard.focusin);
       panel.removeEventListener('click', early, true);
       ro.disconnect(); cancelAnimationFrame(kbRaf); lift?.cancel(); // (an opening still on its way would land on a panel that is gone)
-      kri.gone?.(panel); chrome(); back();
+      kri.gone?.(panel); chrome();
+      if (replaces == null) back(); else requestAnimationFrame(back); // the replaced sheet has to leave inert first
     };
   });
 </script>
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
-<div class="scrim" bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried class:rising bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="scrim" class:shared={sharesScrim} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
+<div class="sheet" class:tall class:full class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried={buried || replaced} class:rising inert={replaced} bind:this={panel} {@attach full ? statusPage : undefined} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -362,6 +369,8 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade var(--t-base) ease-out both; }
+  /* The earlier sheet's scrim stays in place on both sides of Back. This one still catches taps. */
+  .scrim.shared { background: transparent; }
   /* A partial sheet floats: --gap clear of the screen's sides and bottom, every corner round; its content keeps the page's
      column (the gutter less the gap). Never above the capsule: outside Telegram the top band is 0, the capsule still takes 46 px. */
   .sheet {

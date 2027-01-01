@@ -10,8 +10,7 @@ to the forum channel (`FORUM_CHANNEL`), published at once as plain text (links, 
 and numbers as typed while the switch `admin forum free` is on, the default; none of them once it is off), signed with the app's name or "Anonymous student" (a poll's options go with it, a line each under
 the question, through the same text rules); the AI looks after it is out (`fchannel_post.settle`): a threat, sexual words
 about a person or someone's private data is hidden at once and its author told in the app (and by the templates `fch_hidden`, `fch_reply_hidden` once the owner turns on `fchannel_post.HIDDEN_NOTICE`), anything else it
-doubts or could not read stays up with a note for the moderators (with `free` on a doubt also goes to the founder alone, `fch_flag`: a template
-naming the kind and whether it is a post or a comment, never its words, with Open and Remove, `fchannel_free.py`), and nobody checks photos; the author can edit it (`fchannel.edit`: the
+doubts or could not read stays up with a note for the moderators (rude words about a person get none), and nobody checks photos; the author can edit it (`fchannel.edit`: the
 same text rules, the bot edits the channel message in place, the signature
 unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
@@ -20,9 +19,9 @@ with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through
 taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A post or a comment written as a club (`fchannel_club.py`, `admin forum clubs`, off by default; whoever may write that club's posts) is signed with the club's name from our
 records, never with who wrote it: that stays on the row, for the club's team and the owner in the app. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
 table, same AI look after, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
-or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
-never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
-the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
+or anonymous under a nick of its own for that thread (`🎭 <nick>`, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
+never the post's nick, never the post author's mark `🎭 <post nick> · <"author" in Russian>` (`texts.FCH_REPLY_NICK`), a Telegram name or line posing as either is deleted (`tgc.posing`), never
+the account; in the group the name stands in bold on the first line, the words under it; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
 id never leaves the server, as an anonymous post's). The author can edit the words or caption after the same AI check
 (a refused edit keeps the old words), and the bot edits its message in place under
 its current signature (a renamed person or club signs with the new name; a mask keeps its nick). The author can
@@ -39,8 +38,10 @@ A share card of a forum post live in the channel (`/api/share` kind `fp`, inline
 escaped, never a signature; inline offers only my own signed posts. A card already sent stays in its chat after a
 take-down, as a forward of the channel's post would. Outside the Mini App (a browser, the phone apps) the same card,
 built by `/api/share` (`handoff`), waits an hour in `meta` under a one-time secret (`core.share_hold`): the bot sends it
-only to the Telegram account that made it, in its private chat (`/start sh_<secret>`), and its "Send to a chat" button
-offers it in inline mode to that account alone; no new words.
+once, in the private chat that opens it (`/start sh_<secret>`), and its "Send to a chat" button offers it in inline mode to
+that account alone; no new words. A card anyone may pass on (`PUBLIC_CARDS`: an event, a friend invite, an award, a forum
+post) goes to whichever account opens the link first, since Telegram may be on another one than the app; a card that mints
+a right or is the person's own only to the account that made it.
 
 Also: in a group, a TikTok, YouTube Shorts or Instagram link is answered with the video file itself, or the post's photos and videos as one album (`TIKTOK=1`, `kbtu/tiktok.py`; an Instagram story's video only with `INSTAGRAM_COOKIES`), no caption, no words of the bot's own.
 
@@ -81,3 +82,10 @@ one "Yes, it's me" callback button (`wl:`, the attempt's digest, never the nonce
 without that tap. The tap turns it into `web_login`, which tells the person to return to the app where they started
 signing in; that screen collects the session by polling. An Apple ID linked from a browser sends
 `apple_linked` (a template with a button into the profile) to the account's Telegram.
+
+GPA Quest's notices (`gq_duel`, `gq_clan`, `gq_friend`, `gq_streak`, `logic/gpaquest_notices.py`, off until
+`ENABLE_GPAQUEST_NOTICES` and the game's public key): our fixed templates picked by the event's kind, sent when the
+game's server signs an event for one of its players who said yes to the sign-in. One field of the game's may stand in
+a duel's or a friend's: the other player's in-game name (`from`), plain text, one line, 24 characters at most,
+escaped; one with a link, an @handle or an anonymous author's mark is dropped for the template's "a player". No other
+word of the game's is ever shown; its screen id (`go`) only rides in the button's start link.

@@ -133,7 +133,7 @@ def test_refusals_come_before_the_stream(kri, con):
     assert post("").status_code == 400
     _stream(x)
     assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 1  # one use, as the plain call
-    con.execute("INSERT INTO assist_uses (user_id, at) SELECT user_id, at FROM assist_uses, (SELECT 1 FROM sqlite_master LIMIT 29)")
+    con.execute("INSERT INTO assist_uses (user_id, at) SELECT user_id, at FROM assist_uses, (SELECT 1 FROM sqlite_master LIMIT 99)")
     r = post("when is the dean's office open?")
     assert r.status_code == 429 and r.json()["error"] == "rate_limited" and asked == [GROQ]
     con.close()

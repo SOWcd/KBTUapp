@@ -8,7 +8,7 @@ import { data, eventById, studioChanged, phrase } from '../../lib/state/data.sve
 import { sheets } from '../../lib/state/sheets';
 import { t } from '../../lib/i18n/index.svelte';
 import { sw } from '../../lib/i18n/staff';
-import { nowTs, dayMonthShort } from '../../lib/time';
+import { nowTs } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { shade } from '../../lib/color';
 import { burst } from '../../ui/burst';
@@ -73,8 +73,7 @@ export async function submit(ed: Editor, kind: 'publish' | 'draft' | 'save' | 's
     const moved = ed.live && e.taken > 0 && (ed.saved!.startsAt !== e.startsAt || ed.saved!.place !== e.place);
     studioChanged();
     haptic.ok();
-    // a student initiative tells its followers once a week (the server's rule): the toast says if they heard, and when next
-    if (kind === 'publish') { burst(); say(pub?.told === undefined || !ed.initiative ? phrase('say.published') : sw(pub.told ? 'ed.toldNext' : 'ed.toldLater', { when: dayMonthShort(pub.tellAfter ?? nowTs() + 7 * 86400) }), 'party_popper_3d'); }
+    if (kind === 'publish') { burst(); say(phrase('say.published'), 'party_popper_3d'); }
     else if (kind === 'send') say(t('rv.sent'), 'party_popper_3d');
     else say(kind === 'draft' ? phrase('say.draftSaved') : moved ? t('say.eventMoved') : phrase('say.eventSaved'), 'sparkles_3d');
     ed.closeClean(sentAt);

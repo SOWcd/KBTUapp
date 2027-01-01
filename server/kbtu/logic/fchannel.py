@@ -4,8 +4,7 @@ comments happen in its Telegram discussion group (tgc.py). Everything goes out a
 nothing waits for a moderator or the AI. The AI looks after (settle, reply_settle): a threat, someone's private data or
 an anonymous author's sexual words about a person (HARM) is hidden at once, its author told why, a moderator may bring it back;
 what it only doubts (doubt), or never answered on, stays up with a note in the moderators' queue. Plain text only. No links, @mentions,
-phone numbers, short or repeated texts while the switch `free` is off; on (fchannel_free.py), anything goes out and the founder hears
-of a doubt at once. The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
+phone numbers, short or repeated texts while the switch `free` is off; on (fchannel_free.py), anything goes out. The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
 which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log.
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
@@ -13,7 +12,7 @@ This module is the map; each part lives in its own file beside it, and every nam
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
 - fchannel_hot.py      a hot post to students who missed it while the smart notices are off, reactions to the author
-- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often, the holdout
+- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
@@ -21,7 +20,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel_edits.py    my live post edited (edit), the edits held from before, the bot's edit in place
 - fchannel_replies.py  the anonymous author's replies and signed comments under a post: reserve, settle, send, report
 - fchannel_club.py     a club's own posts and comments: who may, how a reader sees them, who hears which of the team wrote
-- fchannel_free.py     the switches (`admin forum`), the founder's message about a text the AI doubts and its Remove
+- fchannel_free.py     the switches (`admin forum`)
 - fchannel_mod.py      moderators: held and recent posts and replies, take-down, undo, republish; the owner's reveal
 - fchannel_bot.py      the bot's side (tgc.py): what to send, signatures, sent and lost, the first comment, comments
                        and reactions seen, the sweep, the take-down queue
@@ -44,14 +43,13 @@ HARM_SQL = "('threat', 'sexual', 'private')"
 HID_SQL = f"(r.why IN {HARM_SQL} OR r.why = 'moderator' AND r.note IN {HARM_SQL})"  # a comment (r) the AI hid, a moderator's yes to it included
 
 
-def doubt(verdict: str, signed: bool) -> str | None:
-    """The AI's word (ai.POST_WORDS) as the row keeps it: HARM, a note for the moderators, or None: nothing to look at. Under
-    their own name people may tease and insult (no note); sexual words about a person hide at once, signed too (owner, Dec 25)."""
-    return {"ok": None, "flag": "ai", **({"person": None} if signed else {})}.get(verdict, verdict)
+def doubt(verdict: str) -> str | None:
+    """The AI's word (ai.POST_WORDS) as the row keeps it: HARM, a note for the moderators, or None: nothing to look at. Rude
+    words about a person are nobody's to check, masked or signed (owner, Dec 30); sexual words about one hide at once (owner, Dec 25)."""
+    return {"ok": None, "person": None, "flag": "ai"}.get(verdict, verdict)
 
 
 MOD_RECENT = 7 * 86400   # live posts the moderators' list shows, to take one down
-COMMENT_GAP = 3 * 3600   # per post, measured from delivery
 UNDO_WINDOW = 60         # a moderator's take-down leaves the channel after it: Undo inside keeps the message and its comments
 # what Telegram turns into a link or a ping even in plain text, looked for in the text NFKC-normalised (fullwidth
 # letters and dots fold to ASCII; the ideographic dots count as dots): a scheme, www., a domain (Latin or IDN labels,
@@ -209,16 +207,16 @@ from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
 from . import fchannel_club as club  # noqa: E402,F401
-from .fchannel_free import AGAIN, FLOOD, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
+from .fchannel_free import AGAIN, FLOOD, SWITCHES, guarded, on, switch  # noqa: E402,F401
 from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
 from .fchannel_bot import to_send, waiting, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
-from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES_LATE, rules_due, copied  # noqa: E402,F401
+from .fchannel_bot import read, untold, edit_refused, refused_send, unsend, lost, found, RULES_LATE, rules_due, copied  # noqa: E402,F401
 from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
-from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
+from .fchannel_bot import _comment_note, _reply_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
-from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick, MC, mc_head  # noqa: E402,F401
+from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, draw_nick, pick_nick, MC, mc_head  # noqa: E402,F401
 from .fchannel_post import signature, settle, to_look, own_post, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401

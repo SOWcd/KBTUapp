@@ -94,13 +94,14 @@ def org_name(name: str, club: bool = True) -> tuple[str, str | None]:
 
 # letters that read as Latin ones (Cyrillic, Greek): with NFKC and case folded, a Cyrillic KBTU, fullwidth or dotted
 # KBTU read as KBTU, a "Chess" with a Cyrillic C as "Chess". ponytail: the common look-alikes only; Unicode's confusables.txt if one slips by
-_LOOK = str.maketrans(dict(zip("\u0430\u0431\u0432\u0435\u043a\u043c\u043d\u043e\u0440\u0441\u0442\u0443\u0445\u0456\u0458\u049b\u04af\u04b1\u03b1\u03b2\u03b5\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7",
-                                 "abbekmhopctyxijkyyabeikvoptux")))
+_LOOK = str.maketrans(dict(zip("\u0451\u0430\u0431\u0432\u0435\u043a\u043c\u043d\u043e\u0440\u0441\u0442\u0443\u0445\u0456\u0458\u049b\u04af\u04b1\u03b1\u03b2\u03b5\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7",
+                                 "eabbekmhopctyxijkyyabeikvoptux")))  # yo as ye: people type one for the other
+_FILL = dict.fromkeys(map(ord, "\u115f\u1160\u3164\uffa0"))  # Hangul fillers: letters to Python, blank on screen
 _TICKS = set("✓✔☑✅\U0001f5f8\U0001f5f9")  # the official badge's look, typed into a name
 
 
 def _skeleton(name: str) -> str:
-    s = unicodedata.normalize("NFKC", name).casefold().translate(_LOOK)
+    s = unicodedata.normalize("NFKC", name).casefold().translate(_LOOK).translate(_FILL)
     return "".join(c for c in s if c.isalnum() or c in "+#&")
 
 

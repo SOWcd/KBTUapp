@@ -360,7 +360,6 @@ def accept_invite(con, v: Viewer, token: str) -> dict:
             con.execute("UPDATE org_invites SET used_by = ?, consumed = 1 WHERE token = ?", (v.id, token))
         if member:
             con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (o["id"], v.id, core.now()))
-            joined(con, o["id"], v.id)
             if r["dept_id"]:  # departments are a set: the link's adds to any they have
                 con.execute("INSERT OR IGNORE INTO member_tags (tag_id, user_id) SELECT id, ? FROM org_tags WHERE id = ? AND department = 1", (v.id, r["dept_id"]))
         else:
@@ -379,6 +378,12 @@ def map_graph(ours: bool = False) -> dict:
 
 
 _rooms: tuple[str, float, dict] | None = None
+_ROOM = str.maketrans({"\u0430": "a", "\u0431": "b", "\u0432": "v", "\u0441": "c", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0445": "x"})  # tools/rooms.py FOLD
+
+
+def room_key(room: str) -> str:
+    """A room as the map and its "free now" file write it: no spaces, small Latin letters."""
+    return "".join(room.split()).lower().translate(_ROOM)
 
 
 def map_rooms(path: str) -> dict:
@@ -405,7 +410,7 @@ from .forum import asks  # noqa: E402
 from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
-from .seats import joined, notify  # noqa: E402
+from .seats import notify  # noqa: E402
 from . import chatsync  # noqa: E402
 
 # the parts beside this module, re-exported last (they import the names above): callers keep using teams.<name>

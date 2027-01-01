@@ -4,6 +4,7 @@
 
 import { publicBaseUrl } from './links';
 import { inApp, native, scan as nativeScan, scanClose } from './native';
+import { replaceThemeColor, statusGround } from './statusColor';
 import { PLAY_URL } from './play';
 import { asLink } from './state/intent';
 
@@ -30,6 +31,8 @@ interface WebApp {
   requestFullscreen?(): void;
   exitFullscreen?(): void;
   disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
+  isVerticalSwipesEnabled?: boolean;
   lockOrientation?(): void;
   setHeaderColor?(c: string): void;
   setBackgroundColor?(c: string): void;
@@ -93,6 +96,9 @@ export const inPlayApp = !inTelegram && onAndroid && (() => {
 
 /** An iPhone or iPad (Telegram's ios, or a plain browser saying so). */
 export const onIos = inTelegram ? W!.platform === 'ios' : typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+/** Safari installed from the Home Screen, whose status strip sits outside the document. */
+export const iosHomeScreen = !inTelegram && !inApp && !onAndroid && typeof navigator !== 'undefined'
+  && (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 function can(v: string): boolean {
   try { return inTelegram && W!.isVersionAtLeast(v); } catch { return false; }
@@ -148,6 +154,11 @@ export function hapticTaps(): void {
   });
 }
 
+let fullAt = 0; // when Telegram went full screen; 0: it already was, or never says (then the page's start)
+/** ms until Telegram's left button on a phone has turned from the app's name into «Close»: 2.5 s after its full-screen
+ *  buttons appear and 0.3 s of its own motion (Telegram-iOS FullscreenControlsComponent) */
+export const closeIn = (): number => fullAt + 2800 - performance.now();
+
 /** Start-up: full screen, no swipe-to-close while scrolling, colours that match the theme. */
 export function boot(bg: string): void {
   if (!inTelegram) return;
@@ -155,27 +166,31 @@ export function boot(bg: string): void {
   tgTry((w) => w.expand());
   if (can('7.7')) tgTry((w) => w.disableVerticalSwipes?.());
   // full screen at once on a phone only: on a computer it is the person's choice (ui/StandaloneBar's button)
+  on('fullscreenChanged', () => { if (W?.isFullscreen) fullAt ||= performance.now(); }); // before Capsule's own listener
   if (can('8.0') && !onComputer) tgTry((w) => w.requestFullscreen?.());
   // portrait only: the phone turned sideways keeps the app upright; Telegram on phones, 8.0+
   if (can('8.0') && !onComputer) tgTry((w) => w.lockOrientation?.());
   paint(bg);
 }
 
+/** Vertical swipes off while a page that needs every drag is open (GPA Quest's window); the undo puts them back as
+ *  they were (boot already turns them off: then it changes nothing). */
+export function holdSwipes(): () => void {
+  if (!can('7.7') || !W) return () => {};
+  const was = !!W.isVerticalSwipesEnabled;
+  tgTry((w) => w.disableVerticalSwipes?.());
+  return () => { if (was) tgTry((w) => w.enableVerticalSwipes?.()); };
+}
+
 /** Telegram's own surfaces (under the webview, the bottom bar) follow the app background, so nothing flashes white. */
-export function paint(bg: string): void {
-  // (one per system theme, index.html) iOS's home-screen status bar ignores a changed content: it repaints only for a new
-  // meta, so each is swapped for a fresh copy (a theme switch left the strip black over the light page; owner, Nov 24)
+export function paint(bg: string, foot = bg): void {
   if (!inTelegram) {
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-      if (m.getAttribute('content') === bg) return;
-      const n = m.cloneNode() as HTMLMetaElement;
-      n.content = bg;
-      m.replaceWith(n);
-    });
+    if (iosHomeScreen) statusGround(bg);
+    else replaceThemeColor(bg);
     return;
   }
   if (can('6.1')) { tgTry((w) => w.setBackgroundColor?.(bg)); tgTry((w) => w.setHeaderColor?.(bg)); }
-  if (can('7.10')) tgTry((w) => w.setBottomBarColor?.(bg));
+  if (can('7.10')) tgTry((w) => w.setBottomBarColor?.(foot));
 }
 
 export function on(event: string, cb: () => void): () => void {
@@ -202,7 +217,7 @@ export const homeScreen = {
   android: () => onAndroid, // Telegram X (android_x) too: its launchers swallow the dialog the same way
 };
 
-let webBack: (() => void) | undefined;
+let webBack: ((slid?: boolean) => void) | undefined;
 // Outside Telegram the phone's own Back (Android's button and edge swipe, the Play app's TWA, a browser) walks history:
 // each page our Back can close has a history entry of its own, and popping one presses our Back. One entry for them all
 // made an iPhone's swipe show the picture of the first page's opener, and the real page under popped in after it (iOS
@@ -225,9 +240,10 @@ if (webHistory) addEventListener('popstate', (e) => {
   const was = have, ours = own;
   have = entry(e.state); own = false;
   if (ours || have >= was) return sync(); // our own step, or the phone's Forward: stepped back from
-  if (phoneSwipes || e.hasUAVisualTransition) landed();
+  const slid = phoneSwipes || e.hasUAVisualTransition;
+  if (slid) landed();
   closing = true;
-  webBack?.();
+  webBack?.(slid);
   setTimeout(() => { // after the app's update
     closing = false;
     if (want > have && !own) step(Math.min(want, was) - have); else sync();
@@ -256,7 +272,7 @@ export const backButton = {
     want = 0;
     if (can('6.1')) tgTry((w) => w.BackButton.hide()); else sync();
   },
-  onClick(cb: () => void) {
+  onClick(cb: (slid?: boolean) => void) {
     webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
     const off = () => { if (webBack === cb) webBack = undefined; };
     if (!inTelegram) return off;

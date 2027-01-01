@@ -1,13 +1,14 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
-import { flushSync, type Component } from 'svelte';
+import { type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type BdayCard, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { joinClubChat } from '../clubchat';
-import { t } from '../i18n/index.svelte';
+import { t, type Key } from '../i18n/index.svelte';
 import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
+import { SANTA_ON } from '../santa';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
@@ -17,7 +18,7 @@ import { channel } from './channel.svelte';
 import { askDm, keepRef } from './going';
 import { data, eventDetails, loadAfisha, loadResearch, loadResearchRequests } from './data.svelte';
 import { loadMyCard } from './lists';
-import { asStudent, guestHere, loadMe, session } from './session.svelte';
+import { areaOn, asStudent, guestHere, loadMe, session } from './session.svelte';
 import { giveRise, riseFrom, sheets, takeRise, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
@@ -57,6 +58,7 @@ export const chunks = {
   // the event, person and club sheets are chunks warmed during startup so subsequent taps open in the same frame
   event: () => import('../../screens/sheets/EventSheet.svelte'),
   person: () => import('../../screens/sheets/PersonSheet.svelte'),
+  gpaQuest: () => import('../../screens/afisha/GpaQuest.svelte'),
   club: () => import('../../screens/sheets/ClubSheet.svelte'),
   myQr: () => import('../../screens/profile/MyQr.svelte'),
   ticket: () => import('../../screens/sheets/TicketView.svelte'), // the ticket brings the QR encoder: its own chunk, fetched once the app is idle
@@ -73,8 +75,8 @@ export const chunks = {
   // what used to be pages beside a tab's screen: warmed ahead, so their sheets open in the tap's frame
   feed: () => import('../../screens/afisha/Feed.svelte'),
   news: () => import('../../screens/afisha/News.svelte'),
-  search: () => import('../../screens/sheets/SearchSheet.svelte'),
   friends: () => import('../../screens/profile/Friends.svelte'),
+  addFriend: () => import('../../screens/profile/AddFriend.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
   anthem: () => import('../../screens/sheets/AnthemSheet.svelte'),
@@ -153,8 +155,9 @@ export const openers = {
   receipt: (receipt: AttendeeReceipt, name: string, ondone?: () => void) => lazy(() => import('../../screens/club/ReceiptSheet.svelte'), { receipt, name, ondone }), // the organizer's look at one receipt
   /** an album full screen, from photo `start`; `onremove` takes one out and answers with what is left */
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
-  photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
-    lazy(chunks.photos, { photos, start, onremove, ongone, from }),
+  //   savePhotos: only Gallery and event albums opt in; a portrait or poster never offers Save
+  photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined), savePhotos = false) =>
+    lazy(chunks.photos, { photos, start, onremove, ongone, from, savePhotos }),
   /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change); `about` opens its event */
   album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string, about?: () => void) =>
     lazy(chunks.album, { list, onremove, ongone, add, adding, title, about }),
@@ -254,7 +257,7 @@ export const openers = {
   removeMember: (org: Id, user: Id, name: string, request: boolean, ondone?: (done: boolean) => void) =>
     lazy(() => import('../../screens/club/RemoveSheet.svelte'), { org, user, name, request, ondone }),
   /** the pages pushed from the settings under my lanyard (Me): about me, notifications, my name, privacy and its pages, about */
-  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
+  settings: (kind: 'app' | 'me' | 'notify' | 'gq' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
     if (kind === 'donate') count('do.donate');
     return lazy(() => import('../../screens/profile/SettingsSheet.svelte'), { kind });
   },
@@ -279,7 +282,7 @@ export const openers = {
   composer: (org: Id, post?: Post, casting?: boolean) => lazy(() => import('../../screens/club/PostComposer.svelte'), { org, post, casting }),
   /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once;
    *  find: a @username typed elsewhere (the Friends sheet's search), looked up as it opens */
-  addFriend: (mode?: 'share', find?: string) => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share', find }),
+  addFriend: (mode?: 'share', find?: string, replaces?: number) => lazy(chunks.addFriend, { share: mode === 'share', find, replaces }),
   /** my invite link (referrals): its QR, or sent as our bot's card */
   referral: (code: string) => lazy(() => import('../../screens/profile/RefSheet.svelte'), { code }),
   /** DMP's registry: a club's roster; the whole registry in a sheet (for the admin) */
@@ -294,7 +297,7 @@ export const openers = {
   createClub: () => lazy(() => import('../../screens/sheets/CreateClubSheet.svelte'), {}),
   /** KBTU's academic calendar: the year's dates */
   academic: () => lazy(chunks.academic, {}),
-  /** KBTU's psychologist: free hours and the booking (session.me.psych; off, the callers open the service's own site); never counted */
+  /** KBTU's psychologist: free hours and the booking, Profile's row (session.me.psych; off, the callers open the service's own site); never counted */
   psych: () => lazy(() => import('../../screens/sheets/Psych.svelte'), {}),
   /** library seats (LIBRARY): my seat, scan a table, "nobody here"; Profile's row, startapp=lib */
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
@@ -310,6 +313,13 @@ export const openers = {
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
   /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
   anthem: () => lazy(chunks.anthem, {}),
+  /** GPA Quest, an outside study game, full screen over the app (its entries on Today, for testers: `me.gpaquest`) */
+  // go: the game's own screen to open (its notice's button, startapp=gqo_<go>: no tap to rise from)
+  gpaQuest: (e?: MouseEvent, go?: string) => { // out of what was tapped: a circle's or a row's badge, or the whole Today card (its button covers it)
+    const b = e?.currentTarget as Element | undefined;
+    if (b) riseFrom(b.querySelector('img') ?? b.parentElement);
+    return lazy(chunks.gpaQuest, { go }, undefined, 'gpaquest'); // one pane: a second tap before it covers the card is the open one
+  },
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -324,8 +334,12 @@ export const openers = {
   /** all my clubs as rows (the Clubs tab's "All" circle, 3+ of them); role: mine there (a club I only follow: null) */
   /** how my week gets into the app: the portal's page saved and sent to the bot (first: right after the sign-in) */
   schedHowTo: () => lazy(() => import('../../screens/sheets/ScheduleHowTo.svelte'), {}),
+  /** what my pictures of the timetable said, to check and save; `read`: how many of the ones just sent were read */
+  schedCheck: (read?: { ok: number; n: number; why: Key | null }) => lazy(() => import('../../screens/sheets/TimetableCheck.svelte'), { read }, undefined, 'schedcheck'),
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
+  /** the spring builder (screens/spring); ids: a friend's week from their link */
+  spring: (ids = '') => lazy(() => import('../../screens/spring/Live.svelte'), { ids }),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */
   // reviews: the same list as the reviews' home (the Forum's Reviews, the shared rv link)
   subjects: (reviews = false) => asStudent(() => { count(reviews ? 'do.reviews' : 'do.subjects'); void loadSubjects(true); return lazy(() => import('../../screens/subjects/Subjects.svelte'), { reviews }); }),
@@ -339,9 +353,6 @@ export const openers = {
   channelReply: (post: { id: Id; body: string }) => lazy(() => import('../../screens/forum/ChannelReply.svelte'), { post }),
   /** a channel post's comments, written and read in the app; link: the same thread in Telegram, for the rest */
   askPeople: (ask: Id, title: string) => lazy(() => import('../../screens/forum/AskPeople.svelte'), { ask, title }),
-  /** the app's global search over the tab I am on (never a tab switch): mounted in the tap, so its field takes the
-   *  focus there and iOS shows the keyboard (the chunk is warmed with the app) */
-  search: () => { void lazy(chunks.search, {}); flushSync(); },
   /** every chat of the directory */
   chats: (chats: Chat[]) => lazy(() => import('../../screens/sheets/ChatsSheet.svelte'), { chats }),
   /** the AI page in Admin: the translator's state and work */
@@ -427,10 +438,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio');
   };
   // sn_<club>: the bot's Secret Santa announcement: that club's Studio and over it the game's welcome; no longer one
-  // who may start it (a stale link): the Studio alone, or the club's page (as st_)
+  // who may start it (a stale link) or out of season (lib/santa.ts): the Studio alone, or the club's page (as st_)
   const santaHi = (org: number) => {
     const mm = session.me?.memberships.find((x) => x.org.id === org);
-    if (!may(mm, 'events')) { studio(org); return; }
+    if (!SANTA_ON || !may(mm, 'events')) { studio(org); return; }
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.santaHi(org));
   };
   const table: Record<string, Link> = {
@@ -523,6 +534,9 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     tc: [(id) => void lazy(chunks.event, { id: Number(id) }, 'sheet.event').then(() => setTeamConsent(true)), true],
     memo: [(id) => sheets.memo(Number(id)), true], // the bot's Wednesday "next week's memo is ready"
     // ev_<id>_<code>: a shared event card: the sharer's referral, and a club member's sign-up credit ("Who brought")
+    // sp (my timetable's spring row) and sp_<ids> (a friend's week: its streams' ids, base 36): the spring builder, while it is on
+    // switched off: not even the sign-in it would ask a guest for
+    sp: [(ids) => { if (areaOn('springBuilder')) sheets.spring(ids); }, areaOn('springBuilder'), /^((?:[0-9a-z]{1,6}(?:-[0-9a-z]{1,6}){0,7})?)$/],
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
@@ -534,6 +548,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
+    fc: [(id, question) => lazy(chunks.person, { id: Number(id), question: Number(question) }, 'sheet.person', `fc:${question}`), true, /^(\d+)_(\d+)$/], // the bot's "X wants to write to you"
     tm: [(id) => team(Number(id)), false, REF],
     st: [(id) => studio(Number(id)), false, REF],
     // ed_<club>_<event>: the bot's "draft ready" for a forwarded announcement (server logic/fwdev.py): the editor on it
@@ -548,6 +563,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     }, true, /^(\d+)_(\d+)$/],
     sn: [(id) => santaHi(Number(id)), false, REF],
     g: [(code) => sheets.spy(code), false, /^(\d{4})$/], // a game room's QR or shared link: straight into the room (server rooms.join)
+    // the bot's GPA Quest notice (server gpaquest_notices.py): the game, on its screen if the event named one; only for its testers
+    gqo: [(go) => { if (session.me?.gpaquest) void sheets.gpaQuest(undefined, go || undefined); }, true, /^([a-z0-9-]{0,64})$/],
     // mg_<event>: the bot's "a member asks to come as a guest": the event's organizer screen, its asks on top
     mg: [(s) => { const ev = Number(s); asStudent(() => { void eventDetails(ev).then(() => sheets.manage(ev), () => sheets.event(ev)); }); }, false, REF],
   };

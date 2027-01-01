@@ -15,7 +15,7 @@ function planSource(fr: Frame, ver: Ver, dark: boolean, floor: number): SourceSp
   const [w, n] = lngLat(fr, 0, 0), [e, s] = lngLat(fr, 1, 1);
   return { type: 'raster', tiles: [tilesOf(dark, floor, ver)], tileSize: tileSize(devicePixelRatio || 1), minzoom: Z0, maxzoom: Z0 + LEVELS, bounds: [w, s, e, n] };
 }
-const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 300 } });
+const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 0 } });
 
 /** the labels: one layer a tier (always; from mid zoom; up close: far off the small ones were specks).
  *  Each is printed on the plan: its size (lib/mapgl.ts, in units of a 1000-wide plan) grows with the
@@ -34,10 +34,13 @@ const px = (fr: Frame, z: number) => at(widthAt(fr, z));
 // Between two stops `exponential 2` is a straight line in the plan's width on screen: it is drawn through the size
 // wanted on the opening view (a plan HOME px wide) and at 4x (FAR px), and held from there on. (Stops far out and far
 // in, as before, drew that line through the cap's corner: every number stayed ~6 px at every zoom.)
-const LO = 300, HOME = 440, FAR = 2000;
-function wordSize(fr: Frame) {
-  const h = at(HOME), f = at(FAR);
-  return ['interpolate', ['exponential', 2], ['zoom'], zoomFor(fr, LO), ['max', 0.5, ['-', h, ['*', (HOME - LO) / (FAR - HOME), ['-', f, h]]]], zoomFor(fr, FAR), f];
+// On our map a name capped up close would run that line past its walls zoomed out: there it pivots on its room's own
+// size on the smallest phone's opening view (a plan MIN px wide) instead, so it stays inside at every zoom (owner, Dec 30)
+const LO = 300, MIN = 320, HOME = 440, FAR = 2000;
+function wordSize(fr: Frame, ver: Ver) {
+  const h = at(HOME), f = at(FAR), lo = ['-', h, ['*', (HOME - LO) / (FAR - HOME), ['-', f, h]]];
+  const low = ver === 'kbtu' ? ['min', lo, ['-', f, ['*', (FAR - LO) / (FAR - MIN), ['-', f, at(MIN)]]]] : lo;
+  return ['interpolate', ['exponential', 2], ['zoom'], zoomFor(fr, LO), ['max', 0.5, low], zoomFor(fr, FAR), f];
 }
 function wordFade(fr: Frame, ver: Ver): { 'text-opacity': unknown; 'icon-opacity': unknown } {
   // gone under 6 px, whole from 8 px (blended between the stops); Uni-Q's also hand over to the printed digits
@@ -63,7 +66,7 @@ function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
     id: `words${tier}`, type: 'symbol', source: 'words', filter: ['==', ['get', 'tier'], tier], minzoom: tier === 1 ? zoomFor(f, 700) : tier === 2 ? zoomFor(f, 1100) : 0,
     layout: {
       ...(tier === 3 ? { 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
-      ...layout('Semibold'), 'text-size': wordSize(fr), 'text-padding': 1,
+      ...layout('Semibold'), 'text-size': wordSize(fr, ver), 'text-padding': 1,
       'icon-image': ['case', ['to-boolean', ['get', 'plate']], 'plate', ''], 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3],
     },
     paint: { ...paint, 'icon-color': ['get', 'halo'], ...fadeOf(fr, ver, tier) },
@@ -138,7 +141,7 @@ export function styleSync(map: () => GLMap) {
       fadeVer = ver;
       for (const tier of TIERS) {
         for (const [k, v] of Object.entries(fadeOf(fr, ver, tier))) m.setPaintProperty(`words${tier}`, k as 'text-opacity', v as number);
-        m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr) as unknown as number);
+        m.setLayoutProperty(`words${tier}`, 'text-size', wordSize(fr, ver) as unknown as number);
       }
     }
     if (w.wk !== wordsKey) { wordsKey = w.wk; (m.getSource('words') as GeoJSONSource).setData(w.words()); }

@@ -41,3 +41,22 @@ it("outside Telegram every page has its own history entry, and the phone's Back 
   expect(at).toBe(0);
   vi.unstubAllGlobals();
 });
+
+it("the capsule waits for Telegram's \"Close\": counted from full screen, else from the page's start", async () => {
+  vi.resetModules();
+  let now = 400;
+  const heard: (() => void)[] = [];
+  const app = { initData: 'x', platform: 'ios', isFullscreen: false, isVersionAtLeast: () => true, ready() {}, expand() {}, requestFullscreen() {},
+    onEvent: (e: string, cb: () => void) => { if (e === 'fullscreenChanged') heard.push(cb); }, offEvent() {} };
+  vi.stubGlobal('window', { Telegram: { WebApp: app } });
+  vi.stubGlobal('location', { search: '' });
+  vi.stubGlobal('performance', { now: () => now });
+  const { boot, closeIn } = await import('./tg');
+  boot('#000');
+  expect(closeIn()).toBe(2400); // no word yet (an old Telegram, or full screen from the start)
+  now = 900; app.isFullscreen = true; for (const cb of heard) cb();
+  expect(closeIn()).toBe(2800);
+  now = 2000; for (const cb of heard) cb(); // out and in again by hand: the button has its word already
+  expect(closeIn()).toBe(1700);
+  vi.unstubAllGlobals();
+});

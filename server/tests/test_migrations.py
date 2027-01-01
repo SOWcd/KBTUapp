@@ -7,6 +7,37 @@ def test_numbers_run_one_by_one():
     assert nums == list(range(BASE + 1, BASE + 1 + len(nums))), nums
 
 
+def test_timetable_migrates_after_current_main(tmp_path, monkeypatch):
+    from kbtu import db
+
+    path = str(tmp_path / "upgrade.db")
+    main = [(n, sql) for n, sql in MIGRATIONS if n <= 370]
+    monkeypatch.setattr(db, "MIGRATIONS", main)
+    db.init(path)
+    con = db.connect(path)
+    try:
+        before = con.execute("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+        con.execute("INSERT INTO users (id, tg_id, created_at, seen_at) VALUES (9000, 9000, 0, 0)")
+        con.execute("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, term, exact_end, applied_at)
+            VALUES (9000, 1, '10:00', '11:00', 'Synthetic course', '2027-spring', 1, 100)""")
+        con.commit()
+        week = con.execute("SELECT * FROM schedule_classes").fetchall()
+        revision = con.execute("SELECT schedule_revision FROM users WHERE id = 9000").fetchone()[0]
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 370
+        monkeypatch.setattr(db, "MIGRATIONS", [(n, sql) for n, sql in MIGRATIONS if n <= 371])
+        db.init(path)
+        after = con.execute("""SELECT name, sql FROM sqlite_master
+            WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'timetable_%' ORDER BY name""").fetchall()
+        assert before == after
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 371
+        assert con.execute("SELECT * FROM schedule_classes").fetchall() == week
+        assert con.execute("SELECT schedule_revision FROM users WHERE id = 9000").fetchone()[0] == revision
+        assert con.execute("SELECT pending, draft FROM timetable_reads").fetchall() == []
+        assert con.execute("SELECT version FROM timetable_yes").fetchall() == []
+    finally:
+        con.close()
+
+
 def test_spring_migration_preserves_two_hundred_timetables():
     """CI-only functional coverage on 6,000 synthetic rows; this is not a production timing benchmark."""
     import sqlite3

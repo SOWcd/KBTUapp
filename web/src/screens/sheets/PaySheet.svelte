@@ -14,12 +14,13 @@
   // until the organizer looks at it; the ticket opens this sheet for that too.
   // ponytail: no "Open Kaspi" button: Kaspi has no public link that opens a transfer, so the number is one tap to copy.
   import { copyText } from '../../ui/copy';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { cancelGoing, paidMeanwhile, refreshHold, rejoinGoing } from '../../lib/state/going';
+  import { joinAfterSignup } from '../../lib/state/join.svelte';
   import { eventById, goingBusy, put } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
@@ -61,6 +62,8 @@
   const cancelled = $derived(e?.status === 'cancelled');
   const gone = $derived(e?.my?.status === 'cancelled');
   const transfer = $derived(e?.status === 'published' && e.my?.status === 'hold');
+  let heldHere = untrack(() => transfer);
+  $effect(() => { if (transfer) heldHere = true; });
   const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
   const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
   const uploadOnly = $derived(!!e?.guestList && e.my?.status === 'going' && e.my.receipt === 'none');
@@ -82,13 +85,24 @@
   function paid() {
     const team = e?.teamMax != null;
     haptic.ok(); burst(false, undefined, e?.emoji); say(t(team ? 'pay.doneTeam' : 'pay.done'), 'party_popper_3d'); // the ticket: a moment
-    onward();
+    onward(true);
   }
-  function onward() {
+  function onward(spoke = false) {
+    const signedUp = heldHere && e?.my?.receipt === 'accepted';
+    heldHere = false;
     close(overlay.id);
     // a team event: the next step is the team (the event page's block; the ticket is one tap away there)
-    if (e?.teamMax == null) sheets.ticket(id);
-    else if (!overlays.some((o) => !o.closing && o.stat === 'sheet.event' && o.props.id === id)) sheets.event(id);
+    if (e?.teamMax == null) {
+      if (signedUp) void joinAfterSignup(id, true);
+      void sheets.ticket(id);
+    } else {
+      const opened = overlays.some((o) => !o.closing && o.stat === 'sheet.event' && o.props.id === id)
+        ? Promise.resolve() : sheets.event(id);
+      if (signedUp) {
+        if (!spoke) say(t('pay.doneTeam'), 'party_popper_3d');
+        void opened.then(() => joinAfterSignup(id));
+      }
+    }
   }
   $effect(() => {
     if (!busy && !checking && !overlay.closing && e?.status === 'published' && e.my?.status === 'going' && !uploadOnly && !doubt.length) onward();

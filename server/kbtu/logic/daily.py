@@ -267,10 +267,15 @@ def _forget_old(con) -> None:
         AND payload NOT IN ('{{}}', '{{"p":1}}') AND (sent_at IS NOT NULL OR error IS NOT NULL)""", (core.now() - 30 * 86400,))  # one still waiting keeps its words
     # a row that says someone used Android (the Play app's thanks, a --platform broadcast) goes with user_platforms at 90 days;
     # the thanks may then come again if they reinstall, a fair price for the policy's 90 days
-    execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
+    execute(f"""DELETE FROM bot_outbox WHERE kind IN ('android_welcome', 'app_broadcast')
+        AND send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})""", (core.now() - 90 * 86400,))
     execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
     execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
+    # GPA Quest's notices are kept while the sign-in's yes to today's words stands (the policy); older words or a restored copy: gone
+    from . import gpaquest, gpaquest_notices
+    execute(f"""DELETE FROM bot_outbox WHERE kind IN {gpaquest_notices.OUTBOX}
+        AND user_id NOT IN (SELECT user_id FROM gpaquest_people WHERE version = ?)""", (gpaquest.CONSENT,))
     execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
     execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
     execute("DELETE FROM chat_seen_free WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))
@@ -288,6 +293,10 @@ def stats_day(con) -> None:
     """Just after midnight (Almaty), once: yesterday's row for the admin's chart, then the night's sweeps. seen_at is the
     last time someone opened the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of
     today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs the batch again."""
+    try:
+        timetable_photo.forget(con)  # retention must catch up even when the statistics window was missed
+    except Exception:  # noqa: BLE001 - retry next round without blocking the other sweeps
+        log.exception("stats_day: timetable photo cleanup failed")
     local = core.now() + TZ
     day = local // 86400 - 1
     if local % 86400 < 3 * 3600 and not one(con, "SELECT 1 FROM meta WHERE key = 'stats_day' AND value = ?", str(day)):  # later in the day today's visits would count too
@@ -302,10 +311,10 @@ def stats_day(con) -> None:
     if not one(con, "SELECT 1 FROM meta WHERE key = 'stats_sweeps'"):
         return
     from .. import checkin  # imports logic: here, not at the top
-    from . import receipts, spring
+    from . import friend_contact, receipts, spring
     # each on its own: one sweep raising skips no later one (the policy's retention among them), and waits for tomorrow
     # itself (Inkar's review, #349)
-    for sweep in (spring.sweep, _forget_old, fchannel_streak.record_medals, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+    for sweep in (friend_contact.sweep, spring.sweep, _forget_old, fchannel_streak.record_medals, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   fchannel_translate.sweep,
                   stats.forget,      # the anonymous usage counters: 180 days
@@ -494,7 +503,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, bday, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, fchannel_streak, fchannel_translate, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, bday, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, fchannel_streak, fchannel_translate, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, timetable_photo, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

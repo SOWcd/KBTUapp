@@ -39,7 +39,7 @@
 
   let { overlay, org, source = 'club' }: { overlay: Overlay; org: Id; source?: string } = $props();
 
-  const club = $derived(data.orgs.find((o) => o.id === org) ?? data.small.find((o) => o.id === org));
+  const club = $derived(data.orgs.find((o) => o.id === org));
   const { state: round, load } = readState(() => api.round(org));
   const r = $derived(round.value);
   let picks = $state<Id[]>([]);
@@ -223,7 +223,7 @@
     <Answers questions={shown} bind:answers {tried} />
     </fieldset>
     {/if}
-    {#if sent && r.open && !editing && !final}<div transition:fold><Group><Row tone="destructive" title={t('join.withdraw')} onclick={withdraw} /></Group></div>{/if}
+    {#if sent && r.open && !editing && !final}<div transition:fold><Button kind="plain" size="s" onclick={withdraw}>{t('join.withdraw')}</Button></div>{/if}
     </div>
   {/if}
   {#snippet footer()}

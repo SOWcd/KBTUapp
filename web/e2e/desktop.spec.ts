@@ -9,13 +9,9 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
+// the Gallery opens from its card on the Afisha
 async function gallery(p: Phone) {
-  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }), places = p.page.locator('.mapb');
-  await shelf.or(places).first().waitFor(); // isVisible doesn't wait: right after a reload the bar isn't drawn yet
-  if (await shelf.isVisible()) await shelf.click();
-  else await places.click({ button: 'right' });
-  await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
+  await p.page.getByRole('button', { name: tr('gallery.title'), exact: true }).first().click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
 
@@ -39,17 +35,16 @@ test('the home screen', async ({ open }) => {
   await p.page.locator('header').getByRole('searchbox').fill('Board games');
   await expect(p.page.getByText('Open Mic: stand-up and music')).toHaveCount(0);
   await expect(p.page.getByText('Board games night').first()).toBeVisible();
-  // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
+  // KRI held (a right click with a mouse): the app's places in one menu
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
   // (the pull-down's own item: the bar's closed shelf keeps a tile of the same name)
   await expect(p.page.locator('.menu').getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
-  await p.page.getByRole('menuitem', { name: tr('web.search'), exact: true }).click();
-  await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
+  await p.page.keyboard.press('Escape');
+  await expect(p.page.locator('.menu')).toHaveCount(0);
   // on Profile too the Search pill is the bar's field, the app's global search under it, never another tab or a sheet
-  await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await pill(p, 'web.search').click();
   const field = p.page.locator('header').getByRole('searchbox');
@@ -90,7 +85,7 @@ test('the top row is one material over a tab, a story, comments and a sheet', as
   await one('clear');
 });
 
-// the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
+// the map's own look (its dark-map switch): the side pills over it and the menu turn with it, never a theme behind
 test('the campus map: the pills take the map\'s look', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -98,11 +93,11 @@ test('the campus map: the pills take the map\'s look', async ({ open }) => {
   await p.page.locator('header').getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await pill(p, 'common.more').click();
-  await p.page.getByRole('menuitem', { name: tr('theme.light'), exact: true }).click();
+  await p.page.getByRole('menuitemcheckbox', { name: tr('map.darkMap'), exact: true }).click();
   await expect(p.page.locator('header.theme-light')).toBeVisible();
   await shot(p, 'desktop-map-light');
   await pill(p, 'common.more').click();
-  await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('menuitemcheckbox', { name: tr('map.darkMap'), exact: true })).toHaveAttribute('aria-checked', 'false');
   await shot(p, 'desktop-map-light-menu');
 });
 
@@ -165,8 +160,8 @@ test('an event open', async ({ open }) => {
   await expect(pill(p, 'web.menu')).toBeVisible();
 });
 
-test('a photo open: the report flag opens the report sheet directly', async ({ open }) => {
-  const p = await settled(await open('Ali'));
+test('a photo open in old Telegram: no Save, the report flag opens the report sheet directly', async ({ open }) => {
+  const p = await settled(await open('Ali', { version: '7.10' }));
   await gallery(p);
   // Gallery's "+" is the top-right pill, not a button floating over the photos (owner, Dec 8)
   await expect(pill(p, 'album.addMine')).toBeVisible();
@@ -186,6 +181,7 @@ test('a photo open: the report flag opens the report sheet directly', async ({ o
     await expect(p.page.locator('html')).toHaveAttribute('data-theme', theme);
     await p.page.getByRole('button', { name: new RegExp(`^${tr('fc.photo')} \\d+$`) }).first().click();
     const report = pill(p, 'cm.report');
+    await expect(p.page.getByRole('button', { name: tr('common.save'), exact: true })).toHaveCount(0);
     await expect(report).toBeVisible();
     await expect(report.locator('.lucide-flag')).toHaveCount(1);
     await expect(report).not.toHaveAttribute('aria-haspopup');

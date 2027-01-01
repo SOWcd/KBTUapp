@@ -68,12 +68,3 @@ export const isAbove = (m: { role: OrgRole; rights?: Right[] } | null | undefine
 /** A club's own event (team-only, a club meeting) or DMP's leaders meeting: people come, nobody checks tickets, so it has
  *  none; the organizers mark who came by name */
 export const inner = (e: { visibility?: string }): boolean => e.visibility === 'members' || e.visibility === 'leaders';
-
-/** clubs whose own people sign up like anyone (server seats.GUESTS_OK) */
-const GUESTS_OK = new Set(['cybersportkbtu']);
-
-/** The host club's own people at its public event: the team, not a guest, unless its President or a Vice said yes
- *  (server seats.team_guest); a President or a Vice needs nobody's yes; a team event (a tournament) is
- *  everyone's to play in, its club's people too */
-export const onTeam = (e: { org: { id: unknown; slug?: string }; visibility?: string; teamAsk?: string; teamMax?: number }, ms: { org: { id: unknown }; role: OrgRole }[] | undefined): boolean =>
-  !inner(e) && e.teamMax == null && !GUESTS_OK.has(e.org.slug ?? '') && e.teamAsk !== 'yes' && !!ms?.some((m) => m.org.id === e.org.id && m.role !== 'president' && m.role !== 'vice');

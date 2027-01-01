@@ -318,7 +318,7 @@ def _decode(data: bytes, alpha: bool = False) -> Image.Image:
         im = ImageOps.exif_transpose(im)
         if alpha:
             return im.convert("RGBA")
-        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info:
             # transparent parts (a club's PNG logo) go white, not black
             return Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")).convert("RGB")
         return im.convert("RGB")

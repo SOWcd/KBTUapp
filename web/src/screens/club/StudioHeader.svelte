@@ -73,7 +73,7 @@
 <style>
   .roll { margin-top: var(--s-4); }
   .top { display: flex; align-items: center; gap: var(--s-3); }
-  .forward-hint { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); margin-top: var(--s-2); font: var(--type-sub); color: var(--text); text-align: right; text-decoration: underline; }
+  .forward-hint { display: flex; align-items: center; justify-content: flex-start; min-height: var(--tap); margin-top: var(--s-2); font: var(--type-sub); color: var(--text); text-align: start; text-decoration: underline; }
   .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
   button.title { text-align: left; }
   button.title:active { opacity: 0.7; transform: none; }

@@ -141,7 +141,7 @@
   {#if locked && !isCasting}
     <div class="stack">
       {@render castSwitch()}
-      <EmptyState icon={Lock} title={t('post.locked')} text={t('op.collab')} action={{ label: t('op.title'), onclick: () => { close(overlay.id); requestAnimationFrame(() => document.getElementById('ascent')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); } }} />
+      <EmptyState icon={Lock} title={`${t('post.locked')} · ${t('op.collab')}`} action={{ label: t('op.title'), onclick: () => { close(overlay.id); requestAnimationFrame(() => document.getElementById('ascent')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); } }} />
     </div>
   {:else}
   <div class="stack">

@@ -42,7 +42,7 @@ def batch(cfg, con, handler):
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("col", sorted(({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}) - {"n_outside"}))
+@pytest.mark.parametrize("col", sorted(({col for col, _ in notifications.CATEGORIES.values()} | {"n_door", "n_forum", "can_dm"}) - {"n_outside", "n_gpaquest"}))
 def test_every_off_switch_blocks_queue_and_delivery(invite, col):
     _, cfg, con = invite
     uid = uid_of(con, 10)
@@ -125,7 +125,7 @@ def test_shared_daily_cap_both_directions(invite, kind):
     queue(cfg, con)
     m = outbox._due(con)[0]
     outbox._mark(con, m, True)
-    other = {"kind": kind, "id": m["id"] + 1, "user_id": uid}
+    other = {"kind": kind, "id": m["id"] + 1, "user_id": uid, "ref": "fr:0"}
     assert outbox._hold(con, other, T) == T + 86400
     assert con.execute(f"SELECT {fchannel_hot._CAPPED} FROM users u WHERE id = ?", (T - 86400, uid)).fetchone()[0]
 

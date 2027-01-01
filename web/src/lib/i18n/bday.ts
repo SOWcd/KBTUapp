@@ -27,7 +27,7 @@ const lines = [
   ['noDone', 'Больше не предложим. Открытка есть в профиле.', 'Енді ұсынбаймыз. Ашықхат профильде тұр.', 'We won\'t offer it again. The card is in your profile.'],
 
   // my page: the date is there
-  ['wait', 'Новая дата действует через 7 дней. Открытка — одна в год.', 'Жаңа күн 7 күннен кейін іске қосылады. Жылына бір ашықхат.', 'A new date counts after 7 days. One card a year.'],
+  ['wait', 'Открытка — одна в год.', 'Жылына бір ашықхат.', 'One card a year.'],
   ['later', 'В этот раз открытка уже была. Следующая — в следующем году.', 'Бұл жолы ашықхат болып қойды. Келесісі — келер жылы.', 'You have had this year\'s card. The next one comes next year.'],
   ['who', 'Кому показать', 'Кімге көрсету', 'Who may know'],
   ['friends', 'Друзьям в приложении', 'Қосымшадағы достарға', 'Friends in the app'],

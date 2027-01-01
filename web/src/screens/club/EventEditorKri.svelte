@@ -4,7 +4,7 @@
   import KriIcon from '../../ui/KriIcon.svelte';
   import Composer from '../../ui/Composer.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, money } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import type { Editor } from './editorState.svelte';
 
@@ -37,7 +37,7 @@
     <!-- the new text says otherwise: the form's value stays; a tap takes the new one -->
     <div class="miss">
       <span>{sw('ed.differs')}</span>
-      {#each kri.differs as d (d.k)}<button class="mk" onclick={() => kri.take(d)}>{sw(DIFF_KEY[d.k])}: {d.k === 'price' ? `${d.v} ₸` : d.v}</button>{/each}
+      {#each kri.differs as d (d.k)}<button class="mk" onclick={() => kri.take(d)}>{sw(DIFF_KEY[d.k])}: {d.k === 'price' ? money(Number(d.v)) : d.v}</button>{/each}
     </div>
   {/if}
 </section>

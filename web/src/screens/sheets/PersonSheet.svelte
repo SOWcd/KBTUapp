@@ -17,6 +17,9 @@
   import type { MenuItem } from '../../ui/menu';
   import Hero from '../profile/Hero.svelte';
   import PersonCv from '../profile/PersonCv.svelte';
+  import { takeBackContact } from '../../lib/api/friendContact';
+  import FriendWrite from '../profile/FriendWrite.svelte';
+  import FriendContactQuestion from '../profile/FriendContactQuestion.svelte';
   import Streak from '../profile/Streak.svelte';
   import Medal from '../../ui/Medal.svelte';
   import Pin from '../../ui/Pin.svelte';
@@ -28,7 +31,6 @@
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import EventRow from '../../ui/EventRow.svelte';
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
-  import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { personCard, keepPerson } from '../../lib/state/cards';
@@ -46,30 +48,27 @@
   import { count } from '../../lib/stats';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import { nameOf } from '../../lib/short';
-  import { cw } from '../../lib/i18n/cv';
-  import { cvDrafts } from '../profile/cvDraft.svelte';
   import ChessPawn from '@lucide/svelte/icons/chess-pawn';
   import { chess, warmChess } from '../../lib/api/chess';
   import { chessError, confirmChessConsent } from '../../lib/games/chess';
   import { cw as chessWord } from '../../lib/i18n/chess';
-  import { singleAction } from '../../ui/guard';
 
   // invite: opened by their invite link (r_<code>, the one link): the landing. A big "Add as a friend" makes
   // friends in one tap, no request (sharing the link was their yes); guests see the card too and sign in at the tap
-  let { overlay, id, invite, search: username }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string } = $props();
+  let { overlay, id, invite, search: username, question }: { overlay: Overlay; id: Id; invite?: InviteLanding; search?: string; question?: Id } = $props();
   const viewer = untrack(() => session.me?.id);
 
   // svelte-ignore state_referenced_locally
   const pre = personCard(id); // a sheet is one person for its life
   // svelte-ignore state_referenced_locally
   let p = $state<PersonCard | null>(session.me?.id === id ? null : pre.card ?? null); // mine: data.myCard is fresher
-  let cvChecked = $state(false);
+  let profileChecked = $state(false);
   let failed = $state<string | null>(null);  // the error's text: the day's limit of strangers' profiles (audit M2) says so
   $effect(() => {
-    // A cached profile can still show its badge while the current attachment permission is checked.
-    const read = untrack(() => pre.card && (pre.card.friendship === 'incoming' || data.friends?.incoming.some((r) => r.person.id === id))
+    // A cached profile can still show its badge while the server checks the current private actions.
+    const read = untrack(() => pre.card && (question || pre.card.friendship === 'friends' || pre.card.friendship === 'incoming' || data.friends?.incoming.some((r) => r.person.id === id))
       ? api.person(id) : pre.p);
-    read.then((x) => { p = x; cvChecked = true; }).catch((e) => {
+    read.then((x) => { p = x; profileChecked = true; }).catch((e) => {
       const limit = e instanceof ApiErr && e.code === 'rate_limited';
       if (limit && p) asStranger(); else if (!invite || session.me?.student) failed = t(limit ? 'person.tooMany' : 'common.error'); // the server refuses it now
     });
@@ -169,16 +168,6 @@
   const welcome = () => { haptic.ok(); burst(); say(t('fr.accepted', { name: shown!.name }), 'partying_face_3d'); };
   const asked = (r: { friendship: Friendship }) => { count('do.friend'); if (r.friendship === 'friends') welcome(); else { haptic.ok(); say(t('person.requestSent'), 'raising_hands_3d_default'); setTimeout(() => void askDm(undefined, false, 'friend'), 1300); } };
   const ask = () => act(() => api.askFriend(id), asked, 'requested');
-  const canAttach = $derived(cvDrafts.current?.owner === session.me?.id && !!cvDrafts.current?.draft.basics.name && !session.me?.student?.manual);
-  const askWithCv = singleAction(async () => {
-    const local = cvDrafts.current;
-    if (!local || local.owner !== session.me?.id || !canAttach) return;
-    const yes = await sheets.ask({ title: cw('attachTitle'), text: cw('attachText'), ok: cw('sendCv'), cancel: t('common.cancel') });
-    if (!yes) return;
-    const { cvDocument, FRIEND_CV_CONSENT } = await import('../profile/cv');
-    if (local.owner !== session.me?.id || overlay.closing || shown?.friendship !== 'none') return;
-    await act(() => askFriendWithCv(id, cvDocument(local.draft), FRIEND_CV_CONSENT), asked, 'requested');
-  });
   // the invite's tap: a guest signs in first (a Microsoft round trip comes back to this landing: `again`); one tap, friends
   function addByLink() {
     if (!invite) return;
@@ -207,10 +196,20 @@
       if (on) { updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); dispatchEvent(new CustomEvent('kb:blocked', { detail: id })); } },
       on ? 'none' : shown.friendship, true)) p = before;
   }
+  // the server's card says whether my Yes stands: a No from another screen may have come first
+  function answered() { if (p) p = { ...p, contactRequest: undefined }; reload().catch(() => {}); }
+  // my Yes to their "Write" taken back: gone from the menu at once, back if the server says no
+  async function stopWriting() {
+    if (!p) return;
+    p = { ...p, contactGiven: undefined }; haptic.tap();
+    try { await takeBackContact(id); }
+    catch { if (p) p = { ...p, contactGiven: true }; say(t('common.error'), 'warning_3d'); }
+  }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first
   const more = $derived.by((): MenuItem[] => {
     if (!shown) return [];
     const name = shown.name, items: MenuItem[] = [{ label: t('person.report'), icon: Flag, onselect: () => sheets.report('user', id, name) }];
+    if (profileChecked && shown.contactGiven && shown.friendship === 'friends') items.push({ label: t('fr.writeStop'), onselect: () => void stopWriting() });
     if (shown.blocked) items.push({ label: t('person.unblock'), onselect: () => void block(false) });
     if (shown.friendship === 'friends') items.push({ label: t('fr.remove'), destructive: true, onselect: () => void unfriend() });
     if (!shown.blocked) items.push({ label: t('person.block'), destructive: true, onselect: () => void block(true) });
@@ -236,12 +235,15 @@
       </div>
     {:else if !me && session.me?.student}
       {@const fr = shown.friendship}
+      {#if profileChecked && shown.contactRequest && fr === 'friends' && (!question || question === shown.contactRequest)}
+        {#key shown.contactRequest}<div class="question"><FriendContactQuestion id={shown.contactRequest} asker={id} name={shown.name} done={answered} /></div>{/key}
+      {/if}
       <!-- the landing: one tap, friends (my waiting request too) -->
       {@const landing = !!invite && fr !== 'friends' && fr !== 'incoming'}
       <div class="act">
         <div class="pills">
           {#if fr === 'friends'}
-            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{/if}
+            {#if shown.username}<Button kind="neutral" size="m" onclick={tg}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.writeShort')}</Button>{:else if session.me.friendWrite}<FriendWrite {id} active={() => !overlay.closing && shown?.friendship === 'friends' && !shown?.blocked} />{/if}
             <Button kind="neutral" size="m" onclick={() => sheets.inviteTo(id, shown!.name)}>{#snippet icon()}<CalendarPlus size={18} />{/snippet}{t('inv.toButton')}</Button>
           {:else}
             <!-- a teammate: straight to their Telegram chat -->
@@ -260,7 +262,6 @@
               <Button kind="neutral" size="m" disabled>{t('fr.closed')}</Button>
             {:else}
               <Button kind="primary" size="m" loading={acting} onclick={ask}>{t('person.addFriend')}</Button>
-              {#if canAttach}<Button kind="neutral" size="m" disabled={acting} onclick={askWithCv}>{cw('attach')}</Button>{/if}
             {/if}
           {/if}
           {#if canChallenge}
@@ -269,7 +270,9 @@
             </Button>
           {/if}
         </div>
-        {#if fr === 'friends'}<p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
+        {#if fr === 'friends'}
+          {#if profileChecked && shown.contactAllowed && !shown.username}<p class="t-foot quiet">{t('fr.writeAllowed')}</p>{/if}
+          <p class="t-foot quiet">{t('person.friendsSince', { date: shown.friendsSince ? dayMonth(shown.friendsSince) : '' })}</p>
         {:else if landing}<p class="t-foot quiet">{t('fr.invitesYou')}</p>{/if}
       </div>
     {/if}
@@ -285,7 +288,7 @@
     {@const streak = p.awards.achievements.find((a) => a.code === 'streak')}
     {@const n = earned.length + badges.length}
     <div class="below">
-      {#if cvChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
+      {#if profileChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
         <PersonCv sender={id} owner={viewer} />
       {/if}
       {#if p.bday}
@@ -305,9 +308,10 @@
       <section class="card">
         <header class="ch"><h2 class="hd">{t('person.awards')}</h2>{#if n}<span class="num cn">{n}</span>{/if}</header>
         {#if n}
-          <div class="grid">
+          <!-- one or two stand with their names beside them, under each other on a 320 phone; the level is on the medal, said again only to a screen reader -->
+          <div class="grid" class:few={n < 3}>
             {#each earned as a (achKey(a))}
-              <button class="cell" onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}{#if tierName(a)}<br />{tierName(a)}{/if}</i></button>
+              <button class="cell" aria-label={`${achName(a)} ${tierName(a)}`.trim()} onclick={() => sheets.award({ key: 'a' + a.code, ach: a, name: achName(a), sub: tierName(a) }, me)}><Medal {a} size={52} /><i>{achName(a)}</i></button>
             {/each}
             {#each badges as b (b.eventId)}
               <button class="cell" onclick={() => sheets.award({ key: 'b' + b.eventId, badge: b, name: b.title, sub: dayMonth(b.at) })}><Pin emoji={b.emoji} color={b.color} size={52} /><i>{b.title}</i></button>
@@ -361,6 +365,7 @@
   .top { position: relative; }
   .more { position: absolute; top: 10px; right: 0; z-index: 1; display: flex; }
 
+  .question { margin-top: var(--s-4); }
   /* the friend action: compact pills right under the badge, never a bar. One alone is a centred capsule round its
      label; two share the row's width; on the narrowest phone a pair that doesn't fit stands one over the other */
   .act { margin-top: var(--s-4); display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
@@ -389,6 +394,9 @@
   .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform var(--t-fast) var(--ease); }
   .cell:active { transform: scale(0.94); }
   .cell i { font: 500 var(--fs-micro)/1.2 var(--font-text); font-style: normal; color: var(--text-2); text-align: center; }
+  .few { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: var(--s-3); }
+  .few .cell { flex-direction: row; gap: var(--s-3); min-width: 0; }
+  .few .cell i { min-width: 0; font: 600 var(--fs-body)/1.25 var(--font-text); color: var(--text); text-align: start; overflow-wrap: break-word; hyphens: auto; }
   /* no awards: six empty places (the badge's shelf on Profile draws the same ones), each fainter than the last */
   .ghosts { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; gap: 6px; }
   .ghosts i { width: 100%; max-width: 44px; aspect-ratio: 1; border-radius: var(--r-full); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line); opacity: calc(1 - var(--i) * 0.15); }

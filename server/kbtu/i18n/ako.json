@@ -180,7 +180,7 @@
       "url": "https://kbtu.edu.kz/ru/akademiya-korporativnogo-obrazovaniya/kursy-po-tselyam-ustojchivogo-razvitiya-oon-tsur-oon-i-mezhdunarodnye-stazhirovki/5064-kursy-v-oblasti-iso",
       "first": [], "later": ["id"], "optional": ["cv"],
       "ru": {"title": "Курсы в области ISO", "sub": "Курсы по Целям устойчивого развития ООН", "price": "от 70 000 ₸", "length": "От 5 дней до 2 месяцев", "format": "Онлайн и офлайн, гибкий график"},
-      "kk": {"title": "ISO бөлімі", "sub": "БҰҰ Тұрақты даму мақсаттары бойынша курстар", "price": "70 000 ₸-ден бастап", "length": "5 күннен 2 айға дейін", "format": "Онлайн және офлайн, икемді кесте"},
+      "kk": {"title": "ISO саласындағы курстар", "sub": "БҰҰ Тұрақты даму мақсаттары бойынша курстар", "price": "70 000 ₸-ден бастап", "length": "5 күннен 2 айға дейін", "format": "Онлайн және офлайн, икемді кесте"},
       "en": {"title": "ISO Courses", "sub": "UN Sustainable Development Goals courses", "price": "from 70,000 ₸", "length": "5 days to 2 months", "format": "Online and in person, flexible schedule"}
     },
     {

@@ -38,7 +38,8 @@ def add(api: APIRouter, s: Setup) -> None:
                 reports = {"reports": summary}
                 if report_log:
                     reports["reportLog"] = logic.evreports.own_log(con, v) if summary["consent"] else []
-        return logic.me(con, v) | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
+        mine = logic.me(con, v)
+        return mine | {"consentNow": policy, "board": board_on(app.state.cfg, v), "support": [] if demo else logic.account.support(con),
                                    **({"consentAccepted": True, "demo": True} if demo else {}),
                                    # outside Telegram: which sign-ins reach this account (Settings links the other one)
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
@@ -50,12 +51,21 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"off": off} if off else {}),
                                    **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
+                                   # GPA Quest's entries (web screens/afisha/GpaQuest.svelte): absent, none are drawn
+                                   **({"gpaquest": True} if cfg.enable_gpaquest and not demo and mine["tg"]["id"] in cfg.gpaquest_testers else {}),
+                                   # its sign-in (logic/gpaquest.py): gqSignin, the frame may ask for a pass; gqConsent, my yes kept (false: to older words; Settings takes it back)
+                                   **({"gqSignin": True} if not demo and v.student and logic.gpaquest.on(cfg, con, v.id) else {}),
+                                   **({"gqConsent": x} if not demo and (x := logic.gpaquest.yes(con, v.id)) is not None else {}),
+                                   # its notices (logic/gpaquest_notices.py) may reach me: Settings shows their switches
+                                   **({"gqNotices": True} if not demo and v.student and mine["tg"]["id"] in logic.gpaquest_notices.TESTERS
+                                      and logic.one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id) else {}),  # as gpaquest_notices._WHO
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if cfg.enable_forum and v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
+                                   **({"friendWrite": True} if not demo and logic.friend_contact.enabled(con) else {}),  # Write on a friend's profile
                                    # the birthday card (logic/bday.py): absent, the switch is off
                                    **({"bday": x} if not demo and (x := logic.bday.summary(con, v)) else {}),
                                    **reports,
@@ -64,6 +74,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
                                    # the assistant's mic: absent, no speech-to-text here; else my own yes (assistant.VOICE_YES)
                                    **({"kriVoice": logic.assistant.voice_yes(con, v.id)} if cfg.stt_url and cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
+                                   # my timetable from pictures: absent, off here; else my own yes (timetable_photo.PHOTO_YES)
+                                   **({"timetablePhoto": logic.timetable_photo.yes(con, v.id)} if logic.timetable_photo.on(cfg) and v.student and not demo else {}),
                                    # my choice for the assistant's 👎: null, not asked yet (assistant.DISLIKE_YES)
                                    **({"kriDislike": logic.assistant.dislike_choice(con, v.id)} if cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
@@ -81,7 +93,7 @@ def add(api: APIRouter, s: Setup) -> None:
         got = await logic.appchats.look(lambda m, p: bot._call(cfg, ai_http(), m, p, 0), tg)
         if got:
             with app.state.pool.conn() as con:
-                await run_in_threadpool(logic.appchats.save, con, uid, got)
+                await run_in_threadpool(logic.appchats.save, con, uid, got, tg)
 
     @api.get("/api/me")
     def get_me(request: Request, con: Con, v: Me, response: Response, later: BackgroundTasks,
@@ -186,7 +198,16 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/me/join", status_code=204)  # an ask to come into the app's channel, group or the Forum's channel: drawn, answered
     def join_said(request: Request, con: Con, v: Me, body: dict = Body(...)):
         if not is_demo(request):
-            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")))
+            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")), body.get("offer") is True)
+
+    @api.post("/api/me/join/show")
+    def join_show(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        if is_demo(request):
+            return []
+        eid, kind = body.get("event"), body.get("kind")
+        if type(eid) is int and 0 < eid < 2**63 and v.student:
+            return logic.appchats.draw_offer(con, v.id, eid)
+        return [kind] if isinstance(kind, str) and kind in logic.appchats.CHATS and logic.appchats.draw(con, v.id, kind) else []
 
     @api.post("/api/me/dmp-hi", status_code=204)  # DMP's one-time hello left for Microsoft (me.dmpHi)
     def dmp_hi(con: Con, v: Me):
@@ -254,6 +275,33 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/teams/consent")
     def team_withdraw(con: Con, v: Me):
         return logic.evteams.withdraw(con, v)
+
+    # Sign in to GPA Quest (logic/gpaquest.py): 404 unless its switch is on for me; taking the yes back always works
+    def gq_on(con, v) -> None:
+        if not logic.gpaquest.on(cfg, con, v.id):
+            raise ApiError("not_found")
+
+    @api.post("/api/gpaquest/consent", status_code=204)
+    def gq_agree(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        gq_on(con, v)
+        logic.gpaquest.agree(con, v, body.get("consent"))
+
+    @api.post("/api/gpaquest/pass")
+    def gq_pass(con: Con, v: Me, _: NoStore):
+        gq_on(con, v)
+        return {"pass": logic.gpaquest.issue(con, v, cfg.token_key)}
+
+    @api.delete("/api/gpaquest/consent", status_code=204)
+    def gq_withdraw(con: Con, v: Me):
+        logic.gpaquest.withdraw(con, v)
+
+    # the game's server tells of an event for one of its players (logic/gpaquest_notices.py): no session, its signature
+    # is the proof; 204 whoever it names (known or not), 400 a bad claim, 401 a bad signature or an expired one
+    @api.post("/api/gpaquest/event", status_code=204)
+    def gq_event(con: Con, _: NoStore, body: dict = Body(...)):
+        if logic.gpaquest_notices.KEY is None:
+            raise ApiError("not_found")
+        logic.gpaquest_notices.receive(con, body.get("event"), logic.gpaquest_notices.KEY)
 
     # who is named changes with a person's own answer: never kept by a cache, the phone's or one on the way
     @api.get("/api/credits")

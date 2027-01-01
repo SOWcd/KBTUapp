@@ -42,7 +42,7 @@
     logo = x.logo ? { url: x.logo } : null;
   }
   // the page opens full from the store (it has the club from the app's start); the server's copy replaces it unless I've begun
-  untrack(() => { const had = [...data.orgs, ...data.small].find((x) => x.id === id); if (had) fill(original(had)); });
+  untrack(() => { const had = data.orgs.find((x) => x.id === id); if (had) fill(original(had)); });
   $effect(() => {
     api.org(id).then((got) => { const x = original(got); if (changed) o = x; else fill(x); })
       .catch(() => { say(t('common.error'), 'warning_3d'); close(overlay.id); });

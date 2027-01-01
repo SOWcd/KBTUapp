@@ -83,10 +83,14 @@ if (process.argv.includes('--all') || old.minis !== out.minis) {
       const png = await cell.screenshot({ omitBackground: true, animations: 'disabled' });
       const data = await p.evaluate(async ([png, q]) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
-        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0);
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        // every card covers its whole cell: a clear corner is a cell Chromium left unpainted
+        for (const [x, y] of [[8, 8], [img.width - 8, 8], [8, img.height - 8], [img.width - 8, img.height - 8]]) if (g.getImageData(x, y, 1, 1).data[3] < 250) return null;
         const blob = await new Promise((r) => c.toBlob(r, 'image/webp', q));
         return [...new Uint8Array(await blob.arrayBuffer())];
       }, [png.toString('base64'), quality]);
+      if (!data) throw new Error(`${name}/${look}: not fully painted, nothing written for it`);
       writeFileSync(new URL(`${look}.webp`, dir), Buffer.from(data));
     }
     console.log(`${name}:`, (await p.$$('.cell')).length);

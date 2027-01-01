@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { statusLayer } from '../../lib/statusColor';
   import { nameOf } from '../../lib/short';
   // News as stories: a club's posts full screen, one at a time. A tap on the right goes on, on the
   // left back; past a club's last post the next club follows, past the last club it closes; a pull down, Back or the
@@ -112,6 +113,7 @@
   function drop(q: Post) {
     g.items.splice(g.items.findIndex((s) => s.post === q), 1);
     if (data.news) data.news = { casts: data.news.casts.filter((x) => x.id !== q.id), posts: data.news.posts.filter((x) => x.id !== q.id) };
+    data.posts = data.posts.filter((x) => x.id !== q.id); // the News and the Feed
     data.castings = data.castings.filter((x) => x.id !== q.id);
     if (!g.items.length) { groups.splice(gi, 1); if (!groups.length) { close(overlay.id); return; } gi = Math.min(gi, groups.length - 1); pi = 0; return; }
     pi = Math.min(pi, g.items.length - 1);
@@ -139,7 +141,7 @@
   function report() { if (!p) return; const q = p; sheets.report('post', q.id, q.title, () => drop(q)); }
 </script>
 
-<div class="st" class:flat={onAndroid} bind:this={root} style:transform={pull ? `translate3d(0,${pull}px,0) scale(${1 - Math.min(pull, 300) / 2000})` : ''} class:back={!dragging}
+<div class="st" use:statusLayer={'page'} class:flat={onAndroid} bind:this={root} style:transform={pull ? `translate3d(0,${pull}px,0) scale(${1 - Math.min(pull, 300) / 2000})` : ''} class:back={!dragging}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} role="dialog" aria-modal="true" tabindex="-1" aria-label={g?.org.name}>
   {#if g && ev}
     {#key ev.id}<div class="bg ev" style="--c:{ev.tint}">{#if ev.cover}{@const c = coverFor(ev.cover, 'feed')!}<img draggable="false" class="haze" src={c.thumb} alt="" aria-hidden="true" /><img draggable="false" class="whole" src={c.url} alt="" decoding="async" style:aspect-ratio="{c.w} / {c.h}" />{:else}<Poster item={ev} size={180} radius={36} />{/if}</div>{/key}

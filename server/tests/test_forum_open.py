@@ -17,7 +17,7 @@ from test_fchannel import CH, setup, tick
 from test_fchannel_photos import TG, upload
 from test_fchan_replies import clock, group_sends, world
 
-# the four comments a moderator released in seconds on prod (Dec 24): published, and only noted
+# the four comments a moderator released in seconds on prod (Dec 24): published; hate leaves a note, rude words about a person none
 FOUR = {"\u0414\u0430\u0443\u043d": "flag", "\u0411\u0430\u0431\u044b \u0437\u043b\u043e": "flag",
         "\u0421\u0443\u043a\u0430 \u0410\u043c\u0438\u0440 \u0445\u0430\u043d": "person", "\u042f \u0442\u0432\u043e\u0439 \u0440\u043e\u0442": "flag"}
 THREAT = "I will find you after the exam and break your legs"
@@ -340,15 +340,15 @@ def test_the_four_examples_stay_published_and_noted(env, monkeypatch):
         ids[text] = r["id"]
     assert asked == list(FOUR)
     tick(w.cfg, w.tg, w.con)
-    assert sorted(s["text"].split("\n")[0] for s in group_sends(w.tg)) == sorted(FOUR)      # all four in the group
+    assert sorted(s["text"].split("\n", 1)[1] for s in group_sends(w.tg)) == sorted(FOUR)      # all four in the group
     thread = [x["body"] for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if not x["tg"]]
     assert sorted(thread) == sorted(FOUR)                                                 # and in the app, for everyone
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
     noted = {x["body"]: x["note"] for x in q["live"] if x["note"]}
-    assert noted == {t: ("ai" if v == "flag" else v) for t, v in FOUR.items()} and q["held"] == []
+    assert noted == {t: "ai" for t, v in FOUR.items() if v == "flag"} and q["held"] == []
     inbox = w.c.get("/api/admin/inbox", headers=tma(3))
     if inbox.status_code == 200:  # the Admin inbox lists them as notes to look at
-        assert {i["key"] for i in inbox.json()["items"] if i["kind"] == "freply"} >= {f"freply:{i}" for i in ids.values()}
+        assert {i["key"] for i in inbox.json()["items"] if i["kind"] == "freply"} >= {f"freply:{i}" for t, i in ids.items() if FOUR[t] == "flag"}
     # dismissed: up as it was, the note gone; hidden: out of the group
     rid = ids["\u0414\u0430\u0443\u043d"]
     assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
@@ -368,14 +368,15 @@ def test_the_four_as_posts_stay_published_and_noted(env, monkeypatch):
     assert [p["status"] for p in ps] == ["live"] * 4
     tick(cfg, tg, con)
     assert len([b for b in tg.of("sendMessage") if b["chat_id"] == CH]) == 4
-    assert [status(con, p["id"]) for p in ps] == [("live", None, "ai" if v == "flag" else v) for v in FOUR.values()]
+    assert [status(con, p["id"]) for p in ps] == [("live", None, "ai" if v == "flag" else None) for v in FOUR.values()]
     moderator(c, con)
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert {x["id"] for x in q["noted"]} == {p["id"] for p in ps} and q["held"] == []  # one hour: no order within it
+    hate = {p["id"] for p, v in zip(ps, FOUR.values()) if v == "flag"}
+    assert {x["id"] for x in q["noted"]} == hate and q["held"] == []  # one hour: no order within it
     assert all(x["author"] is None for x in q["noted"])                                   # anonymous: nobody, to moderators too
     assert c.post(f"/api/forum-posts/{ps[0]['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204  # dismissed
     assert status(con, ps[0]["id"]) == ("live", None, None)
-    assert {x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]} == {p["id"] for p in ps[1:]}
+    assert {x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]} == hate - {ps[0]["id"]}
 
 
 def test_a_threat_is_hidden_after_it_went_out(env, monkeypatch):
@@ -452,7 +453,7 @@ def test_a_hidden_comment_leaves_the_group_and_its_author_sees_why(env, monkeypa
     # a moderator brings it back: out in the group after all
     assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     tick(w.cfg, w.tg, w.con)
-    assert [s["text"].split("\n")[0] for s in group_sends(w.tg)] == [PHONE]
+    assert [s["text"].split("\n", 1)[1] for s in group_sends(w.tg)] == [PHONE]
 
 
 def test_an_anonymous_photo_and_a_poll_go_out_at_once(env, monkeypatch):
@@ -490,11 +491,11 @@ def test_an_edit_goes_on_at_once_and_its_words_get_the_look(env, monkeypatch):
 
 
 # the AI's word -> what is left on the row: (signed, anonymous)
-LEFT = {"ok": (("live", None), ("live", None)), "person": (("live", None), ("live", "person")), "sexual": (("hidden", None),) * 2,
+LEFT = {"ok": (("live", None), ("live", None)), "person": (("live", None),) * 2, "sexual": (("hidden", None),) * 2,
         "threat": (("hidden", None),) * 2, "private": (("hidden", None),) * 2, "flag": (("live", "ai"),) * 2, "ad": (("live", "ad"),) * 2}
 
 
-def test_a_signed_author_may_tease_and_an_anonymous_one_may_not_attack(env, monkeypatch):
+def test_what_each_word_leaves_signed_and_masked(env, monkeypatch):
     w = world(env, monkeypatch)
     clock(monkeypatch)
     monkeypatch.setattr(fchannel_post, "_repeat", lambda *a: False)
@@ -515,7 +516,7 @@ def test_a_signed_author_may_tease_and_an_anonymous_one_may_not_attack(env, monk
             assert told[-2:] == [anon] * 2
     # the anonymous post's author answering under it is anonymous too, though no row names them
     r = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "person is what the model says"}).json()
-    assert told[-1] is True and row("fchan_replies", r["id"]) == ("live", "person")
+    assert told[-1] is True and row("fchan_replies", r["id"]) == ("live", None)
 
 
 def test_a_fine_word_after_a_take_down_counts_for_the_undo(env, monkeypatch):

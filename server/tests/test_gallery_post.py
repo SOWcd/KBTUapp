@@ -94,7 +94,7 @@ def test_a_block_takes_posts_out_of_both_feeds(env):
     assert len(_ids(c, CY)) == 3
 
 
-def test_attach_on_the_albums_rules(env):
+def test_attach_on_the_albums_rules(env, monkeypatch):
     c, con, oid = _app(env)
     went, other = _event(con, c, oid, "Went"), _event(con, c, oid, "Other")
     ahead = _event(con, c, oid, "Ahead", starts_at=NOW + 86400, ends_at=NOW + 90000)
@@ -106,14 +106,14 @@ def test_attach_on_the_albums_rules(env):
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'G-4', 0, 0)",
                 (went, c.ids[BO]))  # signed up, never came
     assert c.get("/api/gallery", headers=tma(AL)).json()["post"] == {"placeConsent": None}
-    for eid in (ahead, old):  # not yet open, or closed; any student may add to an open album (owner)
-        assert _post(c, AL, 1, event=eid).status_code == 403
+    assert _post(c, AL, 1, event=ahead).status_code == 403  # not yet open; any student may add to an open album (owner)
     p = _post(c, AL, 1, event=went).json()
     assert p["event"] == {"id": went, "title": "Went"}
     album = c.get(f"/api/events/{went}", headers=tma(CY)).json()["photos"]
     assert [(x["id"], x["uid"]) for x in album] == [(p["id"], c.ids[AL])]  # in its album too
     assert _ids(c, CY) == [p["id"]]  # once in the feed
-    # the guest's album share (10) counts these too
+    # the guest's album share counts these too
+    monkeypatch.setattr(logic.evextras, "ALBUM_EACH", 10)
     con.execute("UPDATE meta SET value = '0' WHERE key LIKE 'gal:%'")
     for n in range(2, 11):
         assert _post(c, AL, n, event=went).status_code == 200
@@ -124,6 +124,7 @@ def test_attach_on_the_albums_rules(env):
     # the event deleted (it was open to everyone): the posts stay, plain
     logic.organizing._delete_event(con, went)
     assert len(_ids(c, CY)) == 10 and not con.execute("SELECT 1 FROM gallery_photos WHERE event_id IS NOT NULL").fetchone()
+    assert _post(c, AL, 12, event=old).status_code == 200  # a month after the end: albums no longer close (owner, Dec 30)
 
 
 def test_a_closed_events_posts_never_turn_public(env):
@@ -190,15 +191,14 @@ def test_the_admins_delete_takes_a_closed_events_posts(env):
 
 def test_albums_only_of_events_open_to_every_student(env):
     """The shelf says no more than the feed: a draft, a cancelled or hidden event, members' or leaders' own, a meeting,
-    a first-year one for who hides them, an initiative off the afisha: no album, for the staff and the club's own too;
+    an initiative off the afisha: no album, for the staff and the club's own too;
     a photo three people reported isn't counted."""
     c, con, oid = _app(env)
     ok = _event(con, c, oid)
     a, b = _photo(con, ok, c.ids[BO]), _photo(con, ok, c.ids[BO])
     for kw in ({"status": "draft"}, {"status": "cancelled"}, {"hidden_at": NOW}, {"visibility": "members"},
-               {"visibility": "leaders", "leaders_from": "president"}, {"meeting": 1}, {"first_year": 1}):
+               {"visibility": "leaders", "leaders_from": "president"}, {"meeting": 1}):
         _photo(con, _event(con, c, oid, **kw), c.ids[BO])
-    con.execute("UPDATE users SET hide_first_year = 1")
     small = logic.create_org(con, None, "Small", "SM", "crown_3d", False)
     _photo(con, _event(con, c, small), c.ids[BO])
     albums = lambda who: [(x["id"], x["n"]) for x in c.get("/api/gallery", headers=tma(who)).json()["albums"]]  # noqa: E731

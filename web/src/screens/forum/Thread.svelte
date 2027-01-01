@@ -10,7 +10,7 @@
   // nothing. While the keyboard is up, a tap anywhere over the field, or a drag down, only puts it away (hush); what was
   // typed and whom it answers stay. The talk rides with the keyboard: what was read stays over the field (fit). Mine go out one after another in the order
   // written while the field stays free and focused; each says where it stands until it is out. On my own anonymous post
-  // I answer as its mask (the author's own route).
+  // I answer as its mask (the author's own route), the switch on each time; switched off, signed as anyone's comment.
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -62,7 +62,7 @@
   // again when it changes
   let fresh = $state<ChannelFeedPost | null>(null);
   const post = $derived(pages.new.posts?.find((p) => p.id === id) ?? fresh ?? first);
-  const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask
+  const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask, or signed (a stranger's comment to everyone else)
   const live = $derived(post.status === 'live'); // my own hidden post, from the bot's link: the card alone, no answers to read or write
   const demo = $derived(!!session.me?.demo);
   let sending = $state<ChannelComment[]>([]); // mine on their way
@@ -320,7 +320,7 @@
   $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
 
   function reason(e: unknown): string {
-    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long' };
+    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long', twice: 'fct.twice' };
     return t(!(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow' : why[e.message] ?? 'common.error');
   }
 
@@ -343,7 +343,7 @@
     const out = () => { sending = sending.filter((c) => c.id !== temp.id); };
     try {
       const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
-        : mask ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark), m.org?.id);
+        : mask && m.anon ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark), m.org?.id);
       lost.delete(mark);
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
@@ -544,12 +544,12 @@
               {/if}
               {#if labelled(c)}<p class="mark">{holds(c)}</p>{/if}
               {#if c.edited}<p class="mark">{t('fc.edited')}</p>{/if}
-              <!-- one line under every answer: where mine stands, then Reply in its very place (nothing moves as it goes out) -->
-              {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
-                <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}>{t('fct.reply')}</button>
-              {:else if st}<p class="mark st" class:loud={c.state === 'held' || c.state === 'maybe'}>{st}</p>
-              {:else if c.mine && (c.state === 'checking' || c.state === 'soon')}<p class="mark" aria-hidden="true">&nbsp;</p>{/if}
+              <!-- where mine stands, while it is not simply there -->
+              {#if st}<p class="mark st" class:loud={c.state === 'held' || c.state === 'maybe'}>{st}</p>{/if}
             </div>
+            {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
+              <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}><Reply size={16} /></button>
+            {/if}
             {#if c.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={(e) => more(e, c)}><Ellipsis size={16} /></button>{/if}
           </article>
         {/each}
@@ -558,7 +558,7 @@
   </div>
   <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' && !post.org /* the daily question, a club's post: no one person to read it */} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} myPost={mask} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' && !post.org /* the daily question, a club's post: no one person to read it */} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body || holds(to) } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
@@ -585,25 +585,28 @@
 
   .row { position: relative; display: flex; gap: var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
   /* one person's next answer sits close under the last: no face, no name */
-  .row.next { padding-top: 0; }
+  .row.next { padding-top: var(--s-1); }
   .row.pending .main { opacity: 0.55; transition: opacity var(--t-base); }
   .row.picked::before { content: ''; position: absolute; inset: 2px var(--s-2); border-radius: var(--r-m); background: var(--fill); }
   .face { position: relative; flex: none; width: 36px; display: flex; justify-content: center; }
   .main { position: relative; flex: 1; min-width: 0; }
-  header { display: flex; align-items: baseline; gap: var(--s-2); padding-right: var(--s-8); }
+  header { display: flex; align-items: baseline; gap: var(--s-2); padding-right: calc(var(--s-8) * 2); }
   .name { font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.name { position: relative; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; }
   .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .dots { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 24px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
-  .next .dots { top: 2px; }
+  .dots, .reply { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 24px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
+  .next :is(.dots, .reply) { top: 3px; }
   .dots::after { content: ''; position: absolute; inset: -8px; }
+  /* the way to answer, by the dots. Its reach (44 px) goes under the links, quotes and photos beside it: their taps are theirs */
+  .reply { right: calc(var(--gutter) + 34px); color: var(--text-2); }
+  .reply::after { content: ''; position: absolute; inset: -10px -4px -10px -12px; }
   .ai { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
   .body { margin-top: 1px; padding-right: var(--s-8); font: 450 var(--fs-body)/1.42 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .mark { margin: 1px 0 0; font: var(--type-sub); color: var(--text-3); }
-  /* the way to answer: a quiet word. Its reach goes under the links and photos over it: their taps are theirs */
-  .reply { position: relative; display: block; margin: 1px 0 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text-2); font: 600 var(--fs-sub)/1.35 var(--font-text); }
-  .reply::after { content: ''; position: absolute; inset: -10px -14px -16px -6px; }
-  .body :global(a), .shot { position: relative; z-index: 1; }
+  /* no name's line over it: its first line leaves the room for the arrow, the rest run on under it */
+  .next .body::before { content: ''; float: right; width: var(--s-8); height: 1.42em; }
+  .next .q { max-width: calc(100% - var(--s-8) * 2); }
+  .body :global(a), .shot, .q { position: relative; z-index: 1; }
   .st.loud { color: var(--text); font-weight: 600; }
   /* what it answers: a bar, the name over one line of its words; a tap brings that answer up */
   .q { display: grid; gap: 1px; max-width: 100%; margin: 3px 0; padding: 3px var(--s-3); border: 0; border-left: 2px solid var(--text-3); border-radius: 0; background: none; color: var(--text-2); font: var(--type-sub); text-align: left; }

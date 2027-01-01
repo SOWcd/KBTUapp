@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import bookings, logic, texts
-from ..logic import bday, birthdays, chess, newcomer_notices, one
+from ..logic import bday, birthdays, chess, gpaquest_notices, newcomer_notices, one
 from . import clubs, events, forum
 
 
@@ -12,8 +12,13 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind in ("friend_contact_ask", "friend_contact_yes"):
+        from ..logic import friend_contact
+        return friend_contact.render(con, m)
     if kind == newcomer_notices.KIND:
         return newcomer_notices.render(con, m)
+    if kind in gpaquest_notices.OUTBOX:
+        return gpaquest_notices.render(con, m)
     if kind in logic.core.STAFF_KINDS and not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator')", m["user_id"]):
         return None  # staff work, and they aren't staff any more
     if kind == "penpal_invite":
@@ -115,7 +120,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return None
         tier = f" · {texts.tier_name(lang, level, len(a[2]))}" if len(a[2]) > 1 else ""
         return (*texts.bot_message(lang, kind, name=texts.pick(texts.ACH_NAMES, lang)[code], tier=tier), f"aw_{logic.BADGE_OF.get(code, code)}")  # a variant opens its badge
-    if kind in ("usage_week", "sid_page_clash"):  # retired: a row still queued from before goes nowhere
+    if kind in ("usage_week", "sid_page_clash", "club_hidden", "team_ask", "team_ask_yes", "team_ask_no"):  # retired: a row still queued from before goes nowhere
         return None
     if kind == "friend_new":  # fn:<the other one>:<day>; gone if they're no longer friends by then
         other = int(ref[1])

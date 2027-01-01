@@ -72,10 +72,6 @@ def org_events(con, v: Viewer, oid: int) -> list[dict]:
     saved = dict(rows(con, f"SELECT event_id, COUNT(*) FROM saved_events WHERE event_id IN ({_qs(own)}) GROUP BY event_id", *own)) if head and own else {}
     asked = dict(rows(con, """SELECT x.event_id, COUNT(*) FROM volunteers x JOIN events e ON e.id = x.event_id
         WHERE e.org_id = ? AND x.status = 'asked' GROUP BY x.event_id""", oid)) if head else {}  # volunteers waiting for an answer
-    # the club's own people asking to come as guests (seats.team_ask): its President's and Vices' to answer
-    guests = dict(rows(con, """SELECT a.event_id, COUNT(*) FROM team_asks a JOIN events e ON e.id = a.event_id
-        JOIN org_members m ON m.org_id = e.org_id AND m.user_id = a.user_id WHERE e.org_id = ? AND a.status = 'pending' GROUP BY a.event_id""", oid)) \
-        if head and role in ("president", "vice") else {}
     # The same cutoffs as _asking, counted once for the whole list; co-hosted events keep their host's questions.
     questions = dict(rows(con, f"""WITH leads AS (SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head')),
         live AS (SELECT id, event_id, user_id, as_org FROM comments WHERE event_id IN ({_qs(own)}) AND deleted_at IS NULL),
@@ -93,7 +89,7 @@ def org_events(con, v: Viewer, oid: int) -> list[dict]:
     review = {e["id"]: {"mine": e["created_by"] == v.id, "askedAt": a["asked_at"] if a else None, "reason": a["reason"] if a else None}
               for e in found if e["org_id"] == oid and e["status"] == "draft" and ((a := asks.get(e["id"])) or e["created_by"] == v.id)}
     return [{**c, **({"review": review[e["id"]]} if e["id"] in review else {}), "questions": questions.get(e["id"], 0), "toCheck": check.get(e["id"], 0), "savedBy": saved.get(e["id"], 0),
-             "volunteersAsked": asked.get(e["id"], 0), "teamAsks": guests.get(e["id"], 0), **({"fromPost": posts[e["id"]]} if e["id"] in posts else {})}
+             "volunteersAsked": asked.get(e["id"], 0), **({"fromPost": posts[e["id"]]} if e["id"] in posts else {})}
             for e, c in zip(found, cards(con, v, found))]
 
 
@@ -229,7 +225,7 @@ from .evfields import (QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX, clean_questions,
     clean_event, online_fields, _meeting_ok, _cover, _focus, FORMATS, _cover_by, _pay, GUEST_BANNED, HTTPS, _partner, _partner_ok, _school_only,
     _own_tr)
 from .evlife import (DRAFTS_A_DAY, create_event, staff_create_event, FULL_ONLY, _log_full, SLIDES, _slides, update_event,  # noqa: E402,F401
-    _changed, change_place, REVIEW_REASONS, submit_event, review_event, publish_event, _publish, TELL_EVERY, tell_followers, _tell_after,
+    _changed, change_place, REVIEW_REASONS, submit_event, review_event, publish_event, _publish, tell_followers,
     set_reg_until)
 from .evgone import cancel_event, delete_event, _delete_event, EVENT_UNDO, admin_delete_event, undo_delete_event, events_gone  # noqa: E402,F401
 from .evdoc import (DOC_BYTES, DOC_PAGES, DOC_SIDE, DOC_TITLE, DOC_SECONDS, DOC_MEMORY, doc_check, render_doc, _doc_paths,  # noqa: E402,F401
@@ -241,6 +237,6 @@ from .doorscan import (_walk_in, _walk_in_seat, _admission_shut, _audience_ok, c
 from .doorlist import (UNDO, _age_event, pending_count, tick_pending, _Preview, LISTS_A_DAY, guest_list, add_walk_in,  # noqa: E402,F401
     guest_list_export, mark_age, notify_minors, door, checkin_by_name, undo_checkin)
 from .evextras import (RATE_FOR, RATE_SHOW, _rating_open, _rating_view, rate_event, dismiss_rating, _ask_rating, INVITES_A_DAY,  # noqa: E402,F401
-    event_invites, invite_friend, ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX, ALBUM_FOR, PHOTO_REPORT_AT, PHOTO_HIDE, PHOTO_SHOWN, _photo_by, _album_view,
+    event_invites, invite_friend, ALBUM_EACH, ALBUM_TEAM, ALBUM_MAX, PHOTO_REPORT_AT, PHOTO_HIDE, PHOTO_SHOWN, _photo_by, _album_view,
     _album_room, can_add_album_photo, event_photo_file, attach_album_photo, add_album_photo, remove_album_photo, UPDATES_A_DAY, post_update,
     delete_update)

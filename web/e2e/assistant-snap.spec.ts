@@ -137,7 +137,8 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
-    // Closed by hand, the conversation is over: the welcome again.
+    // Closed by hand and ten minutes on (AGAIN), the conversation is over: the welcome again.
+    await page.clock.fastForward('11:00');
     await openKri();
     await frames('reopen');
     await expect(sheet.locator('.q, .ans')).toHaveCount(0);

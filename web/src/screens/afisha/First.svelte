@@ -41,7 +41,7 @@
     look: (c: Exclude<Card, { e: EventCard }>) => Look; backOf: (c: Card) => { pic: Pic | null; color: string };
     canGo: (e: EventCard) => boolean; tap: (c: Card) => void; seen: (i: number) => void;
     status: Snippet<[EventCard]>; head: Snippet; circles: Snippet;
-    map: boolean; find: (e: MouseEvent) => void; more: ReturnType<typeof menuAction>;
+    map: boolean; find: (e: MouseEvent) => void; more: Pick<NonNullable<ReturnType<typeof menuAction>>, 'label' | 'icon' | 'haspopup' | 'run'> | null;
   };
   let { v, q = $bindable(), searching, cards, now, today, days, look, backOf, canGo, tap, seen, status, head, circles, map, find, more }: Props = $props();
 

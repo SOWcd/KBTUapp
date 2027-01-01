@@ -19,15 +19,23 @@ def nick_of(con, pid: int):
 
 
 def test_nick_lists_and_app_parity():
-    assert len(texts.NICK_ADJ) == len(texts.NICK_NOUN) == 40
+    assert len(texts.NICK_ADJ) == len(texts.NICK_NOUN) == 70
     assert all(len(a) == 3 for a in texts.NICK_ADJ) and {g for _, g in texts.NICK_NOUN} == {0, 1, 2}
-    assert len({w for w, _ in texts.NICK_NOUN}) == 40 and len({a[0] for a in texts.NICK_ADJ}) == 40
+    assert len({w for w, _ in texts.NICK_NOUN}) == 70 and len({a[0] for a in texts.NICK_ADJ}) == 70
     assert texts.nick(1, 0) == "\u0412\u0435\u0441\u0451\u043b\u0430\u044f \u041b\u0438\u0441\u0430"      # agrees with the noun
     assert texts.nick(0, 39) == "\u0422\u0438\u0445\u043e\u0435 \u042d\u0445\u043e"
     # the app's Russian words are the server's, in the same order (the indexes are the stored nick)
     ts = (pathlib.Path(__file__).parents[2] / "web/src/lib/i18n/nicks.ts").read_text()
     assert [tuple(m) for m in re.findall(r"\[\['([^']+)', '([^']+)', '([^']+)'\]", ts)] == texts.NICK_ADJ
     assert [(w, int(g)) for w, g in re.findall(r"\['([^']+)', ([012]), '", ts)] == texts.NICK_NOUN
+
+
+def test_new_nicks_are_the_student_ones():
+    n = texts.NICK_STUDENT
+    assert all(min(F.draw_nick(set())) >= n for _ in range(200))
+    fun = {(a, b) for a in range(n, 70) for b in range(n, 70)}
+    assert len(fun) > F.NICK_FRESH                      # the recent posts' never use them all up
+    assert F.draw_nick(fun - {(n, n)}) == (n, n) and min(F.draw_nick(fun)) < n
 
 
 def test_nick_anon_only_fresh_and_stable(env, monkeypatch):
@@ -61,7 +69,7 @@ def test_nick_reply_signature(env, monkeypatch):
     w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks, all of you"})
     t[0] += 21
     tick(w.cfg, w.tg, w.con)
-    assert group_sends(w.tg)[-1]["text"] == f"Thanks, all of you\n\n<i>— \U0001f3ad {nick}</i>"
+    assert group_sends(w.tg)[-1]["text"] == f"<b>\U0001f3ad {nick} \u00b7 \u0430\u0432\u0442\u043e\u0440</b>\nThanks, all of you"
 
 
 def test_nick_old_posts_fall_back(env, monkeypatch):
@@ -73,7 +81,7 @@ def test_nick_old_posts_fall_back(env, monkeypatch):
     w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks, all of you"})
     t[0] += 21
     tick(w.cfg, w.tg, w.con)
-    assert group_sends(w.tg)[-1]["text"] == f"Thanks, all of you\n\n<i>— {texts.FCH_REPLY_SIGN}</i>"
+    assert group_sends(w.tg)[-1]["text"] == f"<b>{texts.FCH_REPLY_SIGN}</b>\nThanks, all of you"
 
 
 def test_no_name_poses_as_an_anonymous_author(env):

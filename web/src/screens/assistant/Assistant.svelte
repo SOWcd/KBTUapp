@@ -14,7 +14,8 @@
   // answer plain words on the left, written as the server writes it (lib/api/assistantStream.ts): first a small live sphere
   // and what the server is reading right now, then "Thought for N s" and the words, the newest ones still grey; the
   // thumbs and buttons come once it is whole. While it is on its way the send arrow is a stop square.
-  // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
+  // Black and white: its one object is KRI's own sphere of particles (Sphere), large in the middle of the welcome; at
+  // my first question it goes to the answer's line and thinks there. The colour stays in the content.
   import { untrack } from 'svelte';
   import Navigation from '@lucide/svelte/icons/navigation';
   import { eventPlace } from '../../lib/map';
@@ -69,7 +70,7 @@
   import Composer from '../../ui/Composer.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import Particles from './Particles.svelte';
+  import { nextPose } from './pose';
   import { calmIn } from '../../ui/drop'; // the opening and Back
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
@@ -78,8 +79,8 @@
   let { overlay, ctx, opener }: { overlay: Overlay; ctx?: AskCtx; opener?: HTMLElement | null } = $props();
   const chat = untrack(() => conversation(ctx));
   $effect(() => holdConversation(chat));
-  // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
-  // Closed by an answer's button (a tab, a sheet under this one) it waits for me to come back.
+  // Closed by my own hand it waits a few minutes (AGAIN), then the next opening is a clean one. Closed by an answer's
+  // button (a tab, a sheet under this one) it waits for me to come back.
   $effect(() => {
     if (overlay.closing) (overlay.byUser ? endConversation : keepConversation)(chat);
     else if (!overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
@@ -201,8 +202,28 @@
   function leave(node: HTMLElement) {
     if (calm() || !left) return { duration: 0 };
     Object.assign(node.style, { display: 'flex', position: 'absolute', inset: `${left.top}px 0 auto`, height: `${left.height}px`, pointerEvents: 'none' });
-    return { duration: 260, easing: cubicOut, css: (v: number) => `opacity: ${v}; transform: scale(${0.96 + 0.04 * v})` };
+    // a frame on, the answer's line is there: the sphere goes to its small self in that line, which shows as it lands;
+    // the words fade where they stood. No line to go to (an answer already whole): it fades with them.
+    const ball = node.querySelector<HTMLElement>('.sculpture'), words = [...node.querySelectorAll<HTMLElement>('.greeting, .suggestions')];
+    const move = { duration: 460, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' } as const;
+    for (const el of words) el.animate({ opacity: [1, 0], transform: ['none', 'scale(0.96)'] }, { duration: 220, easing: 'ease-out', fill: 'forwards' });
+    requestAnimationFrame(() => {
+      const sign = list?.querySelector<HTMLElement>('.sign');
+      if (!ball || !sign || !list) { ball?.animate({ opacity: [1, 0], transform: ['none', 'scale(0.9)'] }, { ...move, duration: 220 }); return; }
+      // the sign's place in the list, clear of the line's own arriving move
+      let x = 0, y = 0;
+      for (let el: HTMLElement | null = sign; el && el !== list; el = el.offsetParent as HTMLElement | null) { x += el.offsetLeft; y += el.offsetTop; }
+      const from = ball.getBoundingClientRect(), to = list.getBoundingClientRect(), scale = sign.offsetWidth / from.width;
+      const dx = to.left + x + sign.offsetWidth / 2 - (from.left + from.width / 2), dy = to.top + y + sign.offsetHeight / 2 - (from.top + from.height / 2);
+      ball.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 }], move);
+      sign.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1, offset: 0.92 }, { opacity: 1 }], { duration: move.duration });
+    });
+    return { duration: move.duration };
   }
+  const pose = nextPose(); // one for the whole opening, its Back included
+  // it comes out of the button standing still (the drop moves it; nothing is drawn meanwhile) and starts to turn in its place
+  let landed = $state(false);
+  $effect(() => { const t = setTimeout(() => { landed = true; }, 400); return () => clearTimeout(t); });
   /** my message leaves the bar: it rises from over the field to its place (measured a frame on, the welcome out of the flow) */
   const rise = (el: HTMLElement) => {
     const frame = requestAnimationFrame(() => {
@@ -310,7 +331,7 @@
     clubs: 'page.clubs', profile: 'tab.profile', tickets: 'as.tickets', friends: 'page.friends', awards: 'page.awards', subjects: 'sj.title', post: 'as.post' } as const;
   const label = (a: AssistAction) => a.type === 'map' ? (!a.room ? t('as.map') : /^\d/.test(a.room) ? t('as.onMap', { room: a.room }) : placeOf(a.room))
     : a.type === 'event' ? eventById(a.id)?.title ?? t('as.event') : a.type === 'route' ? t('event.route')
-    : a.type === 'club' ? [...data.orgs, ...data.small].find((o) => o.id === a.id)?.name ?? t('as.club')
+    : a.type === 'club' ? data.orgs.find((o) => o.id === a.id)?.name ?? t('as.club')
     : a.type === 'studio' ? t('as.studio', { name: mine(a.id) }) : a.type === 'new_event' ? t('as.newEvent', { name: mine(a.id) })
     : a.type === 'settings' ? t(SET[a.kind]) : t(PLAIN[a.type]);
   const ICON = { map: MapIcon, event: CalendarDays, club: Users, timetable: CalendarClock, settings: Settings, gallery: Images, news: Newspaper, ask: MessageCircleQuestion,
@@ -388,7 +409,7 @@
       <div class="exhibit ds" class:writing={left ? left.writing : kb > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
-            <Particles size={256} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
+            <Sphere size={256} fit {pose} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={!landed || covered || overlay.closing || !!left} />
           </div>
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
@@ -503,7 +524,7 @@
   .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
   .list { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
   /* the welcome's parts lie in the list itself; it becomes a box of its own only to fade out (leave) */
-  .empty { display: contents; flex-direction: column; gap: var(--s-3); transform-origin: 50% 40%; }
+  .empty { display: contents; flex-direction: column; gap: var(--s-3); }
   .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
 
   .exhibit { flex: 1 0 0px; display: flex; flex-direction: column; align-items: center; justify-content: center;

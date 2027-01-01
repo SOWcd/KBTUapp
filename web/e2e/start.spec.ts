@@ -147,7 +147,7 @@ for (const status of [200, 503]) test(`a browser account switch before the bundl
     }
     await r.continue({ headers: { ...r.request().headers(), ...headers(who) } });
   });
-  const earlyPaths = ['/api/me', '/api/events', '/api/orgs', '/api/me/schedule', '/api/posts'];
+  const earlyPaths = ['/api/me', '/api/events', '/api/orgs', '/api/me/schedule', '/api/posts', '/api/events/past', '/api/events/past']; // (the past lists: everyone's and mine)
   const early = earlyPaths.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path));
   try {
     await page.goto(qa.url, { waitUntil: 'commit' });

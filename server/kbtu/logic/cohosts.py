@@ -252,13 +252,10 @@ def place(con, v: Viewer, eid: int, body: dict) -> dict:
 
 
 def tell(con, e: sqlite3.Row, actor: int) -> None:
-    """The co-host's followers hear of a public event once it is out and accepted, under the co-host's own weekly limit
-    (an initiative can't reach its followers twice a week through co-hosting). Someone following both clubs
+    """The co-host's followers hear of a public event once it is out and accepted. Someone following both clubs
     hears once: the outbox key (user, new_event, event:<id>) is the host's message's."""
     x = one(con, ACCEPTED, e["id"])
     if not x or e["status"] != "published" or e["silent_publish"] or e["hidden_at"] or not _fits(e) or e["starts_at"] <= core.now():
-        return
-    if _tell_after(con, {"org_id": x["org_id"], "id": e["id"]}) is not None:
         return
     tell_followers(con, e, x["org_id"], actor, json.dumps({"co": x["org_id"]}))
 
@@ -267,5 +264,5 @@ def tell(con, e: sqlite3.Row, actor: int) -> None:
 from . import core  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
 from .evfields import place_fields  # noqa: E402
-from .evlife import _changed, _tell_after, tell_followers  # noqa: E402
+from .evlife import _changed, tell_followers  # noqa: E402
 from .seats import as_was, end_of, notify  # noqa: E402

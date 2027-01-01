@@ -5,6 +5,7 @@ only. Each batch's comments here are handled before anything else the batch hold
 from __future__ import annotations
 
 import asyncio
+import functools
 import html
 import json
 import logging
@@ -188,12 +189,29 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
 
 def posing(sender: dict, text: str = "") -> bool:
     """The anonymous author's mark (texts.FCH_REPLY_SIGN's words, with or without the mask, any post's nick, an anonymous comment's mark, "Anon": fchannel.anon_mark)
-    in a Telegram name, or as a line of its own in the text (the bot's signature line; a nick's line with the mask): read as letters only, NFKC, case and the common Latin and
+    in a Telegram name, or as a line of its own in the text (the bot's signature line, first or last; a line with the mask that starts with a nick): read as letters only, NFKC, case and the common Latin and
     Cyrillic look-alikes folded, invisible characters gone (orgnames._skeleton). The mask alone in a name is fine. ponytail:
     a rename after commenting shows on old messages and the bot never hears of it; the bot's identity is the real mark"""
     mark, nicks, _ = logic.fchannel._marks()
     return logic.fchannel.anon_mark(f"{sender.get('first_name') or ''} {sender.get('last_name') or ''}") \
-        or any(_skeleton(line) == mark or "\U0001f3ad" in line and _skeleton(line) in nicks for line in text.splitlines())
+        or any(_poses(line, mark, nicks) for line in text.splitlines())
+
+
+def _poses(line: str, mark: str, nicks: frozenset[str]) -> bool:
+    """A line reading as one of the bot's signatures: the mark's words alone; after a mask, a nick or the mark first, whatever
+    follows (bare, the author's or the old comment's tail, any language's word); without the mask, a nick with a mark's tail."""
+    s = _skeleton(line)
+    if s == mark:
+        return True
+    if "\U0001f3ad" in line:
+        rest = _skeleton(line.split("\U0001f3ad", 1)[1])  # a mask after the words ("Fox, you are right 🎭") is no signature
+        return any(rest[:i] in nicks or rest[:i] == mark for i in range(len(rest) + 1))
+    return any(s[:i] in nicks and s[i:] in _tails() for i in range(len(s)))
+
+
+@functools.cache
+def _tails() -> frozenset[str]:
+    return frozenset(map(_skeleton, texts.FCH_MARK_TAILS))
 
 
 def _again(r: dict) -> bool:
@@ -509,7 +527,8 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
 
 
 def _reply_text(body: str, sign: str) -> str:
-    return (f"{html.escape(body)}\n\n" if body else "") + f"<i>— {html.escape(sign)}</i>"
+    """A comment from the app in the group: who wrote it in bold on the first line, the words right under it (a post in the channel keeps its signature at the end)."""
+    return f"<b>{html.escape(sign)}</b>" + (f"\n{html.escape(body)}" if body else "")
 
 
 async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool | None:
