@@ -1577,6 +1577,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX gpaquest_codes_user ON gpaquest_codes(user_id);
     CREATE INDEX gpaquest_codes_session ON gpaquest_codes(session);
     CREATE INDEX gpaquest_codes_expires ON gpaquest_codes(expires_at);"""),
+    (378, """ALTER TABLE events ADD COLUMN create_key TEXT;
+    CREATE UNIQUE INDEX events_create_key ON events(org_id, created_by, create_key) WHERE create_key IS NOT NULL;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

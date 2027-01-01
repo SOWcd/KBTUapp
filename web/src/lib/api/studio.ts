@@ -42,7 +42,8 @@ export const studio = {
   inviteRound: (id: Id): Promise<{ invited: number }> => call('POST', `/rounds/${id}/invite`),
   bookSlot: (id: Id, slotId: Id | null): Promise<RoundSlot[]> => call('POST', `/rounds/${id}/book`, { slotId }),
   markShowed: (app: Id, came: boolean | null): Promise<{ showed: boolean | null }> => call('POST', `/round-apps/${app}/came`, { came }),
-  createEvent: (org: Id, input: EventInput): Promise<EventFull> => call('POST', `/orgs/${org}/events`, input), // a draft
+  createEvent: (org: Id, input: EventInput, createKey: string): Promise<EventFull & { again?: true }> =>
+    call('POST', `/orgs/${org}/events`, { ...input, createKey }), // a draft
   updateEvent: (id: Id, input: EventInput): Promise<EventFull> => call('PATCH', `/events/${id}`, input),
   publishEvent: (id: Id): Promise<EventFull & { told?: boolean }> => call('POST', `/events/${id}/publish`), // told: follower notices were queued for a public event
   submitEvent: (id: Id): Promise<EventFull> => call('POST', `/events/${id}/submit`), // a member's own draft to the club's President and Vices

@@ -41,6 +41,31 @@ def _draft(c, org, tg=PRES, **kw):
     return r.json()
 
 
+def test_draft_create_retry_is_scoped_to_author_and_club(env):
+    c, cfg = env
+    con, org, uid = _club(c, cfg)
+    other_org = con.execute("SELECT org_id FROM org_members WHERE user_id = ?", (uid(OTHER_VICE),)).fetchone()[0]
+    logic.set_role(con, None, uid(PRES), other_org, "head", "test")
+    body = {**EV, "startsAt": logic.core.now() + 86400, "createKey": "quiz-draft"}
+
+    def create(oid, tg, data=body):
+        return c.post(f"/api/orgs/{oid}/events", headers=tma(tg), json=data)
+
+    first = create(org, PRES)
+    assert first.status_code == 200 and first.json()["status"] == "draft"
+    retry = create(org, PRES)
+    assert retry.status_code == 200 and retry.json() == {**first.json(), "again": True}
+    assert con.execute("SELECT COUNT(*) FROM events WHERE org_id = ?", (org,)).fetchone()[0] == 1
+    assert create(org, OUTSIDER).status_code == 403
+
+    for oid, tg in ((org, VICE), (other_org, PRES)):
+        another = create(oid, tg)
+        assert another.status_code == 200 and another.json()["id"] != first.json()["id"]
+        assert create(oid, tg).json() == {**another.json(), "again": True}
+    assert _draft(c, org)["id"] != _draft(c, org)["id"]  # callers without a key can still make separate drafts
+    con.close()
+
+
 def test_a_cover_per_format(env):
     c, cfg = env
     con, org, _ = _club(c, cfg)

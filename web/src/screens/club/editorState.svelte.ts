@@ -53,6 +53,7 @@ export class Editor {
   media: EventMedia;
   kri: Kri;
   textDraft: ReturnType<typeof useDraft<TextDraft>>;
+  pendingCreate?: { key: string; input: string; changed: boolean };
   panel: HTMLDivElement | undefined; // the editor's own element (focus, pickers)
   gone = false; // leaving: a late answer is dropped
 
