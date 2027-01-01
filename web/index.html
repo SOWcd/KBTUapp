@@ -52,19 +52,21 @@
   // window's own height cannot say how much that is: a cold start's first layouts are told the whole screen and no
   // insets, whichever the icon, while the window already stands under the strip; the height comes right 0.2-1.2 s later
   // (iOS 26.5, measured: 874 then 812, 667 then 647), and the mark stood that much too low until then. So the strip is
-  // known beforehand: the last launch's (kb-bar; 0 for an old black-translucent icon, whose window starts at the
+  // known beforehand: the last launch's (kb-strip; 0 for an old black-translucent icon, whose window starts at the
   // screen's top), on the first one the model's (measured in the Simulator); a top inset, once told, means there is no
   // strip. A model not listed: 55% of the screen above the window's bottom edge, right once the height is.
   // shortcut: 812 is the 12 and 13 mini's 50; an X, XS or 11 Pro (44) stands 6 px off on its very first launch only.
   try { if (navigator.standalone && screen.width < 500) {
     var S = screen.height, bar = null;
-    try { bar = localStorage.getItem('kb-bar'); } catch (e) {}
+    try { bar = localStorage.getItem('kb-strip'); } catch (e) {}
     if (bar === null) bar = { 667: 20, 736: 20, 812: 50, 844: 47, 852: 59, 874: 62, 896: devicePixelRatio > 2 ? 44 : 48, 912: 68, 926: 47, 932: 59, 956: 62 }[S];
     document.documentElement.style.setProperty('--kb-em', bar === undefined ? 'calc(100% - ' + S * .55 + 'px)'
       : 'calc(' + S * .45 + 'px - max(0px, ' + bar + 'px - var(--win-short)))');
     setTimeout(function () {
-      var b = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--win-short')) > 0 ? 0 : S - innerHeight;
-      if (innerWidth < innerHeight && b >= 0 && b < 80) try { localStorage.setItem('kb-bar', b); } catch (e) {}
+      // 0 only when a top inset says so: a slow start still told the whole screen here kept 0, and the next launch's mark
+      // stood a status bar too low (the owner, Jan 1; those zeros are in the old key, kb-bar)
+      var top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--win-short')) > 0, b = top ? 0 : S - innerHeight;
+      if (innerWidth < innerHeight && (top || b > 0 && b < 80)) try { localStorage.setItem('kb-strip', b); } catch (e) {}
     }, 3000);
     // the ceiling, the screen itself (html and #boot below): an icon added while the page asked for black-translucent
     // keeps that style for good, and iOS 26 and 27 then lay the window out a status bar short of the screen
