@@ -20,7 +20,7 @@
   const metal = $derived((a.levels.length > 1 ? metalLetter(a) : a.code === 'club_founder' ? 's' : 'g') as Metal);
 </script>
 
-{#if hasBadge(a) && !hidden}<span class="medal pic badge" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`medals/${a.code}-${metal}.webp`} alt="" width={size} height={size} loading="lazy" decoding="async" draggable="false" />
+{#if hasBadge(a) && !hidden}<span class="medal pic badge" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`medals/${a.code}-${metal}.webp`} alt="" width={size} height={size} decoding="async" draggable="false" />
   {#if mark}<b class="lv" style:font-size={`${Math.max(9, Math.round(size * 0.2))}px`} style:--hi={METALS[metal].hi} style:--body={METALS[metal].body} style:--deep={METALS[metal].deep}>{mark === 'top' ? '★' : mark}</b>{/if}</span>
 {:else if coin}<span class="medal pic" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`emoji/${coin}.webp`} srcset={`emoji/sm/${coin}.webp 192w, emoji/${coin}.webp 512w`} sizes="{size}px" alt="" width={size} height={size} decoding="async" draggable="false" /></span>
 {:else if !medal && !isMedallion(a)}<Pin color="rgb(47, 91, 234)" emoji={a.emoji} year={a.level ? yearOf(a.at) : undefined} off={a.level === 0} {hidden} {size} />
