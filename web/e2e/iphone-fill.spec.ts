@@ -14,6 +14,7 @@ async function open(page: Page, url: string, theme: string, app: { short: boolea
   if (app) await page.setViewportSize({ width: 390, height: app.short ? SCREEN - BAR : SCREEN });
   await page.addInitScript(({ theme, app, SCREEN, BAR, BOTTOM, followSystem }) => {
     localStorage.setItem('kb-lang', 'en');
+    localStorage.setItem('kb-browser', '1'); // not sent to the Home Screen steps first
     if (followSystem) localStorage.removeItem('kb-theme');
     else localStorage.setItem('kb-theme', theme);
     if (app) {

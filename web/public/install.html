@@ -221,6 +221,7 @@ li.on::before { background: var(--accent); color: var(--on-accent); }
     <a class="btn" data-for="webview" href="intent://kbtu.sow.kz/install#Intent;scheme=https;package=com.android.chrome;end" data-t="open"></a>
     <button class="btn quiet" id="copy" data-for="inapp webview" data-t="copy"></button>
     <a class="btn" data-for="done" href="/" data-t="go"></a>
+    <a class="btn quiet" id="browser" hidden href="/?browser" data-t="browser"></a>
   </div>
 </main>
 <script>
@@ -240,7 +241,7 @@ li.on::before { background: var(--accent); color: var(--on-accent); }
       's4.ios': 'Оставь «Открыть как веб-приложение» включённым, если есть такой переключатель, и нажми «Добавить»',
       'row.ios': 'На экран «Домой»', 'row.android': 'Добавить на главный экран', 'ok.ios': 'Добавить', 'ok.android': 'Установить',
       install: 'Установить', 'open.inapp': 'Открыть в Safari', 'open.webview': 'Открыть в Chrome', copy: 'Скопировать ссылку', copied: 'Скопировано',
-      go: 'Открыть приложение'
+      go: 'Открыть приложение', browser: 'Продолжить в браузере'
     },
     kk: {
       'h.ios': 'KBTU App басты экранға', 'sub.ios': 'Қолданбаны Safari арқылы қос.',
@@ -256,7 +257,7 @@ li.on::before { background: var(--accent); color: var(--on-accent); }
       's4.ios': '«Веб-қолданба ретінде ашу» ауыстырып-қосқышы көрінсе, оны қосулы қалдыр да, «Қосу» түймесін бас',
       'row.ios': 'Басты экранға қосу', 'row.android': 'Басты экранға қосу', 'ok.ios': 'Қосу', 'ok.android': 'Орнату',
       install: 'Орнату', 'open.inapp': 'Safari-де ашу', 'open.webview': 'Chrome-да ашу', copy: 'Сілтемені көшіру', copied: 'Көшірілді',
-      go: 'Қолданбаны ашу'
+      go: 'Қолданбаны ашу', browser: 'Браузерде жалғастыру'
     },
     en: {
       'h.ios': 'Add KBTU App to your Home Screen', 'sub.ios': 'Add the app from Safari.',
@@ -272,7 +273,7 @@ li.on::before { background: var(--accent); color: var(--on-accent); }
       's4.ios': 'If shown, leave Open as Web App on, then tap Add',
       'row.ios': 'Add to Home Screen', 'row.android': 'Add to Home screen', 'ok.ios': 'Add', 'ok.android': 'Install',
       install: 'Install', 'open.inapp': 'Open in Safari', 'open.webview': 'Open in Chrome', copy: 'Copy link', copied: 'Copied',
-      go: 'Open the app'
+      go: 'Open the app', browser: 'Continue in browser'
     }
   };
   var root = document.documentElement, ua = navigator.userAgent, nl = (navigator.language || 'ru').toLowerCase();
@@ -306,6 +307,11 @@ li.on::before { background: var(--accent); color: var(--on-accent); }
     document.title = d['h.' + v];
   }
   paint();
+
+  // sent here from the sign-in (screens/WebEntrance.svelte): the way on without the icon, asked once per browser
+  var browser = document.getElementById('browser');
+  browser.hidden = v !== 'ios' || !new URLSearchParams(location.search).has('first');
+  browser.addEventListener('click', function () { try { localStorage.setItem('kb-browser', '1'); } catch (e) {} });
 
   // the scenes play in turn, each with its step lit; a tap on a step shows it and the play goes on from there
   var scenes = document.querySelectorAll('.scene:not([hidden])'), steps = document.querySelectorAll('li:not([hidden])'), at = 1, timer;

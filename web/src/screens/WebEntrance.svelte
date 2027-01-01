@@ -64,6 +64,8 @@
     backButton.show();
     return () => { off(); backButton.hide(); };
   });
+  const inSafari = onIos && !inTelegram && /Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\//.test(navigator.userAgent); // as public/install.html
+  const stays = () => { try { return !!localStorage.getItem('kb-browser'); } catch { return false; } };
   let view = $state<'checking' | 'signin' | 'offline' | 'error' | 'broken'>('checking');
   let entered = $state(false);
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
@@ -255,6 +257,12 @@
       const start = new URLSearchParams(location.search).get('startapp');
       if (!door && next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
+      }
+      // an iPhone's Safari at the bare address: the Home Screen steps first, the sign-in inside the icon (owner Jan 2);
+      // "Continue in browser" there comes back as /?browser and is remembered (public/install.html)
+      if (next === 'signin' && inSafari && !installed && !inApp && !bot && location.pathname === '/' && !location.search && !location.hash && !stays()) {
+        entry('entry.icon');
+        location.replace('/install?first'); return;
       }
       kept = [];
       if (door && next !== 'signin') { view = next; return; }

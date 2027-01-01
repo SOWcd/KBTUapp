@@ -88,7 +88,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export const acted: { fn: (() => void) | null; /** a guest's first look at an event, a club, the map or a person */ guest?: (() => void) | null } = { fn: null };
 const LOOKED: ReadonlySet<string> = new Set(['sheet.event', 'sheet.club', 'sheet.map', 'sheet.person']);
 /** The signed-out entrance's two steps (server stats.ENTRY): no session yet, so by the open route, as android.html. */
-export const entry = (step: 'entry.show' | 'entry.collected'): void => { try { navigator.sendBeacon('/api/stats/andr?k=' + step); } catch { /* blocked: one count less */ } };
+export const entry = (step: 'entry.show' | 'entry.collected' | 'entry.icon'): void => { try { navigator.sendBeacon('/api/stats/andr?k=' + step); } catch { /* blocked: one count less */ } };
 /** nothing is counted while on, errors included: the psychologist's sheet (Psych.svelte; the privacy policy, section 18) */
 export const quiet = { on: false };
 export function count(key: Key): void {
