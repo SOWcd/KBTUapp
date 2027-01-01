@@ -15,5 +15,5 @@ export async function browserSession(qa: Qa, context: BrowserContext, tgId = 100
   const digest = createHash('sha256').update(Buffer.from(token, 'hex')).digest('hex');
   qa.sql(`INSERT INTO web_sessions (digest, user_id, created_at, last_used_at)
     SELECT X'${digest}', id, seen_at, seen_at FROM users WHERE tg_id = ${tgId};`);
-  await context.addCookies([{ name: '__Host-kb-session', value: token, url: qa.url, secure: true, httpOnly: true, sameSite: 'Lax' }]);
+  await context.addCookies([{ name: '__Host-kb-session', value: token, domain: new URL(qa.url).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
 }

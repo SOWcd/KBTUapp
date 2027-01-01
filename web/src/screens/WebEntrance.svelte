@@ -154,6 +154,7 @@
         gameAccount = account;
       } catch (e) {
         if (e instanceof ApiErr && e.code === 'unauthorized' || unreachable(e)) throw e;
+        try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
         return gameReturn(game.state, { error: 'unavailable' });
       }
     } else {

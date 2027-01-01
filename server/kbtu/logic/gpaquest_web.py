@@ -33,11 +33,12 @@ def name(cfg, con, uid: int) -> str:
 
 
 def authorize(cfg, con, v: Viewer, token: str, body: dict) -> str:
+    if not v.student or type(body.get("account")) is not int or body["account"] != v.id:
+        raise ApiError("forbidden")  # before the writer lock
     with tx(con):
         session = web_auth.lookup(con, token, cfg.admins)
         shown = name(cfg, con, v.id)
-        if (session["id"] != v.id or not v.student or not shown
-                or type(body.get("account")) is not int or body["account"] != v.id or body.get("name") != shown):
+        if session["id"] != v.id or not shown or body.get("name") != shown:
             raise ApiError("forbidden")
         core.need_current_student(con, v)
         if "consent" in body:

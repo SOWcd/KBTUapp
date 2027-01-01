@@ -2800,7 +2800,7 @@ const kk: Dict = {
   'gq.siRow': "GPA Quest-ке KBTU App арқылы кіру",
   'gq.siFoot': "Өшірсең, ойын атыңды енді алмайды, ал оған арналған нөмір жойылады. Ойындағы прогресің жоғалады: қайта кірсең, басынан бастайсың.",
   'gq.siWith': "KBTU App × GPA Quest",
-  'gq.browserAccount': "{name} ретінде кірдіңіз",
+  'gq.browserAccount': "Аккаунт: {name}",
   'gq.browserSwitch': "Басқа аккаунтпен кіру",
   'gq.browserContinue': "GPA Quest-те жалғастыру",
   'gq.nMain': "Ойынның барлық хабарлан­дырулары",

@@ -2804,7 +2804,7 @@ const ru = {
   'gq.siRow': "Вход в GPA Quest через KBTU App",
   'gq.siFoot': "Выключи, и игра больше не получит твоё имя, а номер для неё удалится. Прогресс в игре пропадёт: при новом входе начнёшь с нуля.",
   'gq.siWith': "KBTU App × GPA Quest",
-  'gq.browserAccount': "Вы вошли как {name}",
+  'gq.browserAccount': "Аккаунт: {name}",
   'gq.browserSwitch': "Войти в другой аккаунт",
   'gq.browserContinue': "Продолжить в GPA Quest",
   'gq.nMain': "Все уведомления игры",

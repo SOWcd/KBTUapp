@@ -10,7 +10,6 @@ from .shared import Setup
 
 _NO_STORE = {"Cache-Control": "no-store"}
 _CORS = {"Access-Control-Allow-Origin": gpaquest_web.ORIGIN}
-_TOKEN = "/api/gpaquest/token"
 read_json = json_body(1024)
 
 
@@ -36,7 +35,7 @@ def add(api: APIRouter, s: Setup) -> None:
         code = await run_in_threadpool(gpaquest_web.authorize, cfg, con, v, token, body)
         return JSONResponse({"code": code}, headers=_NO_STORE)
 
-    @api.options(_TOKEN)
+    @api.api_route("/api/gpaquest/token", methods=["OPTIONS"])
     def preflight(request: Request):
         requested = request.headers.get("access-control-request-headers", "")
         headers = {**_NO_STORE, "Vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"}
@@ -47,7 +46,7 @@ def add(api: APIRouter, s: Setup) -> None:
         return Response(status_code=204, headers={**headers, **_CORS, "Access-Control-Allow-Methods": "POST",
                                                   "Access-Control-Allow-Headers": "Content-Type"})
 
-    @api.post(_TOKEN)
+    @api.post("/api/gpaquest/token")
     async def exchange(request: Request, con: Con):
         origins = request.headers.getlist("origin")
         headers = {**_NO_STORE, "Vary": "Origin"}
