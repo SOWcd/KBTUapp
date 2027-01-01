@@ -52,6 +52,7 @@
   const here = $derived(ui.tab === 'forum');
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search
   let atTop = $state(true);
+  const nearTop = (node?: HTMLElement) => (node?.scrollTop ?? 0) < TOP + 40;
   let visibility = $state<DocumentVisibilityState>();
 
   // fresh each time the tab comes into view (between, the live wire keeps it)
@@ -77,7 +78,12 @@
   const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
   const list = $derived((feed ?? []).filter(admitted));
   const waiting = $derived((feed ?? []).filter((p) => up(p) && !admitted(p)).length);
-  $effect(() => { if ((atTop || !through) && latest > through) through = latest; });
+  // A publication can land after the offset changes and before the browser delivers the scroll event.
+  $effect(() => {
+    if (latest <= through) return;
+    if (through && atTop) atTop = nearTop(page);
+    if (!through || atTop) through = latest;
+  });
   let going = false; // a tap is taking me up: the scroll is its, not steady()'s
   function seeNew() {
     haptic.tap(); going = true; through = latest;
@@ -181,7 +187,7 @@
 
 <svelte:document bind:visibilityState={visibility} />
 
-<div class="page scroll" bind:this={page} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
+<div class="page scroll" bind:this={page} onscroll={(e) => { atTop = nearTop(e.currentTarget); }}>
   <PullSearch bind:value={q} placeholder={t('fc.search')} />
   <!-- new posts while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<button onclick={seeNew}><ArrowUp size={16} strokeWidth={2.4} />{tn('fc.newSince', waiting)}</button>{/if}</div>
