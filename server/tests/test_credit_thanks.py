@@ -14,6 +14,8 @@ from test_core import BOT, env, login  # noqa: F401
 TG = 7001901
 DAY = 86400
 
+REAL_QUIET = outbox.QUIET  # conftest turns quiet hours off for the other tests
+
 
 @pytest.fixture
 def thanks(env, monkeypatch):
@@ -287,6 +289,7 @@ def test_uncertain_network_reply_does_not_retry(thanks, monkeypatch, response):
 
 def test_quiet_hours_broadcast_cooldown_and_telegram_only(thanks, monkeypatch):
     con, uid, t, cfg = thanks
+    monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
     t[0] = logic.core.day_start(t[0]) + 23 * 3600
     cid = add(con)
     credits.ship(con, cid)

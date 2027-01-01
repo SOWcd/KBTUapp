@@ -30,7 +30,7 @@ def test_bot_texts_open_with_an_emoji():
     for lang, table in texts.BOT.items():
         for key, v in table.items():
             text = (v[0] if isinstance(v, tuple) else v).lstrip()
-            if isinstance(text, str) and text and not text.startswith("{"):
+            if isinstance(text, str) and text and not text.startswith("{") and key != "credit_more":  # a last line inside a message
                 assert unicodedata.category(text[0]) == "So" or text[0] in "ℹ", (lang, key, text[:30])
 
 
