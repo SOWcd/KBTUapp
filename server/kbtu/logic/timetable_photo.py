@@ -304,7 +304,7 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
             marks.add("day")
         if not c["begins"] or not c["ends"]:
             marks.add("time")
-        if any(o is not c and o["weekday"] == c["weekday"] and all((o["begins"], o["ends"], c["begins"], c["ends"]))
+        if any(o is not c and c["weekday"] is not None and o["weekday"] == c["weekday"] and all((o["begins"], o["ends"], c["begins"], c["ends"]))
                and o["begins"] < c["ends"] and c["begins"] < o["ends"] for o in classes):
             marks.add("time")
         if c["cut"]:
