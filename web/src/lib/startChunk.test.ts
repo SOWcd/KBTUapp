@@ -76,8 +76,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +100 for the status bar's dimming (PR 1530) meeting main (160,510 measured: 10 B over).
  *  +300 for five PRs that met on main on one day (160,525 measured before the last of them): nothing new of the start's own.
  *  +900 for the channel offer after sign-up (PR 1542: 161,151 measured): it opens from the start's own sign-up flow.
- *  +100 for GPA Quest's notice button (PR 1568: 161,815 measured): its startapp opener lives in the start's openers.ts. */
-const MAX_START_GZIP = 161_900;
+ *  +100 for GPA Quest's notice button (PR 1568: 161,815 measured): its startapp opener lives in the start's openers.ts.
+ *  +100 for GPA Quest's sign-in from a browser (PR 1581: 161,917): its two calls and three strings; the screen is lazy. */
+const MAX_START_GZIP = 162_000;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 

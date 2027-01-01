@@ -274,6 +274,7 @@ def _forget_old(con) -> None:
     execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
     # GPA Quest's notices are kept while the sign-in's yes to today's words stands (the policy); older words or a restored copy: gone
     from . import gpaquest, gpaquest_notices
+    execute("DELETE FROM gpaquest_codes WHERE expires_at <= ?", (core.now(),))
     execute(f"""DELETE FROM bot_outbox WHERE kind IN {gpaquest_notices.OUTBOX}
         AND user_id NOT IN (SELECT user_id FROM gpaquest_people WHERE version = ?)""", (gpaquest.CONSENT,))
     execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days

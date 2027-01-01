@@ -1568,6 +1568,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TRIGGER gpaquest_notices_gone AFTER DELETE ON gpaquest_people BEGIN
       DELETE FROM bot_outbox WHERE user_id = OLD.user_id AND kind IN ('gq_duel', 'gq_clan', 'gq_friend', 'gq_streak');
     END;"""),
+    (377, """CREATE TABLE gpaquest_codes (
+      digest BLOB PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES gpaquest_people(user_id) ON DELETE CASCADE,
+      session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
+      challenge TEXT NOT NULL,
+      expires_at INTEGER NOT NULL) STRICT;
+    CREATE INDEX gpaquest_codes_user ON gpaquest_codes(user_id);
+    CREATE INDEX gpaquest_codes_session ON gpaquest_codes(session);
+    CREATE INDEX gpaquest_codes_expires ON gpaquest_codes(expires_at);"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

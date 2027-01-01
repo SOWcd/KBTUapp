@@ -149,6 +149,18 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     def page() -> Response:
         return Response((dist / "index.html").read_text(encoding="utf-8"), media_type="text/html", headers={"Cache-Control": "no-cache"})
 
+    @api.api_route("/gpaquest", methods=["GET", "HEAD"])
+    @api.api_route("/gpaquest/", methods=["GET", "HEAD"], include_in_schema=False)
+    def gpaquest_page():
+        html = (dist / "index.html").read_text(encoding="utf-8")
+        # This top-level browser route uses the web entrance, with no third-party script in the approval document.
+        html = re.sub(r'<(?:link|script) [^>]*https://telegram\.org[^>]*>(?:</script>)?', "", html)
+        html = html.replace("<head>", '<head><base href="/">', 1)  # the built assets are relative, also on /gpaquest/
+        return Response(html, media_type="text/html", headers={
+            "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY",
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        })
+
     def file(path: str, request: Request, root: Path = dist) -> Response | None:
         f = (root / path).resolve()
         if not path or path == "index.html" or not f.is_file() or root not in f.parents:
