@@ -567,7 +567,7 @@
 
 <style>
   .thread { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; }
-  :global(:root[data-web]) .thread { bottom: 0; height: auto; }
+  :global(:root[data-web='']) .thread { bottom: 0; height: auto; }
   .thread:focus { outline: none; }
   /* in place it is the ground itself; on the way only the post's own ground is solid (bg: from the post's top down,
      its top set by the film), what is above the post is still the feed's */

@@ -37,8 +37,9 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
    window short of the screen is grown by <html>'s min-height (index.html). Safe areas pad the children.
    clip prevents a field's scrollIntoView from scrolling the entire app. */
 #app { position: fixed; inset: 0; overflow: clip; }
-/* Telegram's webview shrinks for the keyboard: preserve its unoccluded height (lib/state/keyboard.svelte.ts). */
-:root:not([data-web]) #app { bottom: auto; height: var(--app-h, 100%); }
+/* Telegram's webview and Android's home-screen app shrink for the keyboard: preserve the unoccluded height
+   (lib/state/keyboard.svelte.ts), or keyboard.h is taken off twice and a field flies out at the top. */
+:root:not([data-web='']) #app { bottom: auto; height: var(--app-h, 100%); }
 /* a computer's wide window (or a tablet): the phone layout stays a phone-wide column in the middle instead of stretching
    (Oct 11); the transform makes the column the frame of everything fixed inside the app (bars, sheets, toasts) */
 @media (min-width: 600px) { #app { left: 50%; right: auto; width: 480px; transform: translateX(-50%); } }

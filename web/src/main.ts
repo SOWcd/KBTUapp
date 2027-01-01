@@ -18,7 +18,7 @@ document.documentElement.lang = i18n.lang;
 // /ako#<secret>, /ako/o/<org>: admissions (server logic/ako.py), a page of its own in any browser, never the app's web shell
 const admissions = /^\/ako(\/|$)/.test(location.pathname);
 const web = !inTelegram && !admissions && !/^\/(show|screen)\/?$/.test(location.pathname);
-if (web) document.documentElement.dataset.web = '';
+if (web) document.documentElement.dataset.web = onAndroid ? 'android' : ''; // android: its window shrinks for the keyboard (ui/base.css #app)
 if (web && 'serviceWorker' in navigator) {
   // A cold notification tap can arrive before sign-in. App.svelte takes over this opener when it mounts.
   sheets.deepLink = (start) => { tg.startParam = start; };
