@@ -22,7 +22,7 @@ from .core import ApiError, Viewer, can, log_action, need_current_student, need_
 
 ORG = ""  # MC_SMP_ORG while the area is on (app.create), for signin.leads_guarded: its team reads every applicant
 CONSENT = "mc1"
-CLOSE = calendar.timegm((2026, 12, 30, 13, 0, 0)) - core.TZ
+CLOSE = calendar.timegm((2027, 1, 2, 9, 0, 0)) - core.TZ
 ERASE = calendar.timegm((2027, 1, 31, 0, 0, 0)) - core.TZ
 NICK = re.compile(r"[A-Za-z0-9_]{3,16}")
 GRAD_CAP = 100
