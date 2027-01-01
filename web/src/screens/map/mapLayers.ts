@@ -15,7 +15,7 @@ function planSource(fr: Frame, ver: Ver, dark: boolean, floor: number): SourceSp
   const [w, n] = lngLat(fr, 0, 0), [e, s] = lngLat(fr, 1, 1);
   return { type: 'raster', tiles: [tilesOf(dark, floor, ver)], tileSize: tileSize(devicePixelRatio || 1), minzoom: Z0, maxzoom: Z0 + LEVELS, bounds: [w, s, e, n] };
 }
-const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 300 } });
+const planLayer = (ink: Record<RasterPaint, number>): LayerSpecification => ({ id: 'plan', type: 'raster', source: 'plan', paint: { ...ink, 'raster-fade-duration': 0 } });
 
 /** the labels: one layer a tier (always; from mid zoom; up close: far off the small ones were specks).
  *  Each is printed on the plan: its size (lib/mapgl.ts, in units of a 1000-wide plan) grows with the
