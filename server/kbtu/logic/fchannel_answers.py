@@ -22,7 +22,9 @@ _QUESTION = f"""{fchannel_asks.RULE}
     AND EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fchcopy:' || p.tg_msg)
     AND p.posted_at <= :old AND p.posted_at > :since"""
 _READER = """u.n_forum_hot = 1 AND u.can_dm = 1 AND u.tg_id > 0 AND u.banned_at IS NULL
-    AND u.delete_at IS NULL AND s.manual = 0 AND u.seen_at > :active AND u.id IS NOT :author"""
+    AND u.delete_at IS NULL AND s.manual = 0 AND u.seen_at > :active AND u.id IS NOT :author
+    AND (:author IS NULL OR NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = :author
+        OR b.user_id = :author AND b.blocked_id = u.id))"""
 # Public comments on question threads, grouped once per round. Anonymous app comments are never consulted.
 _HISTORY = """WITH public_answers AS (
     SELECT c.user_id, c.post_id, c.at FROM fchan_comments c WHERE c.gone = 0 AND c.at > :history
