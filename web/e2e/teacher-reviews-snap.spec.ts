@@ -39,9 +39,9 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
 
     // the way in: Reviews, the subject, its card with the new review and the old one
     const p = await open('Ali', { path: '/?startapp=rv' });
-    await page.getByRole('button', { name: new RegExp(CALC) }).first().click();
-    await expect(page.getByText(FREE)).toBeVisible();
-    await expect(page.getByText(OLD)).toBeVisible();
+    await page.getByRole('dialog', { name: s('cap.reviews'), exact: true }).getByRole('button', { name: new RegExp(CALC) }).first().click();
+    await expect(page.locator('p.rt', { hasText: FREE })).toBeVisible(); // the card's, not the Forum's under it
+    await expect(page.locator('p.rt', { hasText: OLD })).toBeVisible();
     await shot(p, `teacher-reviews-card-${width}`);
 
     // the form: the teacher typed, a few taps; every answer is a line of the post
