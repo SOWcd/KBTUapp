@@ -434,18 +434,19 @@ def write(con, v: Viewer, eid: int, body: dict) -> dict:
             raise ApiError("not_found")
         if one(con, f"SELECT 1 {_MSGS} AND text IS NULL", eid, *p):
             raise ApiError("closed")
-        if one(con, "SELECT COUNT(*) FROM santa_sends WHERE user_id = ? AND at > ?", v.id, now() - DAY)[0] >= MSG_DAY:
+        at = now()
+        if one(con, "SELECT COUNT(*) FROM santa_sends WHERE user_id = ? AND at > ?", v.id, at - DAY)[0] >= MSG_DAY:
             raise ApiError("rate_limited", "santa_msgs")
-        con.execute("INSERT INTO santa_sends (user_id, at) VALUES (?, ?)", (v.id, now()))
+        con.execute("INSERT INTO santa_sends (user_id, at) VALUES (?, ?)", (v.id, at))
         # Only positive IDs are used for messages, including when the table holds only reports.
         mid = con.execute("""INSERT INTO santa_msgs (id, event_id, giver_id, to_id, from_giver, text, created_at)
                           VALUES ((SELECT COALESCE(MAX(id), 0) + 1 FROM santa_msgs WHERE id > 0), ?, ?, ?, ?, ?, ?)""",
-                          (eid, *p, int(mine), text, now())).lastrowid
+                          (eid, *p, int(mine), text, at)).lastrowid
         other, kind = (p[1], "santa_msg") if mine else (p[0], "santa_reply")
         if not one(con, """SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref LIKE ? AND (send_after > ? OR sent_at IS NULL AND error IS NULL)""",
-                       other, kind, f"event:{eid}:%", now() - 3600):  # nor while one still waits: a bot back from an outage sends one
-            notify(con, other, kind, f"event:{eid}:{now()}")
-    return {"id": mid, "mine": True, "text": text, "at": now()}
+                       other, kind, f"event:{eid}:%", at - 3600):  # nor while one still waits: a bot back from an outage sends one
+            notify(con, other, kind, f"event:{eid}:{at}")
+    return {"id": mid, "mine": True, "text": text, "at": at}
 
 
 def report(con, v: Viewer, eid: int, body: dict) -> None:
