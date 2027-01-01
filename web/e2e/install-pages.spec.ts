@@ -23,3 +23,28 @@ for (const theme of ['dark', 'light'] as const) for (const width of [375, 320]) 
     });
   });
 }
+
+for (const theme of ['dark', 'light'] as const) test(`an iPhone's Safari gets the Home Screen steps before the sign-in, once (${theme})`, async ({ browser, qa }) => {
+  // its own context: the harness's page has already pressed "Continue in browser"
+  const context = await browser.newContext({ userAgent: IPHONE, colorScheme: theme, viewport: { width: 375, height: 812 }, locale: 'ru-RU', serviceWorkers: 'block' });
+  const page = await context.newPage(), entrance = page.locator('main.entrance .enter');
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.goto(`${qa.url}/?browser`); // an address with something in it is never sent to the steps
+  await expect(entrance).toBeVisible();
+  await page.goto(qa.url);
+  const on = page.locator('#browser');
+  await expect(on).toBeVisible();
+  await expect(page).toHaveURL(`${qa.url}/install?first`);
+  mkdirSync(OUT, { recursive: true });
+  await page.screenshot({ path: `${OUT}/first-iphone-${theme}-375.png`, animations: 'disabled' });
+  await on.click();
+  await expect(entrance).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${OUT}/first-iphone-after-${theme}-375.png`, animations: 'disabled' });
+  await page.goto(qa.url);
+  await expect(entrance).toBeVisible();
+  await page.goto(`${qa.url}/install`); // opened by hand: no such button
+  await expect(page.locator('h1')).not.toBeEmpty();
+  await expect(on).toBeHidden();
+  await context.close();
+});
