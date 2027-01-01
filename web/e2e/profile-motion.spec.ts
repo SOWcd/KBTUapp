@@ -39,10 +39,10 @@ const top = (page: Page) => page.getByRole('dialog').last();
 // ---- the profile ----
 async function profile({ page }: Stage) {
   await tab(page, 'tab.profile').click();
-  await expect(page.locator('.hang .over')).toBeVisible();
+  await expect(page.locator('.hang .foot button')).toBeVisible();
   await rest(page, 2400); // the badge has swung in, its back is drawn
 }
-const flip = ({ page }: Stage) => page.locator('.hang .over').click();
+const flip = ({ page }: Stage) => page.locator('.hang .foot button').click();
 async function flipped(st: Stage) { await profile(st); await flip(st); await expect(st.page.locator('.back .plate .qr > svg')).toBeVisible(); await rest(st.page, 1200); }
 const lift = ({ page }: Stage) => page.locator('.back .plate').click();
 async function lifted(st: Stage) { await flipped(st); await lift(st); await expect(st.page.locator('.stage .plate .qr > svg')).toBeInViewport(); await rest(st.page, 1200); }
