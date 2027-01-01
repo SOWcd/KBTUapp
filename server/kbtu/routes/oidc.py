@@ -51,8 +51,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return JSONResponse(answer, headers=_NO_STORE)
 
     @api.api_route("/oauth/userinfo", methods=["GET", "POST"])
-    def userinfo(request: Request):
-        if who := oidc.userinfo(request.headers.get("authorization", "")):
+    def userinfo(request: Request, con: Con):
+        if who := oidc.userinfo(con, request.headers.get("authorization", "")):
             return JSONResponse(who, headers=_NO_STORE)
         return JSONResponse({"error": "invalid_token"}, status_code=401,
                             headers={**_NO_STORE, "WWW-Authenticate": 'Bearer error="invalid_token"'})

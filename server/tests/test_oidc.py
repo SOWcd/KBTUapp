@@ -123,7 +123,8 @@ def test_whole_flow_id_token_and_userinfo(si, caplog):
     assert out["token_type"] == "Bearer" and "refresh_token" not in out
     c = claims(on, out["id_token"])
     assert c["iss"] == ISS and c["aud"] == "notes" and c["name"] == "Ali T." and c["exp"] - c["iat"] == oidc.TOKEN_LIFE
-    assert isinstance(c["auth_time"], int) and "nonce" not in c
+    assert "auth_time" not in c and "nonce" not in c  # the same second at two sites would link the person
+    assert isinstance(claims(on, token(on, code_of(approve(on, me, headers, q=query(max_age="9999")))).json()["id_token"])["auth_time"], int)
     assert not {"email", "student_id", "phone", "tg", "school"} & set(c)
     assert c["sub"] != str(me["id"]) and len(c["sub"]) >= 32
     u = on.get("/oauth/userinfo", headers={"Authorization": "Bearer " + out["access_token"]})
@@ -131,6 +132,15 @@ def test_whole_flow_id_token_and_userinfo(si, caplog):
     # an ID token is not an access token
     assert on.get("/oauth/userinfo", headers={"Authorization": "Bearer " + out["id_token"]}).status_code == 401
     assert all(x not in caplog.text for x in (code, VERIFIER, out["id_token"], STATE, NONCE))
+    # a withdrawal reaches an access token at once
+    assert on.delete("/api/signin/apps/notes", headers=headers).status_code < 300
+    assert on.get("/oauth/userinfo", headers={"Authorization": "Bearer " + out["access_token"]}).status_code == 401
+
+
+def test_the_authorize_page_is_guarded_with_a_trailing_slash_too(si):
+    plain, slash = (si[1].get(p + query()) for p in ("/oauth/authorize", "/oauth/authorize/"))
+    assert slash.status_code == 200 and slash.headers["x-frame-options"] == "DENY"
+    assert all(slash.headers[h] == plain.headers[h] for h in ("content-security-policy", "cache-control", "referrer-policy"))
 
 
 @pytest.mark.parametrize("uri", ["https://notes.example/back/", "https://notes.example/backx", "https://notes.example/back?x=1",

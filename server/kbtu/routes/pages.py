@@ -156,6 +156,7 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         return door_page()
 
     @api.api_route("/oauth/authorize", methods=["GET", "HEAD"])
+    @api.api_route("/oauth/authorize/", methods=["GET", "HEAD"], include_in_schema=False)  # the page itself accepts both
     def authorize_page(request: Request):
         """Sign in with KBTU App (logic/oidc.py): an error the verified site may hear goes back at once (303); an unknown
         app or address still gets the page, which shows its own error and never redirects."""

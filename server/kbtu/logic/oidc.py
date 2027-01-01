@@ -19,7 +19,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, unquote, urlencode
+from urllib.parse import parse_qsl, unquote_plus, urlencode
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
@@ -312,8 +312,6 @@ def approve(con, v: Viewer, token: str, admins: frozenset[int], body: dict) -> s
         if session["id"] != v.id or shown(con, ask.app, v.id) != name:
             raise ApiError("forbidden")
         core.need_current_student(con, v)
-        if ask.max_age is not None and t - session["session_created_at"] > ask.max_age:
-            raise Refused(back(ask.app, ask.redirect_uri, ask.state, error="login_required"))
         if "consent" in body:
             agree(con, v, ask.app, body["consent"])
         if not (r := mine(con, ask.app, v.id)) or r["version"] != ask.app.consent:
@@ -323,7 +321,8 @@ def approve(con, v: Viewer, token: str, admins: frozenset[int], body: dict) -> s
         code = secrets.token_urlsafe(32)
         con.execute("""INSERT INTO signin_codes (digest, app, user_id, session, redirect_uri, challenge, nonce, profile, auth_time, at, expires_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (hashlib.sha256(code.encode()).digest(), ask.app.id, v.id, session["session_digest"],
-                                                         ask.redirect_uri, ask.challenge, ask.nonce, int(ask.profile), session["session_created_at"], t, t + CODE_LIFE))
+                                                         ask.redirect_uri, ask.challenge, ask.nonce, int(ask.profile),
+                                                         session["session_created_at"] if ask.max_age is not None else None, t, t + CODE_LIFE))
     return back(ask.app, ask.redirect_uri, ask.state, code=code)
 
 
@@ -337,9 +336,9 @@ def _client(authorization: str, form: dict[str, str]) -> tuple[App, str | None]:
             user, _, pw = base64.b64decode(authorization[6:].strip(), validate=True).decode().partition(":")
         except ValueError:
             raise OAuthError("invalid_client", 401) from None
-        if cid is not None and cid != unquote(user):
+        if cid is not None and cid != unquote_plus(user):
             raise OAuthError("invalid_request")
-        cid, secret = unquote(user), unquote(pw)
+        cid, secret = unquote_plus(user), unquote_plus(pw)
     app = APPS.get(cid or "")
     if not app_on(app):
         raise OAuthError("invalid_client", 401)
@@ -400,16 +399,17 @@ def exchange(con, authorization: str, form: dict[str, str], ip: str = "") -> dic
     if err:
         raise err
     profile = {"name": name} if r["profile"] else {}
-    claims = {"iss": ISSUER, "sub": yes["sub"], "iat": t, "exp": t + TOKEN_LIFE, "auth_time": r["auth_time"]}
-    id_token = _jwt({**claims, "aud": app.id, **({"nonce": r["nonce"]} if r["nonce"] is not None else {}), **profile}, "JWT")
-    access = _jwt({**claims, "aud": ISSUER + "/oauth/userinfo", "client_id": app.id, "jti": secrets.token_urlsafe(18), **profile}, "at+jwt")
+    claims = {"iss": ISSUER, "sub": yes["sub"], "iat": t, "exp": t + TOKEN_LIFE}
+    # auth_time only for a site that asked max_age: the same second at two sites would link one person's numbers
+    asked = {k: r[k] for k in ("nonce", "auth_time") if r[k] is not None}
+    id_token = _jwt({**claims, "aud": app.id, **asked, **profile}, "JWT")
+    access = _jwt({**claims, "aud": ISSUER + "/oauth/userinfo", "client_id": app.id, "jti": secrets.token_urlsafe(18), "profile": bool(r["profile"])}, "at+jwt")
     return {"access_token": access, "token_type": "Bearer", "expires_in": TOKEN_LIFE, "id_token": id_token,
             "scope": "openid profile" if r["profile"] else "openid"}
 
 
-def userinfo(authorization: str) -> dict | None:
-    """What the access token holds (sub, and name with `profile`), if it is ours, for userinfo, and alive."""
-    # shortcut: a withdrawal or ban reaches a token only when it ends (TOKEN_LIFE, 5 min); look up the yes if sites keep tokens longer
+def userinfo(con, authorization: str) -> dict | None:
+    """The sub, and the name with `profile`, if the access token is ours and alive and the person's yes still stands."""
     if authorization[:7].lower() != "bearer ":
         return None
     try:
@@ -424,7 +424,13 @@ def userinfo(authorization: str) -> dict | None:
         return None
     if c.get("iss") != ISSUER or c.get("aud") != ISSUER + "/oauth/userinfo" or not isinstance(c.get("exp"), int) or c["exp"] <= core.now():
         return None
-    return {"sub": c["sub"], **({"name": c["name"]} if "name" in c else {})}
+    app = APPS.get(c.get("client_id"))
+    if not app_on(app):
+        return None
+    table, more, args = ("gpaquest_people", "", ()) if app.id == "gpaquest" else ("signin_people", "AND app = ?", (app.id,))
+    r = one(con, f"SELECT user_id FROM {table} WHERE sub = ? AND version = ? {more}", c["sub"], app.consent, *args)
+    name = shown(con, app, r["user_id"]) if r else ""
+    return {"sub": c["sub"], **({"name": name} if c["profile"] else {})} if name else None
 
 
 def discovery() -> dict:

@@ -1964,7 +1964,7 @@ CREATE TABLE signin_codes (
       challenge TEXT,
       nonce TEXT,
       profile INTEGER NOT NULL,
-      auth_time INTEGER NOT NULL,
+      auth_time INTEGER,
       at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL,
       spent INTEGER NOT NULL DEFAULT 0) STRICT;
