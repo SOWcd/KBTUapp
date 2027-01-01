@@ -668,7 +668,7 @@ const ru = {
   'event.leaveWaitlist': "Покинуть список ожидания",
   'event.cancelled': 'Отменено',
   'event.cancelledLong': 'Событие отменено',
-  'event.seatsLeft': { one: 'осталось {n} место', few: 'осталось {n} места', many: 'осталось {n} мест', other: 'осталось {n} места' },
+  'event.seatsLeft': { one: 'Осталось {n} место', few: 'Осталось {n} места', many: 'Осталось {n} мест', other: 'Осталось {n} места' },
   'event.firstYear': '1 курс',
   'event.schoolOnly': 'Только {school}',
   'event.schoolOnlyGone': 'Это событие только для {school}',
