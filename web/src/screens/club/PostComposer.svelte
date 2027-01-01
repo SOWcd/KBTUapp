@@ -89,6 +89,7 @@
   const changed = $derived(Object.keys(patch).length > 0);
   let uploading = $state(false);
   let busy = $state(false);
+  let createKey: string | undefined; // the draft may already be published after a lost reply
   // A missing headline focuses the input instead of disabling Publish; Field exposes it through its wrapper.
   let titleBox = $state<HTMLElement>();
   let tried = $state(false);
@@ -108,13 +109,16 @@
   }
 
   async function submit() {
-    if ((noTitle && needTitle()) || castWrong()) return;
+    if (busy || (noTitle && needTitle()) || castWrong()) return;
     busy = true;
     try {
       if (was) Object.assign(was, await api.updatePost(was.id, patch)); // update an open story or club page in place
-      else await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: label as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
-        ...(dated ? { importantUntil: fromInputs(day, '12:00') } : {}),
-        ...(isCasting ? { casting: { from: castFrom, to: castTo, place: place.trim() } } : {}) });
+      else {
+        createKey ??= crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        await api.createPost(pick, { title: title.trim(), body: body.trim(), tag: label as PostTag | null, photoId: photo?.id ?? null, audience: broadcast && toClubs ? 'clubs' : 'public', pinned,
+          ...(dated ? { importantUntil: fromInputs(day, '12:00') } : {}),
+          ...(isCasting ? { casting: { from: castFrom, to: castTo, place: place.trim() } } : {}) }, createKey);
+      }
       leaving = true;
       haptic.ok();
       if (was) say(phrase('post.saved'), 'sparkles_3d');

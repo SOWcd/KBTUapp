@@ -9,6 +9,7 @@ import type { Graph } from '../route';
 import type { Fix } from '../locate';
 import { tg } from '../tg';
 import { call, receiptImage, type First, webSessionChanged, changeWebSession, query, type ApplePass } from './client';
+import { ApiErr } from './errors';
 import { studio } from './studio';
 import { campus } from './campus';
 
@@ -190,7 +191,11 @@ export const server = {
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),
   post: (id: Id): Promise<Post> => call('GET', `/posts/${id}`),
   react: (postId: Id, kind: 'fire' | 'heart', on: boolean): Promise<Post> => call(on ? 'PUT' : 'DELETE', `/posts/${postId}/reactions/${kind}`),
-  createPost: (org: Id, input: PostInput): Promise<Post> => call('POST', `/orgs/${org}/posts`, input), // Head+; a broadcast tells every club member
+  createPost: async (org: Id, input: PostInput, createKey: string): Promise<Post> => {
+    const post = await call<Post | null>('POST', `/orgs/${org}/posts`, { ...input, createKey });
+    if (!post?.id) throw new ApiErr('unavailable', 'network'); // a reply cut off after the headers can be retried
+    return post;
+  },
   updatePost: (id: Id, patch: PostPatch): Promise<Post> => call('PATCH', `/posts/${id}`, patch), // the club's Head+: text, label, photo ("edited"), the pin
   castings: (): Promise<Post[]> => call('GET', '/castings'), // the Clubs tab's strip: not over yet, soonest first
   cancelCasting: (id: Id): Promise<Post> => call('POST', `/posts/${id}/casting/cancel`), // the club's Head+
