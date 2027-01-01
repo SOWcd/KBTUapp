@@ -24,7 +24,14 @@
   import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
   import { recovery, TICKETS } from '../lib/state/recovery';
+  import { BOT_LOGIN, BOT_AGE, BOT_RETRY, GQ_PATH, gameRequest, gameReturn, rejectedGame, resumeBotGame } from '../lib/gpaquestWeb';
   import type { OfflineTicket } from '../lib/offlineTickets';
+
+  const gameDoor = GQ_PATH.test(location.pathname);
+  const game = gameDoor ? gameRequest(location.search) : null;
+  const resumingGame = resumeBotGame();
+  let GameQuestion = $state.raw<typeof import('./GpaQuestWeb.svelte').default>();
+  let gameAccount = $state.raw<Awaited<ReturnType<typeof api.gqBrowser>>>();
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
@@ -44,8 +51,7 @@
   let busy = $state(false), loginFailed = $state(false), stuck = $state(false);
   // The home-screen app keeps its own cookie while Telegram is in front, including across an iOS page reload.
   const START = /^[A-Za-z0-9_-]{1,64}$/; // a start param, as Telegram takes it
-  const BOT = 'kb-bot-login', BOT_AGE = 120_000, BOT_RETRY = 60_000; // web_auth.BOT_AGE / BOT_RETRY
-  let bot = $state<{ nonce: string; url: string; until: number; start?: string } | null>(keptBot());
+  let bot = $state<{ nonce: string; url: string; until: number; start?: string; game?: string } | null>(resumingGame ? null : keptBot());
   let polling = false, signed = false;
   // The stores' reviewers have no Telegram: a visible username + password (the password is PLAY_DEMO's code)
   let pwOpen = $state(false), pwUser = $state(''), pwPass = $state('');
@@ -61,17 +67,18 @@
     const back = new URLSearchParams(location.hash.slice(1)).get('bot_login');
     if (back !== null) history.replaceState(null, '', location.pathname + location.search);
     let kept: { nonce?: string; until?: number; start?: string } | null = null;
-    try { kept = JSON.parse(localStorage.getItem(BOT) ?? 'null'); } catch { /* storage unavailable */ }
+    try { kept = JSON.parse(localStorage.getItem(BOT_LOGIN) ?? 'null'); } catch { /* storage unavailable */ }
     // The link this sign-in began from, only from the same, unexpired browser login attempt; never treated as a redirect URL.
     if (typeof kept?.start === 'string' && START.test(kept.start) && typeof kept.until === 'number' && kept.until + BOT_RETRY > Date.now()
         && (!back || kept.nonce === back)) tg.startParam ||= kept.start;
     if (back && /^[0-9a-f]{32}$/.test(back)) {
-      const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE };
-      try { localStorage.setItem(BOT, JSON.stringify(b)); } catch { /* this page still completes the return */ }
+      const b = { nonce: back, url: `https://t.me/${botUsername}?start=login_${back}`, until: Date.now() + BOT_AGE,
+        ...(game ? { game: new URLSearchParams(game).toString() } : {}) };
+      try { localStorage.setItem(BOT_LOGIN, JSON.stringify(b)); } catch { /* this page still completes the return */ }
       return b;
     }
     try {
-      const b = JSON.parse(localStorage.getItem(BOT) ?? 'null');
+      const b = JSON.parse(localStorage.getItem(BOT_LOGIN) ?? 'null');
       return b && typeof b.nonce === 'string' && /^[0-9a-f]{32}$/.test(b.nonce) && b.until + BOT_RETRY > Date.now() ? b : null;
     } catch { return null; }
   }
@@ -87,8 +94,9 @@
       const until = Date.now() + BOT_AGE;
       const { nonce: n, url } = await api.webBotStart();
       signed = false;
-      bot = { nonce: n, url, until, ...(START.test(tg.startParam) ? { start: tg.startParam } : {}) };
-      try { localStorage.setItem(BOT, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
+      bot = { nonce: n, url, until, ...(START.test(tg.startParam) ? { start: tg.startParam } : {}),
+        ...(game ? { game: new URLSearchParams(game).toString() } : {}) };
+      try { localStorage.setItem(BOT_LOGIN, JSON.stringify(bot)); } catch { /* no storage: the page still waits */ }
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
     } catch { tab?.close(); loginFailed = true; }
@@ -112,7 +120,7 @@
 
   function clearBot() {
     bot = null;
-    try { localStorage.removeItem(BOT); } catch { /* none kept */ }
+    try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
   }
 
   async function recoverBot() {
@@ -137,13 +145,26 @@
 
   // limit: the first check gives up after it and shows Retry (a captive portal holds a request for the API's 100 s)
   async function enter(limit = 0) {
-    const me = api.me(true);
-    await loadMe(false, true, await (limit ? Promise.race([me, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : me));
-    // signed in at /smp: the creator's slides open (main.ts decides before the sign-in); never after the first check, which main.ts has just refused
-    if (!limit && session.me?.founder && /^\/smp\/?$/.test(location.pathname)) return location.reload();
+    const timed = <T,>(answer: Promise<T>): Promise<T> =>
+      limit ? Promise.race([answer, new Promise<never>((_, no) => setTimeout(() => no(new ApiErr('unavailable', 'network')), limit))]) : answer;
+    if (game) {
+      try {
+        const [question, account] = await timed(Promise.all([import('./GpaQuestWeb.svelte'), api.gqBrowser()]));
+        GameQuestion = question.default;
+        gameAccount = account;
+      } catch (e) {
+        if (e instanceof ApiErr && e.code === 'unauthorized' || unreachable(e)) throw e;
+        return gameReturn(game.state, { error: 'unavailable' });
+      }
+    } else {
+      await loadMe(false, true, await timed(api.me(true)));
+      // signed in at /smp: the creator's slides open (main.ts decides before the sign-in); never after the first check
+      if (!limit && session.me?.founder && /^\/smp\/?$/.test(location.pathname)) return location.reload();
+    }
     entered = true;
     if (seen && !session.me?.demo) entry('entry.collected');
-    try { localStorage.removeItem(BOT); } catch { /* none kept */ }
+    try { localStorage.removeItem(BOT_LOGIN); } catch { /* none kept */ }
+    if (game) return; // the original tab and query survive the system sign-in sheets and Telegram's return
     void telegramBack();
     void syncPush();
     void loadWebPush().then(webPushHint);
@@ -202,16 +223,20 @@
     bootOver();
     try { await enter(8000); }
     catch (e) {
-      if (session.banned) return;
+      if (session.banned) {
+        if (game) gameReturn(game.state, { error: 'unavailable' });
+        return;
+      }
       let next: 'signin' | 'offline' | 'error' = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (next === 'signin') recovery.drop(TICKETS); // signed out elsewhere: this browser keeps no one's tickets
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
       const start = new URLSearchParams(location.search).get('startapp');
-      if (next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
+      if (!game && next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
       kept = [];
+      if (game && next !== 'signin') { view = next; return; }
       if (next !== 'signin') {
         const at = signOuts;
         const read = await import('../lib/offlineTickets').then((m) => m.keptTickets, () => undefined);
@@ -231,6 +256,8 @@
   let signOuts = 0;
 
   onMount(() => {
+    if (resumingGame) return;
+    if (gameDoor && !game) return rejectedGame(location.search);
     void check();
     // (the first check gave up waiting, then its 401 came: no one's tickets stay on the screen of a browser signed out)
     const ended = () => {
@@ -242,7 +269,7 @@
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();
-      if (entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
+      if (!game && entered && document.visibilityState === 'visible') { void syncPush(); void loadWebPush(); }
     };
     const timer = setInterval(() => void pollBot(), 1500);
     addEventListener('pageshow', back);
@@ -289,7 +316,11 @@
 </script>
 
 {#if entered}
-  <App standaloneBar={StandaloneBar} />
+  {#if game && GameQuestion && gameAccount}
+    <GameQuestion {game} account={gameAccount} />
+  {:else}
+    <App standaloneBar={StandaloneBar} />
+  {/if}
 {:else if session.banned}
   {@render banScreen(session.banned)}
 {:else}

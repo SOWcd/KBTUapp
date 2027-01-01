@@ -273,7 +273,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 // signed with the launch's initData read as telegram-web-app.js reads it (outside Telegram, the session cookie);
 // api/client.ts takes each answer once, early, and only for that same launch or browser session mark.
 (function () {
-  if (/^\/(show|screen)\/?$/.test(location.pathname) || /^\/ako(\/|$)/.test(location.pathname) || !window.fetch) return;
+  if (/^\/(show|screen)\/?$/.test(location.pathname) || /^\/ako(\/|$)/.test(location.pathname) || /^\/gpaquest\/?$/.test(location.pathname) || !window.fetch) return;
   var params = new URLSearchParams(location.hash.slice(1)), saved = {};
   try { saved = JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}') || {}; } catch (e) {}
   var d = params.get('tgWebAppData') || saved.tgWebAppData || '', kind, web;

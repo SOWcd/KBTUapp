@@ -1098,6 +1098,12 @@ CREATE TABLE game_rooms (
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     ) STRICT;
+CREATE TABLE gpaquest_codes (
+      digest BLOB PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES gpaquest_people(user_id) ON DELETE CASCADE,
+      session BLOB NOT NULL REFERENCES web_sessions(digest) ON DELETE CASCADE,
+      challenge TEXT NOT NULL,
+      expires_at INTEGER NOT NULL) STRICT;
 CREATE TABLE gpaquest_people (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       sub TEXT NOT NULL UNIQUE,
@@ -2560,6 +2566,9 @@ CREATE INDEX gallery_standalone ON gallery_photos(file_id) WHERE event_id IS NUL
 CREATE INDEX game_players_by_user ON game_players(user_id);
 CREATE INDEX game_rooms_by_age ON game_rooms(updated_at);
 CREATE INDEX game_rooms_by_host ON game_rooms(host_id);
+CREATE INDEX gpaquest_codes_expires ON gpaquest_codes(expires_at);
+CREATE INDEX gpaquest_codes_session ON gpaquest_codes(session);
+CREATE INDEX gpaquest_codes_user ON gpaquest_codes(user_id);
 CREATE INDEX grant_link_uses_by_user ON grant_link_uses(user_id);
 CREATE INDEX group_events_org ON group_events(org_id);
 CREATE INDEX group_found_event ON group_found(event_id);

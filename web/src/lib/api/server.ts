@@ -4,6 +4,7 @@ import type { Archived, Penpal, PenpalReport, ReportLogEntry, SantaChats, SantaM
 import type { MedalRank, StreakBoard } from './types';
 import type { DraftClass, MyMarks, Quality, ScheduleDraft } from './types';
 import type { Room, RoomMove } from './types';
+import type { GameRequest } from '../gpaquestWeb';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
 import { tg } from '../tg';
@@ -12,6 +13,8 @@ import { studio } from './studio';
 import { campus } from './campus';
 
 let graphRead: Promise<Graph> | undefined;
+
+const GPAQUEST_CONSENT = 'gq2'; // server gpaquest.CONSENT and the words both screens show
 
 export const server = {
   mc: (): Promise<import('./types').McState> => call('GET', '/mc'),
@@ -176,7 +179,10 @@ export const server = {
   dropScheduleDraft: (): Promise<void> => call('DELETE', '/me/schedule/draft'),
   saveSchedule: (body: { days: number[]; term: string; upto: number; reads: number[]; revision: number; classes: Omit<DraftClass, 'check'>[] }): Promise<ClassItem[]> => call('PUT', '/me/schedule', body), // the week as I checked it
   timetablePhotoOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/timetable-photo'), // that yes taken back
-  gqAgree: (): Promise<void> => call('POST', '/gpaquest/consent', { consent: 'gq2' }), // GPA Quest's sign-in: my yes (server gpaquest.CONSENT, web gq.si*)
+  gqBrowser: (): Promise<{ account: number; name: string; agreed: boolean }> => call('GET', '/gpaquest/browser'),
+  gqApprove: (game: GameRequest, account: { account: number; name: string; agreed: boolean }): Promise<{ code: string }> =>
+    call('POST', '/gpaquest/browser', { ...game, account: account.account, name: account.name, ...(account.agreed ? {} : { consent: GPAQUEST_CONSENT }) }),
+  gqAgree: (): Promise<void> => call('POST', '/gpaquest/consent', { consent: GPAQUEST_CONSENT }), // GPA Quest's sign-in: my yes (server gpaquest.CONSENT, web gq.si*)
   gqPass: (): Promise<{ pass: string }> => call('POST', '/gpaquest/pass'), // a new pass for the game's frame alone: never kept, never logged
   gqWithdraw: (): Promise<void> => call('DELETE', '/gpaquest/consent'), // that yes and the game's number taken back
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)

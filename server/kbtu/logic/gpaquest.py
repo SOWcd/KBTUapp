@@ -139,6 +139,7 @@ def restored(con) -> None:
     """A backup cannot prove that a yes still stands: everyone is asked again. The number stays (a new one would be a new,
     empty game account), but not one taken back since the copy (replay, before this)."""
     with tx(con):
+        con.execute("DELETE FROM gpaquest_codes")
         con.execute("UPDATE gpaquest_people SET version = ''")
 
 
