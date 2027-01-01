@@ -214,6 +214,22 @@ it('offline: a read fails at once, no restart retries', async () => {
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
+it.each(['application', 'calendar'])('stalled admissions reads stop at eight seconds: %s', async (reader) => {
+  await networkClient();
+  const { ako } = await import('./ako');
+  fetcher.mockImplementation((_url, { signal }: RequestInit) => {
+    const stalled = () => new Promise<never>((_ok, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    });
+    return Promise.resolve({ status: 200, ok: true, json: stalled, blob: stalled });
+  });
+  const read = reader === 'application' ? ako.view('sample') : ako.ics('sample');
+  const result = expect(read).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])('a failed resumed read is final and uses its own visibility (hidden: %s)', async (hidden) => {
   const { server, failed } = await networkClient();
   const first = pendingFetch(), second = pendingFetch();
