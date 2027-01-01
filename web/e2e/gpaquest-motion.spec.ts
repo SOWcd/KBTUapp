@@ -45,9 +45,6 @@ async function back({ page, p, mode }: Stage) {
 // by place, not words (a plain browser may speak English): the sheet's first button is Sign in, the second Play without; the clock is held, no wait for it to stand still
 const button = (page: Page, key: 'gq.siOk' | 'gq.siGuest') => page.locator('.gq .acts button').nth(key === 'gq.siOk' ? 0 : 1).click({ force: true, timeout: 5000 });
 const click = (page: Page, sel: string) => page.locator(sel).first().evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-const dots = (page: Page) => click(page, 'header button.more');
-/** a tile of our menu's shelf by its icon (a plain browser may speak English) */
-const place = (page: Page, icon: 'map' | 'newspaper') => click(page, `header .tile:has(svg.lucide-${icon})`);
 const away = (page: Page, hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
 const CLIPS: Clip[] = [
@@ -67,9 +64,6 @@ const CLIPS: Clip[] = [
   { name: 'back-mid-glide', frames: 40, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 16) await button(st.page, 'gq.siOk'); if (i === 19) await back(st); } },
   { name: 'close-reopen', frames: 56, at: async (st, i) => { if (i === 0) await poke(st.page, 'card'); if (i === 28) await back(st); if (i === 31) await poke(st.page, 'card'); } },
   { name: 'background-return', frames: 40, net: 'slow', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 8) await away(st.page, true); if (i === 20) await away(st.page, false); } },
-  // over the game, a place from our four dots (the web app's pills): the map, the News; open, rest, Back, then the game
-  { name: 'map-over', frames: 120, modes: ['home', 'web'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 36) await dots(st.page); if (i === 42) await place(st.page, 'map'); if (i === 92) await back(st); } },
-  { name: 'news-over', frames: 100, modes: ['home', 'web'], at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 36) await dots(st.page); if (i === 42) await place(st.page, 'newspaper'); if (i === 72) await back(st); } },
   { name: 'calm-open-back', frames: 36, calm: true, signin: 'ask', at: async (st, i) => { if (i === 0) await poke(st.page, 'circle'); if (i === 10) await button(st.page, 'gq.siOk'); if (i === 26) await back(st); } },
 ];
 

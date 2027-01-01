@@ -21,29 +21,21 @@
   // leave first, then the two apps' icons join into the game's badge in the middle, which breathes while the game loads,
   // then opens into it (a circle out of the badge). Back: the same road into what was tapped, from wherever it stands.
   // The sign-in is a door of two apps, "KBTU App × GPA Quest", never a game of ours (owner, Dec 31).
-  // Back and the menu (owner, Dec 31), the same window and origin checks as the sign-in's: the game says
+  // Back (owner, Dec 31), the same window and origin checks as the sign-in's: the game says
   // {type:'gpaquest-back', can} on load and on each change; while can, every Back (ours, Telegram's, Android's, the
   // browser's, Escape) posts {type:'kbtu-back'} and the game answers with gpaquest-back again, the same can included (its
   // "really leave?" or a countdown). No answer within 1 s: the next Back closes. An iPhone's edge swipe has already slid the
-  // screen under into view: it closes (lib/tg.ts). {type:'gpaquest-menu', items} puts the game's items in our four dots'
-  // shelf; a tap posts {type:'kbtu-menu', id}. A new load of the frame starts at can false and our own menu.
+  // screen under into view: it closes (lib/tg.ts). A new load of the frame starts at can false. The web app's top-right
+  // pill is a cross that closes the game at once from any of its screens, as every mini app's (owner, Jan 1).
   // Opened from its notice (go, server gpaquest_notices.py): after the first gpaquest-ready (and its pass) the game gets
   // {type:'kbtu-open', go}, once. {type:'gpaquest-notify-settings'} opens our switches for its notices over the game
   // (me.gqNotices; Back returns to it): the browser lets no frame of another site ask for notifications itself.
-  import BookOpen from '@lucide/svelte/icons/book-open';
-  import ChartColumn from '@lucide/svelte/icons/chart-no-axes-column';
-  import CircleHelp from '@lucide/svelte/icons/circle-help';
-  import CircleSmall from '@lucide/svelte/icons/circle-small';
   import Bell from '@lucide/svelte/icons/bell';
-  import Flag from '@lucide/svelte/icons/flag';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import Globe from '@lucide/svelte/icons/globe';
   import IdCard from '@lucide/svelte/icons/id-card';
   import Users from '@lucide/svelte/icons/users';
-  import House from '@lucide/svelte/icons/house';
-  import Settings from '@lucide/svelte/icons/settings';
-  import Trophy from '@lucide/svelte/icons/trophy';
-  import User from '@lucide/svelte/icons/user';
+  import X from '@lucide/svelte/icons/x';
   import { flushSync, onMount, untrack } from 'svelte';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
@@ -51,7 +43,7 @@
   import { sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { paintFor, theme } from '../../lib/state/theme.svelte';
-  import { overlays, ui } from '../../lib/state/ui.svelte';
+  import { close, overlays, ui } from '../../lib/state/ui.svelte';
   import { holdSwipes, openLink, paint } from '../../lib/tg';
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -82,15 +74,13 @@
     src = `${GPAQUEST_URL}?top=${px(c.paddingTop, 140)}&bottom=${px(c.paddingBottom, 80)}`;
   });
   let can = false, asked = 0, heard = false; // a screen to step back to; when our oldest unanswered kbtu-back went; a word since the last load
-  let items = $state<{ id: string; label: string; icon: string }[]>([]);
   onMount(() => { // before the frame exists, gone with the pane
     const onMessage = (e: MessageEvent) => {
-      const win = frame?.contentWindow, d = e.data as { type?: unknown; can?: unknown; items?: unknown } | null;
+      const win = frame?.contentWindow, d = e.data as { type?: unknown; can?: unknown } | null;
       if (e.origin !== ORIGIN || !win || e.source !== win) return;
       if (d?.type === 'gpaquest-ready') void (signin ? give(win) : Promise.resolve()).then(() => open(win));
       else if (d?.type === 'gpaquest-notify-settings' && session.me?.gqNotices) void sheets.settings('gq');
       else if (d?.type === 'gpaquest-back') { can = d.can === true; asked = 0; heard = true; }
-      else if (d?.type === 'gpaquest-menu') { items = menuOf(d.items); heard = true; }
     };
     addEventListener('message', onMessage);
     return () => removeEventListener('message', onMessage);
@@ -104,23 +94,9 @@
     return true;
   };
   // ponytail: a cross-origin frame tells no navigation's start, so a word the old page sent after its load keeps its state
-  // for a new page that says nothing: a stale can costs one silent Back (1 s), a stale menu stays. Upgrade: a hello per load.
-  function reload() { if (!heard) { can = false; items = []; } heard = false; asked = 0; }
-  const ICONS: Record<string, typeof BookOpen> = { book: BookOpen, trophy: Trophy, settings: Settings, flag: Flag, user: User, help: CircleHelp, home: House, chart: ChartColumn };
-  /** the game's items, each checked alone: a bad one is dropped, at most 6 stay */
-  function menuOf(v: unknown): { id: string; label: string; icon: string }[] {
-    const ok = (x: unknown): x is { id: string; label: string; icon?: unknown } => !!x && typeof x === 'object'
-      && typeof (x as { id?: unknown }).id === 'string' && /^[a-z0-9-]{1,32}$/.test((x as { id: string }).id)
-      && typeof (x as { label?: unknown }).label === 'string' && /^[^\p{Cc}]{1,24}$/u.test((x as { label: string }).label) && !!(x as { label: string }).label.trim();
-    return (Array.isArray(v) ? v : []).filter(ok).slice(0, 6).map((x) => ({ id: x.id, label: x.label, icon: typeof x.icon === 'string' ? x.icon : '' }));
-  }
-  // the game's items in our four dots' shelf (the web app's pills; inside Telegram on a phone there are none); until then, ours.
-  // A new list is put into the same action: the shelf stays open with the new words
-  $effect(() => {
-    const tiles = items.map((x) => ({ label: x.label, icon: ICONS[x.icon] ?? CircleSmall, onselect: () => frame?.contentWindow?.postMessage({ type: 'kbtu-menu', id: x.id }, ORIGIN) }));
-    if (!ui.pills || !tiles.length) { overlay.action = undefined; return; }
-    untrack(() => { if (overlay.action?.tiles) overlay.action.tiles = tiles; else overlay.action = { label: t('web.menu'), haspopup: 'menu', tiles, run: () => {} }; });
-  });
+  // for a new page that says nothing: a stale can costs one silent Back (1 s). Upgrade: a hello per load.
+  function reload() { if (!heard) can = false; heard = false; asked = 0; }
+  $effect(() => { overlay.action = ui.pills ? { icon: X, label: t('common.close'), run: () => close(overlay.id, true) } : undefined; });
   async function give(win: Window) {
     let pass: string | null = null;
     if (answer === 'yes') {
