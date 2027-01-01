@@ -184,7 +184,9 @@ test('the hidden capsule button cannot take focus, and the map returns it to the
   await expect(page.locator('.cap').getByRole('button')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
-  const room = dialog(page, 'cap.event', 'Board games night').getByRole('button', { name: /305/ });
+  const event = dialog(page, 'cap.event', 'Board games night');
+  await expect(event).toBeFocused(); // it takes the focus a frame after it opens: not after the map has it
+  const room = event.getByRole('button', { name: /305/ });
   await room.press('Enter');
   const map = page.locator('.map-shell > .panel');
   await expect(map).toBeFocused();
