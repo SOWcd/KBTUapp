@@ -24,7 +24,7 @@ for (const lang of ['ru', 'kk', 'en'] as const) {
         await page.screenshot({ path: `e2e/results/signin/consent-${app}-${lang}-${width}-${theme}.png`, animations: 'disabled' });
       }
     }
-    const button = readFileSync('../docs/signin/button.html', 'utf8').replace(WORDS.en, WORDS[lang]);
+    const button = readFileSync('../docs/signin/button.html', 'utf8').replace(`<span>${WORDS.en}</span>`, `<span>${WORDS[lang]}</span>`);
     await page.emulateMedia({ colorScheme: theme === 'dark' ? 'dark' : 'light' });
     for (const [width, height] of [[375, 200], [1280, 200]]) {
       await page.setViewportSize({ width, height });
