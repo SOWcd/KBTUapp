@@ -406,6 +406,7 @@ test.describe('the opening, its faults', () => {
     await page.bringToFront();
     await page.getByRole('button', { name: ru['gq.name'], exact: true }).click();
     await expect(scene(page)).toHaveClass(/busy/);
+    await expect.poll(() => page.locator('.gq .mark').evaluate((m) => { const b = m.getBoundingClientRect(); return Math.abs(b.y + b.height / 2 - innerHeight / 2); }), 'the badge is in the middle of the screen').toBeLessThan(2);
     expect(await page.locator('.gq .dot').evaluateAll((ds) => ds.map((d) => getComputedStyle(d).animationName))).toEqual(['none', 'none']);
     await ali.back.press();
   });
