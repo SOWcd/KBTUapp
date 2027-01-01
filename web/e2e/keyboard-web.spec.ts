@@ -14,8 +14,8 @@ const FULL = 844, UP = 480; // the window without and with a keyboard
 
 const FIELDS = [
   { name: 'a new post', bar: '.write .bar', open: (p: Page) => p.getByRole('button', { name: tr('fc.new'), exact: true }).click() },
-  { name: 'an answer', bar: '.thread .pen', open: (p: Page) => p.locator('article', { hasText: 'Who wants to team up for the hackathon' })
-    .getByRole('button', { name: new RegExp(`^${tr('fc.comments')}: \\d+`) }).click() },
+  { name: 'an answer', bar: '.thread .pen', open: (p: Page) => p.locator('article')
+    .getByRole('button', { name: new RegExp(`^${tr('fc.comments')}: \\d+`) }).first().click() },
   { name: 'the assistant', bar: '.sheet .cmp', open: (p: Page) => p.getByRole('button', { name: tr('as.askAi'), exact: true }).click() },
 ];
 for (const f of FIELDS) test(`${f.name} stands on the keyboard of an Android home-screen app`, async ({ page, qa }) => {
