@@ -173,6 +173,43 @@ test('Back closes the full-screen campus map back to the home screen', async ({ 
   await atHome(dana);
 });
 
+test('the hidden capsule button cannot take focus, and the map returns it to the room button', async ({ open }) => {
+  const dana = await open('Dana'), { page } = dana;
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
+  await atHome(dana);
+  const live = page.locator('.cap button.live');
+  await expect(live).toHaveClass(/\boff\b/);
+  await live.focus();
+  await expect(live).not.toBeFocused();
+  await expect(page.locator('.cap').getByRole('button')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+  const room = dialog(page, 'cap.event', 'Board games night').getByRole('button', { name: /305/ });
+  await room.press('Enter');
+  const map = page.locator('.map-shell > .panel');
+  await expect(map).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveCount(0);
+  await expect(room).toBeFocused();
+});
+
+test('a cached sheet picked from a menu returns focus to the menu trigger', async ({ open }) => {
+  const { page } = await open('Dana');
+  await nav(page).getByRole('button', { name: tr('tab.forum') }).click();
+  const trigger = page.getByRole('button', { name: tr('fc.places'), exact: true });
+  const item = page.getByRole('menuitem', { name: tr('research.title'), exact: true });
+  const research = dialog(page, 'research.title');
+  for (let i = 0; i < 2; i++) { // the second opening uses the cached sheet
+    await trigger.press('Enter');
+    await item.press('Enter');
+    await expect(research).toBeFocused();
+    await expect(item).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(research).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test('the campus map takes a finger, or Back, in the middle of its opening', async ({ open }) => {
   const dana = await open('Dana');
   const { page } = dana;

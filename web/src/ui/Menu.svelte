@@ -71,7 +71,11 @@
     if (it.disabled || gone) return;
     haptic.select();
     if (it.instant) { gone = true; refocus(); removeOverlay(overlay.id); flushSync(); }
-    else { layer.style.zIndex = 'var(--z-sheet)'; close(overlay.id, false); } // fading, it steps under the screen the pick opens (and under that screen's capsule)
+    else {
+      layer.style.zIndex = 'var(--z-sheet)'; // fading, it steps under the screen the pick opens (and under that screen's capsule)
+      close(overlay.id, false);
+      refocus(); // the screen opening in this frame remembers the anchor
+    }
     it.onselect(anchor);
   }
 

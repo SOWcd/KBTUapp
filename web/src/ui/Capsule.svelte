@@ -118,10 +118,11 @@
 
 <!-- its glass, clear or solid, is the top row's (base.css .top-glass). bar-solid: on Android its live blur over a sheet or the
      WebGL medal dropped the title for seconds -->
-<div class="cap glass glass-pill bar-body top-glass" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:bar-solid={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
+<div class="cap glass glass-pill bar-body top-glass" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:bar-solid={onAndroid} inert={mode === 'none'} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
   <span class="tone-base" aria-hidden="true"></span><span class="tone-feed" aria-hidden="true"></span>
   <!-- live status -->
-  <button class="layer live" class:off={mode !== 'live'} onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
+  <button class="layer live" class:off={mode !== 'live'} disabled={mode !== 'live'} aria-hidden={mode !== 'live' || undefined}
+    onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
     {#if live}
       <span class="lv"><Emoji name={live.emoji} size={20} /></span>
       <span class="lt"><b class="num">{liveTop}</b> <i class="ellipsis">{live.title}</i></span>
