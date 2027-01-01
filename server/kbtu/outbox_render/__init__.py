@@ -12,6 +12,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind in logic.credits.NOTICES:
+        return logic.credits.thanks_notice(con, m)
     if kind in ("friend_contact_ask", "friend_contact_yes"):
         from ..logic import friend_contact
         return friend_contact.render(con, m)

@@ -97,6 +97,12 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 
 ## Feature switches
 
+- `ENABLE_CREDIT_THANKS=1`: Telegram thanks when the team records or ships a contribution; **off by default** until
+  the owner approves the ru/kk/en previews. Groups each person's lines for 15 minutes, up to three named lines and
+  a remaining count, under the general app announcements preference and quiet hours. `credit add ... --quiet`
+  silences that line's recorded and shipped notices permanently. Earlier lines only get their first shipped notice;
+  no history is replayed. The existing name question waits at least a day after a shipped notice (and vice versa).
+  One network attempt per batch: a crash or an uncertain Telegram reply can lose a notice, never duplicate it.
 - `ENABLE_SPRING_BUILDER=1`: the spring timetable builder API and shared whole-group catalogue; **off by default**.
   No screen or menu yet. Enable only after the policy clause and in-feature consent screen are approved.
   API, import dry run, retention, solver limits and rollback boundary: [Spring builder handoff](docs/spring-builder.md).

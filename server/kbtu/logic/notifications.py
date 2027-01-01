@@ -15,7 +15,7 @@ CATEGORIES = {
     "nOutside": ("n_outside", ("outside_new",)),  # events outside KBTU (outside.py): the one switch that starts off
     "nForumComments": ("n_forum_comments", ("fch_comments",)),
     "nForumHot": ("n_forum_hot", ("fch_hot", "fch_pick", "fch_reactions", "fch_answer", "newcomer_day2")),
-    "nBroadcasts": ("n_broadcasts", ("broadcast", "app_broadcast", "santa_news", "santa_open", "penpal_invite")),
+    "nBroadcasts": ("n_broadcasts", ("broadcast", "app_broadcast", "santa_news", "santa_open", "penpal_invite", "credit_recorded", "credit_shipped")),
     "nDigests": ("n_digests", ("memo_ready", "place_tba")),
     "nFriends": ("n_friends", ("friend_contact_ask", "friend_contact_yes", "friend_request", "friend_new", "friend_invite", "chess_invite", "chess_started", "chess_finished", "birthday", "bday_card")),
     "nProjectPings": ("ask_pings", ("ask_match",)),

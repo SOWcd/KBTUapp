@@ -61,6 +61,11 @@ in the app, clearly labelled, and is never a new exception allowing the bot to s
 The outside events' daily notice (`outside_new`, `logic/outside.py`, off until the owner approves its text: `TELL`) names up
 to three events by the titles the app's admin published, read from a public page and checked by him; no user's words.
 
+Contribution thanks (`credit_recorded`, `credit_shipped`, `logic/credits.py`, `ENABLE_CREDIT_THANKS`, off until the owner
+approves all three languages) quote up to three of the team's own credit lines, in the recipient's language, escaped,
+to that contributor alone. Those lines already forbid names, handles, links and identifying details; never the
+contributor's submitted words. A silent line (`credit add --quiet`) is excluded from both notices.
+
 An important post's notice and its one reminder (`important_news`, `important_last`, `logic/newsfeed.py`, `IMPORTANT_NEWS`, off until
 the owner approves the texts) name the club and the post's title, as `important` and `broadcast` do, to the club's followers only.
 

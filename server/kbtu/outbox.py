@@ -43,7 +43,7 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_pick", "friend
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
                    "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
-                   "important_news", "important_last", "newcomer_day2", *gpaquest_notices.OUTBOX})
+                   "important_news", "important_last", "newcomer_day2", *gpaquest_notices.OUTBOX, *logic.credits.NOTICES})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -89,7 +89,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     if m["kind"] == "delete_soon" and m["can_dm"]:
         return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "bday_card", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "bday_card", "penpal_invite", "fch_answer", *chess.GAME_NOTICES, *logic.credits.NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -107,7 +107,7 @@ def _attempt(con, m) -> None:
 
 
 def _release(con, m, certain: bool = False) -> None:
-    if m["kind"] not in ("penpal_invite", "fch_answer", newcomer_notices.KIND) or certain:
+    if m["kind"] not in ("penpal_invite", "fch_answer", newcomer_notices.KIND, *logic.credits.NOTICES) or certain:
         con.execute("""UPDATE bot_outbox SET error = NULL WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
             AND sent_at IS NULL AND error = 'attempted'""", (m["id"], m["user_id"], m["kind"], m["ref"]))
 
@@ -192,6 +192,16 @@ def _hold(con, m, t: int) -> int:
 def _held(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
+    if m["kind"] == "credit_ask":
+        after = logic.credits.ask_after(con, m["user_id"])
+        if after > t:
+            return after
+    if m["kind"] == "credit_shipped":
+        last = one(con, """SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'),
+                CASE WHEN error = 'attempted' THEN send_after END))
+            FROM bot_outbox WHERE user_id = ? AND kind = 'credit_ask'""", m["user_id"])[0]
+        if last and last + 86400 > t:
+            return last + 86400
     if m["kind"] not in QUIET and not newsfeed.dated(m) or m["kind"] == newcomer_notices.KIND and newcomer_notices.is_preview(m):
         return 0
     if end := night(t):
@@ -209,6 +219,24 @@ def _held(con, m, t: int) -> int:
     b = one(con, """SELECT MAX(COALESCE(sent_at, ?)) FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast'
         AND error IS NULL AND (sent_at IS NULL OR sent_at > ?)""", t, m["user_id"], t - AFTER_BROADCAST)[0]
     return b + AFTER_BROADCAST if b else 0
+
+
+def _credit_attempt(con, m, enabled: bool = True):
+    """Reserve the thank-you or name question with its final read, across workers and expired leases."""
+    with db.tx(con):
+        if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["kind"], m["ref"]):
+            return None
+        fresh = _render(con, m) if enabled else None
+        if fresh is None:
+            _mark(con, m, False, "gone")
+            return None
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return None
+        con.execute("UPDATE bot_outbox SET error = 'attempted', payload = json_set(payload, '$.notice_at', ?) WHERE id = ?",
+                    (now(), m["id"]))
+        return fresh
 
 
 def _invite_attempt(con, m, plus: bool = False) -> bool:
@@ -339,6 +367,12 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                     return None  # no new Telegram sends after a 429 or transport failure
                 if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], body["chat_id"]):
                     return None  # an account can move while waiting for its Telegram send slot
+                if m["kind"] in (*logic.credits.NOTICES, "credit_ask"):
+                    fresh = _credit_attempt(con, m, m["kind"] == "credit_ask" or cfg.enable_credit_thanks)
+                    if fresh is None:
+                        return None
+                    body["text"] = fresh[0]
+                    body["reply_markup"]["inline_keyboard"][0][0]["text"] = fresh[1]
                 if m["kind"] in ("birthday", "bday_card") and (birthdays if m["kind"] == "birthday" else bday).render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
@@ -419,6 +453,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("ask_match", "ask_hidden", "contact_ask", "contact_ok", newcomer_notices.KIND))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
+            or not cfg.enable_credit_thanks and kind in logic.credits.NOTICES
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)
         if msg is None:
