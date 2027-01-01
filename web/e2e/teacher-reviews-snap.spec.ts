@@ -21,6 +21,7 @@ const sq = (x: string) => `'${x.replace(/'/g, "''")}'`;
 async function shot(p: Phone, name: string) {
   await p.look(name);
   if (!process.env.PW_WS) return;
+  await p.page.waitForLoadState('networkidle'); // the Afisha in under the sheet, or the clock's jump calls the app offline
   await p.page.clock.fastForward(5000);
   await expect(p.page).toHaveScreenshot(`${name}.png`, { style: '* { --gx: 0 !important; --gy: 0 !important; }' });
 }

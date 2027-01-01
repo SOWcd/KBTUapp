@@ -261,7 +261,6 @@
     {/if}
 
     {@render top?.()}
-    {#if !edit && init?.topic?.startsWith('sj:')}<ReviewAsk bind:text />{/if}
     <div class="row">
       <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       <div class="col">
@@ -278,6 +277,8 @@
       </div>
     </div>
 
+    <!-- a subject's review: its questions under the words they write into -->
+    {#if !edit && init?.topic?.startsWith('sj:')}<ReviewAsk bind:text />{/if}
     {#if poll}
       <div class="poll">
         {#each poll.options as _, i (i)}
