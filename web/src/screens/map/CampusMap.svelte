@@ -19,7 +19,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { theme, reveal, paintFor, type Theme } from '../../lib/state/theme.svelte';
   import { inFront, say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import type { MapOrigin } from '../../lib/state/sheets';
+  import { focusBack, type MapOrigin } from '../../lib/state/sheets';
   import { menuAction } from '../../ui/menu';
   import Moon from '@lucide/svelte/icons/moon';
   import Armchair from '@lucide/svelte/icons/armchair';
@@ -381,6 +381,7 @@
   }
 
   onMount(() => {
+    const from = origin ? null : document.activeElement as HTMLElement | null;
     shut(false);
     if (plain) followHome(); else start();
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
@@ -394,6 +395,7 @@
     const clockT = setInterval(rooms.tick, 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
+      if (from) focusBack(from);
       clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); paintFor(theme.current); };
   });
 
