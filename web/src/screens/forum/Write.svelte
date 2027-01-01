@@ -221,7 +221,7 @@
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
     <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
-           held={!edit?.comment && wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
+           held={!edit?.comment && wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : topic?.startsWith('sj:') ? t('rq.ph') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
   </div>
 </div>
 

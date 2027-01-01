@@ -4,7 +4,7 @@
   // accept in the bot (then each gets the other's Telegram: "Write"). Nobody here is shown for merely taking the
   // subject. Every tap answers at once and comes back on a refusal; the name shows before the people come.
   // On top its reviews: forum posts on the subject (anonymous by default), the most useful first, a heart each; writing
-  // one opens the Forum's composer with the subject as its topic.
+  // one opens the Forum's composer with the subject as its topic and its questions in taps (forum/ReviewAsk).
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Heart from '@lucide/svelte/icons/heart';
   import Flag from '@lucide/svelte/icons/flag';

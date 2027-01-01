@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byName, fold, subjectOf } from './subjects';
+import { answerOf, byName, fold, subjectOf, withAnswer } from './subjects';
 
 const CALC = '\u0418\u0441\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u0435 2';
 describe('subjects', () => {
@@ -13,5 +13,18 @@ describe('subjects', () => {
     expect(subjectOf(c, idx)).toBeUndefined();
     expect(subjectOf({ ...c, names: { ru: CALC + ' ' } }, idx)?.id).toBe('a1');
     expect(subjectOf({ ...c, subject: 'calculus  ii' }, idx)?.id).toBe('a1'); // English, another spelling
+  });
+  it("keeps a review's answers as lines on top, in the questions' order, the free words under them", () => {
+    const Q = ['T', 'G', 'A'];
+    let s = withAnswer('', Q, 'G', 'fair');
+    expect(s).toBe('G: fair\n');
+    s = withAnswer(s + 'easy to pass', Q, 'T', 'Smith');
+    expect(s).toBe('T: Smith\nG: fair\neasy to pass');
+    expect(answerOf(s, 'G')).toBe('fair');
+    expect(answerOf(s, 'A')).toBe('');
+    s = withAnswer(s, Q, 'G', 'strict');
+    expect(s).toBe('T: Smith\nG: strict\neasy to pass');
+    expect(withAnswer(s, Q, 'T', ' ')).toBe('G: strict\neasy to pass');
+    expect(withAnswer(withAnswer(s, Q, 'T', ''), Q, 'G', '')).toBe('easy to pass');
   });
 });
