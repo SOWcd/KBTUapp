@@ -28,7 +28,6 @@
   import { theme } from '../../lib/state/theme.svelte';
   import { anthem } from '../../lib/state/anthem.svelte';
   import { anthemLoop, anthemOwned, anthemPause, anthemSeek, anthemStop, anthemTime, anthemToggle } from '../../lib/state/anthemPlayer';
-  import Medallion from '../../ui/Medallion.svelte';
   import { t, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { ANTHEM, SUNG } from '../../lib/i18n/anthem';
   import { buildRing, SUNG_TO, type Ring } from './anthemRing';
@@ -298,7 +297,7 @@
         {/if}
         {#if !still}<canvas width="640" height="512" class:flat bind:this={canvas}></canvas>{/if}
         <span class="mark"><svg class="defs"><linearGradient id="anthem-metal" x2=".85" y2="1">{#each METAL as [at, o] (at)}<stop offset={at} stop-opacity={o} />{/each}</linearGradient></svg><KbtuMark size={65} /></span>
-        <span class="coin" bind:this={coin}><i class="halo"></i><span class="grey"><Medallion code="anthem" size={132} off /></span><span class="col"><Medallion code="anthem" size={132} off /></span><span class="clip"><i class="glint"></i></span></span>
+        <span class="coin" bind:this={coin}><i class="halo"></i><span class="grey"><img src="medals/anthem-g.webp" alt="" decoding="async" draggable="false" /></span><span class="col"><img src="medals/anthem-g.webp" alt="" decoding="async" draggable="false" /></span><span class="clip" style="-webkit-mask-image:url(medals/anthem-g.webp);mask-image:url(medals/anthem-g.webp)"><i class="glint"></i></span></span>
       </div>
       <div class="fin" class:shown={tail} aria-hidden={!tail}>
         {#if count}
@@ -505,7 +504,7 @@
   .coin { width: calc(var(--stage) * 0.53); height: 53%; border-radius: 50%; opacity: 0; transition: opacity 900ms var(--ease); }
   .tail .coin { opacity: 1; transition-delay: 300ms; }
   .coin > span { position: absolute; inset: 0; }
-  .coin :global(svg) { width: 100%; height: 100%; }
+  .coin img { width: 100%; height: 100%; object-fit: contain; }
   /* its light, behind it, coming with the colours: a soft gradient of its own (no blur filter), opacity only */
   .halo { position: absolute; inset: -60%; border-radius: 50%; background: radial-gradient(closest-side, white, transparent); opacity: 0; }
   .count .halo { opacity: calc(0.34 * var(--c, 0)); }
@@ -515,7 +514,8 @@
   .count .col { opacity: var(--c, 0); }
   .count:not(.calm) .coin { transform: scale(calc(0.94 + 0.06 * var(--c, 0))); }
   .has .col { opacity: 1; }
-  .clip { border-radius: 50%; overflow: hidden; } /* the settling light stays on the coin */
+  /* the settling light stays on the badge: cut to its own outline (the picture, set inline: relative to the page) */
+  .clip { -webkit-mask-size: contain; mask-size: contain; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
   .glint { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, transparent 30%, white 50%, transparent 70%); }
   .cap { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
   .big { font: 800 calc(var(--fs-title) * 1.9)/1 var(--font-display); letter-spacing: -0.03em; color: var(--text); }

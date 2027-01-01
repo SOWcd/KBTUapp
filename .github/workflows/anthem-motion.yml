@@ -38,7 +38,10 @@ jobs:
         run: git checkout origin/main -- src
       - if: matrix.rev == 'old'
         # Only the historical screen: today's timing data, player, server and recording harness stay in place.
-        run: git show '711777b5~1:web/src/screens/sheets/AnthemSheet.svelte' > src/screens/sheets/AnthemSheet.svelte
+        run: |
+          git show '711777b5~1:web/src/screens/sheets/AnthemSheet.svelte' > src/screens/sheets/AnthemSheet.svelte
+          # its award was the old drawn medal, gone from today's code
+          for f in Medallion.svelte emblems.ts; do git show "711777b5~1:web/src/ui/$f" > "src/ui/$f"; done
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"

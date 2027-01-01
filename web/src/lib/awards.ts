@@ -7,7 +7,6 @@ import { RANK, roleName, titleOf } from './perms';
 import { dayMonth } from './time';
 import { data } from './state/data.svelte';
 import { nameOf, schoolShort, shortOf } from './short';
-import { EMBLEMS } from '../ui/emblems';
 // the marks in the middle of each look's QR: the clubs' own logos cut off their grounds, the schools' shields, the
 // archive's medallions (ARCHIVE_LOOKS) and the hand-drawn looks' marks; by file name (`mark('crystal.webp')`)
 const MARKS = import.meta.glob([
@@ -73,9 +72,13 @@ export const metalOf = (level: number, of: number): number => (of <= 4 ? level -
 export const METALS = ['bronze', 'silver', 'gold', 'legend'];
 // Two kinds (awards plan, Nov 3), the shape tells them apart: a medal (round, levels, the rim the level's metal) and a
 // pin (one time, a moment: an event's is an enamel shield, ui/Pin). The app's own awards are each one inline drawing
-// (ui/Medallion, its picture in ui/emblems: owner, Nov 30), the one-time ones round too, without a level.
-/** drawn by the app (ui/Medallion) */
-export const isMedallion = (a: { code: string }): boolean => Object.prototype.hasOwnProperty.call(EMBLEMS, a.code); // never a code like "constructor"
+// (an enamel badge, ui/badge3d), the one-time ones without a level.
+/** drawn by the app (ui/badge3d) */
+export const DRAWN = ['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'forum', 'team',
+  'anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
+export const isMedallion = (a: { code: string }): boolean => DRAWN.includes(a.code);
+/** an enamel badge of its own (ui/badge3d, still pictures in public/medals): the app's drawn awards and First 500 */
+export const hasBadge = (a: { code: string }): boolean => isMedallion(a) || a.code === 'first50';
 /** the app's one-time awards: drawn as the medals are, but pins by kind (no level, nobody works toward them) */
 const ONE_TIME = ['anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'];
 /** a medal (levels; Bug hunter given by hand counts too), else a pin */

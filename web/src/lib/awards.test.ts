@@ -4,7 +4,9 @@ import { expect, it, vi } from 'vitest';
 
 // awards.ts reads the clubs for a lanyard (lookOf); the real state pulls in the DOM
 vi.mock('./state/data.svelte', () => ({ data: { orgs: [] } }));
-import { activistBars, artOf, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, isRound, hero, leftLine, weakestBar, splitVariants, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
+import { existsSync } from 'node:fs';
+import { ART } from '../ui/badge3d';
+import { activistBars, artOf, DRAWN, hasBadge, awardRatio, awardTier, coinOf, isCoin, isMedal, isMedallion, isRound, hero, leftLine, weakestBar, splitVariants, QR_LOOK, CLUB_LOOKS, SCHOOL_LOOKS, ARCHIVE_LOOKS, MANUAL, CATALOG, codesOf, sponsorMedal, closest } from './awards';
 import type { Achievement, PersonCard } from './api';
 import { i18n, loadLang } from './i18n/index.svelte';
 
@@ -33,7 +35,7 @@ it('puts DMP, then the Student Government, before a higher role in a club on the
 
 it('every medal is one drawing, the one-time ones are pins or coins', () => {
   const lv = Array.from({ length: 9 }, (_, i) => ({ need: i + 1, share: 0 }));
-  // a medal (ui/Medallion) has no files: its art is its emoji's name, its picture goes by the code
+  // a medal's art is its emoji's name, its picture goes by the code
   expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'forum', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
   expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('x');
   // the app's one-time awards are drawn the same way, round, but stay pins by kind; an event's or an unknown one is a shield
@@ -46,6 +48,13 @@ it('every medal is one drawing, the one-time ones are pins or coins', () => {
   expect([isCoin(one('init26', 'medal_init26p_2')), isCoin(one('first50', 'medal_first500')), isMedal({ code: 'init26', levels: lv.slice(0, 1) as never })]).toEqual([true, true, false]);
   // no whole raster coins but the owner's
   expect([coinOf({ code: 'first_in', emoji: 'high_voltage_3d', level: 2, levels: lv.slice(0, 3) as never }), coinOf(one('anthem', 'headphone_3d')), artOf(one('anthem', 'headphone_3d'))]).toEqual([null, null, 'headphone_3d']);
+});
+
+it('every drawn award has its enamel badge and a still picture', () => {
+  for (const code of [...DRAWN, 'first50']) {
+    expect([hasBadge({ code }), code in ART]).toEqual([true, true]);
+    expect(['b', 'g', 's'].some((m) => existsSync(new URL(`../../public/medals/${code}-${m}.webp`, import.meta.url)))).toBe(true);
+  }
 });
 
 it("Patron's medal goes by its tier, and suggests nothing", () => {
