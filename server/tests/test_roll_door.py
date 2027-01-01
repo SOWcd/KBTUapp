@@ -278,6 +278,34 @@ def test_namesakes_on_the_guest_list(listed):
     assert sorted(rows, key=str) == sorted([(ids[3], "scan"), (None, None)], key=str) and not _came(con, "x2")   # the other Cat is still awaited
 
 
+@pytest.mark.parametrize("arrival", ["scan", "hand"])
+def test_claiming_two_guest_rows_keeps_one_roll_call_row(door, arrival):
+    c, con, eid, ids = door
+    uid, student_id = ids[3], "24B030003"
+    con.execute("UPDATE events SET guest_list = 1 WHERE id = ?", (eid,))
+    con.execute("UPDATE students SET student_id = ? WHERE user_id = ?", (student_id, uid))
+    con.execute("INSERT INTO event_guests (event_id, student_id, name, username) VALUES (?, 'x1', 'Cat Testov', 'cat_a')", (eid,))
+    con.execute("INSERT INTO event_guests (event_id, student_id, name, surname_hash) VALUES (?, ?, 'Testov Cat', ?)",
+                (eid, student_id, guests._surname_hash(eid, student_id, "testov")))
+    sid, p = _start(c, eid)
+    if arrival == "scan":
+        assert _scan(c, 3, p).json()["done"]
+    else:
+        assert _hand(c, sid, "Testov Cat").status_code == 200
+    before, _ = _board(c, sid)
+    assert before["Testov Cat"] == arrival and before["Cat Testov"] is None
+
+    con.execute("UPDATE users SET tg_username = 'cat_a' WHERE id = ?", (uid,))
+    guests.claim_username(con, uid, {"id": 3, "username": "cat_a"})
+    guests.claim(con, uid)
+
+    board = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    assert len(board["rows"]) == 3 and not board["other"]
+    cat = next(r for r in board["rows"] if r["name"] == "Cat Testov")
+    assert cat["how"] == arrival and cat["user"] == (uid if arrival == "scan" else None)
+    assert _in(con, eid, uid)
+
+
 def test_a_seat_holder_never_takes_a_namesakes_guest_row(listed):
     c, con, eid, ids = listed
     con.execute("UPDATE event_guests SET name = 'Testov Ann' WHERE student_id = 'x3'")

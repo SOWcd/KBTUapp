@@ -153,6 +153,31 @@ def test_simultaneous_video_piece_retries_are_idempotent(organizer):
     assert c.put(f"/api/videos/{vid}?at=4", headers=headers, content=b"x").status_code == 409
 
 
+@pytest.mark.parametrize("revoke_sql", [
+    "DELETE FROM org_members WHERE org_id = 1 AND user_id = ?",
+    "UPDATE students SET manual = 1 WHERE user_id = ?",
+], ids=["club-membership", "student-status"])
+def test_video_upload_requires_current_permission(organizer, revoke_sql):
+    c, cfg, con, v = organizer
+    headers = tma(20)
+    partial, complete = [c.post("/api/videos", headers=headers, json={"size": 4}).json()["id"] for _ in range(2)]
+    assert c.put(f"/api/videos/{partial}?at=0", headers=headers, content=b"ab").json() == {"at": 2}
+    assert c.put(f"/api/videos/{complete}?at=0", headers=headers, content=b"abcd").json() == {"at": 4}
+
+    async def send_piece():
+        async def piece():
+            con.execute(revoke_sql, (v.id,))
+            yield b"cd"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=c.app), base_url="http://test") as client:
+            return await client.put(f"/api/videos/{partial}?at=2", headers=headers, content=piece())
+
+    assert asyncio.run(send_piece()).status_code == 403
+    assert c.put(f"/api/videos/{partial}?at=0", headers=headers, content=b"ab").status_code == 403
+    assert (Path(cfg.db_path).parent / "uploads" / str(partial)).read_bytes() == b"ab"
+    assert c.post(f"/api/videos/{complete}/done", headers=headers).status_code == 403
+    assert c.get(f"/api/videos/{complete}", headers=headers).json()["status"] == "uploading"
+
+
 def test_new_photo_while_a_takedown_holds_the_old_one(env, con):
     """The old avatar is held by a take-down's undo: replacing or dropping it was a FOREIGN KEY 500."""
     c, cfg = env

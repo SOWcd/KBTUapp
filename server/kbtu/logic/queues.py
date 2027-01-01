@@ -167,21 +167,28 @@ def my_video(con, v: Viewer, vid: int) -> sqlite3.Row:
     return x
 
 
+def _uploading_video(con, v: Viewer, vid: int) -> sqlite3.Row:
+    x = my_video(con, v, vid)
+    v = core.viewer_of(con, v.id)
+    # The creator can start a video from Admin. The app sends the club header only on creation.
+    if not organizes(con, v) and not _owner(con, v):
+        raise ApiError("forbidden")
+    if x["status"] != "uploading":
+        raise ApiError("conflict")
+    return x
+
+
 def video_offset(con, v: Viewer, vid: int, path: Path) -> tuple[int, int]:
     """Read the committed offset before a retry can stream the same piece again."""
     with tx(con):
-        x = my_video(con, v, vid)
-        if x["status"] != "uploading":
-            raise ApiError("conflict")
+        x = _uploading_video(con, v, vid)
         return (path.stat().st_size if path.is_file() else 0), x["size"]
 
 
 def video_part(con, v: Viewer, vid: int, path: Path, at: int, data: bytes) -> dict:
     """Only the append holds the write lock. A simultaneous retry learns the committed offset."""
     with tx(con):
-        x = my_video(con, v, vid)
-        if x["status"] != "uploading":
-            raise ApiError("conflict")
+        x = _uploading_video(con, v, vid)
         path.parent.mkdir(exist_ok=True)
         with path.open("ab") as out:
             have = out.tell()
@@ -196,8 +203,8 @@ def video_part(con, v: Viewer, vid: int, path: Path, at: int, data: bytes) -> di
 def video_uploaded(con, v: Viewer, vid: int, path: Path) -> dict:
     """Check the final file size under the same write lock as each append."""
     with tx(con):
-        x = my_video(con, v, vid)
-        if x["status"] != "uploading" or not path.is_file() or path.stat().st_size != x["size"]:
+        x = _uploading_video(con, v, vid)
+        if not path.is_file() or path.stat().st_size != x["size"]:
             raise ApiError("conflict")
         con.execute("UPDATE videos SET status = 'queued' WHERE id = ?", (vid,))
         return video_shape(my_video(con, v, vid))
@@ -275,3 +282,4 @@ def _video(con, v: Viewer, body: dict, keep: int | None, key: str = "videoId") -
 # when a function runs
 from . import core  # noqa: E402
 from .teams import SLOT  # noqa: E402
+from .oversight import _owner  # noqa: E402

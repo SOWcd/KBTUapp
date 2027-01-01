@@ -72,8 +72,16 @@ def _carry_door(con, g, uid: int) -> None:
     if g["came_at"] is not None:
         con.execute("""UPDATE registrations SET checked_in_at = ?, checkin_manual = 1
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
-    # a running roll call's row of theirs (roll._seed) is the account's now
-    con.execute("UPDATE OR IGNORE qr_expected SET email = ? WHERE email = ?", (f"#u{uid}", f"#g{g['door_key']}"))
+    account, guest = f"#u{uid}", f"#g{g['door_key']}"
+    # If the account already has a row on this board, move its marks before dropping the duplicate.
+    for sid, old_key, new_key in rows(con, """SELECT g.session_id, g.door_key, u.door_key FROM qr_expected g
+            JOIN qr_expected u ON u.session_id = g.session_id AND u.email = ? WHERE g.email = ?""", account, guest):
+        con.execute("""UPDATE qr_marks SET list_key = CASE WHEN user_id = ? THEN ? END
+            WHERE session_id = ? AND list_key = ?""", (uid, new_key, sid, old_key))
+        con.execute("UPDATE OR IGNORE qr_hand_marks SET who = ? WHERE session_id = ? AND who = ?",
+                    ("x" + new_key, sid, "x" + old_key))
+        con.execute("DELETE FROM qr_expected WHERE door_key = ?", (old_key,))
+    con.execute("UPDATE qr_expected SET email = ? WHERE email = ?", (account, guest))
 
 
 def parse_csv(source: Iterable[str]) -> tuple[list, int]:
