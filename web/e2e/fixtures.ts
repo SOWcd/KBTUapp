@@ -123,7 +123,8 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
     if (!opts.moments) await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('play.shown', String(Date.now())); } catch { /* storage blocked */ } });
   }
   // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
-  await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); } catch { /* storage blocked */ } });
+  // (and, in an iPhone's Safari, its "Continue in browser" pressed: e2e/install-pages.spec.ts sees the page before it)
+  await page.addInitScript(() => { try { localStorage.setItem('kb-open', '1'); localStorage.setItem('kb-browser', '1'); } catch { /* storage blocked */ } });
   await page.addInitScript(() => {
     const w = window as unknown as { __tg: { events: [string, unknown][]; back: boolean }; TelegramWebviewProxy: unknown };
     w.__tg = { events: [], back: false };

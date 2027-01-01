@@ -148,8 +148,6 @@
   const going = $derived(st === 'going');
   const full = $derived(!!e && e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold');
   const cancelled = $derived(e?.status === 'cancelled');
-  // what it costs, said once under the title (a club's own meeting or a partner's event names no price)
-  const cost = $derived(!e ? '' : e.price ? money(e.price) : e.guestHost || inner(e) || e.meeting ? '' : t('event.free'));
   const seatsLeft = $derived(!e?.seats ? '' : e.taken >= e.seats ? t('event.full') : tn('event.seatsLeft', e.seats - e.taken));
   // pictures that are no one's album photos (the header's, a document's pages) in the photo viewer
   const viewPics = (list: Media[], i: number) => sheets.photos(list.map((x, k) => ({ ...x, id: x.id ?? -k - 1, by: null, mine: true, canDelete: false })), i);
@@ -173,6 +171,9 @@
   const asked = $derived(!!e && ((e.visibility === 'leaders' && !crew) || (e.meeting && crew)) && !going && !started);
   // the footer's button signs me up (or puts me in line when full): its own branches in EventAction, in short
   const canGo = $derived(!!e && !preview && !cancelled && !inLine && (asked || !(over || e.externalUrl || e.guestList || shut || regShut)));
+  // what it costs, said once: the footer's button names the price itself, then this row does not (but for the first free
+  // seats, which need it beside them); a club's own meeting or a partner's event names no price
+  const cost = $derived(!e || (e.price && !e.freeFirst && ((canGo && !asked && !full) || st === 'hold')) ? '' : e.price ? money(e.price) : e.guestHost || inner(e) || e.meeting ? '' : t('event.free'));
   // the sign-up funnel's "could": once a sheet, as the footer first shows (a tap changes my status before the answer)
   let judged = false;
   $effect(() => { if (judged || !e || !soon) return; judged = true; if (canGo) count('signup.can'); });

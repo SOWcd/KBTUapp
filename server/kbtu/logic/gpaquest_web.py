@@ -35,6 +35,8 @@ def name(cfg, con, uid: int) -> str:
 def authorize(cfg, con, v: Viewer, token: str, body: dict) -> str:
     if not v.student or type(body.get("account")) is not int or body["account"] != v.id:
         raise ApiError("forbidden")  # before the writer lock
+    if not name(cfg, con, v.id):
+        raise ApiError("forbidden")  # a non-tester or an account that can never sign in: still before the lock
     with tx(con):
         session = web_auth.lookup(con, token, cfg.admins)
         shown = name(cfg, con, v.id)

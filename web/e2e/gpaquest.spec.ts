@@ -272,7 +272,7 @@ test.describe('its sign-in on, for a tester', () => {
     await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.profile')}`) }).click();
     await page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
     await page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.privacy')}`) }).click();
-    const sw = page.getByRole('region', { name: tr('set.privacy'), exact: true }).getByRole('switch', { name: tr('gq.siRow'), exact: true });
+    const sw = page.getByRole('region', { name: tr('set.privacy'), exact: true }).getByRole('switch', { name: 'GPA Quest', exact: true });
     await expect(sw).toBeChecked();
     await sw.locator('xpath=..').click(); // where a finger lands: its label
     await expect(sw).toHaveCount(0); // the row goes with the yes

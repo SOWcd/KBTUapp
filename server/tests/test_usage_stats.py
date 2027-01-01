@@ -49,10 +49,10 @@ def test_the_newcomers_road(env, monkeypatch):
     c, _ = env
     stats._spent.clear()
     con = db.connect(DB[0])
-    for k in ("entry.show", "entry.show", "entry.collected", "verify.complete", "ms.start"):
+    for k in ("entry.show", "entry.show", "entry.collected", "entry.icon", "verify.complete", "ms.start"):
         assert c.post(f"/api/stats/andr?k={k}").status_code == 204
     post(c, 11, {"verify.show": 1, "intent.want": 1, "verify.complete": 5, "ms.claim": 5, "entry.show": 5, "guest.first": 5})
-    assert totals(con) == {"entry.show": 2, "entry.collected": 1, "verify.show": 1, "intent.want": 1}
+    assert totals(con) == {"entry.show": 2, "entry.collected": 1, "entry.icon": 1, "verify.show": 1, "intent.want": 1}
     a, b = (login(c, uid, name)["id"] for uid, name in ((12, "ann"), (13, "ben")))
     con.execute("UPDATE users SET created_at = ?", (at(MONDAY - 40),))
     con.execute("UPDATE users SET created_at = ? WHERE id IN (?, ?)", (at(MONDAY - 9), a, b))

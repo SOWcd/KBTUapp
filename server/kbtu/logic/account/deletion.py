@@ -195,6 +195,7 @@ _DEL_GONE = {
     ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
     ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
     ("gpaquest_people", "user_id"),  # my yes to signing in to GPA Quest and its number (gpaquest.py)
+    ("signin_people", "user_id"), ("signin_codes", "user_id"),  # the same for other apps, and their codes (oidc.py)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
 
