@@ -54,7 +54,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await expect(page.locator('p.rt', { hasText: OLD })).toBeVisible();
     await shot(p, `teacher-reviews-card-${width}`);
 
-    // the form: the teacher typed, a few taps; every answer is a line of the post
+    // the form: the teacher typed, a few taps; an answer is said by its chip, the field keeps the free words alone
     await page.getByRole('button', { name: s('rv.write') }).click();
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
     await write.getByRole('textbox', { name: s('rq.teacher') }).fill(TEACHER);
@@ -62,7 +62,9 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await write.getByRole('group', { name: s('rq.exams') }).getByRole('button', { name: s('rq.exams.1') }).click();
     await write.getByRole('group', { name: s('rq.exams') }).getByRole('button', { name: s('rq.exams.2') }).click();
     const box = write.getByRole('textbox', { name: s('fc.ph') });
-    await expect(box).toHaveValue(`${s('rq.teacher')}: ${TEACHER}\n${s('rq.grade')}: ${s('rq.grade.2')}\n${s('rq.exams')}: ${s('rq.exams.1')}, ${s('rq.exams.2')}\n`);
+    await expect(box).toHaveValue('');
+    await box.fill(FREE);
+    await expect(box).toHaveValue(FREE);
     await expect(write.getByRole('group', { name: s('rq.grade') }).getByRole('button', { name: s('rq.grade.2') })).toHaveAttribute('aria-pressed', 'true');
     await expect(write.getByText(s('rq.fair'))).toBeVisible();
     // the taps scrolled their rows to the tapped chip: every row and the card from their start, the same every time
@@ -73,7 +75,8 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await p.back.press();
     await expect(write).toHaveCount(0);
     await page.getByRole('button', { name: s('rv.write') }).click();
-    await expect(write.getByRole('textbox', { name: s('fc.ph') })).toHaveValue(new RegExp(s('rq.exams.2')));
+    await expect(write.getByRole('textbox', { name: s('fc.ph') })).toHaveValue(FREE);
+    await expect(write.getByRole('group', { name: s('rq.exams') }).getByRole('button', { name: s('rq.exams.2') })).toHaveAttribute('aria-pressed', 'true');
     await expect(write.getByRole('textbox', { name: s('rq.teacher') })).toHaveValue(TEACHER);
   });
 
