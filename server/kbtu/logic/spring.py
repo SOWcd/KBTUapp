@@ -251,14 +251,17 @@ def _ids(value) -> list[int]:
     return value
 
 
-def _chosen(con, term: str, subjects: list[str], ids: list[int]) -> list[dict]:
+def _chosen(con, term: str, subjects: list[str], ids: list[int], *, whole: bool = True) -> list[dict]:
+    """A week's groups: one per subject, no clash. A saved week may lack a subject (one added with no group that fits
+    yet keeps the rest); an applied one has them all."""
     if not ids:
         return []
     got = rows(con, f"SELECT * FROM spring_options WHERE term = ? AND hidden = 0 AND id IN ({','.join('?' for _ in ids)})", term, *ids)
     if len(got) != len(ids):
         raise ApiError("conflict", "unavailable_option")
     options = [_shape(r) for r in got]
-    if len(options) != len(subjects) or {o["code"] for o in options} != set(subjects):
+    codes = {o["code"] for o in options}
+    if len(codes) != len(options) or not codes <= set(subjects) or whole and codes != set(subjects):
         raise ApiError("bad_input", "subjects")
     for i, a in enumerate(options):
         for b in options[i + 1:]:
@@ -285,8 +288,8 @@ def save_plan(con, v: Viewer, term, body: dict) -> dict:
         current = one(con, "SELECT revision FROM spring_plans WHERE user_id = ? AND term = ?", v.id, term)
         if revision != (current["revision"] if current else 0):
             raise ApiError("conflict", "plan_revision")
-        _chosen(con, term, subjects, main)
-        _chosen(con, term, subjects, spare)
+        _chosen(con, term, subjects, main, whole=False)
+        _chosen(con, term, subjects, spare, whole=False)
         con.execute("""INSERT INTO spring_plans (user_id, term, subjects, main, spare, updated_at) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (user_id, term) DO UPDATE SET subjects = excluded.subjects, main = excluded.main,
                 spare = excluded.spare, updated_at = excluded.updated_at, revision = spring_plans.revision + 1""", (v.id, term, _json(subjects), _json(main), _json(spare), core.now()))
@@ -316,7 +319,7 @@ def plan(con, v: Viewer, term) -> dict:
                 "replace": _replacement(con, v.id), "from": _starts(con, v, term), "consent": bool(one(con, "SELECT 1 FROM spring_consents WHERE user_id = ? AND version = ?", v.id, CONSENT))}
 
 
-def apply(con, v: Viewer, term, body: dict) -> dict:
+def apply(con, v: Viewer, term, body: dict, *, subjects_file: str = "") -> dict:
     from .account.schedules import my_term
     term = term_name(term)
     replacement = body.get("replace")
@@ -338,12 +341,17 @@ def apply(con, v: Viewer, term, body: dict) -> dict:
         actual = _replacement(con, v.id)
         if replacement != actual:
             raise ApiError("conflict", "replace_week", {"replace": actual})
-        lessons = [(v.id, m["weekday"], m["begins"], m["ends"], o["subject"], o["code"], m["kind"], m["room"], m.get("teacher"), term)
+        try:  # each class keeps its names in every language the catalogue has, as a week from the portal does
+            names = {code.upper(): item["names"] for item in subjects.catalogue(subjects_file).values() for code in item["codes"]}
+        except ApiError:
+            names = {}
+        lessons = [(v.id, m["weekday"], m["begins"], m["ends"], o["subject"], o["code"], m["kind"], m["room"], m.get("teacher"),
+                    json.dumps(names[o["code"]], ensure_ascii=False) if names.get(o["code"]) else None, term)
                    for o in options for m in o["meetings"]]
         con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
         applied_at = core.now()
-        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, term, exact_end, applied_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""", [(*lesson, applied_at) for lesson in lessons])
+        con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, names, term, exact_end, applied_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""", [(*lesson, applied_at) for lesson in lessons])
         return {"applied": True, "term": term, "classes": len(lessons)}
 
 

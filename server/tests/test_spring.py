@@ -192,7 +192,11 @@ def test_plan_rejects_clashes_missing_groups_and_hidden_apply(enabled, con):
     b = add(c, option('CS101')).json()['option']['id']
     r = save(c, [a, b], subjects=['MATH101', 'CS101'])
     assert r.status_code == 409 and set(r.json()['subjects']) == {'MATH101', 'CS101'}
-    assert save(c, [a], subjects=['MATH101', 'CS101']).status_code == 400
+    # a week that lacks a subject is kept (a subject added with no stream yet), but never applied
+    assert save(c, [a], subjects=['MATH101', 'CS101']).status_code == 200
+    r = c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={})
+    assert r.status_code == 400 and r.json()['message'] == 'subjects'
+    assert save(c, [a], subjects=['CS101']).status_code == 400
     assert save(c, [a, a]).status_code == 400
     assert save(c, [999999]).status_code == 409
     assert save(c, [a]).status_code == 200
@@ -609,7 +613,7 @@ def test_stale_bot_correction_cannot_remove_builder_week(enabled, con, monkeypat
     state = save(c, [oid]).json()
     assert c.post('/api/spring/apply', params={'term': TERM}, headers=tma(10), json={'review': state['review'], 'replace': state['replace']}).status_code == 200
     before = [tuple(r) for r in con.execute('SELECT * FROM schedule_classes WHERE user_id = ?', (uid,))]
-    assert con.execute('SELECT names FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()[0] is None
+    assert json.loads(con.execute('SELECT names FROM schedule_classes WHERE user_id = ?', (uid,)).fetchone()[0]) == {'en': 'Catalogue Algebra'}
     lessons = [portal.Lesson(1, '09:00', '09:50', 'Old course', 'lecture', '305', None)]
     page = SimpleNamespace(name='', sid=None, lang='en', lessons=lessons, dates=lambda today: ['2026-11-02'])
     monkeypatch.setattr(portal, 'page_html', lambda data: '')

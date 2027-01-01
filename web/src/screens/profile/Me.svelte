@@ -295,7 +295,7 @@
          psychologist (owner, Dec 24: students looked for it in Profile and did not find it in Clubs), the library's
          seats while they are on (the tables' stickers say Profile, Library) -->
     {#if rest && (areaOn('timetable') || me.psych || me.library)}<div data-away><Group>
-      {#if areaOn('timetable')}<Row icon={CalendarClock} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); if (data.scheduleReady && !data.schedule.length) sheets.schedHowTo(); else sheets.week(); }} />{/if}
+      {#if areaOn('timetable')}<Row icon={CalendarClock} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); if (data.scheduleReady && !data.schedule.length && !areaOn('springBuilder')) sheets.schedHowTo(); else sheets.week(); }} />{/if}
       {#if me.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
       {#if me.library}<Row icon={LibraryBig} title={t('lib.title')} accessory="chevron" onclick={() => { haptic.tap(); sheets.library(); }} />{/if}
     </Group></div>{/if}

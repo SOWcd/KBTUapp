@@ -77,6 +77,7 @@ const lines = [
   ["always", "{a} и {b} идут в одно время во всех потоках", "{a} мен {b} барлық ағында бір уақытта өтеді", "{a} and {b} meet at the same time in every stream"],
   ["some", "{a} и {b} пересекаются в части потоков", "{a} мен {b} кейбір ағында қабаттасады", "{a} and {b} clash in some of their streams"],
   ["missing", "{a}: потоков пока нет", "{a}: ағындар әзірге жоқ", "{a}: no streams yet"],
+  ["allOff", "{a}: со всех потоков снята галочка", "{a}: барлық ағыннан белгі алынған", "{a}: every stream is unticked"],
   ["fix", "Убери один из предметов или добавь поток, которого здесь нет", "Пәндердің бірін алып таста не мұнда жоқ ағынды қос", "Remove one of the subjects or add a stream that is missing here"],
   ["limit", "Слишком много сочетаний. Сними галочки с лишних потоков.", "Тым көп үйлесім. Артық ағындардан белгіні ал.", "Too many combinations. Untick the streams you do not want."],
   ["many", "{a}: больше 12 потоков, оставь нужные", "{a}: 12-ден көп ағын бар, керегін қалдыр", "{a}: more than 12 streams, keep the ones you want"],
