@@ -1,6 +1,6 @@
 // What the event editor sends (EventEditor): the save itself (publish, draft, send to the club's President and Vices),
 // the check's one-tap fixes, a member's draft given back, the delete, the rules' PDF, the co-host, the AI's description.
-import { api, ApiErr, staffEvents, type OrgRef, type ReviewReason } from '../../lib/api';
+import { api, ApiErr, staffEvents, type EventFull, type OrgRef, type ReviewReason } from '../../lib/api';
 import type { Finding } from '../../lib/eventCheck';
 import { nameOf } from '../../lib/short';
 import { say } from '../../lib/state/ui.svelte';
@@ -62,11 +62,27 @@ export async function submit(ed: Editor, kind: 'publish' | 'draft' | 'save' | 's
     if (kind === 'draft' && kri.fromChat && ed.tickets && f.paid && !await sheets.ask({
       title: sw('ed.chatReview'), text: [ed.priceVal, f.payTo, f.payPhone].join(' · '), ok: sw('ed.saveDraft'), cancel: t('common.cancel'),
     })) return;
-    const first = !ed.saved;
-    let e = ed.saved ? await api.updateEvent(ed.saved.id, ed.input()) : await api.createEvent(ed.org, ed.input());
-    if (first && ed.staff) staffEvents.add(e.id); // from here on it is run as Admin runs any event
-    if (first) ed.saved = e; // a later step may fail: the retry is an edit of this one (a changed cover too), never a second event
-    if (first && ed.coWant && ed.coOk) await api.cohostInvite(e.id, ed.coWant.id).catch(coSay); // the event is saved: the invite can go again from here
+    const input = ed.input();
+    let e: EventFull;
+    if (ed.saved) e = await api.updateEvent(ed.saved.id, input);
+    else {
+      const snapshot = JSON.stringify(input);
+      const pending = ed.pendingCreate ??= {
+        key: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        input: snapshot,
+        changed: false,
+      };
+      pending.changed ||= snapshot !== pending.input; // any earlier attempt may have committed
+      const created = await api.createEvent(ed.org, input, pending.key);
+      if (ed.staff) staffEvents.add(created.id); // from here on it is run as Admin runs any event
+      ed.saved = created; // any later retry edits this draft, including after a lost reply from publish or submit
+      e = created.again && pending.changed ? await api.updateEvent(created.id, ed.input()) : created;
+      ed.saved = e;
+    }
+    if (ed.pendingCreate) {
+      ed.pendingCreate = undefined;
+      if (ed.coWant && ed.coOk) await api.cohostInvite(e.id, ed.coWant.id).catch(coSay);
+    }
     const pub = kind === 'publish' ? await (ed.judge ? api.reviewEvent(e.id, true) : api.publishEvent(e.id)) : null;
     if (pub) e = pub;
     if (kind === 'send') e = await api.submitEvent(e.id);

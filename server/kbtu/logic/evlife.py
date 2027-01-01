@@ -3,6 +3,7 @@ followers told; the room changed on the spot, sign-up closed (organizing.py is t
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 from ..db import tx
@@ -16,31 +17,35 @@ DRAFTS_A_DAY = 5  # a member's own (without the "events" right): each one is the
 def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = False, capped: bool = True) -> dict:
     """A draft. The "events" right publishes it; any other member of the club sends theirs to its President and Vices
     (submit_event), and it stays theirs to edit until one of them approves it."""
-    member = not can(con, v, oid, "events")
-    if member and not at_least(role_in(con, v, oid), "member"):
-        raise ApiError("forbidden")
-    org = _org(con, oid)
-    f = {**clean_event(body, bool(org["can_oversee"])), **_pay(con, v, body, org), **_partner(con, v, body, org), **evteams.settings(body)}
-    f |= online_fields(body, None)
-    if body.get("schoolOnly"):
-        f["school"] = _school_only(org, True)
-    _partner_ok(f)
-    evteams.settings_ok(con, f)
-    _meeting_ok(con, v, oid, f, bool(f.get("price")))
-    f["cover_file_id"], f["cover_focus"], f["memo"] = _cover(con, v, body, None), _focus(body, None), _memo(body, None) if org["official"] or org["top_at"] else None
-    f["video_id"], f["wide_video_id"] = _video(con, v, body, None), _video(con, v, body, None, "wideVideoId")
-    f.update(_own_tr(body, f))
-    if guest_list:
-        f.update(guest_list=1, age_check=1)
-    with tx(con):  # bad slides leave no draft behind
-        if not (at_least(role_in(con, v, oid), "member") if member else can(con, v, oid, "events")):
-            raise ApiError("forbidden")  # out of the club, or the right gone, a moment ago
+    key = body.get("createKey")
+    if key is not None and (not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key)):
+        raise ApiError("bad_input", "createKey")
+    with tx(con):  # a retry sees the committed draft; bad slides leave no draft or key behind
+        member = not can(con, v, oid, "events")
+        if member and not at_least(role_in(con, v, oid), "member"):
+            raise ApiError("forbidden")
+        if key is not None and (made := one(con, "SELECT id FROM events WHERE org_id = ? AND created_by = ? AND create_key = ?", oid, v.id, key)):
+            return {**full(con, v, _draft_event(con, v, made["id"])), "again": True}
+        org = _org(con, oid)
+        f = {**clean_event(body, bool(org["can_oversee"])), **_pay(con, v, body, org), **_partner(con, v, body, org), **evteams.settings(body)}
+        f |= online_fields(body, None)
+        if body.get("schoolOnly"):
+            f["school"] = _school_only(org, True)
+        _partner_ok(f)
+        evteams.settings_ok(con, f)
+        _meeting_ok(con, v, oid, f, bool(f.get("price")))
+        f["cover_file_id"], f["cover_focus"], f["memo"] = _cover(con, v, body, None), _focus(body, None), _memo(body, None) if org["official"] or org["top_at"] else None
+        f["video_id"], f["wide_video_id"] = _video(con, v, body, None), _video(con, v, body, None, "wideVideoId")
+        f.update(_own_tr(body, f))
+        if guest_list:
+            f.update(guest_list=1, age_check=1)
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)
             core.rate_attempt(con, v.id, "event_draft", 20)  # a leader sets up a term's sessions in one sitting
-        cur = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
-            VALUES (?, ?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (core.next_id(con, "events"), oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
+        cur = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at, create_key)
+            VALUES (?, ?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?, ?)""",
+                          (core.next_id(con, "events"), oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now(), key))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
         _slides(con, v, body, e, f["cover_file_id"])
         _cover_by(con, v, body, e["id"], f["cover_file_id"], None)
@@ -68,6 +73,8 @@ def staff_create_event(con, v: Viewer, oid: int, body: dict, via: str = "admin",
         raise ApiError("forbidden", "partner" if org["status"] == "active" else "staff")
     with tx(con):
         e = create_event(con, v, oid, body if v.lent_full else {k: x for k, x in body.items() if k != "memo"}, guest_list=guest_list, capped=via != "server")
+        if e.get("again"):
+            return e
         log_action(con, v.id, "staff_create", f"event:{e['id']}", json.dumps({"org": oid, "via": via, **({"partner": True} if partner else {})}))
         _log_full(con, v, oid, e["id"], body)
     return e
