@@ -4,7 +4,7 @@
 // again, the draft keeps them. Compared with e2e/snapshots/ in the Linux browser (PW_WS), as snap.spec.ts does.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test, expect, settled, type Phone } from './fixtures';
+import { test, expect, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string;
@@ -38,7 +38,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
 
     // the way in: Reviews, the subject, its card with the new review and the old one
-    const p = await settled(await open('Ali', { path: '/?startapp=rv' }));
+    const p = await open('Ali', { path: '/?startapp=rv' });
     await page.getByRole('button', { name: new RegExp(CALC) }).first().click();
     await expect(page.getByText(FREE)).toBeVisible();
     await expect(page.getByText(OLD)).toBeVisible();
@@ -70,7 +70,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
       { id: 'c0ffee0002', codes: ['PHYS1101'], names: { ru: PHYS, kk: PHYS, en: 'Physics 1' }, alt: [], credits: 5, school: null },
     ] }));
     await page.setViewportSize({ width, height });
-    const p = await settled(await open('Ali', { path: '/?startapp=sj_c0ffee0002' }));
+    const p = await open('Ali', { path: '/?startapp=sj_c0ffee0002' });
     await expect(page.getByText(s('rv.none'))).toBeVisible();
     await expect(page.getByRole('button', { name: s('rv.write') })).toBeVisible();
     await shot(p, `teacher-reviews-empty-${width}`);
