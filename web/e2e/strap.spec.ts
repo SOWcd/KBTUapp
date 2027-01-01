@@ -8,7 +8,7 @@ import ru from '../src/lib/i18n/ru';
 test('the strap stays whole while the page is pulled past its top and flung back', async ({ open, page }) => {
   await settled(await open('Ali', { platform: 'ios' }));
   await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: new RegExp(`^${ru['tab.profile']}`) }).click();
-  await expect(page.locator('.tab.on .hang .lan-key.low')).toBeVisible();
+  await expect(page.locator('.tab.on .hang .over')).toBeVisible();
   await page.waitForTimeout(2400); // the badge has swung in and hangs still
   const frames = await page.locator('.tab.on .scroll').first().evaluate((el) => {
     const kids = [...el.children] as HTMLElement[], top = el.getBoundingClientRect().top;

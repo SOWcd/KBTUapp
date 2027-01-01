@@ -7,9 +7,9 @@
   // from the capsule or the sheet's grip, swings in from the clip, then follows the phone's tilt; the
   // holographic strip is the only iridescence and stays inside the card. Data: lib/awards.ts.
   // Every card's corner is the emblem of the lanyard worn (OrgMedal): the school's shield, the organisation's avatar,
-  // KBTU's mark; mine too. Your own (`qr`, on Me) also has the way to your QR, a key at the strip's end, never in the
-  // emblem's place: a tap on it, the emblem or the card turns the card over, then its QR plate opens the full-screen pass
-  // (MyQr). The key is a drawing, never the code: a screenshot of the face gives nobody your badge code. The code holds
+  // KBTU's mark; mine too. Your own (`qr`, on Me) shows no QR sign (owner, Jan 1): a tap
+  // anywhere on the card turns it over, then its QR plate opens the full-screen pass (MyQr). A screenshot of the face
+  // gives nobody your badge code. The code holds
   // only a link into the app (your profile), never a student ID. Other people's cards never show it.
   import type { PersonCard } from '../../lib/api';
   import { staffItem } from '../../lib/awards';
@@ -23,7 +23,6 @@
   import { sheets } from '../../lib/state/sheets';
   import { session } from '../../lib/state/session.svelte';
   import OrgMedal from '../../ui/OrgMedal.svelte';
-  import QrCode from '@lucide/svelte/icons/qr-code';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
   import { STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
@@ -105,7 +104,7 @@
 <div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
   <div class="swing" bind:this={badge.swing}>
     <div class="strap lan-strap lan-long" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
-    <!-- on mine a tap on the card shows its back (the QR key is the button for screen readers and keyboards) -->
+    <!-- on mine a tap on the card shows its back (the strip is the button for screen readers and keyboards) -->
     <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={badge.card}>
     <div class="badge" use:glass onclick={mine ? cardTap : undefined} role="presentation" inert={flipped}>
       {#if face === 'sower'}<SowerArt wide />{/if}
@@ -124,8 +123,8 @@
           <span class="meta clamp">{h.line}</span>
         </span>
       </div>
-      <!-- the QR key at the strip's end is also the keyboard target for turning my badge over -->
-      <span class="foot" class:mine><LanyardHolo look={face} no={h.no} />{#if mine}<button class="lan-key low" onclick={toBack} aria-label={t('me.qr')}><QrCode size={18} strokeWidth={2} /></button>{/if}{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
+      <!-- on mine an unseen button over the strip: the keyboard's and screen reader's way to turn my badge over -->
+      <span class="foot"><LanyardHolo look={face} no={h.no} />{#if mine}<button class="over" onclick={toBack} aria-label={t('me.qr')}></button>{/if}{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
       <i class="lan-shade" bind:this={badge.shade} aria-hidden="true"></i><i class="lan-glint" bind:this={badge.glint} aria-hidden="true"></i>
     </div>
     <!-- the back, mine only (ui/CardBack): my QR on a white plate, big enough to scan here; my name and number beside it,
@@ -227,8 +226,7 @@
   .top { position: relative; display: flex; gap: 14px; align-items: center; padding: 0 18px; --gx: 0; --gy: 0; }
   /* Cheerleading and Knights: their art is the card's background (LanyardBand), under everything here */
   .foot { position: relative; display: block; margin: 16px 18px 0; } /* above the art (LanyardBand) */
-  .foot.mine { display: flex; gap: var(--s-2); } /* the strip, then the QR key (ui/lanyard.css) */
-  .foot.mine > :global(.holo) { flex: 1; min-width: 0; }
+  .over { position: absolute; z-index: 4; inset: -8px 0; border-radius: var(--r-s); }
   .medal { position: absolute; z-index: 1; top: 14px; right: 14px; width: 52px; height: 52px; }
 
   .photo { position: relative; z-index: 1; flex: none; padding: 3px; border-radius: 21px; background: rgba(255, 255, 255, 0.16); }
