@@ -353,6 +353,11 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             or not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"])):
                         _mark(con, m, False, "gone")
                         return None
+                if m["kind"] in ("fch_answer", "fch_pick"):
+                    fresh = fchannel_answers.render(con, m, cfg.forum_plus) if m["kind"] == "fch_answer" else fchannel_notices.render(con, m)
+                    if fresh is None or fresh[0] != body["text"]:
+                        _mark(con, m, False, "gone")
+                        return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
                 if newsfeed.dated(m) and not _news_attempt(con, m):
@@ -460,6 +465,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
         (lambda: friend_contact.notice_allowed(con, m, app=True)) if kind in friend_contact.NOTICES else
         (lambda: newcomer_notices.render(con, m) == msg) if newcomer else
+        (lambda: fchannel_notices.render(con, m) == msg) if kind == "fch_pick" else
         (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else
         (lambda: notifications.allowed(con, "nGpaQuest", m["user_id"], m["tg_id"], True) and gpaquest_notices.allowed(con, m)) if kind in gpaquest_notices.OUTBOX else None,
         (0 if _preview(m) else day_start(now()) + 18 * 3600) if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)

@@ -90,10 +90,12 @@ def test_below_the_floor_nothing_goes_and_each_shape_has_its_words(env, monkeypa
     post(con, 2, a, T - HOUR)
     con.execute("INSERT INTO fchan_polls (post_id, options, days, closes_at) VALUES (2, '[\"A\", \"B\"]', 1, ?)", (T + DAY,))
     post(con, 3, a, T - 3 * HOUR, body="Where is it?")
-    assert run(con, t, 2) == []                                          # an open poll or a waiting question alone: 2 points
-    assert {p["id"]: (p["shape"], p["points"]) for p in N._posts(con, T)} == {2: ("poll", 2), 3: ("ask", 2)}
-    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 3}'")
-    assert N._best(con, ids[1], N._posts(con, T), T)[1] == "poll1"       # newer of two equals
+    assert {p["id"]: (p["shape"], p["points"]) for p in N._posts(con, T)} == {2: ("poll", 2), 3: ("ask", N.FLOOR)}
+    assert N._best(con, ids[1], N._posts(con, T), T)[1] == "ask1"
+    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 3}' WHERE id = 2")
+    assert N._best(con, ids[1], N._posts(con, T), T)[1] == "ask1"
+    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 8}' WHERE id = 2")
+    assert N._best(con, ids[1], N._posts(con, T), T)[1] == "poll1"
     con.execute("INSERT INTO fchan_voted (post_id, user_id) VALUES (2, ?)", (ids[1],))
     assert N._best(con, ids[1], N._posts(con, T), T)[1] == "ask1"
     con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (3, ?)", (ids[1],))
@@ -464,7 +466,7 @@ def test_a_clubs_post_calls_as_any_and_is_nobodys_own(env, monkeypatch):
     it_club(con, ids[0])
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ids[-1], ids[0]))
     hot(con, 1, ids, T - 2 * HOUR, org_id=1)
-    assert sorted(u for _, u, kind, *_ in run(con, t, 3) if kind == "fch_pick") == ids[4:]  # a block of its writer changes nothing
+    assert sorted(u for _, u, kind, *_ in run(con, t, 3) if kind == "fch_pick") == [ids[0], *ids[4:]]  # neither its writer nor a block reveals the club actor
     post(con, 2, ids[0], T - DAY, org_id=1)
     con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (70, 2, 'at six', 'live', 700, ?)", (T - DAY,))
     con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (70, ?, 0, 1)", (ids[0],))

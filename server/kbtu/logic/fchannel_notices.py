@@ -22,11 +22,12 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from . import core, fchannel_hot
+from . import core, fchannel_asks, fchannel_hot
 from .core import one, rows
 
 FLAG, KIND = "forum_notices", "fch_pick"  # meta: exactly 'on'
 FLOOR = 3
+ASK_READERS = 40  # per post, lifetime ask reservations that went or may still go
 HOUR, DAY = 3600, 86400
 WEEK, TIRED, SILENT = 3, 2, 4   # a week; unopened in a row before one a week; before none
 AWAY = (6 * HOUR, 14 * DAY)     # since the last visit: neither someone just here nor someone long gone
@@ -87,14 +88,13 @@ def _slot(uid: int, seen: int, t: int) -> int:
     return today + hour * HOUR + 900 + jitter
 
 
-# params: since, since (as fchannel_hot._HOT); an unanswered question as everyone sees it
+# Shared eligibility and counts use public voices only; each post is read once per round.
 _POSTS = f"""SELECT p.id, p.body, p.topic, p.tag, p.posted_at, {fchannel_hot._VOICES} AS voices, {fchannel_hot._TOTAL} AS reactions,
+    {fchannel_asks.COMMENTS} AS comments, {fchannel_asks.ANSWERS} AS answers,
     EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id AND q.closes_at > :t) AS poll,
-    p.posted_at BETWEEN :t - 12 * 3600 AND :t - 2 * 3600 AND instr(p.body, '?') > 0 AND p.comments = 0
-        AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
-        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status = 'live')
-        AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
-        AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.body IS NOT NULL) AS ask
+    p.posted_at BETWEEN :t - 12 * 3600 AND :t - 2 * 3600 AND {fchannel_asks.RULE.replace(':now', ':t')} AS ask,
+    (SELECT COUNT(*) FROM bot_outbox b WHERE b.kind = 'fch_pick' AND b.ref = 'fh:' || p.id
+        AND json_extract(b.payload, '$.words') IN ('ask1', 'ask2') AND {fchannel_hot._LIVE}) AS invited
     FROM fchan_posts p WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > :t - 86400 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('team', 'mc', 'psych', 'sensitive') AND COALESCE(p.help_until, :t + 1) > :t"""
 
@@ -106,12 +106,14 @@ def _topic(p) -> str | None:
 def _posts(con, t: int) -> list[dict]:
     """The day's posts someone could be called to, each with its shape and its points before anything about the reader."""
     from .assistant import distress
+    fchannel_asks.prepare(con)
     out = []
     for p in con.execute(_POSTS, {"t": t, "since": t - 6 * HOUR}).fetchall():
         shape = "poll" if p["poll"] else "ask" if p["ask"] else "talk" if p["voices"] >= 2 else None
         if shape and not distress(p["body"]):  # nobody is called to a person in trouble
-            points = (min(p["voices"], 3) if p["voices"] >= 2 else 0) + (p["reactions"] >= 3) + (p["reactions"] >= 8) + 2 * (p["poll"] + p["ask"])
-            out.append({"id": p["id"], "at": p["posted_at"], "topic": _topic(p), "shape": shape, "points": points})
+            points = (min(p["voices"], 3) if p["voices"] >= 2 else 0) + (p["reactions"] >= 3) + (p["reactions"] >= 8) + 2 * p["poll"] + FLOOR * p["ask"]
+            out.append({"id": p["id"], "at": p["posted_at"], "topic": _topic(p), "shape": shape, "points": points,
+                        "comments": p["comments"], "empty": bool(p["ask"] and not p["answers"]), "invited": p["invited"]})
     return out
 
 
@@ -133,8 +135,9 @@ def _best(con, uid: int, posts: list[dict], t: int) -> tuple[dict, str] | None:
         WHERE h.user_id = ? AND p.posted_at > ? AND p.status = 'live'""", uid, t - 30 * DAY)} - {None}
     used = {json.loads(r[0]).get("words") for r in rows(con, f"""SELECT payload FROM bot_outbox b WHERE user_id = ? AND kind = ?
         AND send_after > ? AND {fchannel_hot._LIVE}""", uid, KIND, t - 7 * DAY)}
-    for points, _, _, p in sorted(((p["points"] + (p["topic"] in liked), p["at"], p["id"], p) for p in posts if p["id"] in mine), reverse=True,
-                                  key=lambda x: x[:3]):
+    for points, _, _, _, p in sorted(((p["points"] + (p["topic"] in liked), p["empty"], p["at"], p["id"], p)
+                                      for p in posts if p["id"] in mine and (p["shape"] != "ask" or p["invited"] < ASK_READERS)),
+                                     reverse=True, key=lambda x: x[:4]):
         if points < FLOOR:
             break
         if words := next((w for w in SHAPES[p["shape"]] if w not in used), None):
@@ -179,8 +182,10 @@ def queue(con, t: int) -> None:
     for u in due:
         if got := _best(con, u["id"], posts, t):
             p, words = got
-            con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)",
-                        (u["id"], KIND, f"fh:{p['id']}", json.dumps({"words": words, "at": t}), t))
+            added = con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)",
+                        (u["id"], KIND, f"fh:{p['id']}", json.dumps({"words": words, "at": t}), t)).rowcount
+            if p["shape"] == "ask":
+                p["invited"] += added
 
 
 def render(con, m) -> tuple[str, str | None, str] | None:
@@ -194,8 +199,14 @@ def render(con, m) -> tuple[str, str | None, str] | None:
     if not u or u["seen_at"] > t - 600 or not p or data.get("words") not in SHAPES[p["shape"]] \
             or not one(con, f"SELECT 1 FROM users u, fchan_posts p WHERE u.id = ? AND p.id = ? AND {_FOR}", m["user_id"], pid):
         return None
-    topic = texts.pick(texts.FCH_TOPICS, m["lang"])[p["topic"]]
-    return (*texts.bot_message(m["lang"], f"{KIND}_{data['words']}", topic=topic), f"fh_{pid}_a")
+    if p["shape"] == "ask" and one(con, f"""SELECT COUNT(*) FROM bot_outbox b WHERE b.kind = ? AND b.ref = ?
+            AND b.id < ? AND json_extract(b.payload, '$.words') IN ('ask1', 'ask2') AND {fchannel_hot._LIVE}""",
+            KIND, m["ref"], m["id"])[0] >= ASK_READERS:
+        return None
+    topics = texts.pick(texts.FCH_TOPICS, m["lang"])
+    topic = topics.get(p["topic"], topics[None])
+    suffix = "_more" if p["shape"] == "ask" and p["comments"] else ""
+    return (*texts.bot_message(m["lang"], f"{KIND}_{data['words']}{suffix}", topic=topic), f"fh_{pid}_a")
 
 
 def delivered(con, uid: int) -> None:
@@ -248,6 +259,8 @@ def dry(con) -> str:
             got = _best(con, u["id"], posts, t)
             if got:
                 n[got[0]["shape"]] += 1
+                if got[0]["shape"] == "ask":
+                    got[0]["invited"] += 1
             else:
                 quiet += 1
     return (f"would go today: {sum(n.values())} (" + ", ".join(f"{s} {k}" for s, k in n.items()) + f"); nothing good enough for {quiet}; posts to pick from {len(posts)}")

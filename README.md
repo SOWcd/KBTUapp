@@ -115,9 +115,12 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.
 - `forum_answers` in `meta`: off unless exactly `on`. After approving `fch_answer` in ru/kk/en, the owner can run
-  `python -m kbtu.admin forum-answers on`; `off` cancels pending invitations. Questions with `?`, no comments or
-  pending replies, and no poll wait four hours and expire after 48 hours. Up to three recent public participants in
-  question threads with the same topic are invited (no school or anonymous-comment matching), at most six across
+  `python -m kbtu.admin forum-answers on`; `off` cancels pending invitations. Questions or short-list requests in
+  ru/kk/en with fewer than two answers from other voices wait two hours and
+  expire after 48 hours. Signed team and signed personal-author comments do not count; masks and clubs always do.
+  Pending replies, polls, sensitive/distress posts, private answers and completed guarantees stay excluded.
+  Up to three recent public participants in request threads with the same tag (topic when untagged) are invited
+  (no school or anonymous-comment matching), at most six across
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
@@ -127,7 +130,8 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
 - `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
   `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
-  week, around the hour of their last visit. It replaces the hot-post notice,
+  week, around the hour of their last visit. A request short of answers qualifies without reactions, and an empty
+  request wins a points tie; at most 40 readers per post receive its ask invitation. It replaces the hot-post notice,
   the AI also names each new post's topic (as with `FORUM_TAGS`), and a masked author hears of answers,
   reactions and a moderator's decision 1 to 3 minutes later, at random; under their name, at once. Switch it off before going back to an image without it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of

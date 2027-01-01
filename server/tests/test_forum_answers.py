@@ -28,7 +28,7 @@ def world(env, monkeypatch):
     for pid in (1, 2, 3, 4, 90):
         con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at)
             VALUES (?, ?, 'Can someone explain this?', 1, 'live', ?, ?, ?)""", (pid, ids[0], pid + 100, T - answers.WAIT, T - answers.WAIT))
-        con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", str(pid + 1000)))
+        con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", "0"))
     for uid in ids[1:]:
         comment(con, 90, uid, T - 100)
     yield con, ids, t, dataclasses.replace(cfg, enable_forum=True, forum_channel=-100, tgc_chat=-200)
@@ -180,7 +180,7 @@ def test_muted_students_not_queued_and_shared_mute_button(world):
 
 
 @pytest.mark.parametrize("change", [
-    "UPDATE fchan_posts SET comments = 1 WHERE id = 1",
+    "UPDATE fchan_posts SET comments = 2 WHERE id = 1",
     "UPDATE fchan_posts SET status = 'hidden' WHERE id = 1",
     "UPDATE fchan_posts SET tg_msg = NULL WHERE id = 1",
     "UPDATE fchan_posts SET help_until = 1 WHERE id = 1",
@@ -202,6 +202,7 @@ def test_answered_removed_or_changed_questions_drop_before_sending(world, change
 def test_real_comment_rows_block_even_with_stale_count(world):
     con, ids, _, _ = world
     comment(con, 1, ids[2], T)
+    comment(con, 1, ids[3], T)
     start(con)
     assert all(r["ref"] != "fa:1" for r in queued(con))
 
@@ -213,12 +214,14 @@ def test_no_invitation_without_discussion_copy(world):
     assert not queued(con)
 
 
-def test_first_reply_after_queue_cancels_invitation(world):
+def test_second_reply_after_queue_cancels_invitation(world):
     con, ids, _, _ = world
     start(con)
     m = first(con)
     assert outbox._take(con, m, True)
     comment(con, 1, ids[2], T)
+    assert answers.render(con, m)
+    comment(con, 1, ids[3], T)
     assert not outbox._invite_attempt(con, m)
 
 
