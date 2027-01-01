@@ -621,7 +621,7 @@ const en: Dict = {
   'common.studentsOnly': "This is for KBTU students only. Sign in with your university account",
   'link.unknown': "This link doesn't work: it may be out of date",
   'common.retry': 'Try again',
-  'mc.dates': "January 1–18 · Apply by December 30",
+  'mc.dates': "January 1–18",
   'mc.about': "Play survival together on KBTU SMP. Events are announced in Discord.",
   'mc.year': "Year {year}",
   'mc.nick': "Minecraft nickname",

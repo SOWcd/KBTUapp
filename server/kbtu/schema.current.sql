@@ -1579,7 +1579,7 @@ CREATE TABLE posts (
   created_at     INTEGER NOT NULL,
   edited_at      INTEGER,
   hidden_at      INTEGER
-, tg_channel INTEGER, tg_url TEXT, tg_views INTEGER, tg_reactions TEXT, tg_media TEXT, i18n TEXT, lang TEXT, tr_by TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, casting_from INTEGER, casting_to INTEGER, casting_place TEXT, casting_cancelled_at INTEGER, tg_fmt TEXT, important_until INTEGER, important_at INTEGER) STRICT;
+, tg_channel INTEGER, tg_url TEXT, tg_views INTEGER, tg_reactions TEXT, tg_media TEXT, i18n TEXT, lang TEXT, tr_by TEXT, ai_tries INTEGER NOT NULL DEFAULT 0, casting_from INTEGER, casting_to INTEGER, casting_place TEXT, casting_cancelled_at INTEGER, tg_fmt TEXT, important_until INTEGER, important_at INTEGER, create_key TEXT) STRICT;
 CREATE TABLE prefill (
       email       TEXT PRIMARY KEY,
       student_id  TEXT NOT NULL,
@@ -2651,6 +2651,7 @@ CREATE INDEX posts_by_org ON posts(org_id, created_at);
 CREATE INDEX posts_by_photo ON posts(photo_file_id) WHERE photo_file_id IS NOT NULL;
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
+CREATE UNIQUE INDEX posts_create_key ON posts(org_id, author_id, create_key) WHERE create_key IS NOT NULL;
 CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
 CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_by_sid ON prefill(student_id);

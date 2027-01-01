@@ -1579,9 +1579,11 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX gpaquest_codes_expires ON gpaquest_codes(expires_at);"""),
     (378, """ALTER TABLE events ADD COLUMN create_key TEXT;
     CREATE UNIQUE INDEX events_create_key ON events(org_id, created_by, create_key) WHERE create_key IS NOT NULL;"""),
+    (379, """ALTER TABLE posts ADD COLUMN create_key TEXT;
+    CREATE UNIQUE INDEX posts_create_key ON posts(org_id, author_id, create_key) WHERE create_key IS NOT NULL;"""),
     # Sign in with KBTU App (logic/oidc.py): my yes and number per outside app (GPA Quest keeps gpaquest_people), gone
     # with the student as GPA Quest's; codes kept as digests, spent ones until their minute ends (the rate limits count them)
-    (379, """CREATE TABLE signin_people (
+    (380, """CREATE TABLE signin_people (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       app TEXT NOT NULL,
       sub TEXT NOT NULL UNIQUE,

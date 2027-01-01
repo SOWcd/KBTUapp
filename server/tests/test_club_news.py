@@ -44,7 +44,10 @@ def test_posts(env, con):
     p = c.post("/api/orgs/1/posts", headers=H, json=post).json()
     assert p["pinned"] and p["canDelete"] and p["photo"] is None
     assert [x["id"] for x in c.get("/api/posts?scope=subs", headers=M).json()] == [p["id"]]       # a member sees the club's post
-    b = c.post("/api/orgs/2/posts", headers=D, json={"title": "No more club reports", "audience": "clubs"}).json()
+    broadcast = {"title": "No more club reports", "audience": "clubs", "createKey": "broadcast-1"}
+    b = c.post("/api/orgs/2/posts", headers=D, json=broadcast).json()
+    retry = c.post("/api/orgs/2/posts", headers=D, json=broadcast)
+    assert retry.status_code == 200 and retry.json()["id"] == b["id"]
     assert [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE user_id = ?", (mem["id"],))] == ["broadcast"]
     assert c.get("/api/me", headers=M).json()["counters"]["unreadBroadcasts"] == 1
     assert c.get("/api/me", headers=D).json()["counters"]["unreadBroadcasts"] == 0               # the author has read it

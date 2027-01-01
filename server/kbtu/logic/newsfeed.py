@@ -284,40 +284,46 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     need_student(v)
     apple.need_terms(con, v)
     _may(con, v, oid, "posts")
-    o = _org(con, oid)
-    if o["status"] != "active":  # hidden by the admin: its team keeps Studio, but no post (nor its bot message) goes out
-        raise ApiError("not_found")
-    if not stories_open(con, o) and body.get("casting") is None:  # a casting is open to every club: it's how an initiative finds people
-        raise ApiError("forbidden", "ascent")  # Studio's composer says which Ascent step opens them
-    title, text = str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
-    tag, audience = body.get("tag"), body.get("audience") or "public"
-    if title and not _worded(title):
-        raise ApiError("bad_input", "link_title")
-    if not 2 <= len(title) <= 120 or len(text) > 2000 or (tag is not None and tag not in POST_TAGS) \
-            or audience not in ("public", "clubs") or (audience == "clubs" and not o["can_broadcast"]):
-        raise ApiError("bad_input")
-    # to the followers, with a last day (_mark_important): whoever writes the club's posts; else to the members, so Vice+ only
-    followed = IMPORTANT and tag == "important" and audience == "public" and body.get("casting") is None
-    if tag == "important" and not followed and not core.can_vice_team(con, v, oid):
-        raise ApiError("forbidden")
-    if not followed and body.get("importantUntil") is not None:
-        raise ApiError("bad_input")
-    until = _until(body.get("importantUntil")) if followed else None
-    pic = None
-    if body.get("photoId") is not None:
-        try:
-            pic = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", int(body["photoId"]), v.id)
-        except (TypeError, ValueError):
-            pic = None
-        if not pic:
-            raise ApiError("bad_input")
-    pinned = body.get("pinned") is True
-    start, end, place = _casting_input(body["casting"]) if body.get("casting") is not None else (None, None, None)
+    key = body.get("createKey")
+    if key is not None and (not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key)):
+        raise ApiError("bad_input", "createKey")
     with tx(con):
         _may(con, v, oid, "posts")  # again under the lock: a removal or a demotion a moment ago stands
+        o = _org(con, oid)
+        if o["status"] != "active":  # hidden by the admin: its team keeps Studio, but no post (nor its bot message) goes out
+            raise ApiError("not_found")
+        # A retry can arrive after the casting ended or its photo changed. The committed post takes precedence.
+        if key is not None and (made := one(con, "SELECT * FROM posts WHERE org_id = ? AND author_id = ? AND create_key = ?", oid, v.id, key)):
+            if made["hidden_at"] is not None:
+                raise ApiError("not_found")
+            return post_shape(con, v, made)
+        if not stories_open(con, o) and body.get("casting") is None:  # a casting is open to every club: it's how an initiative finds people
+            raise ApiError("forbidden", "ascent")  # Studio's composer says which Ascent step opens them
+        title, text = str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
+        tag, audience = body.get("tag"), body.get("audience") or "public"
+        if title and not _worded(title):
+            raise ApiError("bad_input", "link_title")
+        if not 2 <= len(title) <= 120 or len(text) > 2000 or (tag is not None and tag not in POST_TAGS) \
+                or audience not in ("public", "clubs") or (audience == "clubs" and not o["can_broadcast"]):
+            raise ApiError("bad_input")
+        # to the followers, with a last day (_mark_important): whoever writes the club's posts; else to the members, so Vice+ only
+        followed = IMPORTANT and tag == "important" and audience == "public" and body.get("casting") is None
         vice = core.can_vice_team(con, v, oid)
         if tag == "important" and not followed and not vice:
             raise ApiError("forbidden")
+        if not followed and body.get("importantUntil") is not None:
+            raise ApiError("bad_input")
+        until = _until(body.get("importantUntil")) if followed else None
+        pic = None
+        if body.get("photoId") is not None:
+            try:
+                pic = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", int(body["photoId"]), v.id)
+            except (TypeError, ValueError):
+                pic = None
+            if not pic:
+                raise ApiError("bad_input")
+        pinned = body.get("pinned") is True
+        start, end, place = _casting_input(body["casting"]) if body.get("casting") is not None else (None, None, None)
         if end is not None and one(con, "SELECT 1 FROM posts WHERE org_id = ? AND hidden_at IS NULL AND casting_cancelled_at IS NULL AND casting_to > ?", oid, core.now()):
             raise ApiError("conflict", "casting_live")  # one at a time: the strip's first place is no permanent pin
         core.rate_attempt(con, v.id, "club_post", 12)
@@ -325,8 +331,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
             core.rate_attempt(con, v.id, "club_broadcast", 4)
         if pinned:
             con.execute("UPDATE posts SET pinned = 0 WHERE org_id = ?", (oid,))
-        pid = con.execute("""INSERT INTO posts (org_id, author_id, audience, title, body, tag, photo_file_id, pinned, created_at, casting_from, casting_to, casting_place)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, v.id, audience, title, text, tag, pic["id"] if pic else None, int(pinned), core.now(), start, end, place)).lastrowid
+        pid = con.execute("""INSERT INTO posts (org_id, author_id, audience, title, body, tag, photo_file_id, pinned, created_at, casting_from, casting_to, casting_place, create_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, v.id, audience, title, text, tag, pic["id"] if pic else None, int(pinned), core.now(), start, end, place, key)).lastrowid
         con.execute("INSERT INTO post_reads (post_id, user_id, read_at) VALUES (?, ?, ?)", (pid, v.id, core.now()))
         if followed:
             _mark_important(con, one(con, "SELECT * FROM posts WHERE id = ?", pid), until)
