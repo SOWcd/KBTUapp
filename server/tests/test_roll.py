@@ -55,6 +55,14 @@ def test_roll_checkout_requires_arrival(env, con):
         assert (showed["done"], showed["departed"]) == (1, 1)
         assert c.post(f"/api/roll/{sid}/finish", headers=host).status_code == 200
 
+    # ticked by hand at the start (no phone), then their own scan on the way out
+    sid = _start(c, 9, org=oid).json()["session"]
+    row = c.post(f"/api/roll/{sid}/list", headers=host, json={"text": "Ann Testov"}).json()["rows"][0]["key"]
+    assert c.post(f"/api/roll/{sid}/hand", headers=host, json={"row": row, "on": True}).status_code == 200
+    out = c.post(f"/api/screens/{sid}/out", headers=host).json()
+    assert _scan(c, 1, out["param"]).json()["left"] is True
+    assert c.post(f"/api/roll/{sid}/finish", headers=host).status_code == 200
+
     meetup = c.post(f"/api/orgs/{oid}/screens", headers=host, json={"who": "all"}).json()
     screen = f"/api/screens/{meetup['session']}"
     assert c.post(f"{screen}/start", headers=host).status_code == 200

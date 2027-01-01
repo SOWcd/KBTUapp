@@ -481,13 +481,15 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     fresh = 0 <= time.time() - slot * SLOT <= (ROLL_SCAN_OK if s["roll"] else SCAN_OK) + SLOT and (s["lease_until"] is None or s["lease_until"] >= now())
     if (out or not had) and not fresh:
         raise ApiError("bad_input", "qr_old")
+    unseen = False
     if out and (s["roll"] or not s["meetup"]) and not (had and had["done_at"]):
-        # Check before roll.settle can match a name to the list. A guest's in-scan or a ticket already checked in also counts.
+        # A roll's answer waits for roll.settle: the row it finds may be ticked by hand. A guest's in-scan or a ticket already checked in also counts.
         roll_arrived = s["roll"] and (
             had and (had["list_key"] or one(con, "SELECT 1 FROM qr_meet_scans WHERE session_id = ? AND user_id = ? AND phase = 'in' LIMIT 1", sid, uid))
             or s["roll_event_id"] and one(con, """SELECT 1 FROM registrations
                 WHERE event_id = ? AND user_id = ? AND status = 'going' AND checked_in_at IS NOT NULL""", s["roll_event_id"], uid))
-        if not roll_arrived and not logic.vol.on_shift(con, s, uid):
+        unseen = not roll_arrived and not logic.vol.on_shift(con, s, uid)
+        if unseen and not s["roll"]:
             raise ApiError("bad_input", "qr_not_in")
     t = now()
     con.execute("INSERT OR IGNORE INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, ?)", (sid, uid, t))
@@ -496,6 +498,10 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
         why = roll.settle(con, s, uid, t, fresh=fresh and not out)  # an old link from the chat's history never checks in
         if why and out and logic.vol.on_shift(con, s, uid):
             why = None  # (who ran the ledger's door came by marking others in)
+        # the organizer ticked their name by hand (no phone at the door): they came; else this raise takes the match back
+        if unseen and not one(con, """SELECT 1 FROM qr_marks m JOIN qr_hand_marks h ON h.session_id = m.session_id AND h.who = 'x' || m.list_key
+                WHERE m.session_id = ? AND m.user_id = ?""", sid, uid):
+            raise ApiError("bad_input", "qr_not_in")
         if why in roll.SHUT:
             raise roll.refuse(why)  # a mark now would count nowhere: before it opens they scan again later
         # (someone with no account yet: a typed-in row waiting for Microsoft has nothing to sign in to)
