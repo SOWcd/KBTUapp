@@ -65,6 +65,8 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) {
     await expect(box).toHaveValue(`${s('rq.teacher')}: ${TEACHER}\n${s('rq.grade')}: ${s('rq.grade.2')}\n${s('rq.exams')}: ${s('rq.exams.1')}, ${s('rq.exams.2')}\n`);
     await expect(write.getByRole('group', { name: s('rq.grade') }).getByRole('button', { name: s('rq.grade.2') })).toHaveAttribute('aria-pressed', 'true');
     await expect(write.getByText(s('rq.fair'))).toBeVisible();
+    // the taps scrolled their rows to the tapped chip: every row and the card from their start, the same every time
+    await write.evaluate((w) => { for (const el of w.querySelectorAll('.chips, .words')) el.scrollTo(0, 0); });
     await shot(p, `teacher-reviews-form-${width}`);
 
     // put away and opened again: nothing typed is lost
