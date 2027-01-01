@@ -34,14 +34,19 @@ their own yes, from the list's row or Settings (a no: the bot doesn't ask again)
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import time
+import uuid
 
 from . import core
 from ..db import tx
 from .core import PERSON_COLS, ApiError, Viewer, one, person_ref, rows
 
 KINDS = ("idea", "find", "code")
+THANKS = False  # ENABLE_CREDIT_THANKS: owner-approved bot texts only
+NOTICES = ("credit_recorded", "credit_shipped")
+GROUP = 15 * 60
 LINE_MAX = 90     # a line is a few words; the CLI refuses more
 CONSENT = "cr3"   # the sheet's text (web: cr.ask*); a reworded sheet is a new version, the app shows it once again.
 # Nov 29 only its title became a question (ask first): what a yes shows is unchanged, so cr3's yeses stand
@@ -246,7 +251,7 @@ def _login(gh: str) -> str:
     return gh
 
 
-def add(con, who: int | str, kind: str, ru: str, kk: str, en: str, gh: str | None = None) -> int:
+def add(con, who: int | str, kind: str, ru: str, kk: str, en: str, gh: str | None = None, quiet: bool = False) -> int:
     """who: a Telegram id, "uid:<app user id>", or "gh:<login>" alone; gh: the same person's login beside their account, on their
     named card (after their yes)."""
     lines = [" ".join(x.split()) for x in (ru, kk, en)]
@@ -266,8 +271,13 @@ def add(con, who: int | str, kind: str, ru: str, kk: str, en: str, gh: str | Non
             if not user:
                 raise ValueError("no active Telegram account for that app user id")
             tg_id = user["tg_id"]
-        return con.execute("INSERT INTO credits (tg_id, gh, kind, ru, kk, en, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (tg_id, gh, kind, *lines, core.now())).lastrowid
+        cid = con.execute("INSERT INTO credits (tg_id, gh, kind, ru, kk, en, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (tg_id, gh, kind, *lines, core.now())).lastrowid
+        if quiet:
+            # A line can predate its account and the switch. Keep its silent choice beside its id, not a user.
+            con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"credit_quiet:{cid}",))
+        _thank(con, cid, "credit_recorded")
+        return cid
 
 
 def set_gh(con, cid: int, gh: str) -> None:
@@ -290,6 +300,7 @@ def ship(con, cid: int, day: str | None = None) -> str:
         raise ValueError("the day as YYYY-MM-DD")
     from .profiles import _celebrate, _levels
     with tx(con):
+        before_ship = one(con, "SELECT shipped_on FROM credits WHERE id = ?", cid)
         # its author's Idea generator / Vibe coder level, recorded now for the app's unlock moment (no bot message)
         who = one(con, """SELECT u.id FROM credits c JOIN users u ON u.tg_id = c.tg_id AND u.tg_id > 0
             JOIN students s ON s.user_id = u.id WHERE c.id = ?""", cid)
@@ -298,6 +309,8 @@ def ship(con, cid: int, day: str | None = None) -> str:
             raise ValueError(f"no credit {cid}")
         if who:
             _celebrate(con, who[0], before)
+        if before_ship and before_ship[0] is None:
+            _thank(con, cid, "credit_shipped")
     return day
 
 
@@ -316,3 +329,71 @@ def delete(con, cid: int) -> None:
     with tx(con):
         if not con.execute("DELETE FROM credits WHERE id = ?", (cid,)).rowcount:
             raise ValueError(f"no credit {cid}")
+        con.execute("DELETE FROM meta WHERE key = ?", (f"credit_quiet:{cid}",))
+        # credits.id may be reused. Remove this reference before a new line can inherit it.
+        for b in rows(con, f"""SELECT id, payload FROM bot_outbox WHERE kind IN {NOTICES}
+                AND sent_at IS NULL AND error IS NULL
+                AND EXISTS (SELECT 1 FROM json_each(payload, '$.ids') WHERE value = ?)""", cid):
+            p = json.loads(b["payload"])
+            p["ids"].remove(cid)
+            con.execute("UPDATE bot_outbox SET payload = ? WHERE id = ?", (json.dumps(p), b["id"]))
+
+
+def _thank(con, cid: int, kind: str) -> None:
+    """Inside add/ship's transaction: only a new source transition queues a notice; no history is swept."""
+    if not THANKS or one(con, "SELECT 1 FROM meta WHERE key = ?", f"credit_quiet:{cid}"):
+        return
+    u = one(con, """SELECT u.id FROM credits c JOIN users u ON u.tg_id = c.tg_id
+        WHERE c.id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
+        AND u.delete_at IS NULL AND u.is_founder = 0 AND u.n_broadcasts = 1""", cid)
+    if not u:
+        return
+    t = core.now()
+    # A fixed window from its first line; never append to a leased, attempted or already sent batch.
+    b = one(con, """SELECT id, payload FROM bot_outbox WHERE user_id = ? AND kind = ?
+        AND sent_at IS NULL AND error IS NULL AND json_extract(payload, '$.at') > ?
+        AND send_after = json_extract(payload, '$.at') + ? ORDER BY id DESC LIMIT 1""", u[0], kind, t - GROUP, GROUP)
+    if b:
+        p = json.loads(b["payload"])
+        p["ids"].append(cid)
+        con.execute("UPDATE bot_outbox SET payload = ? WHERE id = ?", (json.dumps(p), b["id"]))
+    else:
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)",
+                    (u[0], kind, f"cr:{uuid.uuid4().hex}", json.dumps({"ids": [cid], "at": t}), t + GROUP))
+
+
+def thanks_notice(con, m):
+    """Read the live queue and source rows, including language and eligibility, again at the send slot."""
+    if not THANKS:
+        return None
+    from .. import texts
+    b = one(con, """SELECT b.payload, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id
+        WHERE b.id = ? AND b.user_id = ? AND b.kind = ? AND b.ref = ? AND b.sent_at IS NULL AND b.error IS NULL
+        AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL
+        AND u.is_founder = 0 AND u.n_broadcasts = 1""", m["id"], m["user_id"], m["kind"], m["ref"])
+    if not b or b["tg_id"] != m["tg_id"]:
+        return None
+    shipped = m["kind"] == "credit_shipped"
+    found = rows(con, """SELECT c.* FROM json_each(?, '$.ids') j JOIN credits c ON c.id = j.value
+        WHERE c.tg_id = ? AND (c.shipped_on IS NOT NULL) = ?
+        AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'credit_quiet:' || c.id) ORDER BY j.key""",
+                 b["payload"], b["tg_id"], int(shipped))
+    if not found:
+        return None
+    lang = b["lang"] if b["lang"] in ("ru", "kk", "en") else "ru"
+    line = found[0][lang] if len(found) == 1 else "\n".join(f"• {r[lang]}" for r in found[:3])
+    if len(found) > 3:
+        line += "\n" + texts.bot_message(lang, "credit_more", n=len(found) - 3)[0]
+    template = "credit_shipped" if shipped else f"credit_recorded_{found[0]['kind']}" if len(found) == 1 else "credit_recorded_many"
+    if shipped and len(found) > 1:
+        template = "credit_shipped_many"
+    return (*texts.bot_message(lang, template, line=line), "people")
+
+
+def ask_after(con, uid: int) -> int:
+    """The existing name question waits behind a queued thank-you and a day after a sent/uncertain one."""
+    r = one(con, """SELECT MAX(CASE WHEN sent_at IS NOT NULL THEN sent_at + 86400
+            WHEN error = 'attempted' THEN COALESCE(json_extract(payload, '$.notice_at'), send_after) + 86400
+            WHEN error IS NULL THEN send_after + 86400 END)
+        FROM bot_outbox WHERE user_id = ? AND kind = 'credit_shipped'""", uid)
+    return r[0] or 0

@@ -5,6 +5,7 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 buttons, group lines, keyboards, the forum channel's own words)."""
 
 NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_answer_more fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
+    credit_recorded_idea credit_recorded_find credit_recorded_code credit_recorded_many credit_shipped credit_shipped_many credit_more
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
     chess_invite chess_started chess_finished birthday bday_card research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit

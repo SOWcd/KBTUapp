@@ -13,6 +13,7 @@ from .logic.core import TZ
 
 
 def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | None) -> None:
+    credits.THANKS = cfg.enable_credit_thanks
     cmd = args[0]
     if cmd == "credit" and args[1:2] in (["add"], ["gh"], ["ship"], ["list"], ["del"], ["ask"]):  # the people of the app (logic/credits.py)
         try:
@@ -24,9 +25,11 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
                         sys.exit(usage)
                     if opt == "--gh" and rest and not rest[0].startswith("--"):
                         opts[opt] = rest.pop(0)
+                    elif opt == "--quiet":
+                        opts[opt] = True
                     else:
                         sys.exit(usage)
-                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'))} (suggested; `credit ship` lists it)")
+                print(f"credit {credits.add(con, *args[2:7], gh=opts.get('--gh'), quiet=bool(opts.get('--quiet')))} (suggested; `credit ship` lists it)")
                 print(f"check before shipping: {credits.REMIND}")
             elif args[1] == "gh" and len(args) == 4:
                 credits.set_gh(con, int(args[2]), args[3])

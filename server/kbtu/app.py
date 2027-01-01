@@ -367,6 +367,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
     logic.timetable_photo.ON = logic.timetable_photo.on(cfg)  # TIMETABLE_PHOTO: the assistant names pictures as the way to add a timetable
     logic.newsfeed.IMPORTANT = cfg.important_news  # IMPORTANT_NEWS: off, the tag messages the members alone, as before
+    logic.credits.THANKS = cfg.enable_credit_thanks
     logic.gallery.MODE = cfg.gallery  # GALLERY: who posts to the Gallery ("all", "staff"); empty: the albums alone
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off
     logic.guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")

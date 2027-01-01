@@ -2,6 +2,13 @@
 have the same kinds and placeholders as ru (a test checks)."""
 
 EN = {
+    "credit_recorded_idea": ("💡 Thanks! We've recorded your idea: {line}. We'll let you know when it's in the app.", "Made together"),
+    "credit_recorded_find": ("🔎 Thanks! We've recorded the bug you found: {line}. We'll let you know when it's fixed.", "Made together"),
+    "credit_recorded_code": ("🛠 Thanks! We've recorded your code contribution: {line}. We'll let you know when it's in the app.", "Made together"),
+    "credit_recorded_many": ("💛 Thanks for your help! We've recorded your contributions:\n{line}\nWe'll let you know when the changes are in the app.", "Made together"),
+    "credit_shipped": ("🎉 Done, it's now in KBTU App: {line}. Thanks!", "Made together"),
+    "credit_shipped_many": ("🎉 Done, it's now in KBTU App:\n{line}\nThanks!", "Made together"),
+    "credit_more": ("and {n} more", None),
     "newcomer_day2": ("🗓 Events in your Afisha for the next 7 days: {n}.\nSee what's on?", "Open Afisha"),
     "paysupport": ("💬 <b>Payment support</b>\nStars here are voluntary support for the app: nothing is given in return.\nIf you paid by mistake and want them back, write to support: @Sowers. Attach Telegram's receipt and your Telegram ID: <code>{tg_id}</code>", None),
     "exit": ("🚪 <b>Looking for the way out?</b>\nTap the button, type the nearest room number — the app leads you to an open exit.", "🚪 Find the exit"),
