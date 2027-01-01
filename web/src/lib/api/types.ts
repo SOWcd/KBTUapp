@@ -352,7 +352,6 @@ export interface Settings {
   showBoard: boolean;           // show me in the app-wide student leaderboards
   suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
   mutualNames: boolean;         // my own yes to be named as a mutual friend in others' suggestions (server pymk.NAME_CONSENT)
-  hideFirstYear: boolean;
 }
 
 export type Fixable = 'studentId' | 'lastName' | 'firstName' | 'middleName' | 'lastLat' | 'firstLat' | 'middleLat' | 'course' | 'school';

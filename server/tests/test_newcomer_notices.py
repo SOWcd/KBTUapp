@@ -136,14 +136,6 @@ def test_nothing_useful_means_no_notice(newcomer, change):
     assert queued(con) == []
 
 
-def test_hidden_first_year_events_do_not_count(newcomer):
-    con, me, t, _ = newcomer
-    con.execute("UPDATE users SET hide_first_year = 1 WHERE id = ?", (me,))
-    con.execute("UPDATE events SET first_year = 1")
-    queue(con, t)
-    assert queued(con) == []
-
-
 @pytest.mark.parametrize("kind", ["fch_pick", "fch_answer", "penpal_invite", "app_broadcast"])
 def test_existing_daily_allowance_and_broadcast_rest(newcomer, kind):
     con, me, t, _ = newcomer

@@ -6,7 +6,6 @@ from .core import NO_END, ApiError, Viewer, cards, full, one, rows
 
 def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: int | None = None) -> list[dict]:
     sweep_holds(con, wait=False)
-    hide_first = v.student and one(con, "SELECT hide_first_year FROM users WHERE id = ?", v.id)[0]
     # Bound starts_at to use an index range. The lookback covers even stored events longer than the
     # 31-day cap in organizing.clean_event, so they stay visible while they run.
     sql = "SELECT * FROM events e WHERE starts_at > ? AND status != 'draft' AND hidden_at IS NULL AND COALESCE(ends_at, starts_at + ?) > ?"
@@ -21,8 +20,6 @@ def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: i
         sql += " AND starts_at >= ?"; args.append(frm)
     if to is not None:
         sql += " AND starts_at < ?"; args.append(to)
-    if hide_first:
-        sql += " AND (first_year = 0 OR id IN (SELECT event_id FROM registrations WHERE user_id = ? AND status != 'cancelled'))"; args.append(v.id)
     return cards(con, v, visible_events(con, v, rows(con, sql + " ORDER BY starts_at", *args)), share=True)
 
 

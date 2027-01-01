@@ -16,9 +16,7 @@ function setup(alreadyRegistered = true) {
     setTimeout,
     id: 2, p: { name: 'Test student' }, shown: { name: 'Test student' }, next: null,
     invite: { code: 'ABCDEFGHIJ', alreadyRegistered },
-    session: { me: { id: 1, student: {} } }, cvDrafts: { current: null },
-    $state: <T>(value: T) => value, $derived: <T>(value: T) => value,
-    singleAction: <T>(fn: T) => fn,
+    $state: <T>(value: T) => value,
     ApiErr: class extends Error {},
     api: {
       askFriend: vi.fn(async () => ({ friendship: 'requested' })),

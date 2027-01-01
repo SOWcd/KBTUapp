@@ -23,7 +23,6 @@
   import Inbox from '@lucide/svelte/icons/inbox';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import X from '@lucide/svelte/icons/x';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Camera from '@lucide/svelte/icons/camera';
   import Backpack from '@lucide/svelte/icons/backpack';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
@@ -254,15 +253,10 @@
     <Group><Row tone="action" title={t('set.calShort')} onclick={() => {}} /></Group>
     <Group><Row tone="destructive" title={t('sched.del')} onclick={ask} /></Group>
   </div>
-  <i class="k">the same rows: ui/Row (above) and Settings' base.css .set-row (below) match pixel for pixel</i>
   <div id="lab-row"><Group>
     <Row icon={Languages} title={t('me.guestLang')} value={LANG_FULL[i18n.lang]} accessory="chevron" onclick={() => {}} />
     <Row icon={Bell} title={t('set.showGoing')} accessory="chevron" onclick={() => {}} />
   </Group></div>
-  <div id="lab-setrow" class="set-group">
-    <button class="set-row"><span class="ic"><Languages size={20} strokeWidth={2} /></span><span class="lb">{t('me.guestLang')}</span><span class="val">{LANG_FULL[i18n.lang]}</span><ChevronRight class="chev" size={18} /></button>
-    <button class="set-row"><span class="ic"><Bell size={20} strokeWidth={2} /></span><span class="lb">{t('set.showGoing')}</span><ChevronRight class="chev" size={18} /></button>
-  </div>
   {#snippet av()}<Avatar person={me} size={54} tappable={false} />{/snippet}
   {#snippet avSmall()}<Avatar person={{ id: 2, name: 'Ali Nurlanov' }} size={32} tappable={false} />{/snippet}
   {#snippet emoji()}<Emoji name="popcorn_3d" size={32} />{/snippet}

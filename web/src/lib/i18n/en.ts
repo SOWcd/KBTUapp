@@ -383,7 +383,6 @@ const en: Dict = {
   'kri.gRow': "Gemini in the assistant",
   'kri.vT': "Voice input",
   'kri.vText': "The recording (up to 30 seconds) goes to KBTU App's server, becomes text there and is deleted at once: we don't keep it or pass it to anyone. It understands Russian best.",
-  'kri.vRow': "Voice in the assistant",
   'kri.dT': "Send the question and answer to the team?",
   'kri.dText': "To improve KRI: no name, kept 30 days.",
   'kri.dOk': "Send",

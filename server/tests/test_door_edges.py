@@ -56,18 +56,6 @@ def test_a_guests_own_ticket_is_in_their_lists(door):
     assert listed(7) == ["TKT7"] and c.get(f"/api/events/{eid}", headers=tma(7)).status_code == 200
 
 
-def test_a_first_year_event_i_go_to_stays_when_the_rest_are_hidden(door):
-    c, con, _, eid = door
-    ann = login(c, 1, "ann")["id"]
-    con.execute("UPDATE orgs SET official = 1")
-    con.execute("UPDATE events SET first_year = 1 WHERE id = ?", (eid,))
-    con.execute("UPDATE users SET hide_first_year = 1 WHERE id = ?", (ann,))
-    listed = lambda: [e["id"] for e in c.get("/api/events", headers=tma(1)).json()]  # noqa: E731
-    assert listed() == []
-    _reg(con, eid, ann, "MINE")
-    assert listed() == [eid]
-
-
 def test_a_rejected_receipt_of_someone_inside_frees_no_seat(door):
     c, con, oid, _ = door
     eid = _ev(con, oid, logic.now(), price=2000)

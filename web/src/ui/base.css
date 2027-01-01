@@ -313,19 +313,6 @@ html.lowfx .stagger > * { animation: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
-/* Settings' lists, the phone's own way (like Apple's): rows in a rounded group, a short label, the value
-   in grey and a chevron on the right; what needs saying goes in a small footnote under the group, never under a row */
-.set-group { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-group); background: var(--surface); }
-.set-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 10px 16px; text-align: left;
-  font: var(--fw-row) var(--fs-row)/1.25 var(--font-text); color: var(--text); }
-.set-row + .set-row::before { content: ''; position: absolute; top: 0; right: 0; left: 52px; height: 0.5px; background: var(--line-2); }
-button.set-row:active { background: var(--surface-2); }
-.set-row > .lb { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long label takes two lines on a narrow phone, never "…" */
-.set-row > .val { flex: none; max-width: 50%; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-row > .chev { flex: none; margin-right: -4px; color: var(--text-3); opacity: 0.6; }
-/* a row's mark: a plain grey glyph, no tile (the line between rows starts at the label: 16 + 24 + 12) */
-.set-row > .ic { flex: none; width: 24px; display: grid; place-items: center; color: var(--text-2); }
-
 /* the page under a pushed one (ui/Pane: a tab, a sheet, another pane) drifts left and dims, as the phone does; the host
    keeps its transition until it is back in place */
 .pane-host { transition: transform 440ms var(--ease-spring), opacity 440ms ease; } /* 440: ui/Pane's own clock */

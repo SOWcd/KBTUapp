@@ -191,15 +191,14 @@ def test_the_admins_delete_takes_a_closed_events_posts(env):
 
 def test_albums_only_of_events_open_to_every_student(env):
     """The shelf says no more than the feed: a draft, a cancelled or hidden event, members' or leaders' own, a meeting,
-    a first-year one for who hides them, an initiative off the afisha: no album, for the staff and the club's own too;
+    an initiative off the afisha: no album, for the staff and the club's own too;
     a photo three people reported isn't counted."""
     c, con, oid = _app(env)
     ok = _event(con, c, oid)
     a, b = _photo(con, ok, c.ids[BO]), _photo(con, ok, c.ids[BO])
     for kw in ({"status": "draft"}, {"status": "cancelled"}, {"hidden_at": NOW}, {"visibility": "members"},
-               {"visibility": "leaders", "leaders_from": "president"}, {"meeting": 1}, {"first_year": 1}):
+               {"visibility": "leaders", "leaders_from": "president"}, {"meeting": 1}):
         _photo(con, _event(con, c, oid, **kw), c.ids[BO])
-    con.execute("UPDATE users SET hide_first_year = 1")
     small = logic.create_org(con, None, "Small", "SM", "crown_3d", False)
     _photo(con, _event(con, c, small), c.ids[BO])
     albums = lambda who: [(x["id"], x["n"]) for x in c.get("/api/gallery", headers=tma(who)).json()["albums"]]  # noqa: E731
