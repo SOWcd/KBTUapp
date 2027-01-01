@@ -40,7 +40,8 @@
   import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, face, flip, me, who, type Draft } from './shared.svelte';
-  import ReviewAsk from './ReviewAsk.svelte';
+  import ReviewAsk, { askLabels } from './ReviewAsk.svelte';
+  import { freeWords, withWords } from '../../lib/subjects';
 
   const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
   let { mode, id, start, as, myPost = false, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
@@ -140,6 +141,9 @@
   const hints = $derived([...new Set([...(text.length > MAX ? [t('fc.long')] : []), ...(nudged ? [t(nudged)] : []),
     ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
   const left = $derived(MAX - text.length);
+  // a subject's review: its answers are lines of the text and stand in the questions' chips, the field shows the rest
+  const asks = !edit && !!init?.topic?.startsWith('sj:');
+  const words = $derived(asks ? freeWords(text, askLabels()) : text);
 
   $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll, org: picked } : null); });
   let typed = false;
@@ -262,18 +266,18 @@
 
     {@render top?.()}
     <!-- a subject's review: its questions first, over the words they write into -->
-    {#if !edit && init?.topic?.startsWith('sj:')}<ReviewAsk bind:text />{/if}
+    {#if asks}<ReviewAsk bind:text />{/if}
     <div class="row">
       <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       <div class="col">
         {#if mode === 'post'}
           <span class="head">
-            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : club?.name ?? me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
+            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : club?.name ?? me().name}{#if init?.topic?.startsWith('sj:')}{' · '}{t('rv.to')}{/if}</span>
             {#if pollAsk}<button class="ask" onclick={ask}><Vote size={15} aria-hidden="true" />{t('forumb.pollAsk')}</button>{/if}
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
-        <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
+        <textarea bind:this={ta} bind:value={() => words, (v) => (text = withWords(text, words, v))} rows="1" maxlength={MAX - text.length + words.length} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
                   placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>

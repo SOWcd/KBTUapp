@@ -27,7 +27,7 @@ export function subjectOf(c: ClassItem, index: Map<string, Subject>): Subject | 
 export const reviewText = (body: string): string => body.replace(/^\u{1F4DA}[^\n]*\n+/u, '');
 
 // A review's answers are lines of its own words, "<question>: <answer>", on top in the questions' order, the free words
-// under them: the draft, a refusal's give-back and the Forum keep them as they keep any words, and the writer sees the post.
+// under them: the draft, a refusal's give-back and the Forum keep them as they keep any words.
 const lineOf = (lines: string[], label: string): string | undefined => lines.find((l) => l.startsWith(`${label}: `));
 /** The answer a review's words give to one question ('' when none). */
 export const answerOf = (text: string, label: string): string => lineOf(text.split('\n'), label)?.slice(label.length + 2) ?? '';
@@ -38,3 +38,12 @@ export function withAnswer(text: string, labels: string[], label: string, value:
   const rest = lines.filter((x) => !labels.some((l) => x.startsWith(`${l}: `))).join('\n').replace(/^\n+/, '');
   return top.length ? `${top.join('\n')}\n${rest}` : rest;
 }
+/** The words under the answers on top: what the field shows under the questions. Always the text's own end. */
+export function freeWords(text: string, labels: string[]): string {
+  const lines = text.split('\n');
+  while (labels.some((l) => lines[0]?.startsWith(`${l}: `))) lines.shift();
+  return lines.join('\n');
+}
+/** The text with its end, `was` (freeWords), written anew; words given back may end at an answer, with no line after it. */
+export const withWords = (text: string, was: string, now: string): string =>
+  text.slice(0, text.length - was.length).replace(/[^\n]$/, '$&\n') + now;

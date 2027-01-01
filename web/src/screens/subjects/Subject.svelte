@@ -17,7 +17,8 @@
   import { sheets } from '../../lib/state/sheets';
   import { subj, subjectCard, keepCard, forgetCard } from '../../lib/state/subjects.svelte';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
-  import { nameOf, reviewText } from '../../lib/subjects';
+  import { nameOf } from '../../lib/subjects';
+  import { reviewParts } from '../../lib/reviewParts';
   import { schoolShort } from '../../lib/short';
   import { dayMonth } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
@@ -131,8 +132,12 @@
 
     <Group caption={t('rv.door')}>
       {#each card?.reviews ?? [] as r (r.id)}
+        {@const said = reviewParts(r.body)}
         <div class="rv">
-          <p class="rt">{reviewText(r.body)}</p>
+          {#if said.answers.length}
+            <dl class="ra">{#each said.answers as [q, a], i (i)}<dt>{q}</dt><dd class:who={q === t('rq.teacher')}>{a}</dd>{/each}</dl>
+          {/if}
+          {#if said.words}<p class="rt">{said.words}</p>{/if}
           <span class="rm">
             <span class="meta ellipsis">{r.person?.name ?? nickName(r.nick) ?? r.sign} · {ago(r.at)}{r.status === 'held' ? ` · ${t('fc.human')}` : ''}</span>
             {#if r.status === 'live' && r.msg}
@@ -200,6 +205,11 @@
   .sent { font: 500 var(--fs-sub)/1 var(--font-text); color: var(--text-3); }
   .rv { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
   .rv + .rv::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; height: 0.5px; background: var(--separator); }
+  /* the answers in two columns, the same ones under each other from review to review: compared at a glance */
+  .ra { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: baseline; gap: var(--s-1) var(--s-4); margin: 0; overflow-wrap: anywhere; }
+  .ra dt { font: var(--type-sub); color: var(--text-3); }
+  .ra dd { margin: 0; font: var(--type-body); color: var(--text); }
+  .ra .who { font-weight: 600; }
   .rt { font: 450 var(--fs-body)/1.4 var(--font-text); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
   .rm { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 28px; }
   .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s-3); min-height: 32px; border-radius: var(--r-full);

@@ -1,17 +1,23 @@
-<script lang="ts">
-  // A subject's review in taps (over the composer's words): the teacher's name, then one row of answers per question.
-  // Every answer is a line of the words themselves (lib/subjects withAnswer), so the writer sees the post as it goes out
-  // and the draft keeps it through a lost connection. Nothing is asked for: any one answer, or the words alone, is a review.
+<script lang="ts" module>
   import { t, type Key } from '../../lib/i18n/index.svelte';
-  import { answerOf, withAnswer } from '../../lib/subjects';
-  import { haptic } from '../../lib/tg';
-
-  let { text = $bindable() }: { text: string } = $props();
   // one answer each; the exams and the way to pass may be several
   const QS: { q: Key; n: number; many?: boolean }[] = [
     { q: 'rq.grade', n: 3 }, { q: 'rq.attend', n: 3 }, { q: 'rq.exams', n: 4, many: true }, { q: 'rq.pass', n: 3, many: true },
   ];
-  const labels = $derived([t('rq.teacher'), ...QS.map((x) => t(x.q))]);
+  /** the questions as the words name them, in their order */
+  export const askLabels = (): string[] => [t('rq.teacher'), ...QS.map((x) => t(x.q))];
+</script>
+
+<script lang="ts">
+  // A subject's review in taps (over the composer's words): the teacher's name, then one row of answers per question.
+  // Every answer is a line of the words themselves (lib/subjects withAnswer), so the draft keeps it through a lost
+  // connection; here it is said once, by its chip: the field under it shows the free words alone (Field). Nothing
+  // is asked for: any one answer, or the words alone, is a review.
+  import { answerOf, withAnswer } from '../../lib/subjects';
+  import { haptic } from '../../lib/tg';
+
+  let { text = $bindable() }: { text: string } = $props();
+  const labels = $derived(askLabels());
   const put = (label: string, value: string) => { text = withAnswer(text, labels, label, value); };
   const picked = (label: string) => answerOf(text, label).split(', ').filter(Boolean);
   function tap(label: string, a: string, many = false) {
