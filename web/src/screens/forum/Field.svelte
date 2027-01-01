@@ -449,5 +449,5 @@
   .thumb.busy img { opacity: 0.4; }
   .thumb .x { position: absolute; top: 4px; right: 4px; background: var(--glass-solid); }
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .coin, .send, .track, .knob { transition-duration: 1ms; } .ask { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .coin, .send, .track, .knob { transition-duration: 1ms; } }
 </style>
