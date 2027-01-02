@@ -57,13 +57,13 @@ export function saveSwitch(key: SwitchKey, on: boolean): Promise<boolean> {
   return save;
 }
 
-const authAt = Number(new URLSearchParams(tg.initData).get('auth_date')) || 0;
-export function forgetRecovery(tgId = tg.user?.id ?? session.me?.tg.id, auth?: number): void {
-  recovery.invalidate(tgId, auth);
+export function forgetRecovery(tgId = tg.user?.id ?? session.me?.tg.id): void {
+  recovery.invalidate(tgId);
   session.verified = false;
 }
-function revoke(auth?: number) {
-  forgetRecovery(undefined, auth);
+function revoke(expired = false) {
+  // an expired Telegram sign-in is still this Telegram user: what the phone kept (the door's tickets) stays
+  if (expired) session.verified = false; else forgetRecovery();
   cancelAccountRequests(true);
   session.me = null;
   session.reportLog = null;
@@ -83,7 +83,7 @@ if (typeof window !== 'undefined') {
   addEventListener('kb:web-session-ended', () => { if (!inTelegram && session.me) revoke(); });
   addEventListener('kb:initExpired', () => {
     if (!tg.initData) return;
-    revoke(authAt);
+    revoke(true);
     reloadExpiredSession(inTelegram, document.visibilityState === 'visible', () => location.reload());
   });
   addEventListener('storage', (e: StorageEvent) => {
@@ -107,7 +107,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     if (tg.user?.id !== undefined && tg.user.id !== me.tg.id || (mine || session.me?.id || me.id) !== me.id) { revoke(); return false; }
     if (me.deleteAt) forgetRecovery(me.tg.id);
     else if (!recovery.superseded()) {
-      if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return false; }
+      if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no)) { revoke(); return false; }
       if (previous && previous !== recovery.scope()) { revoke(); return false; }
       session.verified = true;
     }

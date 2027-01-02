@@ -101,7 +101,7 @@ final class OfflineView: UIView {
         box.addArrangedSubview(label(t.title, .headline, .label))
         let when = DateFormatter()
         when.locale = lang.isEmpty ? .current : Locale(identifier: lang)
-        when.timeZone = TimeZone(identifier: "Asia/Almaty")  // the events' own time, wherever the phone is
+        when.timeZone = TimeZone(secondsFromGMT: 5 * 3600)  // the events' own time (UTC+5, as web/src/lib/time.ts): an old tz database says Almaty is +6
         when.setLocalizedDateFormatFromTemplate("EEEdMMMMHHmm")
         let line = [when.string(from: Date(timeIntervalSince1970: t.at)), t.place].filter { !$0.isEmpty }.joined(separator: " · ")
         box.addArrangedSubview(label(line, .subheadline, .secondaryLabel))

@@ -196,10 +196,12 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         e = json.loads(m["payload"] or "{}").get("event") or e
     if not e or not seen and kind not in LOST:
         return None
+    if kind not in LOST and logic.end_of(e) <= logic.now():
+        return None  # held for the morning or behind a queue, or its end moved earlier: nothing to come to any more
     if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
-    if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
-        return None
+    if kind in ("remind_2h", "seat_free") and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
+        return None  # left or was removed before it went
     if kind == "event_changed" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?
             AND status IN ('going', 'hold', 'waitlist')""", e["id"], m["user_id"]):
         return None  # it waits 10 minutes: they left meanwhile

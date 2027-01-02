@@ -429,6 +429,14 @@
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) back(); };
 </script>
 
+<!-- the door without a network or with an expired sign-in: my kept tickets (a sign-out or another account has none) -->
+{#snippet keptAtDoor()}
+  {#await Promise.all([import('./lib/offlineTickets'), import('./ui/OfflineTickets.svelte')]) then [kept, m]}
+    {@const tickets = kept.keptTickets(tg.user?.id)}
+    {#if tickets.length}<m.default {tickets} />{/if}
+  {:catch}{/await}
+{/snippet}
+
 {#snippet banScreen(ban: NonNullable<typeof session.banned>)}
   <div class="banned" role="alertdialog" aria-labelledby="ban-t">
     <span class="bico"><Ban size={34} /></span>
@@ -444,9 +452,10 @@
 
 <main class="app" use:statusScene>
   {#if session.revoked}
-    <div class="banned" role="alert">
+    <div class="banned waiting" role="alert">
       <p>{t('common.expired')}</p>
       <Button kind="primary" onclick={() => location.reload()}>{t('common.retry')}</Button>
+      {@render keptAtDoor()}
     </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
@@ -459,11 +468,7 @@
     {#if waiting}
       <div class="banned waiting" role="alert">
         <p>{t(data.offline ? 'common.offline' : 'common.server')}</p>
-        <!-- the door without a network: my kept tickets -->
-        {#await Promise.all([import('./lib/offlineTickets'), import('./ui/OfflineTickets.svelte')]) then [kept, m]}
-          {@const tickets = kept.keptTickets(tg.user?.id)}
-          {#if tickets.length}<m.default {tickets} />{/if}
-        {:catch}{/await}
+        {@render keptAtDoor()}
       </div>
     {/if}
     {#if !covered}

@@ -11,7 +11,7 @@ interface Account { tg: number; user: number; epoch: string }
 type RecordOf<T> = { v: number; at: number; value: T | null };
 const accountId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 // never backwards: the precise reading can run a ms ahead of Date.now and the next call fall back to the wall,
-// and a record stamped later than "now" reads as not yet written (draft.test.ts flaked in CI)
+// and a later write must not lose to an earlier one stamped a ms "ahead" (write's guard; draft.test.ts flaked in CI)
 let ticked = 0;
 const clock = () => {
   const wall = Date.now(), precise = performance.timeOrigin + performance.now();
@@ -38,7 +38,7 @@ export function recoveryStore(storage: () => Storage, now = clock, web = false) 
   const live = () => !stopped && !!lease && lease === marker();
   const fresh = (at: number, age: number) => {
     const current = now();
-    return Number.isFinite(at) && at <= current && current - at < age;
+    return Number.isFinite(at) && Math.abs(current - at) < age; // a phone clock set back keeps what it wrote (the door's tickets)
   };
   function keys(): string[] {
     try { return Array.from({ length: storage().length }, (_, i) => storage().key(i) ?? ''); }
@@ -51,13 +51,13 @@ export function recoveryStore(storage: () => Storage, now = clock, web = false) 
       if (!web && /^kb-(?:appeal|ask|again|round-\d+|cache-\d+)(?::\d+)?$/.test(key)) remove(key);
       else if (key.startsWith(prefix)) {
         if (!scope || !key.startsWith(scope)) { remove(key); continue; }
-        if (key === scope + 'student' || key === scope + 'auth' || key === scope + 'snapshot') continue;
+        if (key === scope + 'student' || key === scope + 'snapshot') continue;
         const ttl = key.endsWith(':kb-again') ? 30 * 60_000 : key === scope + TICKETS ? TICKETS_AGE : DRAFT_AGE;
         if (!fresh(parse<RecordOf<unknown>>(get(key))?.at ?? NaN, ttl)) remove(key);
       }
     }
   }
-  function verify(tg: number, user: number, student = false, card?: number | null, auth = 0): boolean {
+  function verify(tg: number, user: number, student = false, card?: number | null): boolean {
     if (stopped || !accountId(tg) || !accountId(user)) return false;
     const raw = marker(), existing = account(raw), same = existing?.tg === tg && existing.user === user;
     if (lease && (lease !== raw || !same)) return false;
@@ -75,14 +75,13 @@ export function recoveryStore(storage: () => Storage, now = clock, web = false) 
       const a = account(lease)!;
       const prefix = scopeOf(a);
       if (student) set(prefix + 'student', card == null ? oldCard ?? 's' : String(card));
-      if (auth > Number(get(prefix + 'auth'))) set(prefix + 'auth', String(auth));
       if (first || erased) sweep(lease, a);
     } else lease = null; // storage is blocked or full, but the verified app can run without it
     return true;
   }
-  function invalidate(tg?: number, auth?: number) {
+  function invalidate(tg?: number) {
     const raw = marker(), a = account(raw), held = lease ?? cached;
-    if (a && (held ? held === raw : launch === raw && a.tg === tg) && (auth === undefined || auth >= Number(get(scopeOf(a) + 'auth')))) {
+    if (a && (held ? held === raw : launch === raw && a.tg === tg)) {
       set(accountKey, 'null'); // storage events tell the other copies to drop their account state
       sweep('null');
     } else if (!a) sweep(raw);

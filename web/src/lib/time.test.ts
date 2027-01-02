@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { at, dayRange, daySpan, endTime, fromInputs, multiDay } from './time';
+import { at, dayRange, daySpan, endTime, fromInputs, multiDay, nowTs, serverDate } from './time';
 import { MASTER, ONLINE, span, TERMS } from './academic';
 import { i18n, LANGS } from './i18n/index.svelte';
 
@@ -48,4 +48,14 @@ test('a last day with no time shows no end (stored as 23:59)', () => {
   expect(endTime(start, fromInputs('2026-11-22', '18:00'))).toBe('18:00');
   expect(endTime(start, fromInputs('2026-11-21', '23:59'))).toBe('23:59'); // one day: typed by hand
   expect(endTime(start, null)).toBe('');
+});
+
+test("a phone clock set wrong reads the server's, to the minute; a reply without a date changes nothing", () => {
+  const phone = Math.floor(Date.now() / 1000);
+  serverDate(new Date(Date.now() - 3 * 3600_000).toUTCString()); // the phone is 3 hours fast
+  expect(Math.abs(nowTs() - (phone - 3 * 3600))).toBeLessThan(60);
+  serverDate(null);
+  expect(Math.abs(nowTs() - (phone - 3 * 3600))).toBeLessThan(60);
+  serverDate(new Date().toUTCString()); // set right again
+  expect(Math.abs(nowTs() - phone)).toBeLessThan(60);
 });

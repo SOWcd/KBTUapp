@@ -6,8 +6,20 @@ import { i18n, t } from './i18n/index.svelte';
 export const OFFSET = 5 * 3600;
 const DAY = 86400;
 
-/** Seconds since epoch, UTC. */
-export const nowTs = (): number => Math.floor(Date.now() / 1000);
+// A phone clock set wrong must not end an event early (the ticket gone at the door): our server's clock, from its replies'
+// Date header (lib/api/client.ts), in whole minutes, kept for a launch without the network
+const SKEW = 'kb-clock-skew';
+let skew = 0;
+try { skew = Number(localStorage.getItem(SKEW)) || 0; } catch { /* no storage: the phone's clock */ }
+export function serverDate(date: string | null): void {
+  const off = Math.round((Date.parse(date ?? '') - Date.now()) / 60_000) * 60_000;
+  if (!Number.isFinite(off) || off === skew) return;
+  skew = off;
+  try { localStorage.setItem(SKEW, String(off)); } catch { /* blocked */ }
+}
+
+/** Seconds since epoch, UTC, by the server's clock. */
+export const nowTs = (): number => Math.floor((Date.now() + skew) / 1000);
 
 /** Local calendar day number (days since epoch in Kazakhstan time). */
 export const dayNo = (ts: number): number => Math.floor((ts + OFFSET) / DAY);

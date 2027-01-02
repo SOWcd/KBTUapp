@@ -7,6 +7,7 @@ import { sheets } from '../state/sheets';
 import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
+import { serverDate } from '../time';
 
 export const authHeaders = (webWrite = false): Record<string, string> => ({
   ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : {}),
@@ -164,6 +165,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         p = send();
       }
       r = await p;
+      serverDate(r.headers?.get('date') ?? null);
       // asked with a session that no longer works (expired, then a sign-in of any kind): none of its answers is this one's
       if (early && !r.ok) delete (window as { __kbFirst?: First }).__kbFirst;
       if (r.status !== 204) data = await r.json().catch(() => null);
