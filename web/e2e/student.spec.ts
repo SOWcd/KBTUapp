@@ -118,6 +118,33 @@ test('a free event: sign up, the ticket, cancel, sign up again', async ({ open }
   await ali.look('afisha with the ticket');
 });
 
+test('"In a row": the round button never gives a place up, and signs up only while sign-up is open', async ({ open, qa }) => {
+  const ali = await open('Ali', { path: '/?startapp=feed' }); // the seed: Ali goes to event 2
+  const { page } = ali, feed = page.getByRole('dialog', { name: s('page.feed'), exact: true });
+  const mutations: string[] = [];
+  page.on('request', (r) => { if (/^\/api\/events\/\d+\/registration$/.test(new URL(r.url()).pathname)) mutations.push(r.method()); });
+  const round = (title: string) => feed.getByRole('button', { name: title, exact: true }).locator('.side .go');
+  // a ticket: the event opens, the ticket stays
+  await round(FREE).click();
+  await expect(sheet(page, 'cap.event').getByRole('button', { name: s('event.ticket'), exact: true })).toBeVisible();
+  await ali.back.press();
+  await expect(sheet(page, 'cap.event')).toHaveCount(0);
+  // a held seat: the event offers to pay
+  await ali.api('/api/events/1/registration', {}, 'POST');
+  await reload(page);
+  await round(PAID).click();
+  await expect(sheet(page, 'cap.event').getByRole('button', { name: new RegExp(`^${esc(lead('event.pay'))}`) })).toBeVisible();
+  expect(mutations.filter((m) => m === 'DELETE')).toEqual([]);
+  // sign-up closed: the event says so, nothing is sent
+  await ali.api('/api/events/2/registration', undefined, 'DELETE');
+  qa.sql('UPDATE events SET reg_until = 1 WHERE id = 2;');
+  await reload(page);
+  mutations.length = 0;
+  await round(FREE).click();
+  await expect(sheet(page, 'cap.event').getByRole('button', { name: s('event.regClosed'), exact: true })).toBeVisible();
+  expect(mutations).toEqual([]);
+});
+
 test('a plain venue name opens 2GIS from the hero, timeline, event and ticket', async ({ open }) => {
   const dana = await open('Dana');
   await dana.api('/api/events/2/place', { place: 'PlatformA' });
