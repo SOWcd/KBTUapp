@@ -4,7 +4,7 @@
 // sides, and the web checks the capability, never the version, so an old app keeps working with a new web.
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
-import { nowTs } from './time';
+import { nowTs } from './clock';
 
 type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink' | 'mslink';
 interface Shell { v: number; caps: string[]; scanned?: (text: string) => boolean; tab?: (id: string) => void }

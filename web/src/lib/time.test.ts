@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { at, dayRange, daySpan, endTime, fromInputs, multiDay, nowTs, serverDate } from './time';
+import { at, dayRange, daySpan, endTime, fromInputs, multiDay, nowTs } from './time';
+import { serverDate } from './clock';
 import { MASTER, ONLINE, span, TERMS } from './academic';
 import { i18n, LANGS } from './i18n/index.svelte';
 

@@ -2,24 +2,12 @@
 // instead of 'Asia/Almaty': phones with old tz databases still think Almaty is UTC+6 and would
 // show every event an hour late. If the law changes again, change OFFSET here and on the server.
 import { i18n, t } from './i18n/index.svelte';
+import { nowTs } from './clock';
 
 export const OFFSET = 5 * 3600;
 const DAY = 86400;
 
-// A phone clock set wrong must not end an event early (the ticket gone at the door): our server's clock, from its replies'
-// Date header (lib/api/client.ts), in whole minutes, kept for a launch without the network
-const SKEW = 'kb-clock-skew';
-let skew = 0;
-try { skew = Number(localStorage.getItem(SKEW)) || 0; } catch { /* no storage: the phone's clock */ }
-export function serverDate(date: string | null): void {
-  const off = Math.round((Date.parse(date ?? '') - Date.now()) / 60_000) * 60_000;
-  if (!Number.isFinite(off) || off === skew) return;
-  skew = off;
-  try { localStorage.setItem(SKEW, String(off)); } catch { /* blocked */ }
-}
-
-/** Seconds since epoch, UTC, by the server's clock. */
-export const nowTs = (): number => Math.floor((Date.now() + skew) / 1000);
+export { nowTs };
 
 /** Local calendar day number (days since epoch in Kazakhstan time). */
 export const dayNo = (ts: number): number => Math.floor((ts + OFFSET) / DAY);

@@ -3,7 +3,7 @@
 // out, a ban, deleting the account or another account on this phone drops them with the rest; a ticket goes as its event ends.
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
-import { nowTs } from './time';
+import { nowTs } from './clock';
 import { recovery, TICKETS, TICKETS_AGE } from './state/recovery';
 import { lookArt, QR_LOOK, skinOf, type Look } from './awards';
 

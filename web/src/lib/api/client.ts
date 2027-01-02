@@ -7,7 +7,7 @@ import { sheets } from '../state/sheets';
 import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
-import { serverDate } from '../time';
+import { serverDate } from '../clock';
 
 export const authHeaders = (webWrite = false): Record<string, string> => ({
   ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : {}),
