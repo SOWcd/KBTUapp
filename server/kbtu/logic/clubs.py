@@ -92,7 +92,9 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
     won = awards(con, ids)
     # has someone "Message the club" writes to (_contact's rule, its yes or no): the list carries it, so the club's sheet
     # lays its footer out once, before its page is read
-    writable = {r[0] for r in rows(con, f"SELECT DISTINCT m.org_id FROM {_WRITES} AND m.org_id IN ({q})", *ids)}
+    writable = {r[0] for r in rows(con, f"""SELECT DISTINCT m.org_id FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
+        WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
+        AND u.tg_username != '' AND u.banned_at IS NULL""", *ids)}
     return {o["id"]: {
         **org_ref(con, o, files), "description": o["description"], "links": shown_links(o["links"]),
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
@@ -166,7 +168,7 @@ def org(con, v: Viewer, oid: int) -> dict:
             "contact": _contact(con, v.id, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 
 
-# a leader "Message the club" may write to (_contact); _APART: not one blocked either way with the viewer (forum.block)
+# a leader "Message the club" may write to (_contact; _org_parts' writable spells it out for its plan test); _APART: not one blocked either way with the viewer (forum.block)
 _WRITES = """org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id WHERE o.members_hidden = 0
     AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL AND u.tg_username != '' AND u.banned_at IS NULL"""
 _APART = "AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = u.id OR b.user_id = u.id AND b.blocked_id = ?)"
