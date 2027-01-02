@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
-  import { api, ApiErr, type Id, type RoundSlot } from '../../lib/api';
+  import { api, ApiErr, type Id, type Org, type RoundSlot } from '../../lib/api';
   import { clubDm } from '../../lib/clubdm';
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
@@ -39,7 +39,8 @@
 
   let { overlay, org, source = 'club' }: { overlay: Overlay; org: Id; source?: string } = $props();
 
-  const club = $derived(data.orgs.find((o) => o.id === org));
+  let fetchedOrg = $state<Org | null>(null); // opened from the bot before the list is in
+  const club = $derived(data.orgs.find((o) => o.id === org) ?? fetchedOrg);
   const { state: round, load } = readState(() => api.round(org));
   const r = $derived(round.value);
   let picks = $state<Id[]>([]);
@@ -62,14 +63,14 @@
     }
     const d = draft.read();
     if (Array.isArray(d?.picks) && d.answers && typeof d.answers === 'object') {
-      picks = d.picks.filter((id) => x.departments.some((dept) => dept.tagId === id));
+      picks = d.picks.filter((id) => x.departments.some((dept) => dept.tagId === id)).slice(0, x.picks); // the club may have lowered it since
       answers = d.answers;
     }
     if (x.departments.length === 1) picks = [x.departments[0].tagId]; // one department: nothing to pick
   }
   onMount(() => {
     void loadRound();
-    api.org(org).then((x) => (contact = x.contact ?? null)).catch(() => {});
+    api.org(org).then((x) => (fetchedOrg = x)).catch(() => {});
   });
   const hasDraft = $derived(!!r && ((r.departments.length > 1 && picks.length > 0) || Object.values(answers).some((a) => Array.isArray(a) ? a.length > 0 : !!a.trim())));
   $effect(() => { if (r && !sent) draft.track(hasDraft ? { picks, answers } : null); });
@@ -133,10 +134,10 @@
     } catch (x) { haptic.error(); say(x instanceof ApiErr && x.code === 'full' ? cw('cast.ivFull') : t('common.error'), 'warning_3d');
       api.roundSlots(r.id).then((y) => (slots = y)).catch(() => {}); }
   }
-  // no time fits: "Message the club" (its President's DM, lib/clubdm), fetched ahead so the tap opens it at once
-  let contact = $state<string | null>(null);
+  // no time fits: "Message the club" (its President's DM, lib/clubdm), its @username asked at the tap: a block since takes it away
   function nothingFits() {
-    if (contact && club) openLink(clubDm(contact, club, session.me?.memberships ?? [])); else say(cw('cast.ivWrite'), 'raising_hands_3d_default');
+    api.org(org).then((x) => { if (x.contact) openLink(clubDm(x.contact, x, session.me?.memberships ?? [])); else say(cw('cast.ivWrite'), 'raising_hands_3d_default'); },
+      () => say(t('common.error'), 'warning_3d'));
   }
 
   function cancelEdit() {
@@ -178,7 +179,7 @@
       <div class="card" transition:fold>
         {#if sent}<ol class="steps" transition:fold>{#each steps as [label, done] (label)}<li class={{ done }}><i>{#if done}<Check size={13} strokeWidth={3} />{/if}</i>{label}</li>{/each}</ol>{/if}
         {#if r.nextText}<p class="t-body selectable">{r.nextText}</p>{/if}
-        {#if r.mine?.stage === 'yes'}<p class="t-callout">{cw('cast.youreIn')}</p>{:else if r.mine?.stage === 'no' && r.declineText}<p class="t-callout">{r.declineText}</p>{:else if sent && !final}<p class="t-foot">{cw('cast.botTells')}</p>{/if}
+        {#if r.mine?.stage === 'yes'}<p class="t-callout">{cw('cast.youreIn')}</p>{:else if r.mine?.stage === 'no'}<p class="t-callout">{r.declineText || cw('cast.declinePh')}</p>{:else if sent && !final}<p class="t-foot">{cw('cast.botTells')}</p>{/if}
       </div>
     {/if}
     {#if r.mine?.invited}

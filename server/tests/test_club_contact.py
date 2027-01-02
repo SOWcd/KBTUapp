@@ -47,6 +47,39 @@ def test_contact_by_rank(env):
     assert contact() is None
 
 
+def test_contact_skips_a_leader_blocked_either_way(env):
+    """A leader who blocked me, or whom I blocked, is never whom "Message the club" opens (their profile hides the
+    @username too): the next leader instead, else nobody, and the list's writable says the same."""
+    c, cfg = env
+    pres, vice = login(c, 20, "pres"), login(c, 21, "vice")
+    ali = login(c, 30, "ali")["id"]
+    con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice"})
+    con.execute("UPDATE users SET tg_username = 'pres_u' WHERE id = ?", (pres["id"],))
+    con.execute("UPDATE users SET tg_username = 'vice_u' WHERE id = ?", (vice["id"],))
+    def seen():
+        o = c.get("/api/orgs/1", headers=tma(30)).json()
+        listed = [x["writable"] for x in c.get("/api/orgs", headers=tma(30)).json() if x["id"] == 1]
+        assert listed == [o["contact"] is not None] and o["writable"] is (o["contact"] is not None)
+        return o["contact"]
+    assert seen() == "pres_u"
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (pres["id"], ali))
+    assert seen() == "vice_u"
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ali, vice["id"]))
+    assert seen() is None
+    # a second club with a leader I may write to changes nothing for the first (each club is read on its own)
+    con.execute("INSERT INTO orgs (id, kind, name, short, emoji, slug, status, created_at) SELECT 2, kind, 'Other', short, emoji, 'other', status, created_at FROM orgs WHERE id = 1")
+    other = login(c, 22, "other")["id"]
+    con.execute("UPDATE users SET tg_username = 'other_u' WHERE id = ?", (other,))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (other,))
+    assert seen() is None
+    assert [x["writable"] for x in c.get("/api/orgs", headers=tma(30)).json() if x["id"] == 2] == [True]
+    # a blocked president's @username left on the vice's row (they held it once) is still theirs: not opened through the vice
+    con.execute("DELETE FROM blocks WHERE user_id = ?", (ali,))
+    con.execute("UPDATE users SET tg_username = 'PRES_u' WHERE id = ?", (vice["id"],))
+    assert seen() is None
+    con.execute("DELETE FROM blocks")
+    assert seen() == "pres_u"
+
 def test_no_emoji_in_names(env):
     """Refused at rename, application and the admin's create, with "emoji" for the app's text."""
     c, cfg = env
