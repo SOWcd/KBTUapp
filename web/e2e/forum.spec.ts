@@ -385,9 +385,8 @@ test('a post becomes the screen: read the talk, write an answer, see it there', 
   await expect(thread).toHaveCount(0);
   const again = await openPost(p, HACK);
   await expect(again.getByText(text)).toBeVisible();
-  // Telegram stays one quiet tap away: behind the post's dots
-  await again.locator('article.post').getByRole('button', { name: s('common.more'), exact: true }).click();
-  await p.getByRole('menu').getByRole('menuitem', { name: s('fct.tg') }).click();
+  // Telegram is one tap away: its own button, left of the post's dots
+  await again.locator('article.post').getByRole('button', { name: s('fct.tg'), exact: true }).click();
   await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: expect.stringMatching(/^\/KBTUappForum\/101(\?comment=\d+)?$/) }]);
 });
 
