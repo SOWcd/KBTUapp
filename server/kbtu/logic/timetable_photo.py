@@ -256,12 +256,14 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
 # ------------------------------------------------------------ the draft
 
 def _same(a: dict, b: dict) -> bool:
-    """Two pictures' one class: the same day and name (a cut name begins the whole one), a start or an end both show, and
+    """Two pictures' one class: the same known day and name (a cut name begins the whole one), a start or an end both show, and
     nothing that differs; what one of them couldn't see is no difference. Anything else stays two classes for the student."""
+    if a["weekday"] is None or a["weekday"] != b["weekday"]:
+        return False
     x, y = sorted((subjects.fold(a["subject"]), subjects.fold(b["subject"])), key=len)
     short = min(a, b, key=lambda c: len(subjects.fold(c["subject"])))
     r, s = (teams.room_key(c["room"] or "") for c in (a, b))
-    return (a["weekday"] == b["weekday"] and any(a[k] and a[k] == b[k] for k in ("begins", "ends"))
+    return (any(a[k] and a[k] == b[k] for k in ("begins", "ends"))
             and all(a[k] == b[k] or not a[k] or not b[k] for k in ("begins", "ends", "kind"))
             and (r == s or not r or not s) and (x == y or short["cut"] and y.startswith(x)))
 
