@@ -106,7 +106,7 @@ const settle = () => new Promise((r) => setTimeout(r));
 
 it.each([true, false])('a new post (taken: %s)', async (ok) => {
   const s = sender('./Write.svelte', '  function send(m: Message)', '  // my live post', 'send', {
-    sent: false, edit: null, d: null, build: false, read: null, topic: null, overlay: { id: 1 }, close: vi.fn(), stand: () => ({ id: -1 }), land: vi.fn(), burst: vi.fn(),
+    sent: false, edit: null, d: null, build: false, read: null, topic: null, prefix: '', overlay: { id: 1 }, close: vi.fn(), stand: () => ({ id: -1 }), land: vi.fn(), burst: vi.fn(),
     unsent: {}, api: { newChannelPost: answer(ok) } });
   s.action({ body: 'x', anon: false, photos: [], poll: null });
   await settle();

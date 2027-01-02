@@ -77,6 +77,27 @@ def _state(con) -> dict[str, int]:
         WHEN send_after > 0 THEN 'taken' ELSE 'queued' END, COUNT(*) FROM bot_outbox GROUP BY 1""").fetchall())
 
 
+def test_due_prioritizes_notices_during_a_broadcast_in_chat_order(con, monkeypatch):
+    monkeypatch.setattr(outbox, "now", lambda: 20)
+    last_chat = outbox.BATCH + 5
+    con.executemany("INSERT INTO users (id, tg_id, created_at, seen_at) VALUES (?, ?, 0, 0)",
+                    [(chat, chat) for chat in range(1, last_chat + 1)])
+    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, send_after)
+        SELECT id, 'app_broadcast', 'app_home', 0 FROM users ORDER BY id""")
+    con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)", [
+        (last_chat, "broadcast", "post:1", 10),
+        (last_chat, "seat_hold", "event:1", 10),
+        (last_chat, "door_open", "event:1", 11),
+        (last_chat, "remind_2h", "event:1", 12),
+        (1, "remind_2h", "event:2", 21),
+    ])
+
+    due = [(m["tg_id"], m["kind"]) for m in outbox._due(con)]
+    assert len(due) == outbox.BATCH
+    assert due[:5] == [(last_chat, kind) for kind in ("app_broadcast", "broadcast", "seat_hold", "door_open", "remind_2h")]
+    assert due[5:] == [(chat, "app_broadcast") for chat in range(1, outbox.BATCH - 4)]
+
+
 def test_side_by_side_under_the_cap(queue):
     con, cfg = queue
     tg = Telegram()

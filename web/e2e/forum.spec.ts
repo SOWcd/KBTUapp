@@ -1359,3 +1359,60 @@ test('nothing under a post swaps in one frame: late answers fade in, mine rises 
   await expect.poll(() => five.evaluate((el) => !(el as HTMLElement).inert && el.getAnimations().length === 0)).toBe(true);
   await expect(five.locator('button')).toHaveCount(5);
 });
+
+for (const incoming of [false, true]) test(`returning to Forum keeps older pages and the reading position, new post: ${incoming}`, async ({ page, qa, open }) => {
+  await readVisits(page);
+  const first = Array.from({ length: 50 }, (_, i) => readPost(200 - i));
+  const older = Array.from({ length: 50 }, (_, i) => readPost(150 - i));
+  let refresh = false, reads = 0;
+  await page.route('**/api/forum-posts/feed/page*', (route) => {
+    if (new URL(route.request().url()).searchParams.has('cursor')) return route.fulfill({ json: { posts: older, cursor: null } });
+    reads++;
+    const current = refresh ? [{ ...first[0], body: 'Updated while away' }, ...first.slice(1)] : first;
+    return route.fulfill({ json: { posts: refresh && incoming ? [readPost(201), ...current.slice(0, 49)] : current, cursor: 'older' } });
+  });
+  await openAli(page, qa, open);
+  await page.bringToFront();
+  const nav = page.getByRole('navigation', { name: s('nav.label') });
+  await nav.getByRole('button', { name: s('tab.forum') }).click();
+  await page.locator('[data-post="151"]').scrollIntoViewIfNeeded();
+  await expect(page.locator('[data-post="101"]')).toBeAttached();
+  const anchor = page.locator('[data-post="130"]');
+  await anchor.scrollIntoViewIfNeeded();
+  await expect(anchor).toBeInViewport();
+  const before = (await anchor.boundingBox())!.y;
+  await nav.getByRole('button', { name: s('tab.afisha') }).click();
+  refresh = true;
+  const was = reads;
+  await nav.getByRole('button', { name: s('tab.forum') }).click();
+  await expect.poll(() => reads).toBeGreaterThan(was);
+  await expect(page.locator('[data-post="200"]')).toContainText('Updated while away');
+  await expect(page.locator('[data-post="101"]')).toBeAttached();
+  await expect(anchor).toBeInViewport();
+  await expect.poll(async () => Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  if (incoming) {
+    await expect(page.locator('.tab.on .pill button')).toBeVisible();
+    await expect(page.locator('[data-post="201"]')).toHaveCount(0);
+  }
+});
+
+test('loading 100 earlier comments keeps the previously visible comment in place', async ({ page, qa, open }) => {
+  qa.sql(`DELETE FROM fchan_comments WHERE post_id = 1;
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 205)
+    INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name)
+    SELECT 700 + i, 1, CASE i % 2 WHEN 0 THEN 1 ELSE 3 END,
+      (SELECT MAX(created_at) FROM fchan_posts) + i, 'Earlier comment ' || i, 'Synthetic student' FROM n;
+    UPDATE fchan_posts SET comments = 205 WHERE id = 1;`);
+  const ali = await openAli(page, qa, open), p = await forum(ali), thread = await openPost(p, HACK);
+  await page.bringToFront();
+  await expect(thread).toHaveClass(/\bset\b/);
+  await expect(thread.locator('[data-c]')).toHaveCount(100);
+  const earlier = thread.getByRole('button', { name: s('fc.earlier'), exact: true });
+  await earlier.scrollIntoViewIfNeeded();
+  const anchor = thread.locator('[data-c]').first(), key = await anchor.getAttribute('data-c');
+  const before = (await anchor.boundingBox())!.y;
+  await earlier.click();
+  await expect(thread.locator('[data-c]')).toHaveCount(200);
+  const held = thread.locator(`[data-c="${key}"]`);
+  await expect.poll(async () => Math.abs((await held.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+});

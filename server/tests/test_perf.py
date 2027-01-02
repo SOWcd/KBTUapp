@@ -16,14 +16,16 @@ from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
 def test_outbox_due_uses_its_index(env, con):
-    """5: the postman's due query walks only waiting rows (the partial index), never the failed ones."""
-    _, cfg = env
+    """5: both due queries walk the waiting rows in index order."""
     q = []
     con.set_trace_callback(q.append)
-    outbox._due(con)  # the postman's own query (INDEXED BY fails loudly if it ever stops fitting the index)
+    outbox._due(con)
     con.set_trace_callback(None)
-    plan = " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + q[-1]))
-    assert "outbox_todo" in plan and "TEMP B-TREE" not in plan, plan
+    queries = [sql for sql in q if sql.startswith("SELECT")]
+    assert len(queries) == 2
+    for sql in queries:
+        plan = " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql))
+        assert "outbox_todo" in plan and "TEMP B-TREE" not in plan, plan
 
 
 def test_meta_ranges_use_the_key(env, con):
