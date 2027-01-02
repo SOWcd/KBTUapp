@@ -71,8 +71,8 @@
     const later = () => { const once = new ResizeObserver(() => { once.disconnect(); run(); }); once.observe(node); };
     const mo = new MutationObserver(later);
     mo.observe(node, { childList: true, characterData: true, subtree: true });
-    document.fonts?.addEventListener('loadingdone', run); // measured in the fallback font; a letter set may also load after the first one (`ready` is over by then)
-    return { destroy: () => { ro.disconnect(); mo.disconnect(); document.fonts?.removeEventListener('loadingdone', run); } };
+    document.fonts?.ready.then(run); // the first measure may be in the fallback font
+    return { destroy: () => { ro.disconnect(); mo.disconnect(); } };
   }
 
   // a new name (a tab, a page, a sheet, a word of work) is one movement, a drum's turn: the old words go up and out
