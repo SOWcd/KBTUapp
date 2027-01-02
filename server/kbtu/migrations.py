@@ -1612,7 +1612,16 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     CREATE TRIGGER signin_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM signin_people WHERE user_id = OLD.user_id;
-    END;"""),
+    END;"""),    # a list's rows often lack a column: once ANALYZE counts those NULLs as one huge value, /api/me's
+    # claims._waiting walked every pending row; without the NULLs each identifier is a lookup again
+    (381, """DROP INDEX pending_claims_by_tg;
+    DROP INDEX pending_claims_by_username;
+    DROP INDEX pending_claims_by_phone;
+    DROP INDEX pending_claims_by_sid;
+    CREATE INDEX pending_claims_by_tg ON pending_claims(tg_id) WHERE tg_id IS NOT NULL;
+    CREATE INDEX pending_claims_by_username ON pending_claims(username) WHERE username IS NOT NULL;
+    CREATE INDEX pending_claims_by_phone ON pending_claims(phone) WHERE phone IS NOT NULL;
+    CREATE INDEX pending_claims_by_sid ON pending_claims(student_id) WHERE student_id IS NOT NULL;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

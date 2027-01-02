@@ -267,6 +267,10 @@ def test_the_lookup_on_every_open_never_walks_the_waiting_rows():
     con = sqlite3.connect(":memory:")
     con.create_function("expected_name", 6, lambda *a: False, deterministic=True)
     con.executescript((Path(db.__file__).with_name("schema.current.sql")).read_text(encoding="utf-8"))
+    # a list of student ids alone, then the nightly ANALYZE: the NULL columns must not turn the lookups into a walk
+    con.execute("""WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+        INSERT INTO pending_claims (batch_id, student_id, created_at) SELECT 1, 'S' || i, 0 FROM n""")
+    con.execute("ANALYZE")
     asked = []
     con.set_trace_callback(asked.append)
     con.row_factory = sqlite3.Row

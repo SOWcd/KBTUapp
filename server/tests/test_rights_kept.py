@@ -223,6 +223,9 @@ def test_friends_order_never_tells_where_a_hidden_one_goes(env, con):
     assert order() == [bob, cat]
     con.execute("UPDATE users SET show_going = 0 WHERE id = ?", (bob,))
     assert order() == [cat, bob]
+    con.execute("UPDATE users SET show_going = 1 WHERE id = ?", (bob,))
+    con.execute("INSERT INTO org_flags (org_id, guests_private) VALUES (1, 1)")  # who goes to the club's events is nobody's to see
+    assert order() == [cat, bob]
 
 
 def test_a_banned_persons_invite_link_is_gone(env, con):

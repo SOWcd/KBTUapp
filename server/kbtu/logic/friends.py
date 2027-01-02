@@ -7,7 +7,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import NO_END, PERSON, PERSON_COLS, ApiError, Viewer, _roles, cards, need_student, one, person_ref, rows, short_name
+from .core import NO_END, PERSON, PERSON_COLS, ApiError, Viewer, cards, need_student, one, person_ref, rows, short_name
 
 
 # ---------------------------------------------------------------- friends
@@ -61,13 +61,14 @@ def friends(con, v: Viewer) -> dict:
     need_student(v)
     cols = PERSON_COLS + ", s.course, s.school"
     # closest first, not by the alphabet: the events we both went to, the clubs we share (a club weighs two
-    # events), then the newest friends
-    mine = [_friend_row(p, p["since"]) for p in rows(con, f"""SELECT {cols}, f.created_at AS since FROM friendships f
+    # events), then the newest friends; my events whose guests friends may see are read once, not once per friend
+    mine = [_friend_row(p, p["since"]) for p in rows(con, f"""WITH shared AS MATERIALIZED (SELECT r1.event_id FROM registrations r1
+            WHERE r1.user_id = ? AND r1.status = 'going' AND {core.GUESTS_SEEN.format(e='r1.event_id')})
+        SELECT {cols}, f.created_at AS since FROM friendships f
         JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END JOIN students s ON s.user_id = u.id
         WHERE f.a = ? OR f.b = ?
-        ORDER BY (SELECT COUNT(*) FROM registrations r1 JOIN registrations r2 ON r2.event_id = r1.event_id
-                  WHERE r1.user_id = ? AND r2.user_id = u.id AND r1.status = 'going' AND r2.status = 'going' AND u.show_going = 1
-                  AND {core.GUESTS_SEEN.format(e='r1.event_id')})
+        ORDER BY (SELECT COUNT(*) FROM shared JOIN registrations r2 ON r2.event_id = shared.event_id
+                  WHERE r2.user_id = u.id AND r2.status = 'going' AND u.show_going = 1)
                + 2 * (SELECT COUNT(*) FROM org_members a JOIN org_members b ON b.org_id = a.org_id WHERE a.user_id = ? AND b.user_id = u.id) DESC,
                f.created_at DESC, s.first_name""", v.id, v.id, v.id, v.id, v.id)]
     at = core.now()
@@ -81,12 +82,11 @@ def friends(con, v: Viewer) -> dict:
             (SELECT 1 FROM friendships f WHERE f.a = MIN(r.from_id, r.to_id) AND f.b = MAX(r.from_id, r.to_id))
         ORDER BY r.created_at DESC""",
         v.id, at - REASK_AFTER)]
-    roles, hidden = _roles(con, v), _hidden_orgs(con)  # read once for the list, not per event (_visible)
-    going = [e for e in rows(con, f"""SELECT DISTINCT e.* FROM registrations r JOIN events e ON e.id = r.event_id JOIN users u ON u.id = r.user_id
+    going = visible_events(con, v, rows(con, f"""SELECT DISTINCT e.* FROM registrations r JOIN events e ON e.id = r.event_id JOIN users u ON u.id = r.user_id
         WHERE r.status = 'going' AND u.show_going = 1 AND e.status = 'published' AND COALESCE(e.ends_at, e.starts_at + {NO_END}) > ?
         AND {core.GUESTS_SEEN.format(e='e.id')}
         AND r.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?)
-        ORDER BY e.starts_at LIMIT 30""", core.now(), v.id, v.id) if _visible(con, v, e, roles, hidden)]
+        ORDER BY e.starts_at LIMIT 30""", core.now(), v.id, v.id))  # school, sign-ups and roles read once, not per event
     lit = streaks(con, [r["person"]["id"] for r in mine])  # friends only: their flames by mine on Profile, their records
     for r in mine:
         r["best"], r["streak"] = lit.get(r["person"]["id"], (0, 0))
@@ -255,4 +255,4 @@ def friend_joined(con, v: Viewer, since: int) -> dict:
 from . import core, friend_contact, friend_cv, pymk  # noqa: E402
 from .medals import streaks  # noqa: E402
 from .profiles import _stranger_view  # noqa: E402
-from .seats import _hidden_orgs, _visible, notify  # noqa: E402
+from .seats import notify, visible_events  # noqa: E402

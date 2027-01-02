@@ -88,7 +88,7 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
             + (SELECT COUNT(*) FROM fchan_posts INDEXED BY fchan_posts_noted WHERE {fchannel.NOTED})""",
                  *[now() - fchannel.CHECK_OVER] * 2)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
-            WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
+            WHERE e.status IN ('check', 'held') AND (e.status = 'held' OR e.created_at < ?)""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
         # A live reply can have a note and several reports: UNION counts it only once.
         n += one(con, f"""SELECT (SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
                 WHERE {fchannel_mod.REPLY_WAITING})
