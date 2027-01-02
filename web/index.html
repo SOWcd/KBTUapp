@@ -173,7 +173,7 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 .kb-globe #boot u:nth-of-type(3):before{animation-delay:-6.67s}
 .kb-globe #boot u:nth-of-type(3):after{animation-delay:-8.33s}
 .kb-globe #boot s:after{content:'';position:absolute;left:-150px;top:-150px;width:300px;height:300px;box-sizing:border-box;border:1px solid;border-radius:50%;opacity:.42;animation:kb-on .6s cubic-bezier(.2,.8,.2,1) backwards}
-.kb-burst #boot .dl{display:block;stroke:url(#kb-ray);animation-duration:.7s,60s;-webkit-mask:conic-gradient(rgba(0,0,0,.22),#000 12%,rgba(0,0,0,.22) 27%,rgba(0,0,0,.22) 50%,#000 62%,rgba(0,0,0,.22) 77%);mask:conic-gradient(rgba(0,0,0,.22),#000 12%,rgba(0,0,0,.22) 27%,rgba(0,0,0,.22) 50%,#000 62%,rgba(0,0,0,.22) 77%)}
+.kb-burst #boot .dl{display:block;stroke:url(#kb-ray);animation-duration:.7s,60s;--m:conic-gradient(rgba(0,0,0,.22),#000 12%,rgba(0,0,0,.22) 27% 50%,#000 62%,rgba(0,0,0,.22) 77%);-webkit-mask:var(--m);mask:var(--m)}
 .kb-burst #boot .dl+.dl,.kb-burst #boot u{display:none}
 .kb-burst #boot .dl circle{stroke-width:84px;stroke-dasharray:.12 1.88;opacity:.6}
 .kb-burst #boot .dl circle+circle{stroke-dasharray:.4 9.6;opacity:1}
