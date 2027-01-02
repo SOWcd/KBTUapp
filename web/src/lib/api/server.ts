@@ -5,14 +5,11 @@ import type { MedalRank, StreakBoard } from './types';
 import type { DraftClass, MyMarks, Quality, ScheduleDraft } from './types';
 import type { Room, RoomMove } from './types';
 import type { GameRequest, SigninAccount, SigninApp } from '../gpaquestWeb';
-import type { Graph } from '../route';
 import type { Fix } from '../locate';
 import { tg } from '../tg';
 import { call, receiptImage, type First, webSessionChanged, changeWebSession, query, type ApplePass } from './client';
 import { studio } from './studio';
 import { campus } from './campus';
-
-let graphRead: Promise<Graph> | undefined;
 
 const GPAQUEST_CONSENT = 'gq2'; // server gpaquest.CONSENT and the words both screens show
 const SIGNIN_CONSENT = 'si1'; // server oidc.CONSENT: the words si.* of the consent screen for any other app
@@ -222,11 +219,6 @@ export const server = {
   linkCard: (code: string): Promise<LinkCard> => call('GET', `/invite/${code}`), // whose invite link it is (adds nobody; guests too)
   addByLink: (code: string): Promise<{ person: PersonRef; friendship: Friendship; created: boolean }> => call('POST', `/invite/${code}`), // friends at once ('requested': they quietly declined me)
   friendJoined: (since: Ts): Promise<{ usedBy: PersonRef | null; at: Ts }> => call('GET', `/friends/joined?since=${since}`), // my invite QR on screen: the newest friend since
-  // The route graph is static. The map, keypad and route panel share it, and a failed read can be retried.
-  mapGraph: (): Promise<Graph> => (graphRead ??= call<Graph>('GET', '/map/graph?map=kbtu').catch((error) => {
-    graphRead = undefined;
-    throw error;
-  })),
   mapRooms: (): Promise<{ updated: string; rooms: Record<string, Record<string, number[]>> }> => call('GET', '/map/rooms'), // "free now" on the map; 404 when off (ROOMS_FILE)
   markUnlocked: (code: string, level: number): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/unlocked', { code, level }), // the unlock moment was shown
   anthemHeard: (): Promise<{ unlocked: Me['unlocked'] }> => call('POST', '/me/anthem'), // the anthem heard start to finish without skipping: its award (once)
