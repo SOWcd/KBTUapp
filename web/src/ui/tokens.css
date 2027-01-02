@@ -252,7 +252,8 @@
                  over pure white and pure black, their soft shade (--glass-ink-shade) on top.
         thick    what is read: several lines. Menus (rows and tiles), alerts, panels, the cards over the map. A wide
                  blur and a body that hides about half: as clear as its words allow (main text 4.5:1, second text
-                 3:1 over a pure white or black photo), so the colours behind still come through. Its only light is
+                 3:1 over a pure white or black photo), so the colours behind still come through, in the light over
+                 regular's filter: a black button behind a menu was a dark blotch among its words (Jan 2). Its only light is
                  in its top corner (--glass-wash): a sheen over the whole body turned it grey in the dark and milky
                  in the light.
         calm     the tile menu, wherever it opens (the web bar's shelf, a screen's tiles, the app's menu in
@@ -351,12 +352,12 @@
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker). Milky enough that a dark photo
      under it comes out as pale frosted glass, never mid grey */
   --glass-regular: rgb(255 255 255 / calc(0.68 + 0.29 * var(--solid)));
-  --glass-thick: rgb(255 255 255 / calc(0.6 + 0.37 * var(--solid)));
+  --glass-thick: rgb(255 255 255 / calc(0.72 + 0.25 * var(--solid)));
   --glass-calm: rgb(255 255 255 / calc(0.84 + 0.13 * var(--solid)));
   --glass-filter-calm: blur(20px) saturate(120%) brightness(1.08); /* the dark's wide blur: here the colours behind are meant to melt */
   --glass-filter: blur(16px) contrast(0.5) brightness(1.34) saturate(260%); /* half the contrast, then white back to white: black is lifted to a third, which brightness alone never does; the colours are given back last */
   --glass-ink-shade: rgba(255, 255, 255, 0.75);
-  --glass-filter-thick: blur(12px) saturate(190%) brightness(1.12); /* a shorter blur than the dark's: on white a wide one washed every colour behind into milk */
+  --glass-filter-thick: var(--glass-filter); /* regular's: a black button or photo behind a menu is no dark blotch among its words */
   --glass-rim-w: 1.25px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.9);
   --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13); /* the whiter body needs a firmer hair: the bars keep their shape over a page scrolling under them (e2e/forum-scroll.spec.ts) */
