@@ -81,6 +81,7 @@ function stage(panel: HTMLElement, at: Point, parts: string, closing: boolean) {
   rim.append(glare); drop.append(core, rim);
   panel.before(...made);
   panel.style.background = 'transparent';
+  panel.style.setProperty('--status-ground', 'var(--bg)'); // the drop covers the scrim: the Home Screen strip never dims for it (lib/statusColor.ts)
   const run: Run = { panel, made, live: [], closing };
   runs.set(panel, run);
   if (ground) play(run, ground, { opacity: [0, 0] }, { duration: OPEN });
@@ -92,6 +93,7 @@ function settle(run: Run) {
   for (const a of run.live) a.cancel();
   for (const m of run.made) m.remove();
   run.panel.style.removeProperty('background');
+  run.panel.style.removeProperty('--status-ground');
   if (runs.get(run.panel) === run) runs.delete(run.panel);
 }
 

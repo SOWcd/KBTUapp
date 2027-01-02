@@ -113,11 +113,12 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
   // iOS 26 takes the strip's colour from a fixed box at the top edge, there for two frames (lib/statusColor.ts sample)
   await page.addInitScript(() => {
-    const seen: string[] = [];
-    (window as unknown as { samples: string[] }).samples = seen;
+    const seen: string[] = [], early: string[] = [];
+    Object.assign(window, { samples: seen, early });
     new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n instanceof HTMLElement && n.dataset.statusSample) {
       const box = n.getBoundingClientRect();
-      seen.push(box.top === 0 && box.width === innerWidth && box.height > 10 ? n.dataset.statusSample : 'wrong box');
+      seen.push(box.top === 0 && box.width === innerWidth && box.height > 10 && getComputedStyle(n).clipPath === 'inset(0px 0px 8px)' ? n.dataset.statusSample : 'wrong box'); // painted above the capsule only
+      if (document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content !== n.dataset.statusSample) early.push(n.dataset.statusSample);
     } }).observe(document, { childList: true, subtree: true });
   });
   await start(page, qa, 'en');
@@ -184,6 +185,13 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   await color(GROUND[other]);
   await friends(page, 'en');
   await color(DIM[other]);
+  // the strip is told the end of a change while the page is still on its way, and never a colour in between
+  const told = await page.evaluate(() => {
+    const { samples, early } = window as unknown as { samples: string[]; early: string[] };
+    return { samples: [...new Set(samples)], early };
+  });
+  expect([...Object.values(GROUND), ...Object.values(DIM)]).toEqual(expect.arrayContaining(told.samples));
+  expect(told.early).toContain(DIM.light);
 
   // A pull from the grip goes through the same overlay dismissal as a tap on Back.
   await list.locator('.grip').evaluate((grip) => {
@@ -195,4 +203,11 @@ test('the Home Screen strip follows the dim, Back, a pull, the theme and a page 
   });
   await expect(list).toBeHidden();
   await color(GROUND[other]);
+
+  // The assistant's drop covers the dim: the strip never turns grey for it.
+  const before = await page.evaluate(() => (window as unknown as { samples: string[] }).samples.length);
+  await page.getByRole('button', { name: en['as.askAi'], exact: true }).click();
+  await expect(page.getByRole('dialog', { name: en['as.title'], exact: true })).toBeVisible();
+  await color(GROUND[other]);
+  expect(await page.evaluate((n) => (window as unknown as { samples: string[] }).samples.slice(n), before)).not.toContain('#A9A9AD');
 });

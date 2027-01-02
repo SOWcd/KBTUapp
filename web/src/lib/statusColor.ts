@@ -20,22 +20,24 @@ export function replaceThemeColor(color: string): void {
 export function statusGround(color: string): void {
   ground = hex(rgb(color));
   if (layers.size) refreshStatusColor();
-  else paint(ground);
+  else paint(ground, ground);
 }
 
-function paint(color: string, settled = true) {
+function paint(color: string, end: string) {
   if (color !== strip) replaceThemeColor(strip = color);
-  if (settled && color !== sampled) sample();
+  if (end !== sampled) sample(end);
 }
 
 /** iOS 26 ignores theme-color: it reads the strip's colour off a fixed box at the top edge, and looks again only when
- *  one comes or goes (WebKit wants it opaque, full width and over 10 px tall). Lend it one for two frames. */
-function sample() {
-  if (!sampled) document.addEventListener('visibilitychange', () => { if (!document.hidden) sample(); });
-  sampled = strip;
+ *  one comes or goes (WebKit wants it opaque, full width and over 10 px tall, and looks 4 px down). Lend it one for two
+ *  frames, in the colour the change under way ends in: iOS then fades the strip along with the page, not after it.
+ *  Only its top 8 px are painted: the capsule and the pills begin there (the owner, Jan 2: it cut their tops off). */
+function sample(color: string) {
+  if (!sampled) document.addEventListener('visibilitychange', () => { if (!document.hidden) sample(sampled); });
+  sampled = color;
   const box = document.createElement('div');
-  box.dataset.statusSample = strip;
-  box.style.cssText = `position:fixed;top:0;left:0;right:0;height:16px;z-index:2147483647;background:${strip}`;
+  box.dataset.statusSample = color;
+  box.style.cssText = `position:fixed;top:0;left:0;right:0;height:16px;clip-path:inset(0 0 8px);z-index:2147483647;background:${color}`;
   document.body.append(box);
   requestAnimationFrame(() => requestAnimationFrame(() => box.remove()));
 }
@@ -84,7 +86,13 @@ export function refreshStatusColor(): void {
   if (ground && !frame) frame = requestAnimationFrame(draw);
 }
 
-const moving = (el: HTMLElement) => el.getAnimations().some((a) => a.pending || a.playState === 'running');
+const running = (el: HTMLElement) => el.getAnimations().filter((a) => a.pending || a.playState === 'running');
+/** where the motion under way takes this property; `now` when none touches it */
+const last = (el: HTMLElement, prop: 'opacity' | 'transform' | 'backgroundColor', now: string) => running(el).reduce((v, a) =>
+  String((a.effect as KeyframeEffect | null)?.getKeyframes().at(-1)?.[prop] ?? v), now);
+function lands(el: HTMLElement): boolean {
+  try { return new DOMMatrix(last(el, 'transform', 'none')).isIdentity; } catch { return false; } // a percentage: on its way out
+}
 function rgb(css: string): number[] {
   if (!css.startsWith('#')) return (css.match(/[\d.]+/g) ?? []).map(Number);
   const hex = css.length === 4 ? css.slice(1).replace(/./g, (c) => c + c) : css.slice(1);
@@ -94,9 +102,15 @@ const hex = (color: number[]) => '#' + color.map((c) => Math.round(c).toString(1
 
 function draw() {
   frame = 0;
-  if (!layers.size) { paint(ground); return; }
-  // mixing: the colour at the top is still a blend in motion (a scrim fading); a solid layer on top settles it at once
-  let color = rgb(ground), animating = false, mixing = false;
+  if (!layers.size) { paint(ground, ground); return; }
+  const now = mix(false);
+  paint(now.color, now.animating ? mix(true).color : now.color);
+  if (now.animating) refreshStatusColor();
+}
+
+/** the colour at the page's top edge: in this frame, or (end) once what moves has come to rest */
+function mix(end: boolean): { color: string; animating: boolean } {
+  let color = rgb(ground), animating = false;
   // Sheets and pages share a z-index and paint in DOM order. Alerts are above both.
   const stack = [...layers].sort(([a, ak], [b, bk]) =>
     Number(ak === 'alert') - Number(bk === 'alert') || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -107,7 +121,7 @@ function draw() {
     // A viewer or alert can fade its outer group, and a page can move with its wrapper.
     const parent = el.parentElement;
     const outer = parent && getComputedStyle(parent);
-    const inMotion = moving(el) || !!(parent && moving(parent));
+    const inMotion = running(el).length > 0 || !!(parent && running(parent).length);
     animating ||= inMotion;
     // a door's screen covers the top from the moment it crosses it, whole or not (lib/state/sheets cross)
     const door = el.matches('.door-on') || !!el.querySelector(':scope > .door-on');
@@ -115,15 +129,16 @@ function draw() {
     if (kind === 'page' && !door && (inMotion || style.transform !== 'none' || style.translate !== 'none' || (outer && outer.transform !== 'none'))) {
       // During a page's rise or return it may not reach the window's top yet.
       const box = el.getBoundingClientRect();
-      if (box.top > 1 || box.bottom <= 0 || box.left > innerWidth / 2 || box.right < innerWidth / 2) continue;
+      if (end && inMotion) { if (!lands(el) || (parent && !lands(parent))) continue; }
+      else if (box.top > 1 || box.bottom <= 0 || box.left > innerWidth / 2 || box.right < innerWidth / 2) continue;
     }
     const groundOverride = kind === 'page' && style.getPropertyValue('--status-ground').trim();
-    const channels = rgb(groundOverride || style.backgroundColor);
+    const channels = rgb(groundOverride || (end ? last(el, 'backgroundColor', style.backgroundColor) : style.backgroundColor));
     if (channels.length < 3) continue;
-    const alpha = (channels[3] ?? 1) * Number(style.opacity) * Number(outer?.opacity ?? 1);
+    // (a door's comes and goes as it crosses the bars, not as its motion starts)
+    const seen = (node: HTMLElement, opacity: string) => Number(end ? (door ? 1 : last(node, 'opacity', opacity)) : opacity);
+    const alpha = (channels[3] ?? 1) * seen(el, style.opacity) * (parent && outer ? seen(parent, outer.opacity) : 1);
     color = color.map((under, i) => under + (channels[i] - under) * alpha);
-    if (alpha > 0.99) mixing = false; else if (inMotion) mixing = true;
   }
-  paint(hex(color), !mixing);
-  if (animating) refreshStatusColor();
+  return { color: hex(color), animating };
 }
