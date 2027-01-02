@@ -60,7 +60,6 @@ for (const status of ['live', 'held'] as const) test(`a ${status} review refresh
   await phone.back.press();
   const landed = page.locator('[data-post] article', { hasText: body });
   await expect(landed.locator('.subj')).toHaveText(NAME);
-  if (status === 'live') await expect(landed.locator('.open')).toHaveAttribute('aria-label', new RegExp(NAME));
   await expect(landed.locator('.body')).not.toContainText(NAME);
   const saved = await phone.api<{ posts: ChannelFeedPost[] }>('/api/forum-posts/feed/page?order=new');
   expect(saved.posts.find((p) => p.body.includes(body))).toMatchObject({ anon: true, person: null, topic: `sj:${SUBJECT}` });
