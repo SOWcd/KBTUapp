@@ -54,6 +54,7 @@ for (const status of ['live', 'held'] as const) test(`a ${status} review refresh
   await expect.poll(() => lists).toBeGreaterThan(before);
   if (status === 'held') await expect(card.locator('.rm')).toContainText(s('fc.human'));
   await phone.back.press();
+  await page.getByRole('alertdialog').getByRole('button', { name: s('ed.leaveGo'), exact: true }).click(); // the unsaved note asks first
   const subjectRow = reviews.getByRole('button', { name: new RegExp(NAME) }).first();
   if (status === 'live') await expect(subjectRow).toContainText(ru['rv.n'].one.replace('{n}', '1'));
   await phone.back.press();
