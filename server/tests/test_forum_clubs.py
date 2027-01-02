@@ -113,6 +113,27 @@ def test_readers_see_the_club_the_team_sees_who(env, monkeypatch):
     con.close()
 
 
+def test_moderators_see_who_wrote_a_named_reply_and_nobody_else(env, monkeypatch):
+    """A named reply's card names its author (an unsigned one is the post author's), a club's the club; a mask, and an
+    anonymous post's author, carry nothing to name them by."""
+    c, _, con, ids = club(env, monkeypatch)
+    for pid, who, anon, org in ((1, OTHER, 1, None), (2, HEAD, 0, None), (3, HEAD, 0, 1)):
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, org_id, status, tg_msg, created_at, posted_at) VALUES (?, ?, 'who sings?', ?, ?, 'live', ?, 0, 0)",
+                    (pid, ids[who], anon, org, 500 + pid))
+    for rid, pid in ((71, 1), (72, 1), (73, 1), (74, 2), (75, 1), (76, 3)):
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, why, created_at) VALUES (?, ?, 'rude words', 'hidden', 'threat', 0)", (rid, pid))
+    con.executemany("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (?, ?, ?, ?)",
+                    [(71, ids[HEAD], 0, None), (72, ids[HEAD], 1, None), (75, ids[HEAD], 0, 1)])
+    for who in (MOD, OWNER):
+        cards = {r["id"]: r for r in c.get("/api/forum-posts/mod", headers=tma(who)).json()["replies"]["held"]}
+        assert [cards[i]["author"]["id"] for i in (71, 74)] == [ids[HEAD]] * 2
+        for i in (72, 73):  # the founder too: a mask is lifted only by the audited reveal
+            assert cards[i]["anon"] and not {"author", "org"} & cards[i].keys() and "Head" not in json.dumps(cards[i])
+        for i in (75, 76):
+            assert cards[i]["org"]["id"] == 1 and bool(cards[i]["author"]) == (who == OWNER)
+    con.close()
+
+
 def test_a_comment_as_the_club(env, monkeypatch):
     c, _, con, ids = club(env, monkeypatch)
     con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, nick_a, nick_n) VALUES (1, ?, 'who sings?', 1, 'live', 500, 0, 0, 3, 7)", (ids[OTHER],))
