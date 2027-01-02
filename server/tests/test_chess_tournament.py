@@ -401,12 +401,33 @@ def test_blocking_forfeits_the_blockers_tie_board(on):
     who = next(tg for tg in ids if ids[tg] == b)
     viewer = page(c, code, who)
     pair = next(m for m in viewer["matches"] if m["tie"] == tie["tie"])
-    assert pair["a"] is None and not pair["games"][0]["canReady"]
+    assert pair["a"] is None and pair["games"][0]["canReady"]  # the same Ready as for a banned player: the block stays unseen
     assert c.put(f"{BASE}/{code}/games/{game['id']}/ready", headers=tma(who)).json() == {"game": None}
     state = page(c, code)
     pair = next(m for m in state["matches"] if m["tie"] == tie["tie"])
     assert pair["done"] and pair["winner"] == b  # the blocker forfeits; nothing stalls
     assert next(m for m in state["matches"] if m["id"] == paired["id"])["winner"] == b
+
+
+@pytest.mark.parametrize("gone", ("block", "ban", "delete"))
+def test_hidden_opponent_forfeits_on_the_ready_tap(on, gone):
+    c, cfg = on
+    ids = setup(c, cfg)
+    code = create(c).raise_for_status().json()["code"]
+    slot = start(c, code, (102, 103), ids)["matches"][0]["games"][0]["id"]
+    route = f"{BASE}/{code}/games/{slot}/ready"
+    assert c.put(route, headers=tma(102)).raise_for_status().json()["game"] is None
+    con = db.connect(cfg.db_path)
+    if gone == "block":  # after 102 was ready
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 1)", (ids[103], ids[102]))
+    else:
+        con.execute(f"UPDATE users SET {'banned_at' if gone == 'ban' else 'delete_at'} = 1 WHERE id = ?", (ids[103],))
+    con.close()
+    game = next(g for m in page(c, code, 102)["matches"] for g in m["games"] if g["id"] == slot)
+    assert game["canReady"] and not game["ready"] and None in (game["white"], game["black"])
+    assert c.put(route, headers=tma(102)).raise_for_status().json() == {"game": None}
+    after = page(c, code, 102)
+    assert after["matches"][0]["done"] and after["matches"][0]["winner"] == ids[102] and after["state"] == "finished"
 
 
 def test_stalled_tournament_and_replays_expire(on, monkeypatch):
@@ -491,6 +512,8 @@ def test_expired_live_board_cannot_hold_players_or_extend_retention(on, monkeypa
     now = expires
     assert c.get("/api/chess", headers=tma(102)).raise_for_status().json()["active"] is None
     assert c.get(f"/api/chess/games/{gid}", headers=tma(102)).status_code == 404
+    assert c.put("/api/chess/queue", headers=tma(103), json={"search": True}).status_code == 200  # Quick Match frees it
+    assert con.execute("SELECT active_game FROM chess_players WHERE user_id = ?", (ids[103],)).fetchone()[0] is None
     with db.tx(con):
         assert chess._ready(con, ids[102])["active_game"] is None
     deadline = con.execute("SELECT deadline FROM chess_games WHERE id = ?", (gid,)).fetchone()[0]
