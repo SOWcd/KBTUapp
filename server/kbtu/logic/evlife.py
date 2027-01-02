@@ -132,6 +132,11 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
                 """SELECT 1 FROM registrations WHERE event_id = ? AND free = 0
                 AND (status = 'going' OR status = 'hold' AND hold_until >= ?)""", eid, core.now()):
             raise ApiError("conflict", "paid_audience")  # a ticket or transfer in progress keeps its audience
+        if any(get(k) != e[k] for k in ("visibility", "meeting_tag", "for_board", "leaders_from", "school")):
+            audience = {**dict(e), **f}
+            if any(not sees(con, uid, audience) for (uid,) in rows(con,
+                    "SELECT user_id FROM registrations WHERE event_id = ? AND status != 'cancelled'", eid)):
+                raise ApiError("conflict", "paid_audience")  # keep every ticket and place in the queue reachable
         _meeting_ok(con, v, e["org_id"], f, bool(f["price"] if "price" in f else e["price"]), (e["meeting"], e["meeting_tag"], e["for_board"]), e["visibility"])
         if f["seats"] is not None and f["seats"] < taken(con, eid):
             raise ApiError("conflict")  # seats can't drop below who is already in
@@ -333,7 +338,7 @@ def set_reg_until(con, v: Viewer, eid: int, until: object) -> dict:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .cohosts import changed as cohost_changed, tell as cohost_tell  # noqa: E402
-from .seats import _remind, end_of, notify, notify_many, promote, sees_school, sweep_holds  # noqa: E402
+from .seats import _remind, end_of, notify, notify_many, promote, sees, sees_school, sweep_holds  # noqa: E402
 from .daily import _memo  # noqa: E402
 from .queues import _video, retire_videos  # noqa: E402
 from .account.settings import retire  # noqa: E402

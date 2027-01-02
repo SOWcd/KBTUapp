@@ -243,6 +243,11 @@ def renew_cancelled_ticket(con, eid: int, r: sqlite3.Row) -> None:
         con.execute("DELETE FROM reg_age WHERE registration_id = ?", (r["id"],))
 
 
+def new_seat_at(con, rid: int) -> int:
+    """A new seat starts strictly after every old receipt, even when cancelled and reissued in one second."""
+    return max(core.now(), one(con, "SELECT COALESCE(MAX(created_at) + 1, 0) FROM receipts WHERE registration_id = ?", rid)[0])
+
+
 def notify(con, uid: int, kind: str, ref: str, payload: str = "{}", after: int | None = None) -> None:
     """Queue a bot message. (user, kind, ref) is unique, so a repeat is a no-op."""
     con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)",
@@ -294,7 +299,7 @@ def promote(con, e: sqlite3.Row) -> None:
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
         ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
     free_left = max(0, e["free_first"] - free_taken(con, e["id"])) if waiting and e["price"] and e["free_first"] else 0
-    t = core.now()  # one moment: the hold's created_at is its seat_hold message's ref (outbox)
+    t = core.now()  # one deadline; each hold's receipt boundary also identifies its message below
     for nxt in waiting:
         if not places:
             break
@@ -304,14 +309,15 @@ def promote(con, e: sqlite3.Row) -> None:
             continue
         places -= 1
         free_left -= int(free)
+        since = new_seat_at(con, nxt["id"]) if pay else t
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
-                        (min(t + HOLD, end_of(e)), t, t, nxt["id"]))
+                        (min(t + HOLD, end_of(e)), since, t, nxt["id"]))
         else:
             con.execute("UPDATE registrations SET status = 'going', free = ?, waitlisted_at = NULL, updated_at = ? WHERE id = ?",
                         (int(bool(e["price"])), core.now(), nxt["id"]))
             _remind(con, nxt["user_id"], e)
-        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{t}")  # a hold: pay within 30 min; each promotion its own
+        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{since}")  # a hold: pay within 30 min; each promotion its own
 
 
 def _remind(con, uid: int, e: sqlite3.Row) -> None:

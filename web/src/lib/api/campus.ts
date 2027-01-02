@@ -1,7 +1,7 @@
 // Around the clubs: forum, subjects, channels, library, research, KRI, awards, Admin, chats and the registry.
 import type { ChatFill } from '../eventFill';
 import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Credits, ClubApplication, Id, OfficialPath, PersonRef, Media, EventCard, Ts, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, OrgRef, TakenDown, Staff, StaffRow, AuditRow, PlatformRole, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, TgComment, TgcRule, Subjects, SubjectCard } from './types';
-import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
+import type { LibAct, LibRoom, LibState, LibTable } from './types';
 import type { OutsideEvent, OutsidePatch } from './types';
 import { ApiErr } from './errors';
 import { call, query, receiptImage } from './client';
@@ -103,10 +103,6 @@ export const campus = {
   libAddTables: (room: Id, seats: number, n: number): Promise<LibRoom[]> => call('POST', `/admin/library/rooms/${room}/tables`, { seats, n }),
   libEditTable: (id: Id, patch: { label?: string; seats?: number; gone?: boolean }): Promise<LibRoom[]> => call('PATCH', `/admin/library/tables/${id}`, patch),
   libStickers: (room: Id, pages: string[]): Promise<void> => call('POST', `/admin/library/rooms/${room}/stickers`, { pages }), // the PDF comes in the bot's chat
-  libWall: async (key: string): Promise<LibWall | null> => { // the big screen: no sign-in, the room's key is all it needs
-    const r = await fetch(`/api/library/screen/${encodeURIComponent(key)}`).catch(() => null);
-    return r?.ok ? r.json() : null;
-  },
   mapFlawsMine: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string }[]> => call('GET', '/map/flaws/mine'), // my own open ones, pins on the map
   mapFlawDone: (id: Id, done: boolean): Promise<void> => call('POST', `/map/flaws/${id}/done`, { done }),
   research: (): Promise<ResearchSurvey[]> => call('GET', '/research'),

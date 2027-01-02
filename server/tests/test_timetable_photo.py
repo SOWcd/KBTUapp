@@ -214,6 +214,15 @@ def test_two_pictures_of_one_week(photo):
         (4, None, "Chess", None, True), (4, "15:00", "Chess", None, False)]  # no time both show: two, the student says
 
 
+def test_two_pictures_with_unknown_weekdays_keep_both_classes(photo):
+    x, _ = photo(week(cls(None)))
+    assert send(x).json() == {"result": "ok"}
+    assert send(x, picture(color=(10, 200, 10))).json() == {"result": "ok"}
+    d = draft(x)
+    assert d["pictures"] == 2
+    assert [(c["weekday"], "day" in c["check"]) for c in d["classes"]] == [(None, True), (None, True)]
+
+
 def test_a_join_keeps_its_doubts(photo):
     """A doubt goes only where the other picture shows the same thing clearly; one picture's two classes stay two; a day
     said to be in view with nothing on it, or only partly in view, is not replaced."""

@@ -822,7 +822,6 @@ const en: Dict = {
   'route.here': "You are here",
   'route.lead': "Lead me to the exit",
   'route.helpUnknown': "I don't know that room: check the number on the next door",
-  'route.noGraph': "Routes didn't load, try again",
   'route.title': "How to get there",
   'route.m.fast': "Fastest",
   'route.m.lift': "By lift",
