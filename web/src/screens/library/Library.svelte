@@ -67,6 +67,7 @@
     reading = null;
     if ('table' in r && code === sticker) table = r.table;
     current = data.library = 'table' in r ? r.state : r;
+    loadError = null; // the reply is the newest truth
     if (session.me?.library && current.consent) session.me.library = { consent: true };
   }
   function fail(e: unknown) {
