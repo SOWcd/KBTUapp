@@ -2,7 +2,7 @@
 // the phone paints them. WebKit, as on an iPhone: a ring that Chromium draws may come out blank there, and the looks' other
 // tests read computed styles only. The boot screen alone, served from index.html itself: no app, no server.
 //   motion: the whole orbits are read off the pixels along their own circles, both themes;
-//   film: (LAUNCH_LOOKS=1, .github/workflows/launch-looks.yml) each look's first 3 s, a picture each 80 ms of its clock.
+//   film: (LAUNCH_LOOKS=1, .github/workflows/launch-looks.yml) each look's first 3 s, a picture each 40 ms of its clock.
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +24,10 @@ const hold = (page: Page) => page.addInitScript(() => {
   const h = () => { for (const a of document.getAnimations()) a.pause(); requestAnimationFrame(h); };
   requestAnimationFrame(h);
 });
-const at = (page: Page, t: number) => page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }, t);
+const at = (page: Page, t: number) => page.evaluate((t) => {
+  for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; }
+  return new Promise(requestAnimationFrame); // painted before the picture
+}, t);
 
 // The planet's and the orbits' rings are whole circles: each must stand out from the ground beside it along most of its
 // length (the planet's outer two once stood at a third of their light, and a phone showed only the two bodies).
@@ -67,7 +70,7 @@ test.describe('film', () => {
     mkdirSync(dir, { recursive: true });
     await hold(page);
     await open(page, look);
-    for (let t = 0; t < 3000; t += 80) {
+    for (let t = 0; t < 3000; t += 40) {
       await at(page, t);
       await page.screenshot({ path: join(dir, `${String(t).padStart(4, '0')}.png`) });
     }

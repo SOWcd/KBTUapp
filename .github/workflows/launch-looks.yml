@@ -1,6 +1,6 @@
 name: launch-looks
 # A push that changes the boot screen (web/index.html): each launch look's first 3 s in WebKit, both themes, a picture each
-# 80 ms of its own clock (web/e2e/launch-looks.spec.ts), for a person to look at: the artifact `launch-looks-<theme>`.
+# 40 ms of its own clock (web/e2e/launch-looks.spec.ts), for a person to look at: the artifact `launch-looks-<theme>`.
 on:
   push:
     branches-ignore: [main]
