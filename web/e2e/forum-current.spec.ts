@@ -18,7 +18,7 @@ for (const status of ['live', 'held'] as const) test(`a ${status} review refresh
   const reviews = page.getByRole('dialog', { name: s('cap.reviews'), exact: true });
   await reviews.getByRole('searchbox').fill(NAME);
   await reviews.getByRole('button', { name: new RegExp(NAME) }).click();
-  const card = page.getByRole('dialog', { name: s('sj.title'), exact: true });
+  const card = page.getByRole('dialog', { name: NAME, exact: true });
   await expect(card.getByText(s('rv.none'))).toBeVisible();
   const joined = page.waitForResponse((r) => r.url().endsWith(`/api/subjects/${SUBJECT}/me`) && r.request().method() === 'PUT');
   await card.getByRole('switch', { name: s('sj.listMe') }).click();
