@@ -24,7 +24,7 @@
 
   let { overlay, reviews = false }: { overlay: Overlay; reviews?: boolean } = $props();
   const REVIEWS_TG = 'https://t.me/s/kbtu_reviews';  // the students' own reviews channel (the chats' Reviews section)
-  let q = $state(''), said = $state<ChannelFeedPost[]>([]);
+  let q = $state(''), said = $state<ChannelFeedPost[]>([]), saidFor = $state('');
   const all = $derived(subj.all?.subjects ?? []);
   const counts = $derived((reviews ? subj.all?.reviews : subj.all?.counts) ?? {});
   const byId = $derived(new Map(all.map((s) => [s.id, s])));
@@ -33,7 +33,7 @@
   $effect(() => {
     const s = q.trim();
     if (!reviews || s.length < 3) { said = []; return; }
-    const timer = setTimeout(() => api.subjectReviews(s).then((l) => { if (q.trim() === s) said = l; }).catch(() => {}), 350);
+    const timer = setTimeout(() => api.subjectReviews(s).then((l) => { if (q.trim() === s) said = l; }).catch(() => {}).finally(() => (saidFor = s)), 350);
     return () => clearTimeout(timer);
   });
   const found = $derived(q.trim() ? all.filter((s) => hit(q, searchable(s))).slice(0, 60) : []);
@@ -69,7 +69,7 @@
           {/each}
         </Group>
       {/if}
-      {#if !found.length && !said.length}<EmptyState inline text={t('sj.nothing')} />{/if}
+      {#if !found.length && !said.length && (!reviews || q.trim().length < 3 || saidFor === q.trim())}<EmptyState inline text={t('sj.nothing')} />{/if}
     {:else}
       {#if mine.length}{@render rows(mine, t('sj.mine'))}{/if}
       {#if reviews}{#if top.length}{@render rows(top, t('rv.top'))}{/if}

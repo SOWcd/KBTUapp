@@ -119,3 +119,14 @@ it('the forum field counts normalized text and headings without UTF-16 input tru
 it('the event title grows on browsers without field-sizing', () => {
   expect(src('club/EventEditor.svelte')).toMatch(/<textarea[^>]*use:grow[^>]*class="name"/);
 });
+
+it("lists search names with the app's matcher (Kazakh letters, Latin spelling, any word order), never a bare substring", async () => {
+  const { readdirSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /^(screens|ui)\/.*\.(svelte|ts)$/.test(f) && !f.endsWith('.test.ts'));
+  expect(files.filter((f) => /toLowerCase\(\)\.includes\(/.test(readFileSync(new URL(f, root), 'utf8')))).toEqual([]);
+  // an event by its club and title together ("ACM hackathon"), its co-host too
+  expect(src('afisha/Everything.svelte')).toMatch(/\[e\.title, e\.place, e\.org\.name[^\n]*e\.coHost\?\.name[^\n]*\.join\(' '\)/);
+  // reviews: "nothing found" only once the server answered this query
+  expect(src('subjects/Subjects.svelte')).toMatch(/saidFor === q\.trim\(\)/);
+});

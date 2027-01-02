@@ -120,11 +120,11 @@ def review_search(con, v: Viewer, path: str, q: str) -> list[dict]:
     q = " ".join(str(q or "").split())[:60]
     if len(q) < SEARCH_MIN:
         return []
-    # ponytail: casefold in Python (SQLite's LIKE folds ASCII only, a teacher's name is Cyrillic) over every live review;
+    # ponytail: the app's matcher in Python over every live review (a typo alone isn't enough in a long text, as search._posts);
     # past some thousands of reviews, an FTS index
-    needle = q.casefold()
+    matcher = search._Search(q)
     from .fchannel_feed import _feed_cards, _feed_rows
-    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY tg_msg DESC") if needle in r[1].casefold()]
+    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY tg_msg DESC") if matcher.score([r[1]]) >= 2]
     return _feed_cards(con, v, _feed_rows(con, v, ids[:REVIEWS_SHOWN]))
 
 
@@ -295,7 +295,7 @@ def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:
         AND EXISTS (SELECT 1 FROM asks WHERE id = contacts.ask_id AND subject IS NOT NULL)""", (payload, cid, uid))
 
 
-from . import apple, core  # noqa: E402
+from . import apple, core, search  # noqa: E402
 from .forum import _link, contact  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .account.consents import accepted  # noqa: E402

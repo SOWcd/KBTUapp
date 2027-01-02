@@ -3,7 +3,8 @@ import type { OrgRef } from './api';
 
 const KK = '\u0451\u04d9\u0493\u049b\u04a3\u04e9\u04b1\u04af\u04bb\u0456';
 const RU = '\u0435\u0430\u0433\u043a\u043d\u043e\u0443\u0443\u0445\u0438';
-const lower = (s: string) => s.normalize('NFKC').toLowerCase();
+// the Kazakh Latin capital dotted I lower-cases to i plus a combining dot, which would split the word
+const lower = (s: string) => s.normalize('NFKC').replace(/\u0130/g, 'i').toLowerCase();
 const words = (s: string) => s.match(/[\p{L}\p{N}]+/gu) ?? [];
 const fold = (s: string) => s.replace(/[\u0451\u04d9\u0493\u049b\u04a3\u04e9\u04b1\u04af\u04bb\u0456]/g, (c) => RU[KK.indexOf(c)]);
 
@@ -29,7 +30,7 @@ const LAT: Record<string, string> = {
   '\u0448': 'sh', '\u0449': 'sh', '\u044a': '', '\u044b': 'y', '\u044c': '', '\u044d': 'e', '\u044e': 'yu', '\u044f': 'ya',
   '\u00e4': 'a', '\u00e1': 'a', '\u011f': 'g', '\u01f5': 'g', '\u0131': 'i', '\u00ed': 'i', '\u00f1': 'n', '\u0144': 'n',
   '\u00f6': 'o', '\u00f3': 'o', '\u00fc': 'u', '\u016b': 'u', '\u00fa': 'u', '\u00fd': 'u', '\u015f': 'sh', '\u015b': 'sh',
-  '\u00e7': 'ch', '\u0107': 'ch', '\u010d': 'ch', '\u017e': 'zh', j: 'zh', q: 'k',
+  '\u00e7': 'ch', '\u0107': 'ch', '\u010d': 'ch', '\u017e': 'zh', j: 'zh', q: 'k', x: 'ks',
 };
 const latinChars = new RegExp(`[${Object.keys(LAT).join('')}]`, 'g');
 // LAT turned around for sorting names: a Latin letter becomes its Cyrillic one (m, i, q to the Cyrillic em, i, ka), so "Misgarli"
@@ -40,10 +41,10 @@ for (const [k, v] of Object.entries(LAT)) if (k >= '\u0400' && v.length === 1) C
 for (const [k, v] of Object.entries(LAT)) if (k < '\u0400' && CYR[v]) CYR[k] ??= CYR[v];
 /** A name's sort key: lower case, Latin letters as Cyrillic. */
 export const cyrKey = (s: string) => lower(s).replace(/./gu, (c) => CYR[c] ?? c);
-const aliases: Record<string, string> = { shch: 'sh', kh: 'h', gh: 'g', ng: 'n', yu: 'iu', ye: 'e', y: 'i' };
+const aliases: Record<string, string> = { shch: 'sh', kh: 'h', gh: 'g', ng: 'n', yu: 'iu', ye: 'e', yo: 'e', y: 'i' };
 const undouble = (s: string) => s.replace(/(\p{L})\1+/gu, '$1');
 const skeleton = (s: string) => undouble(undouble(s).replace(latinChars, (c) => LAT[c])
-  .replace(/shch|kh|gh|ng|[yi]+a|yu|ye|y/g, (s) => aliases[s] ?? 'a'));
+  .replace(/shch|kh|gh|ng|[yi]+a|yu|ye|yo|y/g, (s) => aliases[s] ?? 'a'));
 
 // Most names use only BMP characters. Split only when a word needs code point indexing.
 const chars = (s: string) => /[\ud800-\udbff]/.test(s) ? Array.from(s) : s;

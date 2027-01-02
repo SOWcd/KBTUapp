@@ -34,10 +34,10 @@ _LAT = str.maketrans({
     "\u0448": "sh", "\u0449": "sh", "\u044a": "", "\u044b": "y", "\u044c": "", "\u044d": "e", "\u044e": "yu", "\u044f": "ya",
     "\u00e4": "a", "\u00e1": "a", "\u011f": "g", "\u01f5": "g", "\u0131": "i", "\u00ed": "i", "\u00f1": "n", "\u0144": "n",
     "\u00f6": "o", "\u00f3": "o", "\u00fc": "u", "\u016b": "u", "\u00fa": "u", "\u00fd": "u", "\u015f": "sh", "\u015b": "sh",
-    "\u00e7": "ch", "\u0107": "ch", "\u010d": "ch", "\u017e": "zh", "j": "zh", "q": "k",
+    "\u00e7": "ch", "\u0107": "ch", "\u010d": "ch", "\u017e": "zh", "j": "zh", "q": "k", "x": "ks",
 })
-_ALIAS = {"shch": "sh", "kh": "h", "gh": "g", "ng": "n", "yu": "iu", "ye": "e", "y": "i"}
-_ALIASES = re.compile(r"shch|kh|gh|ng|[yi]+a|yu|ye|y")
+_ALIAS = {"shch": "sh", "kh": "h", "gh": "g", "ng": "n", "yu": "iu", "ye": "e", "yo": "e", "y": "i"}
+_ALIASES = re.compile(r"shch|kh|gh|ng|[yi]+a|yu|ye|yo|y")
 _DOUBLE = re.compile(r"(.)\1+")
 
 
@@ -49,6 +49,11 @@ def fold(s: object) -> str:
 class _Word(NamedTuple):
     text: str
     latin: str
+
+
+def _lower(s: object) -> str:
+    # the Kazakh Latin capital dotted I lower-cases to i plus a combining dot, which would split the word
+    return unicodedata.normalize("NFKC", str(s)).replace("\u0130", "i").lower()
 
 
 def _word(s: str) -> _Word:
@@ -88,7 +93,7 @@ def _group(part, literal):
 
 def _prepare(q: str):
     groups = []
-    for part in _PARTS.findall(unicodedata.normalize("NFKC", q).lower()):
+    for part in _PARTS.findall(_lower(q)):
         literal = _WORDS.findall(part)
         if literal:
             groups.append(_group(part, literal))
@@ -175,7 +180,7 @@ class _Search:
         for text in texts:
             if not text:
                 continue
-            terms = [_word(w) for w in _WORDS.findall(unicodedata.normalize("NFKC", str(text)).lower())]
+            terms = [_word(w) for w in _WORDS.findall(_lower(text))]
             best = max(best, _name_score(self.query, terms, self.scratch))
             if best == 3:
                 break

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { telegramAppLink } from '../../lib/links';
+  import { hit } from '../../lib/search';
   // The roll call (server roll.py): the one way to mark who came. Opening it IS the start: a session runs
   // and its rotating QR is on this phone (each read of the board renews the code's lease, the screen kept awake).
   // Under the QR, one board: came N of M / absent / off the list. The list is pasted (or a CSV / Excel file read here);
@@ -76,8 +77,8 @@
   // (at an event, someone on no row may be one the door refused: never under a check)
   const last = $derived([...came.filter((r) => r.how === 'scan'), ...(b?.event ? [] : b?.other ?? [])].reduce<{ name: string; at: number } | null>((a, r) => (r.at && (!a || r.at > a.at) ? { name: r.name, at: r.at } : a), null));
   const shown = $derived.by(() => {
-    const q = find.trim().toLowerCase(), all = !listed ? b?.other ?? [] : tab === 'came' ? [...came].sort((x, y) => (y.at ?? 0) - (x.at ?? 0)) : tab === 'absent' ? absent : b!.other;
-    return q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.note?.toLowerCase().includes(q)) : all;
+    const q = find.trim(), all = !listed ? b?.other ?? [] : tab === 'came' ? [...came].sort((x, y) => (y.at ?? 0) - (x.at ?? 0)) : tab === 'absent' ? absent : b!.other;
+    return q ? all.filter((r) => hit(q, [r.name, r.note])) : all;
   });
   const total = $derived(!listed ? b?.other.length ?? 0 : tab === 'came' ? came.length : tab === 'absent' ? absent.length : b!.other.length);
 
