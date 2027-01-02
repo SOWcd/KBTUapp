@@ -5,6 +5,7 @@ import { session } from '../../lib/state/session.svelte';
 import { say, ui } from '../../lib/state/ui.svelte';
 import { sheets } from '../../lib/state/sheets';
 import { data } from '../../lib/state/data.svelte';
+import { loadMyCard } from '../../lib/state/lists';
 import { t } from '../../lib/i18n/index.svelte';
 import { haptic } from '../../lib/tg';
 import type { MenuItem } from '../../ui/menu';
@@ -18,7 +19,7 @@ function oops(e: unknown) {
 async function work(job: () => Promise<Me>, msg: (m: Me) => string, word = '') {
   if (busy) return;
   busy = true; ui.busy = word;
-  try { const m = await job(); session.me = m; haptic.ok(); say(msg(m), 'sparkles_3d'); } catch (e) { oops(e); } finally { busy = false; ui.busy = ''; }
+  try { const m = await job(); session.me = m; void loadMyCard(); haptic.ok(); say(msg(m), 'sparkles_3d'); } catch (e) { oops(e); } finally { busy = false; ui.busy = ''; }
 }
 
 // ---- the photo: Telegram's (it refreshes by itself) or my own ----
