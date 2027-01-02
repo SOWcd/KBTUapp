@@ -1,27 +1,24 @@
+import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { attach, routes } from '../route';
 
-vi.mock('../awards', () => ({ splitVariants: vi.fn() }));
-vi.mock('../tg', () => ({ tg: { initData: '' } }));
-vi.mock('../state/recovery', () => ({ accountClosed: () => false, accountRequest: () => new AbortController().signal }));
-vi.mock('../state/sheets', () => ({ sheets: {} }));
-vi.mock('../i18n/index.svelte', () => ({ i18n: { lang: 'en' } }));
-import { server } from './server';
-
-it('shares a map graph read, retries a failure and reuses the loaded graph', async () => {
-  const graph = { n: [], e: [], ver: 0 };
-  // a 500, not a dropped line or a restart's 502-504: those a read waits out itself (client.ts RESTART)
-  const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 500 })).mockResolvedValueOnce(Response.json(graph));
-  vi.stubGlobal('window', {});
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+it('opens the bundled server graph and finds an indoor route with no network or storage', async () => {
+  const fetch = vi.fn(() => { throw Error('offline'); });
   vi.stubGlobal('fetch', fetch);
   try {
-    const failed = server.mapGraph();
-    expect(server.mapGraph()).toBe(failed);
-    await expect(failed).rejects.toThrow('unavailable');
-    const loaded = server.mapGraph();
-    expect(server.mapGraph()).toBe(loaded);
-    await expect(loaded).resolves.toEqual(graph);
-    expect(server.mapGraph()).toBe(loaded);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    const { graph } = await import('../../screens/map/routeGraph');
+    const exit = graph.n.find((n) => n.k === 'x' && !n.b && !n.e)!;
+    const room = graph.n.find((n) => n.r?.includes('305'))!;
+    expect(graph.n.filter((n) => n.k === 'x').length).toBeGreaterThan(0);
+    expect(graph.ver).toBe(0);
+    const ar = 5930 / 6613;
+    expect(routes(graph, ar, { at: attach(graph, room, ar, '305'), pt: room }, { at: [[exit.id, 0]], pt: exit }).length).toBeGreaterThan(0);
+    expect((await import('../../screens/map/routeGraph')).graph).toBe(graph);
+    expect(fetch).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('the production web build receives the same graph source', () => {
+  const docker = readFileSync(new URL('../../../../Dockerfile', import.meta.url), 'utf8');
+  expect(docker.slice(0, docker.indexOf('RUN npm run build'))).toContain('COPY server/kbtu/map_graph_kbtu.json /server/kbtu/map_graph_kbtu.json');
 });

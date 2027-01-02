@@ -80,7 +80,7 @@
     if (v == null || v.trim() === was) return;
     // a typo would spend the once: the new value read back before it's saved
     if (!fill && !(await sheets.ask({ title: t('pd.onceTitle'), text: t('pd.onceSure', { v: v.trim() }), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
-    try { session.me = await api.updateMe({ [k]: v }); haptic.ok(); say(t('pd.saved'), 'sparkles_3d'); }
+    try { session.me = await api.updateMe({ [k]: v }); void loadMyCard(); haptic.ok(); say(t('pd.saved'), 'sparkles_3d'); }
     catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? (e.message === 'bad_input' ? (k === 'studentId' ? 'pd.badSid' : LAT.includes(k) ? 'pd.badLat' : 'pd.badName') : WHY[e.message]) : undefined;

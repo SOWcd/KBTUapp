@@ -304,7 +304,6 @@
   function more(e: MouseEvent) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
     if (live && !demo && !full) items.push({ label: t('event.share'), icon: Share, onselect: share });
-    if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     const wrote = post.by; // a club's post: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: t('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
     const rules = post.org ? !!post.ours : post.mine; // a club's words: whoever may write as it now, never a writer who lost that right
@@ -361,6 +360,7 @@
       {:else}<span class="name">{signOf(post)}</span>{/if}
       <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
       {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}><Flame size={14} strokeWidth={2.2} /></span>{/if}
+      {#if full && live && post.msg && !demo && CHANNEL}<button class="dots tg" aria-label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`); }}><TelegramMark size={18} /></button>{/if}
       {#if post.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={more}><Ellipsis size={18} /></button>{/if}
     </header>
 
@@ -520,7 +520,12 @@
   .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
     background: none; border: 0; padding: 0; color: var(--text-3); }
   .dots::after { content: ''; position: absolute; inset: -12px -8px; }
+  .tg { margin-right: var(--s-2); } /* two fingers' width between their middles */
+  .tg + .dots { margin-left: 0; }
+  header:has(.tg) .name { max-width: 45%; } /* on a narrow phone the time keeps its place */
+  header:has(.loud):has(.tg) { padding-right: 80px; }
   header:has(.loud) .dots { position: absolute; top: 0; right: 0; } /* the wrapped state never takes the dots down with it */
+  header:has(.loud) .dots.tg { right: 44px; margin: 0; }
 
   .body { margin-top: 2px; font: 450 var(--fs-body)/1.42 var(--font-text); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .translating { position: relative; }

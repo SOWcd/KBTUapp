@@ -7,6 +7,7 @@
   import { api, type AttendeeReceipt, type RejectWhy } from '../../lib/api';
   import { menu } from '../../ui/menu';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { studioChanged } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { ago, whenLine } from '../../lib/time';
@@ -32,7 +33,7 @@
     try {
       await api.reviewReceipt(receipt.id, reject, why);
       haptic.ok(); say(reject ? t('rc.rejected') : t('rc.passed'), reject ? 'waving_hand_3d_default' : 'raising_hands_3d_default');
-      ondone?.();
+      ondone?.(); studioChanged(); // the event's and Studio's counts too
       close(overlay.id);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = ''; }
