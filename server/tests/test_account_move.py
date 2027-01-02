@@ -1049,7 +1049,7 @@ def test_a_block_folded_in_ends_what_a_block_ends(env, con):
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (new, ben))
     claim(c, con, new, who)
     assert move(c, con).status_code == 204
-    assert con.execute("SELECT user_id, blocked_id FROM blocks").fetchall() == [(old, ben)]
+    assert [tuple(r) for r in con.execute("SELECT user_id, blocked_id FROM blocks")] == [(old, ben)]
     assert not con.execute("SELECT 1 FROM friendships").fetchone()
     assert not con.execute("SELECT 1 FROM friend_requests WHERE status = 'pending'").fetchone()
     c.post(f"/api/friends/requests/{ben}/accept", headers=tma(30))  # nothing left to accept across the block
