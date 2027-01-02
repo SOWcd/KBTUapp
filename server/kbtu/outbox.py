@@ -80,18 +80,16 @@ def _due(con) -> list:
         FROM bot_outbox b INDEXED BY outbox_todo JOIN users u ON u.id = b.user_id
         WHERE b.sent_at IS NULL AND b.error IS NULL AND b.send_after <= ?"""
     low = ",".join("?" for _ in LOW_PRIORITY)
-    # Bring along any older due rows in the same chat, so priority cannot change that chat's order.
-    priority = f"""(b.kind NOT IN ({low}) OR EXISTS (
-        SELECT 1 FROM bot_outbox later WHERE later.user_id = b.user_id
-        AND later.sent_at IS NULL AND later.error IS NULL AND later.send_after <= ?
-        AND (later.send_after, later.id) > (b.send_after, b.id) AND later.kind NOT IN ({low})))"""
+    # the whole chat comes along, so that chat's order stays; one list, not a look per row (a broadcast is thousands of them)
+    priority = f"""b.user_id IN (SELECT user_id FROM bot_outbox WHERE sent_at IS NULL AND error IS NULL AND send_after <= ?
+        AND user_id IS NOT NULL AND kind NOT IN ({low}))"""
     order = "ORDER BY b.send_after, b.id LIMIT ?"
-    args = (*push.bounds(t), t, *LOW_PRIORITY, t, *LOW_PRIORITY)
+    args = (*push.bounds(t), t, t, *LOW_PRIORITY)
     with db.tx(con, write=False):
         first = rows(con, f"{due} AND {priority} {order}", *args, BATCH)
         if len(first) == BATCH:
             return first
-        return first + rows(con, f"{due} AND NOT {priority} {order}", *args, BATCH - len(first))
+        return first + rows(con, f"{due} AND NOT ({priority}) {order}", *args, BATCH - len(first))
 
 
 def _pushes(cfg: Config, m, start) -> bool:
