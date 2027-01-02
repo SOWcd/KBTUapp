@@ -32,7 +32,8 @@
   // the reviews' words: asked once the typing pauses, from three letters
   $effect(() => {
     const s = q.trim();
-    if (!reviews || s.length < 3) { said = []; return; }
+    said = [];
+    if (!reviews || s.length < 3) return;
     const timer = setTimeout(() => api.subjectReviews(s).then((l) => { if (q.trim() === s) said = l; }).catch(() => {}), 350);
     return () => clearTimeout(timer);
   });

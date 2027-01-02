@@ -12,7 +12,7 @@ export function subjReady(): boolean {
   return !!session.me?.subjects && !!s && session.me.consentAccepted === true;
 }
 
-export const subj = $state({ all: null as Subjects | null });
+export const subj = $state({ all: null as Subjects | null, changed: {} as Record<string, number> });
 let idxOf: Subject[] | null = null, idx = new Map<string, Subject>();
 /** The cards by folded name (a timetable's class finds its own), built again only when the list is new. */
 export function subjIndex(): Map<string, Subject> {
@@ -38,4 +38,4 @@ export function subjectCard(id: string): Promise<SubjectCard> {
   return p;
 }
 export const keepCard = (c: SubjectCard): void => { cards.set(c.id, { at: Date.now(), p: Promise.resolve(c) }); };
-export const forgetCard = (id: string): void => { cards.delete(id); };
+export const forgetCard = (id: string): void => { cards.delete(id); subj.changed[id] = (subj.changed[id] ?? 0) + 1; };

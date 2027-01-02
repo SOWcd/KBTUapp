@@ -64,7 +64,7 @@
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
-  import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+  import { channel, feedKeys, loadChannel, pages, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { unsent } from '../../lib/state/channelActions.svelte';
   import { count } from '../../lib/stats';
   import { askReplies } from '../../lib/state/going';
@@ -72,7 +72,7 @@
   import { nowTs } from '../../lib/time';
   import { land, pace, refused, stand, unstand, type Editing, type Pic } from './shared.svelte';
   import { ride } from './ride.svelte';
-  import { subj } from '../../lib/state/subjects.svelte';
+  import { forgetCard, loadSubjects, subj } from '../../lib/state/subjects.svelte';
   import Field, { type Message } from './Field.svelte';
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
@@ -151,7 +151,7 @@
     if (edit) return void save(edit, m, photos);
     if (d?.replaces != null) unstand(d.replaces); // the refused row these words come from
     const spot = build && read ? { x: read.x, y: read.y, z: read.z, world: place.world } : null; // never null for a build: the field waits for it (needs)
-    const temp = stand(spot ? `${headOf(spot)}\n\n${m.body}` : m.body, m.anon, false, photos, m.poll, spot ? BUILD : null, m.org);
+    const temp = stand(spot ? `${headOf(spot)}\n\n${m.body}` : prefix + m.body, m.anon, false, photos, m.poll, spot ? BUILD : topic, m.org);
     if (spot) { place.text = ''; place.world = 'overworld'; }
     close(overlay.id, false);
     let again = false;
@@ -163,6 +163,7 @@
         if (p.status === 'live') askReplies('post');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);
+        if (topic?.startsWith('sj:')) { forgetCard(topic.slice(3)); void loadSubjects(true); }
         haptic.ok();
         if (p.status === 'live') burst(); // out: the row on top says the rest (Publishing…, then it is anyone's)
         else {
@@ -193,7 +194,7 @@
   // my live post's new words (and photos): on the row at once; the AI's yes keeps them (the bot edits the channel's
   // message), a moderator's look puts the live words back meanwhile, a refusal too, and the field comes back saying why
   async function save(e: Editing, m: Message, photos: Pic[]) {
-    const was = e.comment ? undefined : channel.feed?.find((x) => x.id === e.id);
+    const was = e.comment ? undefined : feedKeys().map((k) => pages[k]?.posts?.find((x) => x.id === e.id)).find(Boolean);
     const back = (extra: Partial<ChannelFeedPost> = {}) => { if (was) updateChannelPosts((posts) => posts.map((x) => (x.id === e.id ? { ...was, ...extra } : x))); };
     if (!e.comment) updateChannelPosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: (e.head ?? '') + m.body, photos, edited: true, edit: undefined } : x)));
     close(overlay.id, false);

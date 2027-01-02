@@ -15,7 +15,7 @@
   import { ago } from '../../lib/time';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { subj, subjectCard, keepCard, forgetCard } from '../../lib/state/subjects.svelte';
+  import { subj, subjectCard, keepCard } from '../../lib/state/subjects.svelte';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
   import { nameOf } from '../../lib/subjects';
   import { reviewParts } from '../../lib/reviewParts';
@@ -38,17 +38,26 @@
   const base = $derived(card ?? subj.all?.subjects.find((s) => s.id === id) ?? null);
   const mine = $derived(card?.mine ?? null);
   const set = (c: SubjectCard) => { card = c; keepCard(c); note = c.mine?.note ?? ''; };
-  $effect(() => { subjectCard(id).then(set, () => say(t('common.error'), 'pleading_face_3d')); });
+  $effect(() => {
+    void subj.changed[id];
+    let active = true;
+    subjectCard(id).then((c) => {
+      if (!active) return;
+      if (card?.id === c.id) { card.reviews = c.reviews; keepCard(card); }
+      else set(c);
+    }, () => { if (active) say(t('common.error'), 'pleading_face_3d'); });
+    return () => { active = false; };
+  });
 
   function fail(e: unknown) {
     if (e instanceof ApiErr && e.code === 'forbidden') return; // the policy's gate asks in place (api client)
     haptic.error();
     say(t(e instanceof ApiErr && e.message === 'link' ? 'sj.linkErr' : e instanceof ApiErr && e.message === 'subjects' ? 'sj.many' : e instanceof ApiErr && e.message === 'restricted' ? 'sj.restricted' : 'common.error'), 'pleading_face_3d');
   }
-  // a review: the composer (a confirmed student, as the Forum's); this card's list is read fresh next time
+  // a review: the composer (a confirmed student, as the Forum's); a successful send invalidates this card
   function review() {
     haptic.tap();
-    const go = () => { forgetCard(id); compose({ anon: true, topic: `sj:${id}`, prefix: base ? `\u{1f4da} ${base.names.ru || Object.values(base.names)[0]}\n\n` : undefined }); };  // this subject's own draft, never the forum's
+    const go = () => { compose({ anon: true, topic: `sj:${id}`, prefix: base ? `\u{1f4da} ${base.names.ru || Object.values(base.names)[0]}\n\n` : undefined }); };  // this subject's own draft, never the forum's
     if (!session.me?.student) asStudent(go);
     else if (session.me.student.manual) sheets.login();
     else go();
