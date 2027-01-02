@@ -3,6 +3,8 @@
 // off (index.html --kb-em). A desktop browser has no strip: the window is resized as iOS does it, and the place on the
 // screen is the mark's in the window plus where that kind of icon's window starts.
 import { test, expect } from './fixtures';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const W = 402, SCREEN = 874, BAR = 62; // iPhone 17 Pro, measured in the Simulator
 
@@ -67,28 +69,51 @@ test('the launch mark after a start that was told the whole screen for 3 s stays
   expect(Math.abs(await centre() + BAR - SCREEN * .45)).toBeLessThanOrEqual(1);
 });
 
-// Four launch looks, one at random each time (owner, Nov 24 and Dec 30); each draws its rings, in both the usual and the calm motion.
-const looks = ['planet', 'kb-arcs', 'kb-orbits', 'kb-dial'] as const;
+// The launch looks, one at random each time and never the last one again (owner, Nov 24, Dec 30 and Jan 2): each draws its
+// rings, in both the usual and the calm motion. index.html's own list: a look added there is tested here.
+const looks = (JSON.parse(readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').match(/var L = (\[[^\]]*\])/)![1].replace(/'/g, '"')) as string[])
+  .map((l) => l || 'planet');
+const lookOf = () => document.documentElement.className.match(/kb-\w+/)?.[0] ?? 'planet';
+
+test('the launch look is never the same twice in a row, and storage refused still picks one', async ({ page, qa }, info) => {
+  test.skip(!info.project.name.includes('-375-'), 'one phone size is enough');
+  await page.route(/\.js(\?|$)/, (r) => r.abort());
+  const seen: string[] = [];
+  for (let n = 0; n < 24; n++) {
+    await page.goto(qa.url, { waitUntil: 'commit' });
+    await page.locator('#boot .mk').first().waitFor();
+    seen.push(await page.evaluate(lookOf));
+  }
+  for (let n = 1; n < seen.length; n++) expect(seen[n], `launch ${n + 1} after ${seen[n - 1]}`).not.toBe(seen[n - 1]);
+  expect(new Set(seen).size).toBeGreaterThan(looks.length / 2);
+  await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused'); } }); });
+  await page.goto(qa.url, { waitUntil: 'commit' });
+  await page.locator('#boot .mk').first().waitFor();
+  expect(looks).toContain(await page.evaluate(lookOf));
+});
+
 for (const [i, name] of looks.entries()) {
   test(`the launch look: ${name}`, async ({ page, qa }, info) => {
     test.skip(!info.project.name.includes('-375-'), 'one phone size is enough');
     await page.route(/\.js(\?|$)/, (r) => r.abort()); // the boot screen alone
-    await page.addInitScript((r) => { Math.random = () => r; }, i / 4 + .1);
+    await page.addInitScript((r) => { Math.random = () => r; localStorage.removeItem('kb-look'); }, (i + .5) / looks.length); // each open forgets the last look
     for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.emulateMedia({ reducedMotion });
       await page.goto(qa.url, { waitUntil: 'commit' });
       await page.locator('#boot .mk').first().waitFor();
-      expect(await page.evaluate(() => document.documentElement.className.match(/kb-(arcs|orbits|dial)/)?.[0] ?? 'planet')).toBe(name);
-      await expect(page.locator('#boot u').first()).toBeVisible();
-      await expect(page.locator('#boot .dl').first()).toBeVisible({ visible: name === 'kb-dial' });
+      expect(await page.evaluate(lookOf)).toBe(name);
+      await expect(page.locator('#boot :is(u,.dl)').filter({ visible: true }).first()).toBeVisible();
+      await expect(page.locator('#boot .dl').first()).toBeVisible({ visible: name === 'kb-dial' || name === 'kb-burst' });
       if (reducedMotion === 'reduce') expect(await page.locator('#boot s').evaluate((s) => s.getAnimations({ subtree: true }).length)).toBe(0);
     }
   });
 
-  test(`launch paint has comparable contrast in both themes: ${name}`, async ({ page, qa }, info) => {
+  // the first four looks' parts are read from their gradient stops; the later ones are judged on WebKit's pixels
+  // (launch-looks.spec.ts and its film)
+  if (i < 4) test(`launch paint has comparable contrast in both themes: ${name}`, async ({ page, qa }, info) => {
     test.skip(info.project.metadata.theme !== 'dark', 'each comparison opens both themes');
     await page.route(/\.js(\?|$)/, (r) => r.abort());
-    await page.addInitScript((r) => { Math.random = () => r; }, i / 4 + .1);
+    await page.addInitScript((r) => { Math.random = () => r; localStorage.removeItem('kb-look'); }, (i + .5) / looks.length); // each open forgets the last look
     const measure = async (colorScheme: 'dark' | 'light') => {
       // Both themes have the same paths and fades. Read their settled paint at named gradient stops and SVG strokes.
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
@@ -145,7 +170,7 @@ for (const [i, name] of looks.entries()) {
           }
           if (look === 'kb-arcs') {
             profile[`inner arc ${n}`] = contrast(color(inner.color), Number(inner.opacity), radius - parseFloat(inner.left));
-          } else if ((look === 'planet' && n % 2 === 1) || look === 'kb-dial') {
+          } else if (look === 'planet' || look === 'kb-dial') {
             const [point, halo] = stops(inner.backgroundImage, inner.color);
             const distance = radius - parseFloat(inner.top) - parseFloat(inner.height) / 2;
             profile[`point ${n}`] = contrast(point, Number(inner.opacity), distance);

@@ -150,7 +150,7 @@ jobs:
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine (three at a time: with four one took 60 of its 90 s); recordings and paces run in real time, one at a time
                '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
-               '--project=webkit-375-dark --project=webkit-375-light forum-motion launch-fade -g "motion: " --workers=1',
+               '--project=webkit-375-dark --project=webkit-375-light forum-motion launch-fade launch-looks -g "motion: " --workers=1',
                '--project=chromium-375-dark shell-motion -g "pace " --workers=1',
                # a switch of tab (e2e/tabs-motion.spec.ts): its films, then its pace in real time
                '--project=webkit-375-dark --project=chromium-375-dark tabs-motion -g "film" --workers=2',
