@@ -290,9 +290,6 @@ def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = N
         return {}
     if not (org["official"] or org["top_at"] or price is None) or not can(con, v, org["id"], "money"):  # a club that lost the ✓ may still go free
         raise ApiError("forbidden", "price")
-    if e and not e["price"] and price and one(con,
-            "SELECT 1 FROM registrations WHERE event_id = ? AND status != 'cancelled'", e["id"]):
-        raise ApiError("conflict", "paid")  # an existing free sign-up never becomes a promise to pay
     if e and any(new[k] != old[k] for k in ("price", "pay_to_name", "pay_phone")) \
             and (one(con, "SELECT 1 FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = ?", e["id"])
                  or e["price"] and price and price != e["price"] and one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND hold_until >= ?

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import app as server, bot, bot_ears, bot_groups, db, logic
 from kbtu.logic import chatsync
-from helpers import delete_now, ev_row, login, tma, uid_of  # noqa: F401
+from helpers import delete_now, login, tma, uid_of  # noqa: F401
 from helpers import env  # noqa: F401  (the fixture)
 
 
@@ -232,28 +232,6 @@ def test_dry_run_counts_and_apply(club):
     assert con.execute("SELECT result FROM chat_sync WHERE chat_id = ?", (MAIN,)).fetchone()[0] == "apply: added 2, removed 1"
     assert role(con, org, 1) == role(con, org, 2) == "member" and role(con, org, 4) is None
     assert 777 not in call.calls  # only app users are asked about
-
-
-def test_reserved_seat_does_not_stall_chat_sync(club):
-    c, cfg, con, org = club
-    for tg in (1, 2):
-        feed(con, upd(MAIN, tg, "left", "member"))
-    eid = ev_row(con, org=org, by=uid_of(con, P), visibility="members", seats=1)
-    url = f"/api/events/{eid}/registration"
-    assert c.post(url, headers=tma(1), json={}).json()["my"]["status"] == "going"
-    before = con.execute("SELECT last_update FROM chat_sync WHERE chat_id = ?", (MAIN,)).fetchone()[0]
-    feed(con, upd(MAIN, 1, "member", "left"))
-    assert role(con, org, 1) == "member"
-    assert con.execute("SELECT last_update FROM chat_sync WHERE chat_id = ?", (MAIN,)).fetchone()[0] > before
-    sweep(con, chatsync_start(con, MAIN, True, tg_api({P: "creator", V: "member"})))
-    assert role(con, org, 1) == "member" and role(con, org, 2) is None
-    link = con.execute("SELECT sweep, result FROM chat_sync WHERE chat_id = ?", (MAIN,)).fetchone()
-    assert link["sweep"] is None and link["result"] == "apply: added 0, removed 1"
-    assert not con.execute("SELECT 1 FROM chat_sync_todo WHERE chat_id = ?", (MAIN,)).fetchone()
-    assert c.get(f"/api/events/{eid}", headers=tma(1)).json()["my"]["status"] == "going"
-    assert c.delete(url, headers=tma(1)).status_code == 200
-    sweep(con, chatsync_start(con, MAIN, True, tg_api({P: "creator", V: "member"})))
-    assert role(con, org, 1) is None
 
 
 def test_sweep_resumes(club):

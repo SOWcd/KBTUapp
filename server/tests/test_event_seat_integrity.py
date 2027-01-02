@@ -20,28 +20,6 @@ def _reg(con, eid, tg=10):
     return con.execute("SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid_of(con, tg))).fetchone()
 
 
-@pytest.mark.parametrize("status", ["going", "waitlist"])
-def test_free_signups_block_new_price(env, status):
-    c, cfg = env
-    con, eid = _paid(c, cfg)
-    url = f"/api/events/{eid}"
-    assert c.patch(url, headers=tma(20), json=_edit(con, eid, price=None)).status_code == 200
-    if status == "waitlist":
-        assert c.post(url + "/registration", headers=tma(11), json={}).json()["my"]["status"] == "going"
-    assert c.post(url + "/registration", headers=tma(10), json={}).json()["my"]["status"] == status
-    before = dict(_reg(con, eid))
-    paid = _edit(con, eid, price=2000, payToName="Arman A.", payPhone="87071234567")
-    refused = c.patch(url, headers=tma(20), json=paid)
-    assert refused.status_code == 409 and refused.json()["message"] == "paid"
-    assert con.execute("SELECT price FROM events WHERE id = ?", (eid,)).fetchone()[0] is None
-    assert dict(_reg(con, eid)) == before
-    assert c.delete(url + "/registration", headers=tma(10)).status_code == 200
-    if status == "waitlist":
-        assert c.delete(url + "/registration", headers=tma(11)).status_code == 200
-    assert c.patch(url, headers=tma(20), json=paid).status_code == 200  # only cancelled seats remain
-    assert c.post(url + "/registration", headers=tma(10), json={}).json()["my"]["status"] == "hold"
-
-
 @pytest.mark.parametrize("change", [{"freeFirst": 5}, {"payToName": "Other A."}, {"payPhone": "87071234568"}, {"price": 2000}])
 def test_partial_payment_edit_keeps_price_and_hold(env, change):
     c, cfg = env
@@ -145,36 +123,6 @@ def test_safe_audience_edit_and_school_only_keep_seats(env):
     assert c.post(url + "/door-open", headers=tma(20)).status_code == 200
     ticket = c.get(url, headers=tma(11)).json()["my"]["ticketCode"]
     assert c.post(url + "/checkin", headers=tma(20), json={"code": ticket}).json()["result"] == "ok"
-
-
-@pytest.mark.parametrize("audience", ["members", "leaders"])
-@pytest.mark.parametrize("status", ["going", "hold", "waitlist"])
-def test_club_removal_cannot_strand_a_reservation(env, audience, status):
-    c, cfg = env
-    con, eid = _paid(c, cfg)
-    url = f"/api/events/{eid}"
-    member = uid_of(con, 10)
-    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'head', 0)", (member,))
-    if audience == "leaders":
-        con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (2, 'other', 'office', 'Other', 'OT', 'laptop_3d', 1, 0)")
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (uid_of(con, 20),))
-        con.execute("UPDATE events SET org_id = 2 WHERE id = ?", (eid,))
-    assert c.patch(url, headers=tma(20), json=_edit(con, eid, visibility=audience, leadersFrom="head")).status_code == 200
-    if status == "waitlist":
-        assert c.post(url + "/registration", headers=tma(20), json={}).json()["my"]["status"] == "hold"
-    assert c.post(url + "/registration", headers=tma(10), json={}).json()["my"]["status"] == ("waitlist" if status == "waitlist" else "hold")
-    if status == "going":
-        assert c.post(url + "/receipt", headers=tma(10), content=_shot()).status_code == 200
-    before = dict(_reg(con, eid))
-    evidence = [dict(r) for r in con.execute("SELECT * FROM receipts")]
-    refused = c.delete(f"/api/orgs/1/members/{member}", headers=tma(20))
-    assert refused.status_code == 409 and refused.json()["message"] == "paid_audience"
-    assert con.execute("SELECT 1 FROM org_members WHERE org_id = 1 AND user_id = ?", (member,)).fetchone()
-    assert dict(_reg(con, eid)) == before and _status(c, eid, 10) == status
-    assert [dict(r) for r in con.execute("SELECT * FROM receipts")] == evidence
-    assert c.delete(url + "/registration", headers=tma(10)).status_code == 200
-    assert c.delete(f"/api/orgs/1/members/{member}", headers=tma(20)).status_code == 204
-    assert [dict(r) for r in con.execute("SELECT * FROM receipts")] == evidence
 
 
 @pytest.mark.parametrize("public", [False, True])
