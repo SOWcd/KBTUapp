@@ -101,6 +101,14 @@ def _manage(con, v: Viewer, oid: int, uid: int) -> str:
 def _remove(con, actor: int | None, oid: int, uid: int, ban: bool, by: str, extra: dict | None = None) -> None:
     """Someone is out of the club: their tags and open removal requests there go too; banned, they can't come
     back by an application or the link until a Vice+ lifts it."""
+    viewer = as_viewer(con, uid)
+    roles = core._roles(con, viewer)
+    after = {org: role for org, role in roles.items() if org != oid}
+    for e in rows(con, """SELECT e.* FROM events e JOIN registrations r ON r.event_id = e.id
+            WHERE r.user_id = ? AND r.status != 'cancelled' AND e.status = 'published' AND e.visibility != 'public'
+            AND NOT EXISTS (SELECT 1 FROM santa_events WHERE event_id = e.id)""", uid):
+        if core.end_of(e) > core.now() and _visible(con, viewer, e, roles) and not _visible(con, viewer, e, after):
+            raise ApiError("conflict", "paid_audience")  # leave the seat and membership intact until explicitly resolved
     con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
     santa.drop(con, uid, oid)  # out of the club's Secret Santa too: its page no longer opens for them
     con.execute("DELETE FROM ako_reviewers WHERE org_id = ? AND user_id = ?", (oid, uid))  # coming back never reopens applicants' documents
@@ -410,7 +418,7 @@ from .forum import asks  # noqa: E402
 from .oversight import QUIET_FOR  # noqa: E402
 from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
-from .seats import notify  # noqa: E402
+from .seats import _visible, as_viewer, notify  # noqa: E402
 from . import chatsync  # noqa: E402
 
 # the parts beside this module, re-exported last (they import the names above): callers keep using teams.<name>

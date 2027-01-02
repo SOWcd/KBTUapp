@@ -109,7 +109,12 @@ def _do(con, link, uid: int, op: str) -> bool:
     if op == "drop":
         if _role(con, oid, uid) != "member":
             return False
-        _remove(con, None, oid, uid, False, "sync", {"sync": chat})
+        try:
+            _remove(con, None, oid, uid, False, "sync", {"sync": chat})
+        except ApiError as exc:
+            if (exc.code, exc.message) != ("conflict", "paid_audience"):
+                raise
+            return False  # keep this reservation reachable; the rest of the chat still syncs
         stats.bump(con, "sync.drop")
         return True
     if not con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now())).rowcount:

@@ -84,7 +84,7 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
             # signing up again starts a new seat: created_at is its start, so receipts from before it (a removal, a
             # self-cancel) don't count for it (organizing.flagged, the attendee list, the card)
             con.execute("""UPDATE registrations SET status = ?, cancel_reason = NULL, hold_until = ?, waitlisted_at = ?, free = ?, note = NULL, answers = ?, team_want = NULL, updated_at = ?,
-                created_at = ?, phone_shared = ? WHERE id = ?""", (status, hold, wait, int(free), given, core.now(), core.now(), bool(e["needs_phone"]), r["id"]))
+                created_at = ?, phone_shared = ? WHERE id = ?""", (status, hold, wait, int(free), given, core.now(), new_seat_at(con, r["id"]), bool(e["needs_phone"]), r["id"]))
         else:
             # someone already in keeps whoever was first (this branch is new rows only); never myself
             # ponytail: one HMAC per member of the club; a stored code if a club ever has thousands
@@ -207,5 +207,5 @@ def set_saved(con, v: Viewer, eid: int, on: bool) -> None:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .organizing import _staff_event, kz_phone  # noqa: E402
-from .seats import as_was, end_of, signup_open, ev_ref, sweep_holds, _event, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
+from .seats import as_was, end_of, signup_open, ev_ref, sweep_holds, _event, _ticket_code, renew_cancelled_ticket, new_seat_at, notify, promote, _remind  # noqa: E402
 from .receipts import UNCHECKED_CAP, _unchecked  # noqa: E402

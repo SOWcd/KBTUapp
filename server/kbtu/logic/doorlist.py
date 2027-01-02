@@ -204,6 +204,8 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
         if not r["checked_in_at"]:
             _came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = 1, updated_at = ? WHERE id = ?",
                                                   (t, v.id, t, r["id"])))
+            if e["price"]:
+                promote(con, e)  # the same paid-hold cap as the scanner
         return _door_answer(con, v, e, r, t)
 
 
@@ -227,7 +229,7 @@ def undo_checkin(con, v: Viewer, eid: int, uid: int, at: int | None = None) -> N
 # when a function runs
 from . import core, guests  # noqa: E402
 from .cohosts import runs  # noqa: E402
-from .seats import end_of, notify  # noqa: E402
+from .seats import end_of, notify, promote  # noqa: E402
 from .profiles import _came  # noqa: E402
 from .medals import _uncame  # noqa: E402
 from .organizing import _staff_event, _team_door, _expected  # noqa: E402
