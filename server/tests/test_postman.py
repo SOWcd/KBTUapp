@@ -198,6 +198,7 @@ def test_stale_notices_do_not_use_a_matching_event(env, con, monkeypatch):
     con.execute("INSERT INTO users (id, tg_id, lang, can_dm, created_at, seen_at) VALUES (1, 10, 'en', 1, 0, 0)")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     ev_row(con, title="Board games night")
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, 1, 'going', 'T1', 0, 0)")
     con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (1, ?, ?, 0)",
                     [("round_no", "rn:1"), ("fch_declined", "fd:1"), ("usage_week", "uw:1"), ("seat_free", "event:1")])
 

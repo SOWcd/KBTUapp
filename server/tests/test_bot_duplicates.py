@@ -23,6 +23,7 @@ def _queue(c, cfg, *tgs: int):
     ev_row(con, 20003, title="Hack", start=int(time.time()) + 86400)
     for tg in tgs:
         uid = con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0]
+        con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (20003, ?, 'going', ?, 0, 0)", (uid, f"T{tg}"))
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'seat_free', 'event:20003', 0)", (uid,))
     return con
 

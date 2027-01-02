@@ -9,6 +9,7 @@
   // code's place, reading a student's badge (their profile's QR) onto the same board (server checkin.badge).
   import { onMount, untrack } from 'svelte';
   import { ApiErr, type Id, type RollBoard, type RollOther, type RollRow } from '../../lib/api';
+  import { unreachable } from '../../lib/api/errors';
   import { call } from '../../lib/api/client';
   import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -115,7 +116,7 @@
       got(r, sent); void loadMe(true); // the capsule
     } catch (e) {
       haptic.error();
-      note = e instanceof ApiErr && e.code === 'forbidden' ? sw('roll.notYours') : e instanceof ApiErr && e.code === 'rate_limited' ? sw('scr.tooMany') : t('common.error');
+      note = e instanceof ApiErr && e.code === 'forbidden' ? sw('roll.notYours') : e instanceof ApiErr && e.code === 'rate_limited' ? sw('scr.tooMany') : t(unreachable(e) ? 'common.offline' : 'common.error');
     } finally { busy = ''; }
   }
   // back on top, or the phone unlocked: a fresh code at once (its lease may have run out meanwhile)

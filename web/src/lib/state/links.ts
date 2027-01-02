@@ -5,6 +5,7 @@
 import type { CiKind } from '../../screens/sheets/CheckinResult.svelte';
 import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
+import { unreachable } from '../api/errors';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
@@ -101,7 +102,7 @@ async function checkIn(p: string, again = false): Promise<void> {
     if (kind === 'wait' && again) return;
     void ciResult({ kind, title: r.title, guests: r.guests, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : unreachable(e) ? 'offline' : 'error', title: '' });
   }
 }
 

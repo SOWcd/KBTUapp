@@ -213,9 +213,10 @@ def test_postman(env, monkeypatch):
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET can_dm = 1, lang = 'kk'")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    ev_row(con, 20003, title="Hack <night>", start=1791090000)
+    ev_row(con, 20003, title="Hack <night>", start=1891090000)  # not over: an over event is told nothing
     uid = con.execute("SELECT id FROM users WHERE tg_id = 10").fetchone()[0]
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid,))
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (20003, ?, 'going', 'T1', 0, 0)", (uid,))
     for kind, ref in (("usage_week", "uw:20003"), ("seat_free", "event:20003"), ("new_event", "event:20003"), ("event_changed", "event:404:1")):
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, 0)", (uid, kind, ref))
     sent = []
@@ -231,7 +232,7 @@ def test_postman(env, monkeypatch):
     asyncio.run(go())
     first = sent[0]
     from kbtu import texts
-    kk = texts.bot_message("kk", "seat_free", title="Hack <night>", when=texts.when(1791090000, "kk"), place="305")[0]
+    kk = texts.bot_message("kk", "seat_free", title="Hack <night>", when=texts.when(1891090000, "kk"), place="305")[0]
     assert first["chat_id"] == 10 and first["text"] == kk and "Hack &lt;night&gt;" in kk   # Kazakh, escaped
     assert first["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("startapp=tk_20003")
     state = dict(con.execute("SELECT kind, COALESCE(error, 'sent') FROM bot_outbox").fetchall())

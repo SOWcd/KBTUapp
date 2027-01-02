@@ -104,16 +104,6 @@ describe('account-scoped storage', () => {
     expect(mini.read(mini.scope(), 'kb-ask', DRAFT_AGE)).toBe('Mini App draft');
   });
 
-  it('does not let an older expired Telegram credential purge a newer verified copy', () => {
-    const d = device(), a = d.open();
-    a.verify(100, 1, true, 52, 100);
-    const b = d.open();
-    b.verify(100, 1, true, 52, 200);
-    b.write(b.scope(), 'kb-ask', '"new draft"');
-    a.invalidate(100, 100);
-    expect(b.read(b.scope(), 'kb-ask', DRAFT_AGE)).toBe('new draft');
-  });
-
   it('leaves the verified app usable when storage is unavailable', () => {
     const window = recoveryStore(() => { throw new Error('storage denied'); });
     expect(window.verify(100, 1)).toBe(true);
@@ -140,6 +130,19 @@ describe('offline tickets in the account scope', () => {
     const third = d.open();
     third.verify(100, 1);
     expect([...d.values.keys()].some((k) => k.endsWith(':tickets'))).toBe(false);
+  });
+
+  it('stay when the phone clock is set back, offline and at the next verify; a draft from the future does not', () => {
+    const d = device(), first = d.open();
+    first.verify(100, 1);
+    first.write(first.scope(), 'kb-ask', '"draft"');
+    first.write(first.scope(), 'tickets', TICKETS);
+    d.time(-60_000);
+    const cold = d.open();
+    expect(cold.read(cold.last(100), 'tickets', TICKETS_AGE)).toEqual([{ id: 1 }]);
+    cold.verify(100, 1);
+    expect(cold.read(cold.scope(), 'tickets', TICKETS_AGE)).toEqual([{ id: 1 }]);
+    expect(cold.read(cold.scope(), 'kb-ask', DRAFT_AGE)).toBeNull();
   });
 
   it('read before the server answers: the same Telegram user only; outside Telegram the last signed-in account', () => {

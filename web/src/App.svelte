@@ -130,7 +130,7 @@
   });
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
-  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsLive && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
+  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsLive && !data.error) nativeTickets(session.me?.deleteAt ? [] : [...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
   const { built, pageReady, loadPage, prebuild } = shell;
@@ -429,6 +429,14 @@
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) back(); };
 </script>
 
+<!-- the door without a network or with an expired sign-in: my kept tickets (a sign-out or another account has none) -->
+{#snippet keptAtDoor()}
+  {#await Promise.all([import('./lib/offlineTickets'), import('./ui/OfflineTickets.svelte')]) then [kept, m]}
+    {@const tickets = kept.keptTickets(tg.user?.id)}
+    {#if tickets.length}<m.default {tickets} />{/if}
+  {:catch}{/await}
+{/snippet}
+
 {#snippet banScreen(ban: NonNullable<typeof session.banned>)}
   <div class="banned" role="alertdialog" aria-labelledby="ban-t">
     <span class="bico"><Ban size={34} /></span>
@@ -444,9 +452,10 @@
 
 <main class="app" use:statusScene>
   {#if session.revoked}
-    <div class="banned" role="alert">
+    <div class="banned waiting" role="alert">
       <p>{t('common.expired')}</p>
       <Button kind="primary" onclick={() => location.reload()}>{t('common.retry')}</Button>
+      {@render keptAtDoor()}
     </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
@@ -459,11 +468,7 @@
     {#if waiting}
       <div class="banned waiting" role="alert">
         <p>{t(data.offline ? 'common.offline' : 'common.server')}</p>
-        <!-- the door without a network: my kept tickets -->
-        {#await Promise.all([import('./lib/offlineTickets'), import('./ui/OfflineTickets.svelte')]) then [kept, m]}
-          {@const tickets = kept.keptTickets(tg.user?.id)}
-          {#if tickets.length}<m.default {tickets} />{/if}
-        {:catch}{/await}
+        {@render keptAtDoor()}
       </div>
     {/if}
     {#if !covered}

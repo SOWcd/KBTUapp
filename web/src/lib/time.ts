@@ -2,12 +2,12 @@
 // instead of 'Asia/Almaty': phones with old tz databases still think Almaty is UTC+6 and would
 // show every event an hour late. If the law changes again, change OFFSET here and on the server.
 import { i18n, t } from './i18n/index.svelte';
+import { nowTs } from './clock';
 
 export const OFFSET = 5 * 3600;
 const DAY = 86400;
 
-/** Seconds since epoch, UTC. */
-export const nowTs = (): number => Math.floor(Date.now() / 1000);
+export { nowTs };
 
 /** Local calendar day number (days since epoch in Kazakhstan time). */
 export const dayNo = (ts: number): number => Math.floor((ts + OFFSET) / DAY);

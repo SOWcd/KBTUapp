@@ -58,7 +58,7 @@
         while (!gone) {
           if (!paused && video.readyState >= 2) {
             const v = (await d.detect(video).catch(() => []))[0]?.rawValue;
-            const now = Date.now();
+            const now = performance.now(); // a clock set back mid-scan must not hold the same code longer
             if (v && !paused && !gone && !(v === last.v && now - last.at < 4000)) { last = { v, at: now }; onscan(v); }
           }
           await new Promise((r) => setTimeout(r, 120));

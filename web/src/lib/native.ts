@@ -4,6 +4,7 @@
 // sides, and the web checks the capability, never the version, so an old app keeps working with a new web.
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
+import { nowTs } from './clock';
 
 type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink' | 'mslink';
 interface Shell { v: number; caps: string[]; scanned?: (text: string) => boolean; tab?: (id: string) => void }
@@ -117,7 +118,7 @@ function sendTickets(tickets: { title: string; at: number; place: string; qr: st
 }
 /** My tickets still ahead, exactly what TicketView's QR encodes ('KBTU' + the code), with the title, time and place */
 export function nativeTickets(events: EventCard[], lang: string): void {
-  const now = Date.now() / 1000, seen = new Set<number>();
+  const now = nowTs(), seen = new Set<number>();
   sendTickets(events.filter((e) => {
     const ok = e.status !== 'cancelled' && e.my?.status === 'going' && !!e.my.ticketCode && !e.my.checkedInAt
       && endOf(e) > now && !seen.has(e.id);
@@ -125,5 +126,5 @@ export function nativeTickets(events: EventCard[], lang: string): void {
     return ok;
   }).map((e) => ({ title: e.title, at: e.startsAt, place: e.place, qr: 'KBTU' + e.my!.ticketCode })), lang);
 }
-// signed out: the phone keeps none (the shell also clears them when the session cookie goes)
-if (native.has('tickets')) addEventListener('kb:signedOut', () => sendTickets([], ''));
+// signed out, a session ended elsewhere or a ban: the phone keeps none (the shell also clears them when the session cookie goes)
+if (native.has('tickets')) for (const end of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(end, () => sendTickets([], ''));

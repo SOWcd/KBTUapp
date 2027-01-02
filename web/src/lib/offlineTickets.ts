@@ -3,6 +3,7 @@
 // out, a ban, deleting the account or another account on this phone drops them with the rest; a ticket goes as its event ends.
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
+import { nowTs } from './clock';
 import { recovery, TICKETS, TICKETS_AGE } from './state/recovery';
 import { lookArt, QR_LOOK, skinOf, type Look } from './awards';
 
@@ -69,7 +70,7 @@ function smallLogo(src: string): Promise<string | null> {
 }
 
 /** A verified list replaces the door copy. A registration reply replaces just that event, even before the lists load. */
-export async function keepTickets(events: EventCard[] | EventCard, online: boolean, now = Date.now() / 1000): Promise<void> {
+export async function keepTickets(events: EventCard[] | EventCard, online: boolean, now = nowTs()): Promise<void> {
   const owner = recovery.scope();
   if (!owner) return;
   const kept = sanitize(recovery.read(owner, TICKETS, TICKETS_AGE), now);
@@ -92,6 +93,6 @@ export async function keepTickets(events: EventCard[] | EventCard, online: boole
 }
 
 /** The kept tickets of this phone's account (tgId: Telegram's user; outside Telegram the last signed-in account). */
-export function keptTickets(tgId?: number, now = Date.now() / 1000): OfflineTicket[] {
+export function keptTickets(tgId?: number, now = nowTs()): OfflineTicket[] {
   return sanitize(recovery.read<unknown>(recovery.scope() ?? recovery.last(tgId), TICKETS, TICKETS_AGE), now);
 }
