@@ -101,7 +101,7 @@ async function visible(account: AbortSignal): Promise<void> {
 let demo: import('./demo').Demo | undefined;
 const demoRead = (path: string) => {
   const p = path.split('?')[0];
-  return p === '/me' || p === '/map/graph' || p === '/map/rooms';
+  return p === '/me' || p === '/map/rooms';
 };
 export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };

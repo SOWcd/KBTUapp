@@ -2,25 +2,17 @@
   // A library room's big screen (/show?lib=<key>, Admin → Library copies the link): its tables and seats as free or
   // taken, the free count in big. Nothing else: no names, no codes; the room's key is all it needs (server library.screen).
   import { onMount } from 'svelte';
-  import { api, type LibWall } from '../../lib/api';
+  import type { LibWall } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
+  import { watchWall } from './libraryWall';
 
   const key = new URLSearchParams(location.search).get('lib') ?? '';
-  let wall = $state<LibWall | null>(null), gone = $state(false);
-  onMount(() => {
-    let stop = false, timer: ReturnType<typeof setTimeout> | undefined;
-    // ponytail: read again every 5 s, like /show's check-in screen (no push channel to a signed-out page exists).
-    // Upgrade: a server-sent stream for both
-    const poll = async () => {
-      const w = await api.libWall(key);
-      if (stop) return;
-      if (w) { wall = w; gone = false; } else if (!wall) gone = true;
-      timer = setTimeout(poll, 5000);
-    };
-    void poll();
-    return () => { stop = true; clearTimeout(timer); };
-  });
+  let wall = $state<LibWall | null>(null), error = $state<'lib.wallGone' | 'common.error' | null>(null);
+  onMount(() => watchWall(key, (w) => {
+    if (w !== undefined) wall = w;
+    error = w ? null : w === null ? 'lib.wallGone' : 'common.error';
+  }));
 </script>
 
 <main class="wall">
@@ -28,7 +20,9 @@
     <span class="mark"><KbtuMark size={44} /></span>
     {#if wall}<h1>{wall.name}</h1>{/if}
   </header>
-  {#if wall}
+  {#if error}
+    <p class="how">{t(error)}</p>
+  {:else if wall}
     <p class="free"><b>{wall.free}</b><span>{t('lib.wallFree', { total: wall.total })}</span></p>
     <section class="tables">
       {#each wall.tables as x, i (i)}
@@ -39,8 +33,6 @@
       {/each}
     </section>
     <p class="how">{t('lib.wallHow')}</p>
-  {:else if gone}
-    <p class="how">{t('lib.wallGone')}</p>
   {/if}
 </main>
 

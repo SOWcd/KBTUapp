@@ -51,7 +51,7 @@
   import MapDock from './MapDock.svelte';
   import { floorName, doorNamed, checkFind as checkFindIn, roomTitle } from './mapFind';
   import { mapFlaws } from './myFlaws.svelte';
-  import { api } from '../../lib/api';
+  import { graph } from './routeGraph';
   import { mapDoor } from './mapDoor';
   import { mapRooms } from './mapRooms.svelte';
   import { shut } from './mapRise';
@@ -76,7 +76,7 @@
   $effect(() => { if (ready || ver !== 'kbtu') void loadVers(); });
   const fr = $derived(FRAMES[ver]);
   let routing = $state(false), openingRoute = $state(false);
-  let rt = $state<RouteView>({ graph: null, route: null, step: 0 });
+  let rt = $state<RouteView>({ graph, route: null, step: 0 });
   /** a point of the routes' sheet as it stands on our map */
   const onMap = <T extends { u: number; v: number }>(p: T): T => { const [u, v] = fromMain(p.u, p.v); return { ...p, u, v }; };
   // the way and a route's picked end, drawn on the map (the route itself is on its own sheet); each brought over
@@ -91,13 +91,11 @@
     if (openingRoute || routing) return;
     haptic.tap();
     openingRoute = true;
-    await Promise.all([switchTo('kbtu'), loadGraph()]); // another map melts into ours first, then the way comes on it
+    await switchTo('kbtu'); // another map melts into ours first, then the way comes on it
     openingRoute = false;
     if (overlay.closing) return;
-    if (!rt.graph) { say(t('route.noGraph'), 'pleading_face_3d'); return; }
     routing = true;
   }
-  async function loadGraph() { rt.graph ??= await api.mapGraph().catch(() => null); }
   /** show a step: its floor, framed */
   async function go(f: number, pts: { u: number; v: number }[]) {
     toFloor(f);
@@ -184,7 +182,7 @@
   }
 
   // One campus, three preview choices, then independent switches. Both menu hosts keep their glass and motion.
-  const canFree = $derived(rooms.available && !rt.route && ver !== 'old');
+  const canFree = $derived(!rt.route && ver !== 'old');
   const wayOn = $derived(openingRoute || routing); // the other maps are to look at: they wait while a way is asked for or shown
   const more = $derived(menuAction([
     { label: t('map.darkMap'), icon: Moon, toggle: true, checked: look === 'dark', instant: true, onselect: flip },
@@ -290,7 +288,7 @@
     const sp = room ? null : named;
     return sp?.f != null ? { f: sp.f, u: sp.u!, v: sp.v!, label: t(`route.spot.${sp.k}` as 'route.spot.canteen') } : null;
   }));
-  function openPad() { haptic.tap(); pad = true; void loadGraph(); }
+  function openPad() { haptic.tap(); pad = true; }
   const checkFind = (text: string) => checkFindIn(text, rt.graph, ROOMS);
   /** the keypad's answer: to its floor, ringed, glided to (the room's own effect below), the card under it */
   function found(text: string) {
@@ -393,10 +391,10 @@
     const ro = new ResizeObserver(() => { clearTimeout(reframeT); reframeT = window.setTimeout(reframe, 200); });
     ro.observe(stage);
     const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
-    if (leaving) void openRoute(); else void loadGraph();
+    if (leaving) void openRoute();
     const clockT = setInterval(rooms.tick, 60_000); // "free now" moves on with the hour
     return () => {
-      gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
+      gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); rooms.stop(); door.stop();
       if (from) focusBack(from);
       clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); paintFor(theme.current); };
   });
