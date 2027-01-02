@@ -450,7 +450,7 @@
   .top { text-align: center; margin-top: 14px; font: 650 14px/1.3 var(--font-text); color: var(--success-text); }
 
   /* every level in a row: mine and below lit, the rest dim with what they take; the one shown in the hero raised */
-  .steps { flex: none; display: flex; gap: 2px; margin: 14px -20px 0; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; justify-content: center; justify-content: safe center; }
+  .steps { flex: none; display: flex; gap: 2px; margin: 14px -20px 0; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
   .step { flex: 1 1 0; min-width: 34px; max-width: 52px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0 4px; border-radius: var(--r-m);
     font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); transition: background-color 0.2s, color 0.2s; }
   .step > :global(.medal) { transition: transform 0.25s cubic-bezier(.2,.9,.25,1), opacity 0.2s, filter 0.2s; }

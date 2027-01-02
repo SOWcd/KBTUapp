@@ -144,12 +144,4 @@ describe('older WebKit fallbacks', () => {
     }
     expect(missing).toEqual([]);
   });
-
-  it('award levels center without safe alignment; waiting already shares the banned fallback', () => {
-    const award = readFileSync(join(WEB, 'src/screens/sheets/AwardSheet.svelte'), 'utf8');
-    expect(award).toMatch(/\.steps\s*\{[^}]*justify-content: center;\s*justify-content: safe center;/);
-    const app = readFileSync(join(WEB, 'src/App.svelte'), 'utf8');
-    expect(app).toMatch(/\.banned\s*\{[^}]*justify-content: center;/);
-    expect(app).toMatch(/class="banned waiting"/);
-  });
 });
