@@ -127,7 +127,7 @@
       <Consent onagree={() => { haptic.ok(); b.agree(); }} />
     {:else}
       <Card>
-        {#if head}<p class="head"><b class="fs-row">{head}</b>{#if shown.length}<span class="fs-sub num">{line(shown)}</span>{/if}</p>{/if}
+        {#if head}<p class="head"><b class="fs-row">{head}</b>{#if b.week(shown).length}<span class="fs-sub num">{line(shown)}</span>{/if}</p>{/if}
         <Board week={shown.length ? b.week(shown) : crash} {span} {no} ink={b.is(shown, 'main') || b.is(shown, 'spare')} label={head || sw('cap')} />
       </Card>
 
@@ -140,9 +140,9 @@
         {#if b.found?.status === 'limit'}<p class="say fs-sub" role="status">{sw('limit')}</p>{/if}
         {#if b.found?.missing.length || pairs.length}
           <Group footnote={sw('fix')}>
-            {#each b.found?.missing ?? [] as code (code)}<Row dense title={sw('missing', { a: b.title(code) })} accessory="chevron" onclick={() => open(Groups, { b, code })} />{/each}
+            {#each b.found?.missing ?? [] as code (code)}<Row dense title={sw(b.unticked(code) ? 'allOff' : 'missing', { a: b.title(code) })} accessory="chevron" onclick={() => open(Groups, { b, code })} />{/each}
             {#each pairs as p (p.subjects.join())}
-              <Row dense title={sw(p.unavoidable ? 'always' : 'some', { a: b.title(p.subjects[0]), b: b.title(p.subjects[1]) })} accessory="chevron" onclick={() => open(Groups, { b, code: p.subjects[0] })} />
+              <Row dense title={sw(p.unavoidable && !p.subjects.some(b.unticked) ? 'always' : 'some', { a: b.title(p.subjects[0]), b: b.title(p.subjects[1]) })} accessory="chevron" onclick={() => open(Groups, { b, code: p.subjects.find(b.unticked) ?? p.subjects[0] })} />
             {/each}
           </Group>
         {/if}
@@ -168,7 +168,7 @@
               {:else if b.from}<p class="t-foot c">{sw('from', { date: fromDay })}</p>
               {:else if ready}<Button kind="primary" size="l" full loading={busy} onclick={apply}>{sw('apply')}</Button>{/if}
               {#if link}<Button kind={b.applied || b.from ? 'primary' : 'secondary'} size="l" full onclick={send}>{sw('send')}</Button>{/if}
-              {#if !b.spare.length}<p class="t-foot c">{sw('spareHint')}</p>{/if}
+              {#if ready && !b.spare.length}<p class="t-foot c">{sw('spareHint')}</p>{/if}
             {:else}
               <Button kind="primary" size="l" full onclick={() => keep('main')}>{sw('keepMain')}</Button>
               {#if !b.is(shown, 'spare')}<Button kind="secondary" size="l" full onclick={() => keep('spare')}>{sw('keepSpare')}</Button>{/if}

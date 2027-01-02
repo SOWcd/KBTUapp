@@ -33,7 +33,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/spring/apply")
     def apply(con: Con, v: Me, _: NoStore, term: str, body: dict = Body(...)):
-        return spring.apply(con, v, term, body)
+        return spring.apply(con, v, term, body, subjects_file=s.cfg.subjects_file)
 
     @api.get("/api/spring/export")
     def export(con: Con, v: Me, _: NoStore):

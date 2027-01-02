@@ -85,6 +85,8 @@ export class Builder {
   /** a kept week whose stream is gone: the subjects it no longer covers */
   holes = (set: number[]) => (set.length && set.some((id) => this.gone.includes(id)) ? this.subjects.filter((c) => !set.some((id) => this.options[c]?.some((o) => o.id === id))) : []);
   is = (set: number[], kind: 'main' | 'spare') => same(set, this[kind]) && set.length > 0;
+  /** a subject with streams the student set aside: not "no streams yet", not "every stream" */
+  unticked = (code: string) => this.used(code).length < (this.options[code]?.length ?? 0);
 
   async load() {
     this.status = 'loading';
@@ -105,7 +107,8 @@ export class Builder {
   }
   /** the server's plan, its fields taken where `take` says (the others stay as this screen has them) */
   private adopt(p: SpringPlan, take: Field[]) {
-    this.plan = p; this.agreed ||= p.consent; this.from = p.from; this.gone = [...p.invalid];
+    // a stream once gone stays gone here: a save no longer sends it, so the server stops naming it
+    this.plan = p; this.agreed ||= p.consent; this.from = p.from; this.gone = [...new Set([...this.gone, ...p.invalid])];
     if (take.includes('subjects')) this.subjects = [...p.subjects];
     if (take.includes('main')) this.main = [...p.main];
     if (take.includes('spare')) this.spare = [...p.spare];
@@ -124,19 +127,26 @@ export class Builder {
     this.many = subjects.filter((s) => s.options.length > 12).map((s) => s.code);
     try { this.found = this.many.length ? null : search(subjects); } catch { this.found = null; }
     // a subject taken away leaves a kept week without its stream; one added: the week that keeps every old stream, if one fits
+    // a stream an official update moved into a clash is not kept; a week that cannot be completed keeps what it had
     const fit = (set: number[]): number[] => {
-      // a subject still too wide for the solver: the kept week stays on screen until it is narrowed
-      if (!set.length || this.many.length || set.some((id) => this.gone.includes(id))) return set;
-      const kept = subjects.map((s) => set.find((id) => s.options.some((o) => o.id === id)));
+      if (!set.length) return set;
+      const found = subjects.map((s) => set.find((id) => s.options.some((o) => o.id === id)));
+      const w = this.week(found.filter((id): id is number => id !== undefined)), bad = w.filter((a) => w.some((b) => clash(a, b))).map((a) => a.id);
+      const kept = found.map((id) => (id === undefined || bad.includes(id) ? undefined : id));
       if (kept.every((id) => id !== undefined)) return kept as number[];
-      try { return search(subjects.map((s, i) => ({ code: s.code, options: s.options.filter((o) => kept[i] === undefined || o.id === kept[i]) })), 1).sets[0] ?? []; } catch { return []; }
+      const left = set.filter((id) => kept.includes(id) || this.gone.includes(id));
+      // a subject still too wide for the solver, or a gone stream the screen names: the week stays until it is fixed
+      if (this.many.length || left.some((id) => this.gone.includes(id))) return left;
+      try { return search(subjects.map((s, i) => ({ code: s.code, options: s.options.filter((o) => kept[i] === undefined || o.id === kept[i]) })), 1).sets[0] ?? left; } catch { return left; }
     };
-    const main = fit(this.main), spare = fit(this.spare);
+    const main = fit(this.main), fitted = fit(this.spare), spare = same(main, fitted) ? [] : fitted; // one week is never both
     if (!same(main, this.main)) { this.main = main; this.dirty.add('main'); }
     if (!same(spare, this.spare)) { this.spare = spare; this.dirty.add('spare'); }
   }
-  /** a week the server takes: one stream per subject, none gone; else nothing yet */
-  whole = (s: number[]) => (s.length === this.subjects.length && !s.some((id) => this.gone.includes(id)) ? [...s] : []);
+  /** a week to apply or send: one live stream for each subject; else nothing yet */
+  whole = (s: number[]) => (s.length === this.subjects.length && this.subjects.every((c) => s.some((id) => this.options[c]?.some((o) => o.id === id))) && !s.some((id) => this.gone.includes(id)) ? [...s] : []);
+  /** what the server keeps of a week: its live streams of today's subjects (a part of a week is kept too) */
+  private live = (s: number[]) => s.filter((id) => this.option(id) && !this.gone.includes(id));
   private save() {
     this.applied = false;
     // a subject whose streams are still on their way: its own addSubject saves once they are here
@@ -144,7 +154,7 @@ export class Builder {
     this.queue = this.queue.then(async () => {
       if (!this.plan) return;
       const at = this.edits, done = () => { if (this.edits === at) this.dirty.clear(); };
-      const send = () => this.source.save({ subjects: [...this.subjects], main: this.whole(this.main), spare: this.whole(this.spare), revision: this.plan!.revision, ...(this.plan!.consent ? {} : { consent: 'spring1' as const }) });
+      const send = () => this.source.save({ subjects: [...this.subjects], main: this.live(this.main), spare: this.live(this.spare), revision: this.plan!.revision, ...(this.plan!.consent ? {} : { consent: 'spring1' as const }) });
       try {
         this.adopt(await send(), []); done();
       } catch (e) {
@@ -229,7 +239,7 @@ export class Builder {
           if (!(await ask())) return false;
         } else if (refused(e, 'spring_not_started') && e instanceof ApiErr) {
           this.from = (e.data.from as string) ?? null; this.say('notYet'); return false;
-        } else if (refused(e, 'conflict', 'review_plan') || refused(e, 'conflict', 'unavailable_option')) {
+        } else if (refused(e, 'conflict', 'review_plan') || refused(e, 'conflict', 'unavailable_option') || refused(e, 'conflict', 'clash')) {
           await this.reread(); return false;
         } else { this.say(lineOf(e)); return false; }
       }

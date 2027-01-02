@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Builder, lineOf, type Source } from './look.svelte';
+import { Builder, clash, lineOf, type Source } from './look.svelte';
 import { ApiErr } from '../api/errors';
 import type { SpringApplyInput, SpringOption, SpringOptionInput, SpringPlan, SpringPlanInput } from './types';
 
@@ -158,6 +158,85 @@ describe('the spring builder', () => {
     expect(b.many).toEqual(['HIST101']);
     expect(b.main).toEqual(main);
     expect(b.whole(b.main)).toEqual([]);
+  });
+  it('a subject added with no stream yet, or one that clashes, keeps the kept weeks, here and on the server', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), id('CSCI203', '02')];
+    const spare = [id('MATH102', '01'), id('PHYS102', '02'), id('CSCI203', '01')];
+    const { b, s } = await at({ subjects: THREE, main, spare });
+    await b.addSubject('ART100'); // nobody has added its streams yet
+    await b.addSubject('STAT201'); // meets with PHYS102 in every stream
+    await settle();
+    expect(b.main).toEqual(main);
+    expect(b.spare).toEqual(spare);
+    expect(b.whole(b.main)).toEqual([]); // not whole: nothing to apply yet
+    expect(s.plan.main).toEqual(main);
+    expect(s.plan.spare).toEqual(spare);
+    await b.dropSubject('ART100'); await b.dropSubject('STAT201');
+    expect(b.whole(b.main)).toEqual(main);
+  });
+  it('a main and a spare that become the same week leave one: the tape never holds a week twice', async () => {
+    const main = [id('MATH102', '01'), id('CSCI203', '02')];
+    const spare = [id('MATH102', '02'), id('CSCI203', '02')];
+    const dropped = await at({ subjects: ['MATH102', 'CSCI203'], main, spare });
+    await dropped.b.dropSubject('MATH102');
+    expect(dropped.b.main).toEqual([id('CSCI203', '02')]);
+    expect(dropped.b.spare).toEqual([]);
+    const { b } = await at({ subjects: ['MATH102', 'CSCI203'], main, spare });
+    await b.toggle(id('MATH102', '01'));
+    expect(b.main).toEqual(spare);
+    expect(b.spare).toEqual([]);
+  });
+  it('a week whose subject was taken away is whole only when every subject left has its stream', async () => {
+    const main = [id('MATH102', '02'), id('CSCI203', '02')];
+    const { b, s } = await at({ subjects: ['MATH102', 'CSCI203'], main });
+    const real = s.source.options;
+    s.source.options = async (code: string) => (code === 'HIST101' ? Array.from({ length: 13 }, (_, i) => ({ ...ALL.find((o) => o.code === code)!, id: 900 + i })) : real(code));
+    await b.addSubject('HIST101');
+    await b.dropSubject('MATH102');
+    expect(b.whole(b.main)).toEqual([]);
+    await settle();
+    expect(b.note).toBeNull(); // the server took the save
+    expect(s.plan.main).toEqual([id('CSCI203', '02')]);
+  });
+  it('a gone stream stays named after another save, and leaves with its subject', async () => {
+    const main = [id('MATH102', '02'), id('PHYS102', '01'), 999];
+    const { b, s } = await at({ subjects: THREE, main, invalid: [999] });
+    s.plan.invalid = []; // a save without the gone stream: the server no longer names it
+    b.keep('spare', b.found!.sets[0]);
+    await settle();
+    expect(s.plan.main).toEqual(main.slice(0, 2));
+    expect(b.holes(b.main)).toEqual(['CSCI203']);
+    expect(b.whole(b.main)).toEqual([]);
+    const { b: c } = await at({ subjects: ['MATH102', 'PHYS102'], main: [id('MATH102', '02'), 999], invalid: [999] });
+    await c.dropSubject('PHYS102');
+    expect(c.main).toEqual([id('MATH102', '02')]);
+    expect(c.whole(c.main)).toEqual(c.main);
+  });
+  it('a kept week an official update moved into a clash is found again, not kept', async () => {
+    const main = [id('MATH102', '01'), id('PHYS102', '01')];
+    const { b, s } = await at({ subjects: ['MATH102', 'PHYS102'] });
+    const real = s.source.options;
+    // PHYS102 01 now starts at 09:00 on Monday, with MATH102 01
+    s.source.options = async (code: string) => (await real(code)).map((o) => (o.id === main[1] ? { ...o, meetings: [{ ...o.meetings[0], begins: '09:00' }, o.meetings[1]] } : o));
+    s.plan.main = main;
+    const again = new Builder(s.source); await again.ready;
+    expect(again.main).toHaveLength(2);
+    expect(again.main).not.toEqual(main);
+    expect(again.week(again.main).some((x) => again.week(again.main).some((y) => clash(x, y)))).toBe(false);
+    expect(b.status).toBe('ready');
+  });
+  it('a subject whose streams are all unticked is not one without streams, and its clash is not "in every stream"', async () => {
+    const { b } = await at({ subjects: ['MATH102', 'PHYS102'] });
+    await b.toggle(id('PHYS102', '01')); await b.toggle(id('PHYS102', '02'));
+    expect(b.found?.missing).toEqual(['PHYS102']);
+    expect(b.unticked('PHYS102')).toBe(true);
+    expect(b.unticked('MATH102')).toBe(false);
+  });
+  it('a main whose every stream is gone draws no classes (the screen then says no times for it)', async () => {
+    const { b } = await at({ subjects: ['HIST101'], main: [999], invalid: [999] });
+    expect(b.main).toEqual([999]);
+    expect(b.week(b.main)).toEqual([]);
+    expect(b.holes(b.main)).toEqual(['HIST101']);
   });
   it('a plan that does not load is the failed screen, without the "not saved" line', async () => {
     const s = server();
