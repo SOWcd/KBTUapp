@@ -127,3 +127,21 @@ describe('design ratchet', () => {
     expect(over).toEqual([]);
   });
 });
+
+describe('older WebKit fallbacks', () => {
+  it('every hidden scrollbar has a WebKit rule for that selector', () => {
+    const missing: string[] = [];
+    for (const file of globSync('src/**/*.svelte', { cwd: WEB })) {
+      const css = (readFileSync(join(WEB, file), 'utf8').match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+      const hidden = new Set([...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) => /display:\s*none\s*;?/.test(m[2]))
+        .flatMap((m) => m[1].split(',').map((s) => s.trim())));
+      for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/scrollbar-width:\s*none\b/.test(body)) continue;
+        for (const selector of selectors.split(',').map((s) => s.trim()))
+          if (!hidden.has(`${selector}::-webkit-scrollbar`)) missing.push(`${file}: ${selector}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

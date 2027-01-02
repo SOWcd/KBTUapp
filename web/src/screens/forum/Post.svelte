@@ -325,7 +325,7 @@
   // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
   function rewrite() {
     haptic.tap();
-    compose({ body: words, anon: post.anon, org: post.org, photos: post.photos, topic: rf?.topic, spot: build?.spot, tip: rf?.ex ?? null, replaces: post.id });
+    compose({ body: words, anon: post.anon, org: post.org, photos: post.photos, topic: rf?.topic, prefix: post.body.slice(0, post.body.length - words.length), spot: build?.spot, tip: rf?.ex ?? null, replaces: post.id });
   }
   // hidden by the AI and I disagree: a moderator decides (three a day)
   async function appealHidden() {

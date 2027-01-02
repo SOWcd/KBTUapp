@@ -60,3 +60,29 @@ it("the capsule waits for Telegram's \"Close\": counted from full screen, else f
   expect(closeIn()).toBe(1700);
   vi.unstubAllGlobals();
 });
+
+it.each([false, true])('old Telegram hands downloads to its link API (Safari supported: %s)', async (safari) => {
+  vi.resetModules();
+  const openLink = vi.fn();
+  vi.stubGlobal('window', { Telegram: { WebApp: { initData: 'x', platform: 'ios', openLink,
+    isVersionAtLeast: (v: string) => safari && v === '7.6' } } });
+  vi.stubGlobal('location', { search: '' });
+  try {
+    const { downloadFile } = await import('./tg');
+    expect(await downloadFile('https://x.kz/f.csv', 'f.csv')).toBe(true);
+    expect(openLink.mock.calls).toEqual([safari ? ['https://x.kz/f.csv', { try_browser: 'safari' }] : ['https://x.kz/f.csv']]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('modern Telegram keeps its download confirmation result', async () => {
+  vi.resetModules();
+  const openLink = vi.fn(), download = vi.fn((_opts, done) => done(false));
+  vi.stubGlobal('window', { Telegram: { WebApp: { initData: 'x', platform: 'ios', openLink, downloadFile: download, isVersionAtLeast: () => true } } });
+  vi.stubGlobal('location', { search: '' });
+  try {
+    const { downloadFile } = await import('./tg');
+    expect(await downloadFile('https://x.kz/f.csv', 'f.csv')).toBe(false);
+    expect(download.mock.calls[0][0]).toEqual({ url: 'https://x.kz/f.csv', file_name: 'f.csv' });
+    expect(openLink).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

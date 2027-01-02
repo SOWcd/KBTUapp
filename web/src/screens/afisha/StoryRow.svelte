@@ -118,4 +118,5 @@
   .dot:active { transform: scale(0.94); }
   /* "More": the same circle, a quiet fill in place of a logo, what is inside it drawn small */
   .more .in { background: var(--fill); color: var(--text-2); }
+  .row::-webkit-scrollbar { display: none; }
 </style>

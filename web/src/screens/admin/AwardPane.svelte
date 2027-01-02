@@ -306,4 +306,5 @@
   .ran { flex: none; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 500 var(--fs-cap)/1.2 var(--font-text); color: var(--text-2); }
   .ran span { max-width: 100%; }
   .foot { position: sticky; bottom: calc(var(--safe-bottom) + 12px); }
+  .strip::-webkit-scrollbar { display: none; }
 </style>

@@ -72,6 +72,7 @@
   import { nowTs } from '../../lib/time';
   import { land, pace, refused, stand, unstand, type Editing, type Pic } from './shared.svelte';
   import { ride } from './ride.svelte';
+  import { subj } from '../../lib/state/subjects.svelte';
   import Field, { type Message } from './Field.svelte';
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
@@ -81,6 +82,9 @@
   const build = !edit && topic === BUILD;
   if (build && d?.spot) { place.text = spotText(d.spot); place.world = d.spot.world; }
   const read = $derived(build ? readSpot(place.text) : null);
+  const subject = $derived(topic?.startsWith('sj:') ? subj.all?.subjects.find((s) => s.id === topic.slice(3)) : null);
+  const prefix = $derived(edit?.head ?? (build && read ? `${headOf({ ...read, world: place.world })}\n\n`
+    : d?.prefix ?? (subject ? `\u{1f4da} ${subject.names.ru || Object.values(subject.names)[0]}\n\n` : '')));
   $effect(() => { const w = read?.world; if (w) untrack(() => { place.world = w; }); });
   let root: HTMLElement, bar: HTMLElement;
   let field = $state<Field>();
@@ -151,7 +155,7 @@
     if (spot) { place.text = ''; place.world = 'overworld'; }
     close(overlay.id, false);
     let again = false;
-    const back = (why?: string) => compose({ body: m.body, anon: m.anon, org: m.org, photos, topic, spot: spot ?? undefined, poll: m.poll, why });
+    const back = (why?: string) => compose({ body: m.body, anon: m.anon, org: m.org, photos, topic, prefix, spot: spot ?? undefined, poll: m.poll, why });
     const go = async () => {
       try {
         const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again, spot, m.org?.id);
@@ -220,7 +224,7 @@
 <div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
-    <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
+    <Field {prefix} bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
            held={!edit?.comment && wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : topic?.startsWith('sj:') ? t('rq.ph') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
   </div>
 </div>

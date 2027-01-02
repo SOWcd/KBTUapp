@@ -32,9 +32,10 @@ def add_slots(con, v: Viewer, rid: int, body: dict) -> list[dict]:
         _may(con, v, r["org_id"], "casting")
         t = start
         while t + minutes * 60 <= end:
-            con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, ?, ?, ?)", (rid, t, min(minutes, 180), 50 if wide else cap, place))
-            if wide:
-                con.execute("INSERT INTO round_wide (slot_id, minutes) VALUES (last_insert_rowid(), ?)", (wide,))
+            if not one(con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at = ? AND place = ?", rid, t, place):
+                con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, ?, ?, ?)", (rid, t, min(minutes, 180), 50 if wide else cap, place))
+                if wide:
+                    con.execute("INSERT INTO round_wide (slot_id, minutes) VALUES (last_insert_rowid(), ?)", (wide,))
             t += minutes * 60
     return slots(con, v, rid)
 

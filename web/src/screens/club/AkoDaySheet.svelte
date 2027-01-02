@@ -1,6 +1,6 @@
 <script lang="ts">
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
-  import { akoTeam } from '../../lib/api/akoTeam';
+  import { akoTeam, isTeamsLink } from '../../lib/api/akoTeam';
   // Add an interview day: the date, from–to and a length make the times, shown live as chips the manager taps off;
   // seats, interviewer and the day's Teams link. The new times show on the desk at once and go back if the server says no.
   import { ApiErr, type Id, type AkoDesk, type AkoSlot } from '../../lib/api';
@@ -55,7 +55,7 @@
     if (busy || !on.length) return;
     const link = teams.trim(), w = who.trim(), d = day, times = [...on];
     errDay = d >= first ? '' : aw('akd.pastDay');
-    errTeams = !link || /^https:\/\/\S+$/.test(link) ? '' : aw('akd.teamsBad');
+    errTeams = !link || isTeamsLink(link) ? '' : aw('akd.teamsBad');
     if (errDay || errTeams) { haptic.warn(); return; }
     busy = true;
     // optimistic: the times stand on the desk under this sheet now

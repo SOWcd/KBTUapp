@@ -311,4 +311,5 @@
     .side, .ico > i, .txt > i, .fld, .shelf, .clip, .choices-body :global(.rise), .grid, .tile, .chip, .more > :global(svg), .chip :global(svg), .lb { transition: opacity 120ms linear !important; }
     .ico > i, .txt > i, .more.away, .expand.away, .grid.away, .grid.hid, .choices-body :global(.rise), .more > :global(svg) { transform: none !important; }
   }
+  .clip::-webkit-scrollbar { display: none; }
 </style>

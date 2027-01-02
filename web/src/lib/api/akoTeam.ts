@@ -8,6 +8,9 @@ const query = (q: Record<string, string | undefined>) => {
   return s ? '?' + s : '';
 };
 
+/** The server's _meet + online_url: a Microsoft path, printable ASCII, no backslash, 500 characters total. */
+export const isTeamsLink = (s: string): boolean => s.length <= 500 && /^https:\/\/(?:teams\.microsoft\.com|teams\.live\.com)\/[\x21-\x5b\x5d-\x7e]+(?![\s\S])/.test(s);
+
 export const akoTeam = {
   akoDesk: (org: Id): Promise<AkoDesk> => call('GET', `/orgs/${org}/ako`),
   akoPackage: (org: Id, app: Id): Promise<AkoPackage> => call('GET', `/orgs/${org}/ako/apps/${app}`),

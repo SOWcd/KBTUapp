@@ -164,14 +164,17 @@
   });
   const toInvite = $derived(apps.filter((a) => a.stage === 'next' && !a.invited).length);
   let adding = $state(false);
+  let addingBusy = $state(false);
   let nf = $state({ date: dateInput(nowTs() + 2 * 86400), from: '15:00', to: '18:00', minutes: 20, capacity: 1, place: '' });
   async function addDay() {
-    if (!r) return;
+    if (!r || addingBusy) return;
+    addingBusy = true;
     // 0 minutes: an open window, one slot for the whole from..to and everyone at once
     const mins = (hm: string) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
     const body = nf.minutes ? nf : { ...nf, minutes: mins(nf.to) - mins(nf.from), capacity: 500 };
     try { slots = await api.addSlots(r.id, body); adding = false; haptic.ok(); say(phrase('say.slotsAdded'), 'spiral_calendar_3d'); }
     catch { haptic.error(); say(cw('cast.ivBad'), 'pleading_face_3d'); }
+    finally { addingBusy = false; }
   }
   async function dropSlot(s: RoundSlot) {
     try { slots = await api.dropSlot(s.id); haptic.soft(); } catch { say(cw('cast.ivBooked2'), 'pleading_face_3d'); }
@@ -337,7 +340,7 @@
             <Segmented items={[1, 3, 5, 10].map((n) => ({ value: n, label: String(n) }))} bind:value={nf.capacity} label={cw('cast.ivCap')} />
           {/if}
           <Field label={cw('memo.where')} bind:value={nf.place} maxlength={120} placeholder={cw('cast.ivPlacePh')} />
-          <Button kind="secondary" size="m" full onclick={addDay}>{cw('cast.ivAddGo')}</Button>
+          <Button kind="secondary" size="m" full loading={addingBusy} onclick={addDay}>{cw('cast.ivAddGo')}</Button>
         </div>
       {/if}
       {#each ivDays as [day, list] (day)}
@@ -452,4 +455,5 @@
   .ends { display: flex; }
   .edit { padding: var(--s-2) var(--s-4) var(--s-3); }
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .chips::-webkit-scrollbar { display: none; }
 </style>

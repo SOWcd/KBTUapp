@@ -578,3 +578,18 @@ def test_post_undo_keeps_unsent_replies(env, monkeypatch):
     assert {"chat_id": CH, "message_id": w.mid} in w.tg.of("deleteMessage")
     assert state() == ("hidden", "post")
     w.con.close()
+
+
+def test_only_the_hiding_moderator_or_an_admin_can_restore_a_reply(env, monkeypatch):
+    w = world(env, monkeypatch)
+    for tg, role in ((3, "moderator"), (4, "moderator"), (5, "admin")):
+        user = login(w.c, tg, f"staff{tg}")
+        w.con.execute("UPDATE users SET role = ? WHERE id = ?", (role, user["id"]))
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Thanks for the answer"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    for restorer in (3, 5):
+        assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+        assert w.c.post(f"/api/forum-replies/{rid}/restore", headers=tma(4)).status_code == 403
+        assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] == "hidden"
+        assert w.c.post(f"/api/forum-replies/{rid}/restore", headers=tma(restorer)).status_code == 204
+    w.con.close()

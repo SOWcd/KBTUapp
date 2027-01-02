@@ -77,3 +77,45 @@ it('the kept tickets show whatever stopped the browser entry, but a sign-out', (
   expect(entrance).toMatch(/if \(at === signOuts && !session\.revoked && !recovery\.lost\(\)\) kept = tickets; else next = 'signin';/);
   expect(entrance).toMatch(/signOuts\+\+;\s+recovery\.drop\(TICKETS\);\s+if \(kept\.length\) \{ kept = \[\]; view = 'signin'; \}/);
 });
+
+it('slot creation and door-link issuance lock before sending, and unlock after failure', () => {
+  for (const [file, name, busy, call] of [
+    ['club/RoundBoard.svelte', 'addDay', 'addingBusy', 'addSlots'],
+    ['club/VolDoor.svelte', 'make', 'making', 'volHand'],
+  ]) {
+    const s = src(file), body = s.slice(s.indexOf(`async function ${name}()`));
+    expect(body.indexOf(`if (${busy}) return;`) >= 0 || body.indexOf(`if (!r || ${busy}) return;`) >= 0).toBe(true);
+    expect(body.indexOf(`${busy} = true;`)).toBeLessThan(body.indexOf(`await api.${call}`));
+    expect(body).toContain(`finally { ${busy} = false; }`);
+    expect(s).toMatch(new RegExp(`(?:loading|disabled)=\\{${busy}\\}`));
+  }
+});
+
+it('each incoming offer locks independently and stale offers show no error', () => {
+  const s = src('forum/Forum.svelte');
+  expect(s).toContain('if (answering.includes(c.id)) return;');
+  expect(s.indexOf('answering = [...answering, c.id]')).toBeLessThan(s.indexOf('await api.answerOffer'));
+  expect(s).toContain('finally { answering = answering.filter((id) => id !== c.id); }');
+  expect(s.match(/disabled=\{answering.includes\(c.id\)\}/g)).toHaveLength(2);
+  expect(s).toMatch(/loadOffers\(\);\s+return;\s+}\s+fail\(e\)/);
+});
+
+it('both Teams editors validate alike and read the API error code', () => {
+  expect(src('club/AkoDaySheet.svelte')).toContain('isTeamsLink(link)');
+  const desk = src('club/AkoDesk.svelte');
+  expect(desk).toContain('isTeamsLink(text)');
+  expect(desk).toContain("err.code === 'bad_input'");
+});
+
+it('the forum field counts normalized text and headings without UTF-16 input truncation', () => {
+  const s = src('forum/Field.svelte');
+  expect(s).toContain('bodyLength(text, utf16, prefix)');
+  expect(s).toContain('pollOption(o)');
+  expect(s).not.toMatch(/<(?:textarea|input)\b[^>]*maxlength=/);
+  expect(src('forum/Write.svelte')).toContain('<Field {prefix}');
+  expect(src('subjects/Subject.svelte')).toContain('prefix: base ?');
+});
+
+it('the event title grows on browsers without field-sizing', () => {
+  expect(src('club/EventEditor.svelte')).toMatch(/<textarea[^>]*use:grow[^>]*class="name"/);
+});

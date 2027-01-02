@@ -1184,3 +1184,20 @@ def test_a_moderator_never_brings_back_an_admins_takedown(env, monkeypatch):
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": False}).status_code == 204
     assert c.post(f"/api/forum-posts/{p['id']}/restore", headers=tma(3)).status_code == 204
     con.close()
+
+
+def test_only_the_hiding_moderator_or_an_admin_can_restore(env, monkeypatch):
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    for tg, role in ((3, "moderator"), (4, "moderator"), (5, "admin")):
+        user = login(c, tg, f"staff{tg}")
+        con.execute("UPDATE users SET role = ? WHERE id = ?", (role, user["id"]))
+    pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "Free pizza at the canteen"}).json()["id"]
+    tick(cfg, Telegram(), con)
+    for restorer in (3, 5):
+        assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+        assert c.post(f"/api/forum-posts/{pid}/restore", headers=tma(4)).status_code == 403
+        assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] == "hidden"
+        assert c.post(f"/api/forum-posts/{pid}/restore", headers=tma(restorer)).status_code == 204
+    con.close()

@@ -143,4 +143,5 @@
   .isle { height: calc(var(--island-h) + var(--space-8)); }
   .badge { height: calc(var(--space-16) * 1.5); }
   .on { position: absolute; top: var(--space-4); left: var(--space-4); }
+  .rail::-webkit-scrollbar { display: none; }
 </style>
