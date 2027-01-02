@@ -43,6 +43,9 @@ def fold_into(con, uid: int, frm: int, back: bool = False) -> None:
     for t in {t for t, _ in fold}:
         if len(pair := [c for x, c in fold if x == t]) == 2:  # one had blocked or dismissed the other
             con.execute(f"DELETE FROM {t} WHERE {pair[0]} = ? AND {pair[1]} = ?", (uid, uid))
+    from .. import forum
+    for a, b in con.execute("SELECT user_id, blocked_id FROM blocks WHERE user_id = ? OR blocked_id = ?", (uid, uid)).fetchall():
+        forum.sever(con, a, b)  # a block folded in ends what the account had with that person, as a fresh one does
     if one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
         from ... import checkin  # imports logic: here, not at the top
         checkin.became_student(con, uid)  # a scan waiting for the sign-in counts now

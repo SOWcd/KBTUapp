@@ -1036,3 +1036,21 @@ def test_a_game_number_stays_with_its_account_and_never_comes_with_the_undo(env,
     assert move(c, con, tg=30).status_code == 204
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
     assert [tuple(r) for r in con.execute("SELECT user_id, sub FROM gpaquest_people")] == [(new, "theirs")]
+
+
+def test_a_block_folded_in_ends_what_a_block_ends(env, con):
+    """The new Telegram's own row had blocked someone the account was friends with: after the move they are friends no
+    more and the pending request is gone, as after a fresh block (forum.block)."""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    ben = login(c, 32, "ben")["id"]
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 0)", (min(old, ben), max(old, ben)))
+    con.execute("INSERT INTO friend_requests (from_id, to_id, created_at) VALUES (?, ?, 0)", (ben, old))
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (new, ben))
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert con.execute("SELECT user_id, blocked_id FROM blocks").fetchall() == [(old, ben)]
+    assert not con.execute("SELECT 1 FROM friendships").fetchone()
+    assert not con.execute("SELECT 1 FROM friend_requests WHERE status = 'pending'").fetchone()
+    c.post(f"/api/friends/requests/{ben}/accept", headers=tma(30))  # nothing left to accept across the block
+    assert not con.execute("SELECT 1 FROM friendships").fetchone()

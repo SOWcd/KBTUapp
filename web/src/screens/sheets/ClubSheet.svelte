@@ -81,7 +81,12 @@
     failed = false;
     const kept = clubPage(id), had = !!kept.page;
     if (kept.page) page = kept.page;
-    (reading = kept.p).then((x) => { late = !had; page = x; }, () => (failed = true));
+    (reading = kept.p).then((x) => {
+      late = !had; page = x;
+      // the catalog's copy may predate my acceptance or the club's answer: my own marks come from the page
+      const c = data.orgs.find((y) => y.id === id);
+      if (c) Object.assign(c, { myRole: x.org.myRole, myRequest: x.org.myRequest, round: x.org.round });
+    }, () => (failed = true));
   }
   $effect(load);
   const joinable = $derived(o?.kind === 'club' || o?.kind === 'school' || o?.kind === 'council'); // a school is joined like a club

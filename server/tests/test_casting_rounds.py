@@ -214,6 +214,9 @@ def test_casting_in_parts(env, con):
     assert cat["mine"]["stage"] == "sent" and "groupLink" not in cat
     assert c.get("/api/orgs/1", headers=tma(10)).json()["groupLink"] == link     # and in the club's card, as a member
     assert c.get("/api/orgs/1", headers=tma(11)).json()["groupLink"] is None
+    # the club's card: Bob's answer is in ("Application sent" lists only the unanswered), Cat's is not
+    card = lambda tg: next(o["round"] for o in c.get("/api/orgs", headers=tma(tg)).json() if o["id"] == 1)  # noqa: E731
+    assert (card(11)["applied"], card(11)["told"], card(12)["applied"], card(12)["told"]) == (True, True, True, False)
     row = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'round_yes'").fetchone()
     text, button, start = outbox._render(con, row)
     assert link not in text and start == "cl_1" and button == texts.bot_message(row["lang"], "round_yes_group", org="")[1]  # a template and a button into the app

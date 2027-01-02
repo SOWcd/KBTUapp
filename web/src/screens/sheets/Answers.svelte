@@ -1,9 +1,15 @@
 <script lang="ts" module>
   import type { RoundQuestion } from '../../lib/api';
   export type Answer = string | string[];
-  /** A required question without an answer yet. */
+  // casting.check_answers' own test of a link, on the answer as it sends it (spaces folded)
+  const LINK = /^(https?:\/\/)?[\p{L}\p{M}\p{N}_-]+(\.[\p{L}\p{M}\p{N}_-]+)+\S*$/u;
+  export const badLink = (q: RoundQuestion & { id: number }, answers: Record<string, Answer>) => {
+    const a = q.kind === 'link' ? String(answers[q.id] ?? '').trim().split(/\s+/).join(' ') : '';
+    return !!a && !LINK.test(a);
+  };
+  /** A required question without an answer yet, or a link the server would refuse. */
   export const missing = (q: RoundQuestion & { id: number }, answers: Record<string, Answer>) =>
-    q.required && !(Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).length : String(answers[q.id] ?? '').trim());
+    badLink(q, answers) || q.required && !(Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).length : String(answers[q.id] ?? '').trim());
 </script>
 
 <script lang="ts">
@@ -26,7 +32,7 @@
 
 {#each questions as q (q.id)}
   {@const label = q.text + (q.required ? '' : ' · ' + cw('cast.optional'))}
-  {@const error = tried && missing(q, answers) ? t('ed.need') : undefined}
+  {@const error = tried && missing(q, answers) ? t(badLink(q, answers) ? 'nc.bad' : 'ed.need') : undefined}
   {#if q.kind === 'one' || q.kind === 'many'}
     <div class="q">
       <span class="lab">{label}</span>

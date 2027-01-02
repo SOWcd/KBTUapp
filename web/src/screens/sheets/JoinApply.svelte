@@ -39,7 +39,8 @@
       if (!open || !o || !fresh.recruiting || fresh.myRole || fresh.myRequest) return;
       o.joinQuestions = fresh.joinQuestions;
       if (first.questions === JSON.stringify(fresh.joinQuestions ?? []) && !hasAnswers) answers = first.answers;
-    }).catch(() => {}).finally(() => { if (open) checkedDraft = true; });
+    }).catch(() => { if (open && first.questions === questions && !hasAnswers) answers = first.answers; }) // offline: the draft stays, never overwritten
+      .finally(() => { if (open) checkedDraft = true; });
     return () => { open = false; };
   });
   const hasAnswers = $derived(qs.some((q) => ((a) => Array.isArray(a) ? a.length > 0 : !!a?.trim())(answers[q.id])));

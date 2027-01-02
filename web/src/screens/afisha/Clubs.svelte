@@ -126,7 +126,7 @@
   const arrive = (i: number) => ({ y: 20, duration: still ? 0 : 320, delay: still ? 0 : i * 60 });
 
   // where I applied and nobody has answered yet
-  const sent = $derived(data.orgs.filter((o) => !memberOf.has(o.id) && !o.myRole && (o.myRequest === 'pending' || o.round?.applied)));
+  const sent = $derived(data.orgs.filter((o) => !memberOf.has(o.id) && !o.myRole && (o.myRequest === 'pending' || (o.round?.applied && !o.round.told))));
 
   // every club by name, then the schools and offices; the filter opens the list on its choice
   const SCHOOLISH = new Set(['school', 'office']);
@@ -170,7 +170,8 @@
     return outside(o) && status(o) || (doorOpen(o) && o.round ? roundDue(o.round.closesAt) : clubSub(o, next));
   }
   // Apply on a row of the Recruiting list; an application sent there is taken back (or changed) by the same button
-  const apply = (o: Org) => (o.round ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
+  // a pending always-open request, no round application yet: the button says "sent", so it takes that one back
+  const apply = (o: Org) => (o.round && !(o.myRequest === 'pending' && !o.round.applied) ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
   const newClub = () => asStudent(() => sheets.createClub(), 'newclub');
 </script>
 

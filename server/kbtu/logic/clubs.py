@@ -37,6 +37,9 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
     waiting = {i: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for i, r in applied.items() if not r["sent_at"]}
     # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
     # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
+    # one who blocked (or was blocked by) every leader to write to has no one there (_contact); read only for one with a block
+    apart = {r[0] for r in rows(con, f"""SELECT o.id FROM orgs o WHERE o.id IN ({q}) AND NOT EXISTS (SELECT 1 FROM {_WRITES} AND m.org_id = o.id {_APART})""",
+                                *ids, v.id, v.id)} if one(con, "SELECT 1 FROM blocks WHERE user_id = ? OR blocked_id = ?", v.id, v.id) else set()
     # (+m.org_id: each friend's clubs by members_by_user, not every friend against every club)
     pals: dict[int, list] = {}
     if v.student:
@@ -45,12 +48,12 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
                 AND m.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?) ORDER BY m.joined_at, u.id""", *ids, v.id, v.id):
             pals.setdefault(p["in_org"], []).append(person_ref(p))
     return [{
-        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied} if (r := part[o["id"]]["round"] or waiting.get(o["id"])) else None,
+        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied, "told": o["id"] in applied and bool(applied[o["id"]]["sent_at"])} if (r := part[o["id"]]["round"] or waiting.get(o["id"])) else None,
         "myRequest": _request_state(asked.get(o["id"])), "subscribed": o["id"] in subscribed,
         "myRole": mine[o["id"]]["role"] if o["id"] in mine else None,
         **({"myTitle": mine[o["id"]]["title"], "myTitleKk": mine[o["id"]]["title_kk"], "myTitleEn": mine[o["id"]]["title_en"]} if o["id"] in mine else {"myTitle": None}),
         "myRights": _ordered(core.club_rights(mine[o["id"]]["role"], mine[o["id"]]["rights"], o)) if o["id"] in mine else [],
-        "writable": part[o["id"]]["writable"] and bool(v.student),  # as org()'s contact: to signed-in students only
+        "writable": part[o["id"]]["writable"] and bool(v.student) and o["id"] not in apart,  # as org()'s contact: to signed-in students only
     } for o in found]
 
 
@@ -89,9 +92,7 @@ def _org_parts(con, found: list[sqlite3.Row]) -> dict[int, dict]:
     won = awards(con, ids)
     # has someone "Message the club" writes to (_contact's rule, its yes or no): the list carries it, so the club's sheet
     # lays its footer out once, before its page is read
-    writable = {r[0] for r in rows(con, f"""SELECT DISTINCT m.org_id FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
-        WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
-        AND u.tg_username != '' AND u.banned_at IS NULL""", *ids)}
+    writable = {r[0] for r in rows(con, f"SELECT DISTINCT m.org_id FROM {_WRITES} AND m.org_id IN ({q})", *ids)}
     return {o["id"]: {
         **org_ref(con, o, files), "description": o["description"], "links": shown_links(o["links"]),
         **({"i18n": json.loads(o["i18n"])} if o["i18n"] else {}),
@@ -162,16 +163,19 @@ def org(con, v: Viewer, oid: int) -> dict:
     hidden = o["members_hidden"] and not role_in(con, v, oid) and v.role not in ("admin", "moderator")
     leaders = [] if hidden or not v.student else _people(con, oid, "AND m.role IN ('president', 'vice')")
     return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid),
-            "contact": _contact(con, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
+            "contact": _contact(con, v.id, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 
 
-def _contact(con, oid: int) -> str | None:
+# a leader "Message the club" may write to (_contact); _APART: not one blocked either way with the viewer (forum.block)
+_WRITES = """org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id WHERE o.members_hidden = 0
+    AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL AND u.tg_username != '' AND u.banned_at IS NULL"""
+_APART = "AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = u.id OR b.user_id = u.id AND b.blocked_id = ?)"
+
+
+def _contact(con, uid: int, oid: int) -> str | None:
     """Whom "Message the club" writes to: the President's @username, else a Vice's (public roles; never a
     Head's). None for a club that hides its members. Only to signed-in students (the people list never shows usernames)."""
-    r = one(con, """SELECT u.tg_username FROM orgs o JOIN org_members m ON m.org_id = o.id JOIN users u ON u.id = m.user_id
-        WHERE o.id = ? AND o.members_hidden = 0 AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL
-        AND u.tg_username != '' AND u.banned_at IS NULL
-        ORDER BY m.role = 'vice', m.joined_at, m.user_id LIMIT 1""", oid)
+    r = one(con, f"SELECT u.tg_username FROM {_WRITES} AND m.org_id = ? {_APART} ORDER BY m.role = 'vice', m.joined_at, m.user_id LIMIT 1", oid, uid, uid)
     return r[0] if r else None
 
 
