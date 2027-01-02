@@ -4,10 +4,10 @@
 const SKEW = 'kb-clock-skew';
 let skew = 0;
 // a kept skew only ever turns the clock back: a slow clock put right since would end an event early
-try { skew = Math.min(0, Number(localStorage.getItem(SKEW)) || 0); } catch { /* no storage: the phone's clock */ }
-export function serverDate(date: string | null): void {
+try { skew = Math.min(0, +localStorage.getItem(SKEW)!); } catch { /* no storage: the phone's clock */ }
+export function serverDate(date?: string | null): void {
   const off = Math.round((Date.parse(date ?? '') - Date.now()) / 60_000) * 60_000;
-  if (!Number.isFinite(off) || off === skew) return;
+  if (!(off - skew)) return; // the same, or no date (NaN)
   skew = off;
   try { localStorage.setItem(SKEW, String(off)); } catch { /* blocked */ }
 }
