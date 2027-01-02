@@ -13,22 +13,22 @@ const clubSheet = cut('./ClubSheet.svelte', '  function write() {', '  // in the
 const roundApply = cut('./RoundApply.svelte', '  function nothingFits() {', '  function cancelEdit()');
 
 it.each([
-  ['a fresh answer', Promise.resolve({ id: 1, name: 'Club', contact: 'pres_new' }), 'pres_new'],
-  ['no one to write to now', Promise.resolve({ id: 1, name: 'Club', contact: null }), null],
-  ['no answer', Promise.reject(new Error('offline')), null],
+  ['a fresh answer', () => Promise.resolve({ id: 1, name: 'Club', contact: 'pres_new' }), 'pres_new'],
+  ['no one to write to now', () => Promise.resolve({ id: 1, name: 'Club', contact: null }), null],
+  ['no answer', () => Promise.reject(new Error('offline')), null],
 ])('%s: the club page opens only what the server says at the tap', async (_, answer, to) => {
   const ctx = { id: 1, o: { id: 1, name: 'Club', contact: 'pres_old' }, page: { org: { contact: 'pres_old' } } as { org: unknown } | null,
-    api: { org: () => answer }, dm: vi.fn(), say: vi.fn(), t: (k: string) => k, haptic: { tap: () => {} } };
+    api: { org: answer }, dm: vi.fn(), say: vi.fn(), t: (k: string) => k, haptic: { tap: () => {} } };
   runInNewContext(`${clubSheet}\nwrite();`, ctx);
   await new Promise((r) => setTimeout(r));
   expect(ctx.dm.mock.calls.map((c) => c[0])).toEqual(to ? [to] : []);
 });
 
 it.each([
-  ['no one to write to now', Promise.resolve({ id: 1, name: 'Club', contact: null }), 'cast.ivWrite'],
-  ['no answer', Promise.reject(new Error('offline')), 'common.error'],
+  ['no one to write to now', () => Promise.resolve({ id: 1, name: 'Club', contact: null }), 'cast.ivWrite'],
+  ['no answer', () => Promise.reject(new Error('offline')), 'common.error'],
 ])('%s: the interview sheet opens no old @username', async (_, answer, said) => {
-  const ctx = { org: 1, api: { org: () => answer }, openLink: vi.fn(), clubDm: (c: string) => c, session: { me: null }, say: vi.fn(), cw: (k: string) => k, t: (k: string) => k };
+  const ctx = { org: 1, api: { org: answer }, openLink: vi.fn(), clubDm: (c: string) => c, session: { me: null }, say: vi.fn(), cw: (k: string) => k, t: (k: string) => k };
   runInNewContext(`${roundApply}\nnothingFits();`, ctx);
   await new Promise((r) => setTimeout(r));
   expect(ctx.openLink).not.toHaveBeenCalled();
