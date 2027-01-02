@@ -102,7 +102,7 @@ for (const [i, name] of looks.entries()) {
       await page.goto(qa.url, { waitUntil: 'commit' });
       await page.locator('#boot .mk').first().waitFor();
       expect(await page.evaluate(lookOf)).toBe(name);
-      await expect(page.locator('#boot u').first()).toBeVisible();
+      await expect(page.locator('#boot :is(u,.dl)').filter({ visible: true }).first()).toBeVisible();
       await expect(page.locator('#boot .dl').first()).toBeVisible({ visible: name === 'kb-dial' || name === 'kb-burst' });
       if (reducedMotion === 'reduce') expect(await page.locator('#boot s').evaluate((s) => s.getAnimations({ subtree: true }).length)).toBe(0);
     }

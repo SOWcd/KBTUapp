@@ -47,16 +47,15 @@ for (const look of ['', 'kb-orbits']) test(`motion: the launch look ${name(look)
         const p = (d: number) => [b.left + b.width / 2 + d * Math.sin(a * Math.PI / 180), b.top + b.height / 2 - d * Math.cos(a * Math.PI / 180)];
         const [px, py] = p(r);
         if (px < 8 || py < 8 || px >= innerWidth - 8 || py >= innerHeight - 8) continue;
-        // the line's brightest pixel across its width against the ground 6 px either side
-        const line = Math.max(...[-1.5, -.75, 0, .75, 1.5].map((d) => luma(...p(r + d) as [number, number])));
+        // the line's strongest pixel across its width against the ground 6 px either side (lighter in dark, darker in light)
         const ground = (luma(...p(r - 6) as [number, number]) + luma(...p(r + 6) as [number, number])) / 2;
-        seen.push(Math.abs(line - ground));
+        seen.push(Math.max(...[-1.5, -.75, 0, .75, 1.5].map((d) => Math.abs(luma(...p(r + d) as [number, number]) - ground))));
       }
       return seen.sort((m, n) => m - n)[seen.length >> 1];
     });
   }, png);
   console.log(`LOOK ${name(look)} ${info.project.metadata.theme} median ring contrast ${JSON.stringify(rings)}`);
-  for (const [i, v] of rings.entries()) expect.soft(v, `ring ${i + 1} stands out along half its circle`).toBeGreaterThan(10);
+  for (const [i, v] of rings.entries()) expect.soft(v, `ring ${i + 1} stands out along half its circle`).toBeGreaterThan(15);
 });
 
 test.describe('film', () => {

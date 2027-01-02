@@ -152,9 +152,9 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
    kb-glass: a ring of liquid glass, lit rims and a clear body, two lights gliding inside it against each other.
    kb-pulse: the emblem sends out slow ripples of light, each a fine line with a soft glow inside it.
    kb-globe: a globe turning behind the emblem, six meridians on a tilted axis, fading in towards the legend.
-   kb-burst: a sunray engraving (long rays every 10 degrees, fine ones between), two lights sweeping over it as over a watch dial.
+   kb-burst: a sunray engraving (long rays every 10 degrees, fine ones between) turning, catching the light on two sides like a watch dial.
    A plain line (pulse, globe) is the box's own border; a band (glass) one radial mask. */
-.kb-orbits #boot u:after,.kb-orbits #boot u:nth-of-type(3),.kb-dial #boot u:not(:first-of-type),.kb-glass #boot u:nth-of-type(3),.kb-glass #boot u:after,.kb-pulse #boot u:after,.kb-burst #boot u:not(:first-of-type),.kb-burst #boot u:after{display:none}
+.kb-orbits #boot u:after,.kb-orbits #boot u:nth-of-type(3),.kb-dial #boot u:not(:first-of-type),.kb-glass #boot u:nth-of-type(3),.kb-glass #boot u:after,.kb-pulse #boot u:after{display:none}
 .kb-pulse #boot u:before,.kb-globe #boot u:before,.kb-globe #boot u:after{background:none;border-color:currentColor;-webkit-mask:none;mask:none}
 .kb-glass #boot u{--d:262px;--k:0px;--o:1;--m:radial-gradient(closest-side,transparent 77%,#000 78.5%,#000 98.6%,transparent 100%)}
 .kb-glass #boot u:before{-webkit-mask:var(--m);mask:var(--m);background:conic-gradient(transparent 3%,var(--sp) 10%,transparent 18%,transparent 53%,var(--sp2) 60%,transparent 67%)}
@@ -173,12 +173,10 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 .kb-globe #boot u:nth-of-type(3):before{animation-delay:-6.67s}
 .kb-globe #boot u:nth-of-type(3):after{animation-delay:-8.33s}
 .kb-globe #boot s:after{content:'';position:absolute;left:-150px;top:-150px;width:300px;height:300px;box-sizing:border-box;border:1px solid;border-radius:50%;opacity:.42;animation:kb-on .6s cubic-bezier(.2,.8,.2,1) backwards}
-.kb-burst #boot .dl{display:block;-webkit-mask:radial-gradient(closest-side,transparent 40%,#000 46%,#000 54%,transparent 76%);mask:radial-gradient(closest-side,transparent 40%,#000 46%,#000 54%,transparent 76%)}
-.kb-burst #boot .dl+.dl{display:none}
-.kb-burst #boot .dl circle:first-child{stroke-width:56px;stroke-dasharray:.12 1.88;opacity:.5}
-.kb-burst #boot .dl circle:nth-child(2){stroke-width:84px;stroke-dasharray:.4 9.6;opacity:.9}
-.kb-burst #boot s:before{transform:scale(.52)}
-.kb-burst #boot u:first-of-type{--d:380px;--k:90px;--o:.84;--a:0deg;--e:360deg;--t:10s;--bg:conic-gradient(var(--gr) 8%,transparent 22%,var(--gr) 36% 58%,transparent 72%,var(--gr) 86%);z-index:1}
+.kb-burst #boot .dl{display:block;stroke:url(#kb-ray);animation-duration:.7s,60s;-webkit-mask:conic-gradient(rgba(0,0,0,.22),#000 12%,rgba(0,0,0,.22) 27%,rgba(0,0,0,.22) 50%,#000 62%,rgba(0,0,0,.22) 77%);mask:conic-gradient(rgba(0,0,0,.22),#000 12%,rgba(0,0,0,.22) 27%,rgba(0,0,0,.22) 50%,#000 62%,rgba(0,0,0,.22) 77%)}
+.kb-burst #boot .dl+.dl,.kb-burst #boot u{display:none}
+.kb-burst #boot .dl circle{stroke-width:84px;stroke-dasharray:.12 1.88;opacity:.6}
+.kb-burst #boot .dl circle+circle{stroke-dasharray:.4 9.6;opacity:1}
 .kb-arcs #boot u{--k:1.4px;--h:.6%;--fl:transparent;animation:kb-arc .9s cubic-bezier(.16,1,.3,1) .05s backwards}
 .kb-arcs #boot u:after{content:'';left:7px;top:7px;width:auto;height:auto;right:7px;bottom:7px;margin:0;border:.8px solid transparent;border-radius:50%;opacity:calc(var(--o)*.5);transform-origin:50% 50%;background:conic-gradient(transparent calc(96% - var(--l)*.7),currentColor 96%,transparent 96.6%) border-box;-webkit-mask:linear-gradient(#000,#000) padding-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask:linear-gradient(#000,#000) padding-box exclude,linear-gradient(#000,#000)}
 .kb-arcs #boot u:nth-of-type(1){--d:292px;--o:.72;--a:20deg;--e:380deg;--l:54%;--t:12s}
@@ -203,8 +201,8 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 /* On white the lines are ink, dense enough to match the dark ground; the light behind the emblem stays white (a dark one
    there reads as a smudge). */
 [data-boot=light] #boot s,[data-boot=light] #boot .lg{color:#000}
-[data-boot=light]:not(.kb-dial):not(.kb-burst) #boot u{--ring-ink:calc(.1 + var(--o)*1.2)}
-[data-boot=light]:not(.kb-dial):not(.kb-burst) #boot u:before{opacity:var(--ring-ink)}
+[data-boot=light]:not(.kb-dial) #boot u{--ring-ink:calc(.1 + var(--o)*1.2)}
+[data-boot=light]:not(.kb-dial) #boot u:before{opacity:var(--ring-ink)}
 [data-boot=light] #boot u:nth-of-type(3){--q:.82}
 [data-boot=light].kb-arcs #boot u:after,[data-boot=light].kb-globe #boot u:after{opacity:calc(var(--ring-ink)*.6)}
 [data-boot=light].kb-orbits #boot u{--fl:#00000033}
@@ -432,5 +430,5 @@ setTimeout(function () { try { new Intl.DateTimeFormat('ru-RU', { weekday: 'long
 })();
 </script>
 </head>
-<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="142.5" pathLength="360" stroke-width="5" stroke-dasharray=".3 2.7" opacity=".6"/><circle r="144.5" pathLength="360" stroke-width="9" stroke-dasharray=".5 29.5" opacity=".95"/></svg><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="246" pathLength="360" stroke-width="6" stroke-dasharray=".2 5.8" opacity=".24"/></svg></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="was"><div class="em"><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+<body><div id="boot" aria-hidden="true"><b></b><b></b><b></b><div class="em"><s><u></u><u></u><u></u><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="142.5" pathLength="360" stroke-width="5" stroke-dasharray=".3 2.7" opacity=".6"/><circle r="144.5" pathLength="360" stroke-width="9" stroke-dasharray=".5 29.5" opacity=".95"/><radialGradient id="kb-ray" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="190"><stop offset=".53" stop-color="currentColor" stop-opacity="0"/><stop offset=".64" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></svg><svg class="dl" viewBox="-250 -250 500 500" width="500" height="500"><circle r="246" pathLength="360" stroke-width="6" stroke-dasharray=".2 5.8" opacity=".24"/></svg></s><div class="lg"><svg viewBox="-108 -108 216 216" width="216" height="216"><defs><path id="kb-ring" d="M0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/></defs><circle r="60"/><text><textPath href="#kb-ring" textLength="502" lengthAdjust="spacing">KBTU APP · PER STUDENTES · PRO STUDENTIBUS · MMXXVI ·&#160;</textPath></text></svg></div><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="was"><div class="em"><div class="mk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
 </html>
