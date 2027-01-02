@@ -42,10 +42,10 @@ export const loadBoard = joinable(async () => {
 });
 
 /** My card (the Profile hero's numbers, the Awards page), in the background like friends. */
-export const loadMyCard = joinable(async () => {
+export const loadMyCard = joinable(async (latest) => {
   const me = session.me;
   if (!me?.student) { data.myCard = null; return; }
-  try { data.myCard = await api.person(me.id); } catch { /* the last copy stays */ }
+  try { const card = await api.person(me.id); if (latest()) data.myCard = card; } catch { /* the last copy stays */ }
 });
 
 /** A club's events for Studio and its people for Team, kept per club; the club in view loads with the app, the others

@@ -13,7 +13,7 @@
   const ini = $derived(initials(person.name));
   // one tonal ramp (tokens.css --av-1..5): people stay apart by a step of slate, never by a loud hue
   const tone = $derived(`var(--av-${(person.id ?? person.name.length) % 5 + 1})`);
-  let broken = $state(false);
+  let broken = $state<string | null>(null); // the address that failed: a new photo gets its own try
   const can = $derived(tappable && person.id != null);
 
   function tap(e: MouseEvent) {
@@ -25,10 +25,10 @@
 </script>
 
 {#snippet face()}
-  {#if person.avatar && !broken}
+  {#if person.avatar && person.avatar !== broken}
     <!-- the person's tone under the photo while it loads (his own profile showed a white square first) -->
     <img draggable="false" src={person.avatar} alt="" width={size} height={size} decoding={eager ? 'sync' : 'async'} loading={eager || size >= 64 ? 'eager' : 'lazy'} style="background:{tone}"
-      onerror={() => (broken = true)} />
+      onerror={() => (broken = person.avatar ?? null)} />
   {:else}
     <!-- the initials stand in for the photo, a picture of the person (its img is alt=""), not a label: drawn by CSS so
          a button's name stays the person's name (axe's label-in-name, issue 362) -->

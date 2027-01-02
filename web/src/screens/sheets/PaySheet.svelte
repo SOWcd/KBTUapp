@@ -193,7 +193,7 @@
   {#if cancelled}
     <Notice tone="danger" text={t('event.cancelledLong')} />
   {:else if gone}
-    <Notice tone="danger" text={t('pay.expired')} />
+    <Notice tone="danger" text={t(e?.my?.cancelReason === 'receipt_rejected' ? 'pay.rejected' : 'pay.expired')} />
   {:else if e && doubt.length}
     <div class="page">
       <p class="fs-body dim lead">{t('pay.doubtLead')}</p>
