@@ -1,5 +1,6 @@
 // A person's card and a club's page, fetched from the touch and kept for the session.
 import { api, ApiErr, type EventCard, type Id, type Org, type PersonCard, type Post } from '../api';
+import { data } from './data.svelte';
 import { session } from './session.svelte';
 
 // a person's card, fetched from the touch (B4: the card opened as a plain one, then jumped into its skin) and kept for
@@ -45,9 +46,17 @@ export function prefetchClub(id: Id): void {
   const p = Promise.all([api.org(id), api.events({ org: id }).catch(() => null), api.pastEvents(id).catch(() => []), api.posts({ org: id }).catch(() => null)])
     .then(([org, events, past, posts]): ClubPage => ({ org, events, past, posts }));
   const e: { at: number; p: Promise<ClubPage>; page?: ClubPage } = { at: Date.now(), p, page: a?.page };
-  p.then((c) => (e.page = c), () => (e.at = 0));
+  const mine = marks(id);
+  p.then((c) => {
+    e.page = c;
+    // the catalog's copy may predate my acceptance or the club's answer: my own marks come from the page, unless I
+    // applied or withdrew since it was asked (that answer is newer); it lands once, so a reopen within 10 s writes nothing
+    const o = data.orgs.find((x) => x.id === id);
+    if (o && marks(id) === mine) Object.assign(o, { myRole: c.org.myRole, myRequest: c.org.myRequest, round: c.org.round });
+  }, () => (e.at = 0));
   clubs.set(id, e);
 }
+const marks = (id: Id) => { const o = data.orgs.find((x) => x.id === id); return JSON.stringify(o ? [o.myRole, o.myRequest, o.round] : null); };
 export function clubPage(id: Id): { p: Promise<ClubPage>; page?: ClubPage } {
   prefetchClub(id);
   return clubs.get(id)!;

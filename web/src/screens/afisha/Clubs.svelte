@@ -164,14 +164,16 @@
     requestAnimationFrame(() => { if (page) page.scrollTo({ top: page.scrollTop + field.getBoundingClientRect().top - page.getBoundingClientRect().top - parseFloat(getComputedStyle(page).paddingTop), behavior: still ? 'instant' : 'smooth' }); });
   }
 
-  const status = (o: Org) => (o.myRequest === 'pending' || o.round?.applied ? t('join.sent') : '');
+  const status = (o: Org) => (o.myRequest === 'pending' || o.round?.applied && !o.round.told ? t('join.sent') : ''); // answered: no more "sent"
   function line(o: Org): string {
     if (SCHOOLISH.has(o.kind)) return o.abbr && o.abbr !== nameOf(o) ? o.name : '';
     return outside(o) && status(o) || (doorOpen(o) && o.round ? roundDue(o.round.closesAt) : clubSub(o, next));
   }
-  // Apply on a row of the Recruiting list; an application sent there is taken back (or changed) by the same button
-  // a pending always-open request, no round application yet: the button says "sent", so it takes that one back
-  const apply = (o: Org) => (o.round && (o.round.applied || o.myRequest !== 'pending') ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
+  // the Recruiting row's button, named by what it does: Apply, else the application sent there to take back (or change), or
+  // the round's answer. A pending always-open request beside a round is taken back here as "Withdraw"; the round is the club page's button
+  const rowAct = (o: Org): [string, () => void] => o.myRequest === 'pending' ? [t(o.round ? 'join.withdraw' : 'join.sent'), () => toggleJoin(o.id)]
+    : o.round ? [o.round.told ? cw('cast.stepResults') : o.round.applied ? t('join.sent') : t('join.apply'), () => sheets.roundApply(o.id, 'join')]
+    : [t('join.apply'), () => toggleJoin(o.id)];
   const newClub = () => asStudent(() => sheets.createClub(), 'newclub');
 </script>
 
@@ -186,7 +188,7 @@
       </span>
       {#if doorOpen(o) && !status(o) && !act}<span class="door">{t('tag.recruiting')}</span>{/if}
     </button>
-    {#if act}<Button kind={status(o) ? 'neutral' : 'primary'} size="s" onclick={() => apply(o)}>{status(o) || t('join.apply')}</Button>{/if}
+    {#if act}{@const [label, go] = rowAct(o)}<Button kind={o.myRequest === 'pending' || o.round?.applied ? 'neutral' : 'primary'} size="s" onclick={go}>{label}</Button>{/if}
   </div>
 {/snippet}
 

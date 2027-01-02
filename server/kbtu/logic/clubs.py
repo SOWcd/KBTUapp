@@ -36,8 +36,8 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
     # its intake over and no result yet: the round stays on the card for me alone, never a second "Apply"
     waiting = {i: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for i, r in applied.items() if not r["sent_at"]}
     # one who blocked (or was blocked by) every leader to write to has no one there (_contact); read only for one with a block
-    apart = {r[0] for r in rows(con, f"""SELECT o.id FROM orgs o WHERE o.id IN ({q}) AND NOT EXISTS (SELECT 1 FROM {_WRITES} AND m.org_id = o.id {_APART})""",
-                                *ids, v.id, v.id)} if one(con, "SELECT 1 FROM blocks WHERE user_id = ? OR blocked_id = ?", v.id, v.id) else set()
+    apart = set(ids) - {r[0] for r in rows(con, f"SELECT DISTINCT m.org_id FROM {_WRITES} AND m.org_id IN ({q}) {_APART}", *ids, v.id, v.id)} \
+        if one(con, "SELECT 1 FROM blocks WHERE user_id = ? OR blocked_id = ?", v.id, v.id) else set()
     # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
     # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
     # (+m.org_id: each friend's clubs by members_by_user, not every friend against every club)
@@ -171,7 +171,9 @@ def org(con, v: Viewer, oid: int) -> dict:
 # a leader "Message the club" may write to (_contact; _org_parts' writable spells it out for its plan test); _APART: not one blocked either way with the viewer (forum.block)
 _WRITES = """org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id WHERE o.members_hidden = 0
     AND m.role IN ('president', 'vice') AND u.tg_username IS NOT NULL AND u.tg_username != '' AND u.banned_at IS NULL"""
-_APART = "AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = u.id OR b.user_id = u.id AND b.blocked_id = ?)"
+# by handle, not row: a stale copy of a blocked leader's @username on another leader's row is theirs too (guests.claim_username)
+_APART = """AND NOT EXISTS (SELECT 1 FROM users x JOIN blocks b ON b.user_id = ? AND b.blocked_id = x.id OR b.user_id = x.id AND b.blocked_id = ?
+    WHERE lower(x.tg_username) = lower(u.tg_username))"""
 
 
 def _contact(con, uid: int, oid: int) -> str | None:

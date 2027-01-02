@@ -31,12 +31,12 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import SocialIcon from '../../ui/SocialIcon.svelte';
   import { castingStatus, castingWhen } from '../../lib/posts';
-  import { translated, type Id, type Org, type Post } from '../../lib/api';
+  import { api, translated, type Id, type Org, type Post } from '../../lib/api';
   import { focusPos } from '../../lib/photo';
   import { clubPage, type ClubPage } from '../../lib/state/cards';
   import { data } from '../../lib/state/data.svelte';
   import { toggleJoin, toggleSub } from '../../lib/state/going';
-  import type { Overlay } from '../../lib/state/ui.svelte';
+  import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
   import { roleLabel } from '../../lib/perms';
@@ -56,7 +56,6 @@
   // already shown. Opened before: the kept page is there in the first frame.
   let page = $state<ClubPage | null>(null), failed = $state(false);
   let late = $state(false); // the page came after the sheet showed: it fades in (the kept one is simply there)
-  let reading: Promise<ClubPage> | undefined;
   const fetched = $derived(page?.org ?? null);
   const settled = $derived(!!page || failed); // read, or not coming: the Afisha's own events for this club still show
   const past = $derived(page?.past ?? (failed ? [] : null)); // its latest few that are over (Recent)
@@ -81,12 +80,7 @@
     failed = false;
     const kept = clubPage(id), had = !!kept.page;
     if (kept.page) page = kept.page;
-    (reading = kept.p).then((x) => {
-      late = !had; page = x;
-      // the catalog's copy may predate my acceptance or the club's answer: my own marks come from the page
-      const c = data.orgs.find((y) => y.id === id);
-      if (c) Object.assign(c, { myRole: x.org.myRole, myRequest: x.org.myRequest, round: x.org.round });
-    }, () => (failed = true));
+    kept.p.then((x) => { late = !had; page = x; }, () => (failed = true)); // my marks from it: the store's (cards.ts)
   }
   $effect(load);
   const joinable = $derived(o?.kind === 'club' || o?.kind === 'school' || o?.kind === 'council'); // a school is joined like a club
@@ -96,12 +90,16 @@
   // tile are laid out once (the page not coming: no button that would have no one to open)
   const writable = $derived(fetched ? !!contact : !failed && !!o?.writable);
   const dm = (to: string, org: Org) => openLink(clubDm(to, org, session.me?.memberships ?? []));
+  // its @username asked again at the tap: a block since the page was read takes it away, and no answer opens no old one
   function write() {
     const org = o; if (!org) return;
     haptic.tap();
-    if (contact) dm(contact, org);
-    else void reading?.then((x) => { if (x.org.contact) dm(x.org.contact, org); }, () => {}); // tapped before the page is in: its name comes with it
+    void api.org(id).then((x) => {
+      if (page) page = { ...page, org: x }; // nobody left to write to: the button goes
+      if (x.contact) dm(x.contact, org);
+    }, () => say(t('common.error'), 'warning_3d'));
   }
+
   // in the footer while the club takes no applications; otherwise a tile beside its links (collabs, questions)
   // the second button: apply, the pending application, or "write to the club" once it's closed
   const join = $derived(!!o && joinable && !!(o.round || o.myRequest || o.recruiting || writable));
@@ -228,7 +226,7 @@
           <!-- next to a join action the bell needs no words -->
           <Button round kind={o.subscribed ? 'neutral' : 'secondary'} size="l" label={sub} icon={bell} onclick={() => toggleSub(id)} />
           {#if o.round}
-            <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.applied ? cw('cast.applied') : t('join.apply')}</Button>
+            <Button kind={o.round.applied ? 'neutral' : 'primary'} size="l" full onclick={() => sheets.roundApply(o.id)}>{o.round.told ? cw('cast.stepResults') : o.round.applied ? cw('cast.applied') : t('join.apply')}</Button>
           {:else if o.myRequest || o.recruiting}
             <Button kind={o.myRequest ? 'neutral' : 'primary'} size="l" full onclick={() => toggleJoin(id)}>{o.myRequest ? t('join.sent') : t('join.apply')}</Button>
           {:else}

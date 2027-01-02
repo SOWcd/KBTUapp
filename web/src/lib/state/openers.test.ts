@@ -25,6 +25,7 @@ vi.mock('../../screens/sheets/AcademicSheet.svelte', () => ({ default: 'Academic
 vi.mock('../../screens/club/StudioPane.svelte', () => ({ default: 'StudioPane' }));
 vi.mock('../../screens/profile/AwardsSheet.svelte', () => ({ default: 'AwardsSheet' }));
 vi.mock('../../screens/sheets/PaySheet.svelte', () => ({ default: 'PaySheet' }));
+vi.mock('../../screens/sheets/RoundApply.svelte', () => ({ default: 'RoundApply' }));
 vi.mock('./session.svelte', () => ({
   session: h.session,
   loadMe: () => Promise.resolve(),
@@ -165,6 +166,14 @@ it('the academic calendar reopens in the same tap once its chunk has loaded', as
   expect(h.log.splice(0)).toEqual([['open', 'AcademicSheet', {}, undefined, undefined]]);
   await opened;
   expect(h.log).toEqual([]);
+});
+
+it("the bot's result message (iv_) only opens the round, never sends a one-tap application to a new one", async () => {
+  openers.roundApply(5, 'bot');
+  await vi.dynamicImportSettled();
+  expect(h.log.some((x) => x[0] === 'api.applyRound')).toBe(false);
+  expect(h.log).toContainEqual(['open', 'RoundApply', { org: 5, source: 'bot' }, undefined, undefined]);
+  h.log.splice(0);
 });
 
 it('a one-tap application then asks to let the bot write: its answer comes there', async () => {

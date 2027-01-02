@@ -70,7 +70,7 @@
   }
   onMount(() => {
     void loadRound();
-    api.org(org).then((x) => { contact = x.contact ?? null; fetchedOrg = x; }).catch(() => {});
+    api.org(org).then((x) => (fetchedOrg = x)).catch(() => {});
   });
   const hasDraft = $derived(!!r && ((r.departments.length > 1 && picks.length > 0) || Object.values(answers).some((a) => Array.isArray(a) ? a.length > 0 : !!a.trim())));
   $effect(() => { if (r && !sent) draft.track(hasDraft ? { picks, answers } : null); });
@@ -134,10 +134,10 @@
     } catch (x) { haptic.error(); say(x instanceof ApiErr && x.code === 'full' ? cw('cast.ivFull') : t('common.error'), 'warning_3d');
       api.roundSlots(r.id).then((y) => (slots = y)).catch(() => {}); }
   }
-  // no time fits: "Message the club" (its President's DM, lib/clubdm), fetched ahead so the tap opens it at once
-  let contact = $state<string | null>(null);
+  // no time fits: "Message the club" (its President's DM, lib/clubdm), its @username asked at the tap: a block since takes it away
   function nothingFits() {
-    if (contact && club) openLink(clubDm(contact, club, session.me?.memberships ?? [])); else say(cw('cast.ivWrite'), 'raising_hands_3d_default');
+    api.org(org).then((x) => { if (x.contact) openLink(clubDm(x.contact, x, session.me?.memberships ?? [])); else say(cw('cast.ivWrite'), 'raising_hands_3d_default'); },
+      () => say(t('common.error'), 'warning_3d'));
   }
 
   function cancelEdit() {

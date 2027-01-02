@@ -1054,3 +1054,22 @@ def test_a_block_folded_in_ends_what_a_block_ends(env, con):
     assert not con.execute("SELECT 1 FROM friend_requests WHERE status = 'pending'").fetchone()
     c.post(f"/api/friends/requests/{ben}/accept", headers=tma(30))  # nothing left to accept across the block
     assert not con.execute("SELECT 1 FROM friendships").fetchone()
+
+
+def test_the_undo_keeps_a_friend_the_old_telegrams_row_made(env, con):
+    """A friend made meanwhile on the old Telegram's row, whose id sits between the two: (ben, new) becomes (old, ben),
+    never dropped for breaking a < b"""
+    c, _ = env
+    old = login(c, 30, "lost")["id"]
+    ben = login(c, 32, "ben")["id"]
+    new = c.get("/api/me", headers=tma(31)).json()["id"]
+    assert old < ben < new
+    con.execute("UPDATE students SET ms_oid = 'oid-lost' WHERE user_id = ?", (old,))
+    who = {"oid": "oid-lost", "email": "lost@kbtu.kz", "first": "Lost", "last": "One", "profile": {}}
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 7)", (ben, new))
+    con.execute("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, 8)", (old, new))  # with the account itself: nothing to keep
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    assert [tuple(r) for r in con.execute("SELECT a, b, created_at FROM friendships")] == [(old, ben, 7)]

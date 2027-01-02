@@ -31,6 +31,8 @@
   const first = untrack(() => draft.read());
   let answers = $state<Record<string, Answer>>({});
   let tried = $state(false), busy = $state(false);
+  // a kept draft comes back, and drafts are written, only once its questions are the club's own today (the server's word):
+  // offline or changed, it stays stored as it was, never restored against other questions nor written over
   let checkedDraft = $state(!first);
   onMount(() => {
     if (!first) return;
@@ -38,9 +40,10 @@
     void api.org(org).then((fresh) => {
       if (!open || !o || !fresh.recruiting || fresh.myRole || fresh.myRequest) return;
       o.joinQuestions = fresh.joinQuestions;
-      if (first.questions === JSON.stringify(fresh.joinQuestions ?? []) && !hasAnswers) answers = first.answers;
-    }).catch(() => { if (open && first.questions === questions && !hasAnswers) answers = first.answers; }) // offline: the draft stays, never overwritten
-      .finally(() => { if (open) checkedDraft = true; });
+      if (first.questions !== JSON.stringify(fresh.joinQuestions ?? [])) return;
+      answers = { ...first.answers, ...answers }; // a field typed (or cleared) while it was checked stays as typed
+      checkedDraft = true;
+    }).catch(() => {});
     return () => { open = false; };
   });
   const hasAnswers = $derived(qs.some((q) => ((a) => Array.isArray(a) ? a.length > 0 : !!a?.trim())(answers[q.id])));

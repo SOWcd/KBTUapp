@@ -66,6 +66,17 @@ def test_contact_skips_a_leader_blocked_either_way(env):
     assert seen() == "vice_u"
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ali, vice["id"]))
     assert seen() is None
+    # a second club with a leader I may write to changes nothing for the first (each club is read on its own)
+    con.execute("INSERT INTO orgs (id, kind, name, short, emoji, slug, status, created_at) SELECT 2, kind, 'Other', short, emoji, 'other', status, created_at FROM orgs WHERE id = 1")
+    other = login(c, 22, "other")["id"]
+    con.execute("UPDATE users SET tg_username = 'other_u' WHERE id = ?", (other,))
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'president', 0)", (other,))
+    assert seen() is None
+    assert [x["writable"] for x in c.get("/api/orgs", headers=tma(30)).json() if x["id"] == 2] == [True]
+    # a blocked president's @username left on the vice's row (they held it once) is still theirs: not opened through the vice
+    con.execute("DELETE FROM blocks WHERE user_id = ?", (ali,))
+    con.execute("UPDATE users SET tg_username = 'PRES_u' WHERE id = ?", (vice["id"],))
+    assert seen() is None
     con.execute("DELETE FROM blocks")
     assert seen() == "pres_u"
 
