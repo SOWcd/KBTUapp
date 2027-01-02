@@ -114,7 +114,7 @@
 
 {#snippet reply(r: ChannelModReply, kind: 'held' | 'live' | 'removed')}
   <div class="mrow">
-    <ForumWho anon={r.anon} nick={r.nick} />
+    <ForumWho anon={r.anon} nick={r.nick} author={r.author} org={r.org} />
     <span class="mm">{ago(r.at)}{kind === 'held' && r.why ? ' · ' + whyLine(r.why, r.aiWhy, true) : r.why === 'reports' ? ' · ' + t('fcr.whyReports') : ''}{r.reports ? ' · ' + t('fcr.reports', { n: r.reports }) : ''}</span>
     <p class="mq">{r.postBody}</p>
     {#if r.body}<p class="mt selectable">{r.body}</p>{/if}

@@ -221,18 +221,27 @@ def _reply_mod_shape(r) -> dict:
 
 
 def reply_mod_queue(con, v: Viewer) -> dict:
-    """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's). own: under
+    """Shown as posts are: a named one's author (a reply with no signature is the post author's), the club for a club's,
+    nobody for a mask or an anonymous post's author (no author key at all). own: under
     my post or my comment, another moderator decides (_mod_reply's rule)."""
     me_owner = _owner(con, v)
-    q = f"""SELECT r.*, {_REPLY_AT} AS shown_at, p.body AS pbody, p.user_id AS post_user, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
+    q = f"""SELECT r.*, {_REPLY_AT} AS shown_at, p.body AS pbody, p.user_id AS post_user, p.org_id AS post_org, p.topic, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.org_id AS said_org, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
         FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone' AND """
     held = rows(con, q + f"{REPLY_WAITING} ORDER BY shown_at, r.id", core.now() - CHECK_OVER)
     # reported ones whatever their age (a report must reach someone), first; the ones the AI doubts; then this week's
     live = rows(con, q + f"""r.status = 'live' AND p.status = 'live' AND (r.created_at > ? OR {REPLY_NOTED} OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
         ORDER BY reports DESC, NOT {REPLY_NOTED}, shown_at DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT, core.now() - CHECK_OVER, core.now() - CHECK_OVER)
     removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY shown_at DESC, r.id DESC LIMIT 50", core.now() - MOD_RECENT)
-    pics = comment_photos.pictures(con, (r["id"] for r in (*held, *live, *removed)))
-    return {state: [_reply_mod_shape(r) | {"own": v.id in (r["post_user"], r["who"]) and not me_owner} | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
+    every = (*held, *live, *removed)
+    pics = comment_photos.pictures(con, (r["id"] for r in every))
+    said = {r["id"]: {"anon": r["masked"], "org_id": r["said_org"], "user_id": r["who"]} if r["who"] is not None
+            else {"anon": r["anon"], "org_id": r["post_org"], "user_id": r["post_user"]} for r in every if r["who"] is not None or r["topic"] != "team"}
+    said = {i: p for i, p in said.items() if not p["anon"]}
+    ids = {p["user_id"] for p in said.values() if p["org_id"] is None}
+    people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    clubs = club.voices(con, v, {(p["org_id"], p["user_id"]) for p in said.values()})
+    whose = {i: club.moderated(clubs, p, people.get(p["user_id"])) for i, p in said.items()}
+    return {state: [_reply_mod_shape(r) | whose.get(r["id"], {}) | {"own": v.id in (r["post_user"], r["who"]) and not me_owner} | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
             for state, rs in (("held", held), ("live", live), ("removed", removed))}
 
 

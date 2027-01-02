@@ -303,7 +303,7 @@
   {:else if it.kind === 'freply'}
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
-    <ForumWho anon={r.anon} nick={r.nick} />
+    <ForumWho anon={r.anon} nick={r.nick} author={r.author} org={r.org} />
     {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note, null, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
