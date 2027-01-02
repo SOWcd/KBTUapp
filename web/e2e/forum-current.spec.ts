@@ -21,7 +21,7 @@ for (const status of ['live', 'held'] as const) test(`a ${status} review refresh
   const card = page.getByRole('dialog', { name: NAME, exact: true });
   await expect(card.getByText(s('rv.none'))).toBeVisible();
   const joined = page.waitForResponse((r) => r.url().endsWith(`/api/subjects/${SUBJECT}/me`) && r.request().method() === 'PUT');
-  await card.getByRole('switch', { name: s('sj.listMe') }).click();
+  await card.getByRole('switch', { name: s('sj.listMe') }).locator('xpath=..').click();
   await joined;
   const note = card.getByRole('textbox', { name: s('sj.note') });
   await note.fill('My unsaved study-partner note');
@@ -145,6 +145,6 @@ test.describe('saved SMP builds', () => {
     await expect(post).toContainText('Finished the library');
     await expect(post).not.toContainText('extra floor');
     if (outcome === 'held') await expect(post).toContainText(s('fc.editHeld'));
-    if (outcome === 'failed') await expect(page.getByRole('dialog', { name: s('fc.editTitle'), exact: true }).getByRole('textbox', { name: s('fc.editTitle') })).toHaveValue(/extra floor/);
+    if (outcome === 'failed') await expect(page.getByRole('dialog', { name: s('fc.editTitle'), exact: true }).getByRole('textbox', { name: s('fc.editTitle') }).last()).toHaveValue(/extra floor/);
   });
 });
