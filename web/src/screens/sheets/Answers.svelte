@@ -1,15 +1,5 @@
 <script lang="ts" module>
-  import type { RoundQuestion } from '../../lib/api';
-  export type Answer = string | string[];
-  // casting.check_answers' own test of a link, on the answer as it sends it (spaces folded)
-  const LINK = /^(https?:\/\/)?[\p{L}\p{M}\p{N}_-]+(\.[\p{L}\p{M}\p{N}_-]+)+\S*$/u;
-  export const badLink = (q: RoundQuestion & { id: number }, answers: Record<string, Answer>) => {
-    const a = q.kind === 'link' ? String(answers[q.id] ?? '').trim().split(/\s+/).join(' ') : '';
-    return !!a && !LINK.test(a);
-  };
-  /** A required question without an answer yet, or a link the server would refuse. */
-  export const missing = (q: RoundQuestion & { id: number }, answers: Record<string, Answer>) =>
-    badLink(q, answers) || q.required && !(Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).length : String(answers[q.id] ?? '').trim());
+  export { badLink, missing, type Answer } from './answerCheck';
 </script>
 
 <script lang="ts">
@@ -20,6 +10,8 @@
   import { haptic } from '../../lib/tg';
   import Field from '../../ui/Field.svelte';
   import Chip from '../../ui/Chip.svelte';
+  import { badLink, missing, type Answer } from './answerCheck';
+  import type { RoundQuestion } from '../../lib/api';
 
   let { questions, answers = $bindable(), tried = false }:
     { questions: (RoundQuestion & { id: number })[]; answers: Record<string, Answer>; tried?: boolean } = $props();

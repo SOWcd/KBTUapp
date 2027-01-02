@@ -220,7 +220,8 @@ def test_recovered_block_revokes_permissions_even_after_unblock(pair, con, colum
     assert write(c, b).status_code == 404
     con.execute("DELETE FROM blocks")
     assert answer(c, rid).status_code == 204
-    assert write(c, b).json() == {"state": "waiting"}
+    # the folded block ended the friendship too, as a fresh one does (forum.sever): nothing to ask after the unblock
+    assert not con.execute("SELECT 1 FROM friendships").fetchone() and write(c, b).status_code != 200
 
 
 def test_teammates_keep_their_existing_profile_contact(pair, con):

@@ -171,7 +171,7 @@
   }
   // Apply on a row of the Recruiting list; an application sent there is taken back (or changed) by the same button
   // a pending always-open request, no round application yet: the button says "sent", so it takes that one back
-  const apply = (o: Org) => (o.round && !(o.myRequest === 'pending' && !o.round.applied) ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
+  const apply = (o: Org) => (o.round && (o.round.applied || o.myRequest !== 'pending') ? sheets.roundApply(o.id, 'join') : toggleJoin(o.id));
   const newClub = () => asStudent(() => sheets.createClub(), 'newclub');
 </script>
 

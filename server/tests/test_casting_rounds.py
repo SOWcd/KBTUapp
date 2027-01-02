@@ -96,7 +96,7 @@ def test_casting(env, con):
     assert mine["departments"] == [1, 2] and mine["stage"] == "sent"
     assert apply(11, [2], {q["Hours a week"]: "1-4", q["Why us?"]: "I like people"}).status_code == 200  # HR only: no portfolio asked
     assert apply(21, [2], {q["Why us?"]: "x"}).status_code == 409                                    # already in the club
-    assert c.get("/api/orgs/1", headers=tma(10)).json()["round"] == {"id": rid, "closesAt": body["closesAt"], "applied": True, "quick": False}
+    assert c.get("/api/orgs/1", headers=tma(10)).json()["round"] == {"id": rid, "closesAt": body["closesAt"], "applied": True, "told": False, "quick": False}
 
     assert c.get(f"/api/rounds/{rid}/apps", headers=tma(10)).status_code == 403
     apps = {a["fullName"]: a for a in c.get(f"/api/rounds/{rid}/apps", headers=tma(21)).json()}

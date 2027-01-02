@@ -1,9 +1,5 @@
-import { expect, it, vi } from 'vitest';
-
-vi.mock('../../lib/i18n/index.svelte', () => ({ t: (k: string) => k }));
-vi.mock('../../lib/i18n/club', () => ({ cw: (k: string) => k }));
-vi.mock('../../lib/tg', () => ({ haptic: { select: () => {} } }));
-import { badLink, missing } from './Answers.svelte';
+import { expect, it } from 'vitest';
+import { badLink, missing } from './answerCheck';
 
 // the same links casting.check_answers takes and refuses: a refused one never reaches the server
 it('a link answer is checked as the server checks it', () => {
