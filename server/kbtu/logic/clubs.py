@@ -35,11 +35,11 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
         WHERE a.user_id = ? AND r.org_id IN ({q}) AND r.status != 'done' AND a.stage != 'withdrawn'""", v.id, *ids)} if v.student else {}
     # its intake over and no result yet: the round stays on the card for me alone, never a second "Apply"
     waiting = {i: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for i, r in applied.items() if not r["sent_at"]}
-    # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
-    # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
     # one who blocked (or was blocked by) every leader to write to has no one there (_contact); read only for one with a block
     apart = {r[0] for r in rows(con, f"""SELECT o.id FROM orgs o WHERE o.id IN ({q}) AND NOT EXISTS (SELECT 1 FROM {_WRITES} AND m.org_id = o.id {_APART})""",
                                 *ids, v.id, v.id)} if one(con, "SELECT 1 FROM blocks WHERE user_id = ? OR blocked_id = ?", v.id, v.id) else set()
+    # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
+    # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
     # (+m.org_id: each friend's clubs by members_by_user, not every friend against every club)
     pals: dict[int, list] = {}
     if v.student:
