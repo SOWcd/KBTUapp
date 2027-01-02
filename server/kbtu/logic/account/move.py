@@ -33,6 +33,9 @@ def fold_into(con, uid: int, frm: int, back: bool = False) -> None:
     account could write rows about it, so none may refuse the undo: what can't come stays on the row."""
     from . import deletion
     fold = sorted({x for x in deletion._DEL_GONE if x[0] not in (*_CACHES, "gpaquest_people", "signin_people", "signin_codes")} | {*_FOLD}) if back else _FOLD  # an app's number is never handed on
+    if back:  # a pair keeps a < b: each friend of frm's, as the account's, before the loop drops what would break it
+        con.execute("""INSERT OR IGNORE INTO friendships (a, b, created_at) SELECT min(?, o), max(?, o), at FROM (SELECT b AS o, created_at AS at
+            FROM friendships WHERE a = ? UNION ALL SELECT a, created_at FROM friendships WHERE b = ?) WHERE o != ?""", (uid, uid, frm, frm, uid))
     for t, c in fold:
         try:
             con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (uid, frm))
@@ -43,6 +46,9 @@ def fold_into(con, uid: int, frm: int, back: bool = False) -> None:
     for t in {t for t, _ in fold}:
         if len(pair := [c for x, c in fold if x == t]) == 2:  # one had blocked or dismissed the other
             con.execute(f"DELETE FROM {t} WHERE {pair[0]} = ? AND {pair[1]} = ?", (uid, uid))
+    from .. import forum
+    for a, b in con.execute("SELECT user_id, blocked_id FROM blocks WHERE user_id = ? OR blocked_id = ?", (uid, uid)).fetchall():
+        forum.sever(con, a, b)  # a block folded in ends what the account had with that person, as a fresh one does
     if one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
         from ... import checkin  # imports logic: here, not at the top
         checkin.became_student(con, uid)  # a scan waiting for the sign-in counts now

@@ -282,7 +282,7 @@ export interface Org extends OrgRef {
   leaders?: Member[];           // President and Vice, from api.org only
   chats?: OrgChat[];            // its Telegram chats, the main channel first, from api.org only
   myRequest: 'pending' | null; // my application
-  round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean; closed?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick; closed: its intake is over, only on my own application
+  round?: { id: Id; closesAt: Ts; applied: boolean; told?: boolean; quick?: boolean; closed?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick; closed: its intake is over, only on my own application; told: my result went out
   subscribed: boolean;
   myRole: OrgRole | null;
   myTitle?: string | null;      // the club's own name for my role
