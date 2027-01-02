@@ -1,7 +1,7 @@
 // The launch looks (index.html #boot: one ring layer of several around the still emblem, a different one each launch) as
 // the phone paints them. WebKit, as on an iPhone: a ring that Chromium draws may come out blank there, and the looks' other
 // tests read computed styles only. The boot screen alone, served from index.html itself: no app, no server.
-//   motion: each visible ring is read off the pixels along its own circle, both themes;
+//   motion: the whole orbits are read off the pixels along their own circles, both themes;
 //   film: (LAUNCH_LOOKS=1, .github/workflows/launch-looks.yml) each look's first 3 s, a picture each 80 ms of its clock.
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -19,17 +19,20 @@ async function open(page: Page, look: string) {
   await page.locator('#boot .mk').first().waitFor();
   expect(await page.evaluate(() => document.documentElement.className.match(/kb-\w+/)?.[0] ?? '')).toBe(look);
 }
-// every animation held at one moment of its own clock
+// every animation held from its first frame (a finished intro leaves getAnimations), then set to one moment of its clock
+const hold = (page: Page) => page.addInitScript(() => {
+  const h = () => { for (const a of document.getAnimations()) a.pause(); requestAnimationFrame(h); };
+  requestAnimationFrame(h);
+});
 const at = (page: Page, t: number) => page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }, t);
 
-for (const look of LOOKS) test(`motion: every ring of the launch look ${name(look)} is painted`, async ({ page }, info) => {
+// The planet's and the orbits' rings are whole circles: each must stand out from the ground beside it along most of its
+// length (the planet's outer two once stood at a third of their light, and a phone showed only the two bodies).
+for (const look of ['', 'kb-orbits']) test(`motion: the launch look ${name(look)} draws whole orbits`, async ({ page }, info) => {
+  await hold(page);
   await open(page, look);
-  for (const diag of process.env.LAUNCH_LOOKS ? ['as is', 'no mask', 'solid'] : ['as is']) {
-  if (diag === 'no mask') await page.addStyleTag({ content: '#boot u:before,#boot u:after{-webkit-mask:none!important;mask:none!important}' });
-  if (diag === 'solid') await page.addStyleTag({ content: '#boot u:before{background:currentColor border-box!important;opacity:1!important}' });
   await at(page, 1600);
   const png = (await page.screenshot()).toString('base64');
-  // the brightest distance from the ground along each ring's own circle, 0-255
   const rings = await page.evaluate(async (png) => {
     const img = new Image();
     img.src = `data:image/png;base64,${png}`;
@@ -38,22 +41,22 @@ for (const look of LOOKS) test(`motion: every ring of the launch look ${name(loo
     c.width = img.width; c.height = img.height;
     x.drawImage(img, 0, 0);
     const luma = (px: number, py: number) => { const d = x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data; return (d[0] + d[1] + d[2]) / 3; };
-    const boot = document.getElementById('boot')!, gr = getComputedStyle(boot).backgroundColor.match(/\d+/g)!.map(Number);
-    const ground = (gr[0] + gr[1] + gr[2]) / 3;
-    return [...boot.querySelectorAll('u')].filter((u) => getComputedStyle(u).display !== 'none').map((u) => {
-      const b = u.getBoundingClientRect(), r = u.offsetWidth / 2 - parseFloat(getComputedStyle(u, '::before').borderTopWidth) / 2;
-      let best = 0;
-      for (let a = 0; a < 360; a += .5) {
-        const px = b.left + b.width / 2 + r * Math.sin(a * Math.PI / 180), py = b.top + b.height / 2 - r * Math.cos(a * Math.PI / 180);
-        if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
-        best = Math.max(best, Math.abs(luma(px, py) - ground));
+    return [...document.querySelectorAll('#boot u')].filter((u) => getComputedStyle(u).display !== 'none').map((u) => {
+      const b = u.getBoundingClientRect(), r = u.clientWidth / 2 - parseFloat(getComputedStyle(u, '::before').borderTopWidth) / 2, seen: number[] = [];
+      for (let a = 0; a < 360; a += 1) {
+        const p = (d: number) => [b.left + b.width / 2 + d * Math.sin(a * Math.PI / 180), b.top + b.height / 2 - d * Math.cos(a * Math.PI / 180)];
+        const [px, py] = p(r);
+        if (px < 8 || py < 8 || px >= innerWidth - 8 || py >= innerHeight - 8) continue;
+        // the line's brightest pixel across its width against the ground 6 px either side
+        const line = Math.max(...[-1.5, -.75, 0, .75, 1.5].map((d) => luma(...p(r + d) as [number, number])));
+        const ground = (luma(...p(r - 6) as [number, number]) + luma(...p(r + 6) as [number, number])) / 2;
+        seen.push(Math.abs(line - ground));
       }
-      return Math.round(best);
+      return seen.sort((m, n) => m - n)[seen.length >> 1];
     });
   }, png);
-  console.log(`LOOK ${name(look)} ${info.project.metadata.theme} ${diag} rings ${JSON.stringify(rings)}`);
-  if (diag === 'as is') for (const [i, v] of rings.entries()) expect.soft(v, `ring ${i + 1} stands out from the ground`).toBeGreaterThan(24);
-  }
+  console.log(`LOOK ${name(look)} ${info.project.metadata.theme} median ring contrast ${JSON.stringify(rings)}`);
+  for (const [i, v] of rings.entries()) expect.soft(v, `ring ${i + 1} stands out along half its circle`).toBeGreaterThan(10);
 });
 
 test.describe('film', () => {
@@ -63,6 +66,7 @@ test.describe('film', () => {
     test.setTimeout(600_000);
     const dir = join(import.meta.dirname, 'results', 'launch-looks', String(info.project.metadata.theme), `${i + 1}-${name(look)}`);
     mkdirSync(dir, { recursive: true });
+    await hold(page);
     await open(page, look);
     for (let t = 0; t < 3000; t += 80) {
       await at(page, t);
