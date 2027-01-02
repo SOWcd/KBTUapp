@@ -106,7 +106,7 @@ const asResearchStudent = (action: () => void, p = 'research') => asStudent(() =
 async function quickApply(org: Id, source = 'club') {
   const sheet = () => lazy(() => import('../../screens/sheets/RoundApply.svelte'), { org, source });
   const o = data.orgs.find((x) => x.id === org);
-  if (!o?.round?.quick || o.round.applied) return sheet();
+  if (source === 'bot' || !o?.round?.quick || o.round.applied) return sheet(); // the bot's interview or result message: to read, never a new application
   const round = o.round, mark = (applied: boolean) => { const x = data.orgs.find((y) => y.id === org); if (x?.round?.id === round.id) x.round = { ...x.round, applied }; };
   mark(true); haptic.ok();
   try {

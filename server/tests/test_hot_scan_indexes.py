@@ -68,6 +68,17 @@ class HotScanIndexes(unittest.TestCase):
             self.assertEqual([r[2] for r in con.execute("PRAGMA index_info(members_by_org_role)")],
                              ["org_id", "role", "user_id"])
 
+    def test_reachable_leaders_seek_each_club(self):
+        # a viewer with a block: which clubs still have a leader to write to, each club by its own leaders, each handle by its index
+        sql_parts = source_parts(KBTU / "logic/clubs.py", {"_WRITES", "_APART"})
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.executescript((KBTU / "schema.current.sql").read_text())
+            sql = query("clubs", "org_shapes", "SELECT DISTINCT m.org_id", {"q": "?,?", **{n: sql_parts[n] for n in ("_WRITES", "_APART")}})
+            plan = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, (1, 2, 3, 3)))
+            self.assertIn("SEARCH m USING COVERING INDEX members_by_org_role (org_id=? AND role=?)", plan)
+            self.assertIn("users_handle", plan)
+            self.assertNotIn("SCAN", plan)
+
     def test_news_reactions_group_without_a_sort(self):
         with closing(sqlite3.connect(":memory:")) as con:
             con.executescript((KBTU / "schema.current.sql").read_text())

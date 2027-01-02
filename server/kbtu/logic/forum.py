@@ -528,18 +528,23 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
     with tx(con):
         if on:
             con.execute("INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (v.id, uid, core.now()))
-            pymk.forget(con, v.id, uid)  # never suggested to each other, an unblock later included
-            con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
-                        withdrawn_at = ?, token = NULL  -- after an unblock they may ask anew; no token: the old card's buttons say "gone", as before
-                        WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
-                        (core.now(), core.now(), v.id, uid, uid, v.id))
-            con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, v.id), max(uid, v.id)))
-            con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", (v.id, uid))  # mine: gone, not "sent"
-            # theirs: declined quietly (it looks "sent" to them, as any decline: profiles.friendship)
-            con.execute("UPDATE friend_requests SET status = 'declined', decided_at = ? WHERE status = 'pending' AND from_id = ? AND to_id = ?",
-                        (core.now(), uid, v.id))
+            sever(con, v.id, uid)
         else:
             con.execute("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", (v.id, uid))
+
+
+def sever(con, me: int, uid: int) -> None:
+    """What a block ends between two people (me blocked uid): here and wherever a block lands (account.move.fold_into)."""
+    pymk.forget(con, me, uid)  # never suggested to each other, an unblock later included
+    con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
+                withdrawn_at = ?, token = NULL  -- after an unblock they may ask anew; no token: the old card's buttons say "gone", as before
+                WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
+                (core.now(), core.now(), me, uid, uid, me))
+    con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, me), max(uid, me)))
+    con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", (me, uid))  # mine: gone, not "sent"
+    # theirs: declined quietly (it looks "sent" to them, as any decline: profiles.friendship)
+    con.execute("UPDATE friend_requests SET status = 'declined', decided_at = ? WHERE status = 'pending' AND from_id = ? AND to_id = ?",
+                (core.now(), uid, me))
 
 
 # ---- reports: hidden only by 3 reports from accounts older than two weeks AND the AI or a moderator
