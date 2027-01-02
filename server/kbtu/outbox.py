@@ -44,6 +44,7 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_pick", "friend
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
                    "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
                    "important_news", "important_last", "newcomer_day2", *gpaquest_notices.OUTBOX, *logic.credits.NOTICES})
+LOW_PRIORITY = QUIET | {"app_broadcast"}
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -74,11 +75,23 @@ def _due(con) -> list:
     # pushable: this person's notifications go to the app (push.py): a live token, and the app picked in Settings (or
     # no Telegram to write to)
     t = now()
-    return rows(con, f"""SELECT b.*, u.tg_id, u.lang, u.can_dm, u.banned_at,
+    due = f"""SELECT b.*, u.tg_id, u.lang, u.can_dm, u.banned_at,
         {push.LIVE.format("b.user_id")} AND (u.notify_via = 'app' OR u.can_dm = 0) AS pushable
         FROM bot_outbox b INDEXED BY outbox_todo JOIN users u ON u.id = b.user_id
-        WHERE b.sent_at IS NULL AND b.error IS NULL AND b.send_after <= ? ORDER BY b.send_after, b.id LIMIT ?""",
-                *push.bounds(t), t, BATCH)
+        WHERE b.sent_at IS NULL AND b.error IS NULL AND b.send_after <= ?"""
+    low = ",".join("?" for _ in LOW_PRIORITY)
+    # Bring along any older due rows in the same chat, so priority cannot change that chat's order.
+    priority = f"""(b.kind NOT IN ({low}) OR EXISTS (
+        SELECT 1 FROM bot_outbox later WHERE later.user_id = b.user_id
+        AND later.sent_at IS NULL AND later.error IS NULL AND later.send_after <= ?
+        AND (later.send_after, later.id) > (b.send_after, b.id) AND later.kind NOT IN ({low})))"""
+    order = "ORDER BY b.send_after, b.id LIMIT ?"
+    args = (*push.bounds(t), t, *LOW_PRIORITY, t, *LOW_PRIORITY)
+    with db.tx(con, write=False):
+        first = rows(con, f"{due} AND {priority} {order}", *args, BATCH)
+        if len(first) == BATCH:
+            return first
+        return first + rows(con, f"{due} AND NOT {priority} {order}", *args, BATCH - len(first))
 
 
 def _pushes(cfg: Config, m, start) -> bool:
