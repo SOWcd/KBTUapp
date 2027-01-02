@@ -188,6 +188,6 @@
   .act:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
   .act:focus-visible { outline: 2px solid var(--text-2); outline-offset: -2px; }
   @media (hover: hover) { .act:hover:not(:disabled) { opacity: 0.85; } }
-  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes pop { from { opacity: 0; transform: scale(1.06); } }
 </style>

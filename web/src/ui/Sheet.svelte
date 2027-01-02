@@ -444,5 +444,5 @@
   .hd { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); margin: var(--s-1) 2px var(--s-4); }
   .hdt { min-width: 0; padding-top: 8px; font: var(--type-section); letter-spacing: var(--track-section); overflow-wrap: break-word; }
   .hda { flex: none; display: inline-flex; gap: var(--s-2); }
-  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 </style>
