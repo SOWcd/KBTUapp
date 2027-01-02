@@ -275,11 +275,11 @@ def _pay(con, v: Viewer, body: dict, org: sqlite3.Row, e: sqlite3.Row | None = N
     ponytail: a raised freeFirst doesn't turn 1st-years already holding a seat free; they pay or let it go."""
     if not any(k in body for k in ("price", "payToName", "payPhone", "freeFirst")):
         return {}
-    price, name, phone, first = body.get("price"), None, None, None
+    price, name, phone, first = body.get("price", e["price"] if e else None), None, None, None
     if price is not None:
-        name = " ".join(str(body.get("payToName") or "").split())
-        phone = kz_phone(body.get("payPhone"))
-        first = body.get("freeFirst") or None
+        name = " ".join(str(body.get("payToName", e["pay_to_name"] if e else None) or "").split())
+        phone = kz_phone(body.get("payPhone", e["pay_phone"] if e else None))
+        first = body.get("freeFirst", e["free_first"] if e else None) or None
         if (not isinstance(price, int) or isinstance(price, bool) or not 1 <= price <= 1_000_000
                 or not 2 <= len(name) <= 80 or not phone
                 or not (first is None or (isinstance(first, int) and not isinstance(first, bool) and 1 <= first <= 5000))):

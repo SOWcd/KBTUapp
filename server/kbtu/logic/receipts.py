@@ -102,7 +102,7 @@ def add_receipt(con, v: Viewer, eid: int, saved: dict, read: dict | None = None,
             VALUES (?, 'receipt', 'image/webp', ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"], saved["path"], v.id, core.now())).lastrowid
         con.execute("""INSERT INTO receipts (id, registration_id, file_id, via, amount, receipt_no, sender_name, recipient_name, paid_at, flags, reviewed_at, reviewed_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)""", (cid, r["id"], fid, via, got.get("amount"), got.get("no"), got.get("sender"), got.get("recipient"),
-                                                                got.get("paid_at"), flags, reviewed_at, core.now()))
+                                                                got.get("paid_at"), flags, reviewed_at, max(core.now(), r["created_at"])))
         if reviewed_at is not None:
             con.execute("INSERT INTO receipt_auto_checks (receipt_id) VALUES (?)", (cid,))
         if not old:
@@ -267,7 +267,7 @@ def seat_by_hand(con, uid: int, eid: int) -> str:
             # an ended seat's invite link (team_want) ended with it: only a live hold's or waitlist's goes on (evteams.paid)
             con.execute("""UPDATE registrations SET status = 'going', cancel_reason = NULL, hold_until = NULL, waitlisted_at = NULL,
                 free = 0, team_want = CASE WHEN status = 'cancelled' THEN NULL ELSE team_want END, updated_at = ?, created_at = ? WHERE id = ?""",
-                        (core.now(), core.now(), r["id"]))
+                        (core.now(), new_seat_at(con, r["id"]), r["id"]))
             rid = r["id"]
         else:
             rid = con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', ?, ?, ?)",
@@ -282,5 +282,5 @@ def seat_by_hand(con, uid: int, eid: int) -> str:
 # when a function runs
 from . import core, evteams  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
-from .seats import as_was, end_of, _visible, sweep_holds, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
+from .seats import as_was, end_of, _visible, sweep_holds, _ticket_code, renew_cancelled_ticket, new_seat_at, notify, promote, _remind  # noqa: E402
 from .signup import _seat_out  # noqa: E402

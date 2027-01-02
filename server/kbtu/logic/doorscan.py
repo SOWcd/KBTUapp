@@ -143,6 +143,8 @@ def checkin(con, v: Viewer, eid: int, raw: str, admit: bool = False) -> dict:
                 con.execute("DELETE FROM door_misses WHERE event_id = ? AND user_id = ?", (eid, v.id))
             _came(con, e, r["user_id"], lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, updated_at = ? WHERE id = ?",
                                                            (t, v.id, t, r["id"])))
+            if e["price"]:
+                promote(con, e)  # admission can bring unreviewed receipts below the paid-hold cap
         if r["checkin_manual"]:
             con.execute("UPDATE registrations SET checkin_manual = 0 WHERE id = ?", (r["id"],))
         return _door_answer(con, v, e, r, t)
