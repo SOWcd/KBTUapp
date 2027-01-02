@@ -96,7 +96,7 @@ for (const [i, name] of looks.entries()) {
   test(`the launch look: ${name}`, async ({ page, qa }, info) => {
     test.skip(!info.project.name.includes('-375-'), 'one phone size is enough');
     await page.route(/\.js(\?|$)/, (r) => r.abort()); // the boot screen alone
-    await page.addInitScript((r) => { Math.random = () => r; }, (i + .5) / looks.length);
+    await page.addInitScript((r) => { Math.random = () => r; localStorage.removeItem('kb-look'); }, (i + .5) / looks.length); // each open forgets the last look
     for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.emulateMedia({ reducedMotion });
       await page.goto(qa.url, { waitUntil: 'commit' });
@@ -113,7 +113,7 @@ for (const [i, name] of looks.entries()) {
   if (i < 4) test(`launch paint has comparable contrast in both themes: ${name}`, async ({ page, qa }, info) => {
     test.skip(info.project.metadata.theme !== 'dark', 'each comparison opens both themes');
     await page.route(/\.js(\?|$)/, (r) => r.abort());
-    await page.addInitScript((r) => { Math.random = () => r; }, (i + .5) / looks.length);
+    await page.addInitScript((r) => { Math.random = () => r; localStorage.removeItem('kb-look'); }, (i + .5) / looks.length); // each open forgets the last look
     const measure = async (colorScheme: 'dark' | 'light') => {
       // Both themes have the same paths and fades. Read their settled paint at named gradient stops and SVG strokes.
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
