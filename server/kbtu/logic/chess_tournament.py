@@ -346,9 +346,10 @@ def detail(con, v, code):
                           "game": g["game_id"] if my_game or watch else None, "watch": bool(watch),
                           "white": white if white in visible else None, "black": black if black in visible else None,
                           "active": bool(g["game_id"] and not g["result"]),
-                          "canReady": my_game and t["state"] == "running" and not g["result"] and not m["done"]
+                          # from mine, not my_game: a hidden opponent (blocked, banned, leaving) forfeits on the tap
+                          "canReady": mine and t["state"] == "running" and not g["result"] and not m["done"]
                                       and not g["game_id"] and all(p["result"] for p in games),
-                          "ready": mine and (g["a_ready" if v.id == a else "b_ready"] or 0) > now - READY_SECONDS})
+                          "ready": my_game and (g["a_ready" if v.id == a else "b_ready"] or 0) > now - READY_SECONDS})
         out["matches"].append({"id": m["id"], "round": m["round"], "slot": m["slot"], "tie": m["tie_id"],
                                "a": a if a in visible else None, "b": b if b in visible else None,
                                # one-sided (a bye or an erased player): no result, so a withdrawn opponent's loss stays unpublished

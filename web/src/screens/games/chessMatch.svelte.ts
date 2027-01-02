@@ -235,6 +235,8 @@ export function createChessMatch(getId: () => number, isClosing: () => boolean) 
       const next = await chess.play(old.id, action, old.version, old.moves.length, uci);
       if (stopped) return;
       apply(next, start);
+      // a slow answer (the app went to the background) gives no true send time: re-read the clock once
+      if (performance.now() - start > 2000) void refresh(true);
       if (uci && next.moves[old.moves.length] !== uci && !next.result) {
         chessSound.play('illegal');
         say(cw('reject'), 'warning_3d');

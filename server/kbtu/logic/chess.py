@@ -262,17 +262,26 @@ def withdraw(con, v: Viewer) -> None:
         gone(con, v.id, account_deleted=False)
 
 
+def _free(con, uid: int, p):
+    """The player's row with a finished or vanished (expired tournament) active game let go; None while a game is on."""
+    if not p["active_game"]:
+        return p
+    r = _game_row(con, uid, p["active_game"])
+    if not r:
+        con.execute("UPDATE chess_players SET active_game = NULL WHERE user_id = ?", (uid,))
+    elif not _tick(con, r, now_ms())["result"]:
+        return None
+    return _player(con, uid)
+
+
 def _ready(con, uid: int):
     p = _player(con, uid)
     if not p:
         raise ApiError("forbidden", "chess_consent")
-    if p["active_game"]:
-        r = _game_row(con, uid, p["active_game"])
-        if not r:
-            con.execute("UPDATE chess_players SET active_game = NULL WHERE user_id = ?", (uid,))
-        elif not _tick(con, r, now_ms())["result"]:
-            raise ApiError("conflict", "chess_playing")
-    return _player(con, uid) if p["active_game"] else p
+    p = _free(con, uid, p)
+    if p is None:
+        raise ApiError("conflict", "chess_playing")
+    return p
 
 
 def _clock(control: str) -> tuple[int, int]:
@@ -325,8 +334,7 @@ def queue(con, v: Viewer, search: bool, control: str = DEFAULT_CONTROL) -> dict:
             raise ApiError("forbidden", "chess_consent")
         if not search:
             con.execute("UPDATE chess_players SET search_until = NULL WHERE user_id = ?", (v.id,))
-        elif not p["active_game"] or _tick(con, _game(con, v.id, p["active_game"]), now_ms())["result"]:
-            p = _player(con, v.id) if p["active_game"] else p
+        elif p := _free(con, v.id, p):
             t = core.now()
             mode = _rating_mode(control)
             rating = _rating(con, v.id, mode)
