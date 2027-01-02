@@ -251,6 +251,18 @@ def test_a_cut_screenshot_leaves_the_time_empty(photo):
         assert r.status_code == (200 if c["weekday"] == 4 else 400)
 
 
+@pytest.mark.parametrize("days, checks", [
+    ((None, None), [["day"], ["day"]]),
+    ((None, 2), [["day"], []]),
+    ((2, 2), [["time"], ["time"]]),
+    ((2, 3), [[], []]),
+])
+def test_overlapping_classes_need_a_known_shared_day(photo, days, checks):
+    x, _ = photo(week(cls(days[0]), cls(days[1], "10:30", "11:30", "History")))
+    assert send(x).status_code == 200
+    assert [c["check"] for c in draft(x)["classes"]] == checks
+
+
 def test_marks_from_the_catalogue_and_the_map(photo, tmp_path):
     names = lambda n: {"ru": n + " ru", "kk": n + " kk", "en": n}  # noqa: E731
     subj, rooms = tmp_path / "s.json", tmp_path / "r.json"
