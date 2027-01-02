@@ -654,3 +654,23 @@ def test_an_old_workers_tokenless_offer_heals(subj):
     tok2 = con.execute("SELECT token FROM contacts").fetchone()[0]
     assert tok2 and con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'contact_ask'").fetchone()[0] == before + 1
     assert logic.decide_contact(con, p["ann"], cid, True, tok2) == "accepted"
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_forum_offer_answer_retry_keeps_the_first_decision(subj, yes):
+    c, con, p, sid, _ = subj
+    cid, tok = _ann_offer(c, con, sid, 2)
+    con.execute("UPDATE users SET role = 'admin' WHERE id IN (?, ?, ?)", (p["ann"], p["bob"], p["cat"]))
+    forum = TestClient(server.create(dataclasses.replace(c.app.state.cfg, forum=True, admins=frozenset({1, 2, 3}))))
+    url = f"/api/forum/contacts/{cid}"
+    first = forum.post(url, headers=tma(1), json={"yes": yes, "token": tok})
+    assert first.status_code == 200
+    notices = con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'contact_ok'").fetchone()[0]
+    for answer in (yes, not yes):
+        again = forum.post(url, headers=tma(1), json={"yes": answer, "token": tok})
+        assert again.status_code == 200 and again.json() == first.json()
+    assert con.execute("SELECT status FROM contacts WHERE id = ?", (cid,)).fetchone()[0] == ("accepted" if yes else "declined")
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'contact_ok'").fetchone()[0] == notices
+    for tg, body in ((2, {"yes": yes, "token": tok}), (3, {"yes": yes, "token": tok}),
+                     (1, {"yes": yes}), (1, {"yes": yes, "token": "wrong"}), (1, {"yes": 1, "token": tok})):
+        assert forum.post(url, headers=tma(tg), json=body).status_code == 404

@@ -26,6 +26,7 @@
   let { overlay, sid, title }: { overlay: Overlay; sid: Id; title: string } = $props();
   let d = $state<VolDoor | null>(null);
   let gone = $state(false);   // not mine (any more)
+  let making = $state(false);
   let link = $state('');      // the link just made: its token is given once
   let pick = $state<Id>(0);   // whose "left at" time is being picked
   let hm = $state('');
@@ -58,11 +59,14 @@
   }
 
   async function make() {
+    if (making) return;
+    making = true;
     haptic.tap();
     try {
       const got = await api.volHand(sid);
       d = got; link = telegramAppLink(`vh_${got.token}`); haptic.ok();
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { making = false; }
   }
   async function copy() {
     if (!(await copyText(link, t('sl.copied')))) say(t('common.error'), 'warning_3d');
@@ -132,7 +136,7 @@
               </div>
             {/if}
           {/if}
-          {#if !d.ended && !link && !d.hand?.holder}<Row tone="add" title={sw(d.hand ? 'ledg.handNew' : 'ledg.handMake')} onclick={make} />{/if}
+          {#if !d.ended && !link && !d.hand?.holder}<Row tone="add" disabled={making} title={sw(d.hand ? 'ledg.handNew' : 'ledg.handMake')} onclick={make} />{/if}
         </Group>
       {/if}
     </div>

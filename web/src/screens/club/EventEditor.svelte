@@ -47,6 +47,7 @@
   import { haptic } from '../../lib/tg';
   import { scale } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
+  import { grow } from '../../ui/grow';
   import type { Marked } from '../../lib/eventFill';
   import PlaceFields from './PlaceFields.svelte';
   import EventMediaFields from './EventMediaFields.svelte';
@@ -141,7 +142,7 @@
         <button class="tool glass glass-pill" onclick={() => ed.open('cover')}><ImagePlus size={18} /><span>{sw('ed.cover')}</span></button>
       </div>
       <div class="words">
-        <textarea class="name" oninput={() => ed.kri.unmark('title')} rows="1" bind:value={ed.f.title} maxlength="80" placeholder={t('ex.name')} aria-label={t('ex.name')} enterkeyhint="done"></textarea>
+        <textarea use:grow={4 * 34} class="name" oninput={() => ed.kri.unmark('title')} rows="1" bind:value={ed.f.title} maxlength="80" placeholder={t('ex.name')} aria-label={t('ex.name')} enterkeyhint="done"></textarea>
         <p class="line ellipsis">{ed.cardLine}</p>
       </div>
     </div>

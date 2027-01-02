@@ -484,7 +484,8 @@ def test_a_new_link_stops_the_old_one_and_a_drop_takes_the_files(env, monkeypatc
 def test_teams_links_are_microsofts(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     day = _day(t0, 4)
-    for bad in ("https://evil.example/teams", "http://teams.microsoft.com/l/x", "javascript:alert(1)"):
+    for bad in ("https://evil.example/teams", "http://teams.microsoft.com/l/x", "javascript:alert(1)",
+                "https://teams.microsoft.com", "https://teams.microsoft.com/", "https://teams.live.com/" + "x" * 479):
         assert c.post(f"/api/orgs/{oid}/ako/slots", headers=tma(HEAD), json={"day": day, "times": ["10:00"], "teams": bad}).status_code == 400
     assert c.post(f"/api/orgs/{oid}/ako/slots", headers=tma(HEAD), json={"day": _day(t0, -1), "times": ["10:00"]}).status_code == 400
     assert c.put(f"/api/orgs/{oid}/ako/days", headers=tma(HEAD), json={"day": day, "teams": TEAMS}).status_code == 204

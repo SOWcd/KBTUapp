@@ -149,4 +149,5 @@
   .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
   .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
   .tile .lb { flex: none; max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; }
+  .menu::-webkit-scrollbar { display: none; }
 </style>

@@ -73,7 +73,10 @@
   async function help(a: Ask) {
     try { await api.offer({ ask: a.id }); haptic.ok(); a.offered = 'pending'; say(t('fo.offerSay'), 'raising_hands_3d_default'); } catch (e) { fail(e); }
   }
+  let answering = $state<Id[]>([]);
   async function answer(c: Contact, yes: boolean) {
+    if (answering.includes(c.id)) return;
+    answering = [...answering, c.id];
     try {
       const updated = await api.answerOffer(c.id, yes, c.token);
       offersRequest++;
@@ -83,9 +86,10 @@
       if (e instanceof ApiErr && e.code === 'not_found') {
         offers = offers.filter((o) => o.id !== c.id);
         loadOffers();
+        return;
       }
       fail(e);
-    }
+    } finally { answering = answering.filter((id) => id !== c.id); }
   }
   async function shut(a: Ask, foundIt: boolean | null) {
     try { await api.closeAsk(a.id, foundIt); haptic.ok(); closing = null; load(); } catch (e) { fail(e); }
@@ -106,7 +110,7 @@
             {#snippet lead()}<Avatar person={c.person} size={40} />{/snippet}
             {#snippet detail()}
               {#if c.status === 'accepted' && c.telegram}<Button kind="tinted" size="s" onclick={() => openLink(c.telegram!)}>{t('fo.write')}</Button>
-              {:else if c.incoming}<Button kind="tinted" size="s" onclick={() => answer(c, true)}>{t('fo.accept')}</Button><Button kind="gray" size="s" onclick={() => answer(c, false)}>{t('fo.decline')}</Button>{/if}
+              {:else if c.incoming}<Button kind="tinted" size="s" disabled={answering.includes(c.id)} onclick={() => answer(c, true)}>{t('fo.accept')}</Button><Button kind="gray" size="s" disabled={answering.includes(c.id)} onclick={() => answer(c, false)}>{t('fo.decline')}</Button>{/if}
             {/snippet}
           </Row>
         {/each}

@@ -110,7 +110,7 @@ export type Editing = { id: Id; was: string; ids: Id[]; head?: string;
  *  and advice; topic: 'sj:<id>', a subject's review, or 'mc', a build
  *  (spot: its coordinates); replaces: the refused card these words come from */
 export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; poll?: ChannelPollDraft | null;
-  edit?: Editing; org?: OrgRef | null; topic?: string | null; spot?: Spot; replaces?: Id };
+  edit?: Editing; org?: OrgRef | null; topic?: string | null; prefix?: string; spot?: Spot; replaces?: Id };
 
 /** When the pace lets me post again (the server's word, from the last refusal or the field's opening). */
 export const pace = $state({ next: null as number | null });

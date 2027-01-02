@@ -135,12 +135,12 @@ def _pending(con, msg_id) -> bool:
 
 def _not_over_admin(con, v: Viewer, target: str, hide: str) -> None:
     """Someone else's take-down is theirs or an admin's to undo (moderation.restore, inbox.undo): never a moderator over
-    an admin. The newest take-down line not undone since is the one in force; one by its reports alone has no actor."""
+    another moderator or an admin. The newest take-down line not undone since is the one in force; one by its reports alone has no actor."""
     last = one(con, """SELECT a.actor_id, (SELECT role FROM users WHERE id = a.actor_id) AS role FROM audit_log a WHERE a.target = ? AND a.action = ?
         AND NOT EXISTS (SELECT 1 FROM audit_log r WHERE r.target = a.target AND r.id > a.id AND r.action IN ('fchan_undo', 'fchan_restore', 'fchan_reply_undo', 'fchan_reply_restore'))
         ORDER BY a.id DESC LIMIT 1""",
                target, hide)
-    if last and last["role"] == "admin" and last["actor_id"] != v.id and v.role != "admin":
+    if last and last["role"] in ("admin", "moderator") and last["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")
 
 

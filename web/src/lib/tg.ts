@@ -417,6 +417,7 @@ async function shareVia(card: Record<string, string | number | boolean | null>, 
  *  false: Telegram asked and the person said no; a browser never tells. */
 export async function downloadFile(url: string, fileName: string): Promise<boolean> {
   if (can('8.0') && W?.downloadFile) return new Promise((done) => { try { W!.downloadFile!({ url, file_name: fileName }, done); } catch { done(false); } });
+  if (inTelegram) { openLink(url, true, can('7.6')); return true; }
   const a = document.createElement('a');
   a.href = url; a.download = fileName; a.click();
   return true;

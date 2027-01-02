@@ -90,7 +90,11 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/forum/contacts/{cid}")
     def forum_decide_contact(cid: int, con: Con, v: Forum, body: dict = Body(...)):
         tok = body.get("token") if isinstance(body.get("token"), str) else None  # the offer's own (the list carries it)
-        if not isinstance(body.get("yes"), bool) or not logic.decide_contact(con, v.id, cid, body["yes"], tok):
+        if not isinstance(body.get("yes"), bool):
+            raise ApiError("not_found")
+        if not logic.decide_contact(con, v.id, cid, body["yes"], tok) and not (
+            tok and logic.one(con, "SELECT 1 FROM contacts WHERE id = ? AND to_id = ? AND token = ? AND status IN ('accepted', 'declined')", cid, v.id, tok)
+        ):
             raise ApiError("not_found")
         return logic.contacts(con, v)
 

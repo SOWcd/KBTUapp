@@ -43,8 +43,8 @@
   import ReviewAsk, { askLabels } from './ReviewAsk.svelte';
   import { freeWords, withWords } from '../../lib/subjects';
 
-  const HIDDEN = /[\p{Cf}\p{Co}\p{Cn}͏ᅟᅠㅤﾠ\u{e0100}-\u{e01ef}]/gu; // the server's invisible ones (logic/fchannel.py _visible)
-  let { mode, id, start, as, myPost = false, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
+  import { bodyLength, pollOption } from '../../lib/forumText';
+  let { mode, id, start, as, myPost = false, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, prefix = '', needs = null }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
     id: Id | string | null;
@@ -65,7 +65,7 @@
     /** the phone's photo picker is about to cover the screen (and take the keyboard) */
     onbrowse?: () => void;
     /** what a post of a kind has over its words, inside the card (a build's place); ph: the words' own invitation */
-    top?: Snippet; ph?: string;
+    top?: Snippet; ph?: string; prefix?: string;
     /** what the post still lacks outside its words (a build's coordinates): Send waits, and a tap on it says so */
     needs?: string | null;
   } = $props();
@@ -114,16 +114,18 @@
   }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
-  const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
+  const options = $derived(poll?.options.map((o) => pollOption(o)).filter(Boolean) ?? []);
   const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80)
     || new Set(options.map((o) => o.toLowerCase())).size !== options.length));
   const PHOTOS_MAX = edit ? edit.ids.length : 4; // an edit replaces photos one for one
-  const MAX = $derived(poll ? 300 : shots.length || edit?.comment?.photo ? 900 : 1000); // under photos: a caption
+  const utf16 = $derived(!!(shots.length || edit?.comment?.photo));
+  const length = $derived(bodyLength(text, utf16, prefix));
+  const MAX = $derived(poll ? 300 : utf16 ? 900 : 1000); // under photos: a caption
   const busy = $derived(shots.some((s) => s.id == null));
   const blank = $derived(!text.trim() && !shots.length && !edit?.comment?.photo);
   // what holds Send, the first said on a tap: too long, empty, a photo still on its way, an edit that changes
   // nothing. What the words may say is the server's alone (its switch, fchannel_free): a refusal comes back with them
-  const hold = $derived<Key | null>(text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
+  const hold = $derived<Key | null>(length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : secret && shots.length ? 'fc.privatePhoto' // only words given back can join the two: never sent with the photos dropped unsaid
     : mode === 'answer' ? null
     : !text.trim() && !edit?.comment?.photo ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
@@ -138,9 +140,9 @@
   let said = $state<string | null>(init?.why ?? null);
   const why = $derived(said && text === base ? said : null);
   const tip = $derived<ForumWhy | null>(init?.tip && text === base ? init.tip : null);
-  const hints = $derived([...new Set([...(text.length > MAX ? [t('fc.long')] : []), ...(nudged ? [t(nudged)] : []),
+  const hints = $derived([...new Set([...(length > MAX ? [t('fc.long')] : []), ...(nudged ? [t(nudged)] : []),
     ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
-  const left = $derived(MAX - text.length);
+  const left = $derived(MAX - length);
   // a subject's review: its answers are lines of the text and stand in the questions' chips, the field shows the rest
   const asks = !edit && !!init?.topic?.startsWith('sj:');
   const words = $derived(asks ? freeWords(text, askLabels()) : text);
@@ -271,7 +273,7 @@
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
-        <textarea bind:this={ta} bind:value={() => words, (v) => (text = withWords(text, words, v))} rows="1" maxlength={MAX - text.length + words.length} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
+        <textarea bind:this={ta} bind:value={() => words, (v) => (text = withWords(text, words, v))} rows="1" enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
                   placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>
@@ -280,7 +282,7 @@
     {#if poll}
       <div class="poll">
         {#each poll.options as _, i (i)}
-          <input type="text" maxlength="80" bind:value={poll.options[i]} placeholder={t('forumb.option', { n: i + 1 })} aria-label={t('forumb.option', { n: i + 1 })}
+          <input type="text" bind:value={poll.options[i]} placeholder={t('forumb.option', { n: i + 1 })} aria-label={t('forumb.option', { n: i + 1 })}
                  oninput={() => { if (poll && i === poll.options.length - 1 && poll.options[i] && poll.options.length < OPTIONS_MAX) poll.options.push(''); }} />
         {/each}
         <div class="chips" role="radiogroup" aria-label={t('fc.pollDuration')}>
@@ -450,4 +452,5 @@
   .thumb .x { position: absolute; top: 4px; right: 4px; background: var(--glass-solid); }
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .coin, .send, .track, .knob { transition-duration: 1ms; } }
+  textarea::-webkit-scrollbar { display: none; }
 </style>

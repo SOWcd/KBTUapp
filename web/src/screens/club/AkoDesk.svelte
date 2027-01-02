@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { akoTeam } from '../../lib/api/akoTeam';
+  import { akoTeam, isTeamsLink } from '../../lib/api/akoTeam';
   // Studio → admissions (AKO): the team's desk. Two parts: the applicants (filter, search, a tap opens the package) and
   // the interview days (each day's Teams link and its times). Managers (desk.manage) change things; a reviewer reads.
   // Every change shows at once and rolls back with the toast when the server says no.
@@ -160,7 +160,7 @@
       return drop(s, true, text);
     }
     const link = e.mode !== 'who';
-    if (link && text && !/^https:\/\/\S+$/.test(text)) { e.error = aw('akd.teamsBad'); haptic.warn(); return; }
+    if (link && text && !isTeamsLink(text)) { e.error = aw('akd.teamsBad'); haptic.warn(); return; }
     e.busy = true;
     const err = await change((d) => {
       if (e.mode === 'day') { if (text) d.days[e.day] = text; else delete d.days[e.day]; return; }
@@ -170,7 +170,7 @@
     }, () => (e.mode === 'day' ? akoTeam.akoSetDay(org, e.day, text) : akoTeam.akoUpdateSlot(org, e.slot!.id, e.mode === 'who' ? { who: text } : { teams: text })));
     e.busy = false;
     if (!err) ed = null;
-    else if (link && err instanceof ApiErr && err.message === 'bad_input') e.error = aw('akd.teamsBad');
+    else if (link && err instanceof ApiErr && err.code === 'bad_input') e.error = aw('akd.teamsBad');
     else say(t('common.error'), 'warning_3d');
   }
 </script>

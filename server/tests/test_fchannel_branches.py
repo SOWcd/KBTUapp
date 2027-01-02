@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 
 import httpx
+import pytest
 
 from kbtu import ai, db, logic
 from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
@@ -304,6 +305,9 @@ def test_poll_shape_edit_and_bad_votes(env, monkeypatch):
     for extra in ({"photos": [ph]}, {"body": "Which day suits the club? " + "really " * 50}):
         r = c.post("/api/forum-posts", headers=tma(1), json=poll | extra)
         assert r.status_code == 400 and r.json()["message"] == "poll", extra                 # the question and its options alone
+    assert c.post("/api/forum-posts", headers=tma(1), json=poll | {"body": "\U0001f600" * 300}).status_code == 200
+    too_long = c.post("/api/forum-posts", headers=tma(1), json=poll | {"body": "\U0001f600" * 301})
+    assert too_long.status_code == 400 and too_long.json()["message"] == "poll"
     pid = c.post("/api/forum-posts", headers=tma(1), json=poll).json()["id"]
     tick(cfg, tg, con)
     t[0] += 700
@@ -394,3 +398,25 @@ def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
     assert r.status_code == 400 and r.json()["message"] == "duplicate"
     assert w.con.execute("SELECT COUNT(*) FROM fchan_replies WHERE body = 'My anonymous answer'").fetchone()[0] == 1
     w.con.close()
+
+
+def test_emoji_lengths_match_posts_captions_and_poll_options():
+    from kbtu.logic.fchannel import _clean
+    from kbtu.logic.fchannel_polls import _option
+    from kbtu.logic.fchannel_post import with_head
+
+    emoji = "\U0001f600"
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466"
+    assert _clean(emoji * 1000, free=True) == emoji * 1000
+    with pytest.raises(logic.ApiError):
+        _clean(emoji * 1001, free=True)
+    assert _option(family * 11, free=True) == family * 11
+    with pytest.raises(logic.ApiError):
+        _option(family * 12, free=True)
+    assert with_head(None, emoji * 450, [1]) == emoji * 450
+    with pytest.raises(logic.ApiError):
+        with_head(None, emoji * 451, [1])
+    head = "\U0001f4da Calculus"
+    assert len(with_head(head, "x" * (998 - len(head)), [])) == 1000
+    with pytest.raises(logic.ApiError):
+        with_head(head, "x" * (999 - len(head)), [])

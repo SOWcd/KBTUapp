@@ -48,7 +48,7 @@
   // a review: the composer (a confirmed student, as the Forum's); this card's list is read fresh next time
   function review() {
     haptic.tap();
-    const go = () => { forgetCard(id); compose({ anon: true, topic: `sj:${id}` }); };  // this subject's own draft, never the forum's
+    const go = () => { forgetCard(id); compose({ anon: true, topic: `sj:${id}`, prefix: base ? `\u{1f4da} ${base.names.ru || Object.values(base.names)[0]}\n\n` : undefined }); };  // this subject's own draft, never the forum's
     if (!session.me?.student) asStudent(go);
     else if (session.me.student.manual) sheets.login();
     else go();
