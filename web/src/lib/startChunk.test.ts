@@ -81,8 +81,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  *  +200 for Sign in with KBTU App (PR 1598: 162,065): the second door's resume after the bot; the screen is lazy.
  *  +100 for the club and block fixes (PR 1608: 162,206 measured): lazy chunks only, their names' hashes in the start's import map.
  *  (the same 100 hold the Forum's place and live reviews, PR 1609: 162,235 measured.)
- *  +100 for the Home Screen strip told where a change ends (PR 1622: 162,379 measured): lib/statusColor.ts follows every layer. */
-const MAX_START_GZIP = 162_400;
+ *  +100 for the Home Screen strip told where a change ends (PR 1622: 162,379 measured): lib/statusColor.ts follows every layer.
+ *  +100 for the authors on the moderators' reply cards (PR 1624: 162,417 measured): lazy chunks only, their names' hashes in the start's import map. */
+const MAX_START_GZIP = 162_500;
 
 const gzipped = async (code: string) => (await new Response(new Blob([code]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
