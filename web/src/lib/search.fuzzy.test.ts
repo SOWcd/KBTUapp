@@ -51,6 +51,12 @@ it.each([
   ['rjytw-2ctk', '\u043a\u043e\u043d\u0435\u0446 \u04d8\u0441\u0435\u043b', 2],
   ['bi-tole', 'A Nightmare on Tole Bi Street', 3],
   [';', 'Chess', 0],
+  ['Maxim', '\u041c\u0430\u043a\u0441\u0438\u043c', 2],
+  ['Artyom', '\u0410\u0440\u0442\u0451\u043c', 2],
+  ['Alyona', '\u0410\u043b\u0451\u043d\u0430', 2],
+  ['\u0130sa', 'Isa', 3],
+  ['\u0130liyas', 'Iliyas', 3],
+  ['\u0438\u0441\u0430', '\u0130sa', 2],
 ] as const)('scores %s against %s as %i', (q, name, expected) => {
   expect(score(q, [name])).toBe(expected);
   expect(hit(q, [name])).toBe(expected > 0);

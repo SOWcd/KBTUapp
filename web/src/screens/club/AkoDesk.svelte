@@ -4,6 +4,7 @@
   // the interview days (each day's Teams link and its times). Managers (desk.manage) change things; a reviewer reads.
   // Every change shows at once and rolls back with the toast when the server says no.
   import { onMount } from 'svelte';
+  import { hit } from '../../lib/search';
   import { ApiErr, type Id, type AkoDesk, type AkoRow, type AkoSlot } from '../../lib/api';
   import { open, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -79,8 +80,8 @@
   const fits = (a: AkoRow, f: Filter) => f === 'all' || (f === 'done' ? a.status === 'accepted' || a.status === 'declined' : a.status === f);
   const count = (f: Filter) => desk?.apps.filter((a) => fits(a, f)).length ?? 0;
   const shown = $derived.by(() => {
-    const s = q.trim().toLowerCase();
-    return (desk?.apps ?? []).filter((a) => fits(a, filter) && (!s || a.name.toLowerCase().includes(s)));
+    const s = q.trim();
+    return (desk?.apps ?? []).filter((a) => fits(a, filter) && (!s || hit(s, [a.name])));
   });
   const pickFilter = (e: MouseEvent) => menu(e.currentTarget as Element, FILTERS.map((f) => ({
     label: `${aw(`akd.filter.${f}`)} · ${count(f)}`, checked: f === filter, onselect: () => { haptic.select(); filter = f; },

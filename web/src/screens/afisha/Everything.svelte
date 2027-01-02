@@ -97,7 +97,9 @@
   const groups = $derived.by(() => {
     const wing = areaOn('map') ? campusPlace(q) : null, room = roomOf(q.trim()), floor = floorOf(room);
     const out: { [K in Kind]: Found<Extract<Item, { kind: K }>['x']>[] } = {
-      event: rank(q, events, (e) => [...namesOf(e, 'title', 'place'), ...namesOf(e.org, 'name', 'short', 'abbr')], 6),
+      // and all of it in one line, so "ACM hackathon" finds it
+      event: rank(q, events, (e) => [...namesOf(e, 'title', 'place'), ...namesOf(e.org, 'name', 'short', 'abbr'), ...(e.coHost ? namesOf(e.coHost, 'name', 'short', 'abbr') : []),
+        [e.title, e.place, e.org.name, e.org.short, e.org.abbr, e.coHost?.name, e.coHost?.short, e.coHost?.abbr].filter(Boolean).join(' ')], 6),
       club: rank(q, data.orgs, (o) => namesOf(o, 'name', 'short', 'abbr')),
       person: rank(q, people, (p) => (farPeople.has(p.person.id) ? Math.max(1, score(q, p.names)) : p.names)),
       // a post's title as a name; its text only by whole words, a step below

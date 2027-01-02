@@ -46,6 +46,7 @@ def test_reviews_on_a_subject_card_counted_and_searched(env, tmp_path, monkeypat
     assert c.get("/api/subjects", headers=tma(2)).json()["reviews"] == {sid: 1}
     found = lambda q: [r["id"] for r in c.get("/api/subjects/reviews", params={"q": q}, headers=tma(2)).json()]  # noqa: E731
     assert found(TEACHER.lower()) == [pid] and found("Ab") == [] and found("nobody here") == []  # Cyrillic, any case; too short
+    assert found("Ivanov") == [pid] and found("fair exams") == [pid] and found("Ivanob") == []  # Latin, any word order; a typo alone isn't enough
     con.close()
 
 

@@ -48,11 +48,11 @@ def _skill(con, s) -> dict:
 
 def skills(con, v: Viewer, q: object = "") -> list[dict]:
     """Suggestions while typing: the public skills (and the ones I made), the most common first."""
+    matcher = search._Search(str(q or ""))  # as typed: a wrong layout's punctuation keys are letters to it
     q = norm_skill(q) or ""
-    found = rows(con, f"""SELECT s.*, (SELECT COUNT(*) FROM user_skills x WHERE x.skill_id = s.id) AS n FROM skills s
-        WHERE s.name LIKE ? AND (s.approved = 1 OR s.created_by = ?
-            OR (SELECT COUNT(*) FROM user_skills x WHERE x.skill_id = s.id) >= {PUBLIC_AT})
-        ORDER BY n DESC, s.name LIMIT 12""", f"%{q}%", v.id)
+    found = [s for s in rows(con, f"""SELECT s.*, (SELECT COUNT(*) FROM user_skills x WHERE x.skill_id = s.id) AS n FROM skills s
+        WHERE s.approved = 1 OR s.created_by = ? OR (SELECT COUNT(*) FROM user_skills x WHERE x.skill_id = s.id) >= {PUBLIC_AT}
+        ORDER BY n DESC, s.name""", v.id) if not q or matcher.score([s["name"]])][:12]
     return [_skill(con, s) for s in found if s["approved"] or s["n"] or s["used_at"] > core.now() - STALE or s["created_by"] == v.id]
 
 
@@ -235,7 +235,8 @@ def search_people(con, v: Viewer, skill: object = None, q: object = None) -> lis
         ids = [skill]
     else:
         words = norm_skill(q)
-        ids = [r[0] for r in rows(con, "SELECT id FROM skills WHERE name LIKE ?", f"%{words}%")] if words else []
+        matcher = search._Search(str(q))  # as typed (bounded: norm_skill gave None past NAME_MAX)
+        ids = [r[0] for r in rows(con, "SELECT id, name FROM skills") if matcher.score([r[1]])] if words else []
     found = _matches(con, v.id, ids, v.id)[:50]
     cards = _cards(con, found)
     return [cards[uid] for uid in found]
@@ -591,6 +592,6 @@ def forum_sweep(con) -> None:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import apple, core, pymk, subjects  # noqa: E402
+from . import apple, core, pymk, search, subjects  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import notify  # noqa: E402

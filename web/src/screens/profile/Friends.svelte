@@ -11,6 +11,7 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import SearchField from '../../ui/SearchField.svelte';
+  import { hit } from '../../lib/search';
   import Poster from '../../ui/Poster.svelte';
   import { api, ApiErr, type EventCard, type FriendRow, type Suggestion } from '../../lib/api';
   import { hideRequestCv } from '../../lib/api/friendCv';
@@ -69,8 +70,7 @@
 
   // the search: my friends by name
   let q = $state('');
-  const hit = $derived(q.trim().toLowerCase().replace(/^@/, ''));
-  const found = $derived(hit ? list.filter((r) => r.fullName.toLowerCase().includes(hit) || r.person.name.toLowerCase().includes(hit)) : []);
+  const found = $derived(q.trim() ? list.filter((r) => hit(q, [r.fullName, r.person.name])) : []);
   /** friends' events day by day (the cards come sorted by start) */
   const days = $derived.by(() => {
     const out: { at: number; events: EventCard[] }[] = [];
@@ -206,7 +206,7 @@
       <FriendContactQuestion id={request.id} asker={request.person.id} name={request.person.name} />
     {/each}
     <SearchField bind:value={q} placeholder={t('fr.search')} />
-    {#if hit}
+    {#if q.trim()}
       <!-- my friends by name; whoever isn't among them is one tap from the lookup by @username -->
       <Group>
         <!-- shortcut: the first 50 matches, a longer name narrows them; draw by screenfuls if a list this long is ever read -->

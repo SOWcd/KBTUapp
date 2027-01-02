@@ -60,6 +60,9 @@ def test_forum_find_people(env, monkeypatch):
     assert "forum" not in c.get(f"/api/users/{people['cat'].id}", headers=M).json()
     want = {people[n].id for n in ("bob", "eve", "fay", "gus", "hal", "ivy", "jon")}
     assert found == want                                                                             # not cat, dmp, the guest, the moderator
+    # by words, through the app's matcher: "web" typed on the Russian layout; the same people, never more
+    assert {x["person"]["id"] for x in logic.search_people(con, stu, q="\u0446\u0443\u0438")} == want
+    assert [x["name"] for x in logic.skills(con, stu, "\u0446\u0443\u0438")] == ["web"]
 
     # a project request pings the best 5 with pings on, once; the rest of the day nobody gets another
     monkeypatch.setattr(ai, "screen", lambda *a, **k: asyncio.sleep(0, result=True))
