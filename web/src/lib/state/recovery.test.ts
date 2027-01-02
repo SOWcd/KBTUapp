@@ -132,15 +132,17 @@ describe('offline tickets in the account scope', () => {
     expect([...d.values.keys()].some((k) => k.endsWith(':tickets'))).toBe(false);
   });
 
-  it('stay when the phone clock is set back, offline and at the next verify', () => {
+  it('stay when the phone clock is set back, offline and at the next verify; a draft from the future does not', () => {
     const d = device(), first = d.open();
     first.verify(100, 1);
+    first.write(first.scope(), 'kb-ask', '"draft"');
     first.write(first.scope(), 'tickets', TICKETS);
     d.time(-60_000);
     const cold = d.open();
     expect(cold.read(cold.last(100), 'tickets', TICKETS_AGE)).toEqual([{ id: 1 }]);
     cold.verify(100, 1);
     expect(cold.read(cold.scope(), 'tickets', TICKETS_AGE)).toEqual([{ id: 1 }]);
+    expect(cold.read(cold.scope(), 'kb-ask', DRAFT_AGE)).toBeNull();
   });
 
   it('read before the server answers: the same Telegram user only; outside Telegram the last signed-in account', () => {

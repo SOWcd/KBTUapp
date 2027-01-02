@@ -38,7 +38,8 @@ export function recoveryStore(storage: () => Storage, now = clock, web = false) 
   const live = () => !stopped && !!lease && lease === marker();
   const fresh = (at: number, age: number) => {
     const current = now();
-    return Number.isFinite(at) && Math.abs(current - at) < age; // a phone clock set back keeps what it wrote (the door's tickets)
+    // a phone clock set back keeps the door's tickets (each ends with its event); anything else from the future is dropped
+    return Number.isFinite(at) && (at <= current || age === TICKETS_AGE) && Math.abs(current - at) < age;
   };
   function keys(): string[] {
     try { return Array.from({ length: storage().length }, (_, i) => storage().key(i) ?? ''); }

@@ -126,5 +126,5 @@ export function nativeTickets(events: EventCard[], lang: string): void {
     return ok;
   }).map((e) => ({ title: e.title, at: e.startsAt, place: e.place, qr: 'KBTU' + e.my!.ticketCode })), lang);
 }
-// signed out: the phone keeps none (the shell also clears them when the session cookie goes)
-if (native.has('tickets')) addEventListener('kb:signedOut', () => sendTickets([], ''));
+// signed out, a session ended elsewhere or a ban: the phone keeps none (the shell also clears them when the session cookie goes)
+if (native.has('tickets')) for (const end of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(end, () => sendTickets([], ''));

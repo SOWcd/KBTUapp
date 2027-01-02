@@ -72,7 +72,7 @@
     if (until === null || (e?.my?.status !== 'hold' && !uploadOnly) || busy || checkedUntil === until) return;
     // The server expires a hold once the current second is past its deadline.
     const deadline = until;
-    const timer = setTimeout(() => { checkedUntil = deadline; now = nowTs(); void recheck(); }, Math.max(0, (deadline + 1) * 1000 - Date.now()));
+    const timer = setTimeout(() => { checkedUntil = deadline; now = nowTs(); void recheck(); }, Math.max(0, (deadline + 1 - nowTs()) * 1000));
     return () => clearTimeout(timer);
   });
   const phone = $derived(fmtPhone(detail?.payPhone ?? ''));

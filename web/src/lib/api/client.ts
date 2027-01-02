@@ -165,7 +165,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         p = send();
       }
       r = await p;
-      serverDate(r.headers?.get('date') ?? null);
+      if (r.ok) serverDate(r.headers?.get('date') ?? null);
       // asked with a session that no longer works (expired, then a sign-in of any kind): none of its answers is this one's
       if (early && !r.ok) delete (window as { __kbFirst?: First }).__kbFirst;
       if (r.status !== 204) data = await r.json().catch(() => null);
