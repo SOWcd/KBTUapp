@@ -95,7 +95,7 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
         # then the newest videos that did not get in: the Feed stands them between the events (web lib/feedMix.ts)
         # +audience: driven by the few video rows, not by posts_recent over every public post
         more = rows(con, sql.replace(" audience =", " +audience =") + f""" AND id IN (SELECT post_id FROM yt_videos UNION ALL SELECT post_id FROM tt_videos)
-            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
+            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC, id DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
         return post_shapes(con, v, top + rank(con, v, more))
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
 

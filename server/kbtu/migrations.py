@@ -1612,7 +1612,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     CREATE TRIGGER signin_student_gone AFTER DELETE ON students BEGIN
       DELETE FROM signin_people WHERE user_id = OLD.user_id;
-    END;"""),    # a list's rows often lack a column: once ANALYZE counts those NULLs as one huge value, /api/me's
+    END;"""),
+    # a list's rows often lack a column: once ANALYZE counts those NULLs as one huge value, /api/me's
     # claims._waiting walked every pending row; without the NULLs each identifier is a lookup again
     (381, """DROP INDEX pending_claims_by_tg;
     DROP INDEX pending_claims_by_username;
