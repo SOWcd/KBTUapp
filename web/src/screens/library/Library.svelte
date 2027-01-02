@@ -34,7 +34,7 @@
   const lib = $derived(current ?? data.library);
   const account = accountRequest();
   let code = '', busy = $state(false), now = $state(nowTs());
-  const failure = (e: unknown) => failKey(e instanceof ApiErr && e.status === 404 ? 'not_found' : kindOf(e)) ?? 'common.error';
+  const failure = (e: unknown) => failKey(e instanceof ApiErr && e.status === 404 ? 'not_found' : kindOf(e)) ?? ('common.error' as const);
   let loadError = $state<ReturnType<typeof failure> | null>(null), reading: Promise<unknown> | null = null;
   async function refresh() {
     if (reading || account.aborted) return;
