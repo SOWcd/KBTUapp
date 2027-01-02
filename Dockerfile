@@ -9,6 +9,8 @@ COPY web/package.json web/package-lock.json web/.npmrc ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline
 COPY web/ ./
+# The lazy map bundles the exact route graph served by the backend.
+COPY server/kbtu/map_graph_kbtu.json /server/kbtu/map_graph_kbtu.json
 # Public build settings only; the server reads BOT_USERNAME and DOMAIN separately at runtime.
 ARG BRAND
 ARG VITE_BOT_USERNAME

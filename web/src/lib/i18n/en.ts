@@ -795,6 +795,8 @@ const en: Dict = {
   'map.versionOriginal': "Original plans",
   'map.versionArchive': "Archive · no longer updated",
   'map.versionRoute': "Routes are on our map",
+  'map.roomsLoading': "Checking the room timetable…",
+  'map.noTimetable': "The room timetable is not available yet",
   'kmap.stKazybek': "KAZYBEK BI",
   'kmap.stToleBi': "TOLE BI",
   'kmap.stAbylai': "ABYLAI KHAN",
@@ -3472,6 +3474,8 @@ const en: Dict = {
   'lib.adm.more': "Room",
   'lib.adm.rename': "Rename",
   'lib.adm.dropRoom': "Remove the room",
+  'lib.stale': "Could not refresh. Seat availability may have changed.",
+  'lib.refreshing': "Checking availability. Previous counts are shown for now.",
 };
 
 export default en;

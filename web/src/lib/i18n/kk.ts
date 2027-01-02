@@ -796,6 +796,8 @@ const kk: Dict = {
   'map.versionOriginal': "Бастапқы жоспарлар",
   'map.versionArchive': "Мұрағат · жаңартылмайды",
   'map.versionRoute': "Маршрут тек біздің картада",
+  'map.roomsLoading': "Аудиториялар кестесін тексеріп жатырмыз…",
+  'map.noTimetable': "Аудиториялар кестесі әзірге қолжетімсіз",
   'kmap.stKazybek': "ҚАЗЫБЕК БИ",
   'kmap.stToleBi': "ТӨЛЕ БИ",
   'kmap.stAbylai': "АБЫЛАЙ ХАН",
@@ -3473,6 +3475,8 @@ const kk: Dict = {
   'lib.adm.more': "Зал",
   'lib.adm.rename': "Атын өзгерту",
   'lib.adm.dropRoom': "Залды жою",
+  'lib.stale': "Деректерді жаңарту мүмкін болмады. Бос орындар саны өзгеруі мүмкін.",
+  'lib.refreshing': "Бос орындарды тексеріп жатырмыз. Әзірге алдыңғы деректер көрсетілген.",
 };
 
 export default kk;

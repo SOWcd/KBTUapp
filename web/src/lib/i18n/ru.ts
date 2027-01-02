@@ -797,6 +797,8 @@ const ru = {
   'map.versionOriginal': "Исходные планы",
   'map.versionArchive': "Архив · не обновляется",
   'map.versionRoute': "Маршрут — на нашей карте",
+  'map.roomsLoading': "Проверяем расписание аудиторий…",
+  'map.noTimetable': "Расписание аудиторий пока недоступно",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)
   'kmap.stKazybek': "КАЗЫБЕК БИ",
   'kmap.stToleBi': "ТОЛЕ БИ",
@@ -3478,6 +3480,8 @@ const ru = {
   'lib.adm.more': "Зал",
   'lib.adm.rename': "Переименовать",
   'lib.adm.dropRoom': "Удалить зал",
+  'lib.stale': "Не удалось обновить данные. Наличие мест могло измениться.",
+  'lib.refreshing': "Проверяем наличие мест. Пока показаны прежние данные.",
 } as const;
 
 export type Plural = { one: string; few?: string; many?: string; other: string };

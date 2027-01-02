@@ -2,21 +2,28 @@
   // A library room's big screen (/show?lib=<key>, Admin → Library copies the link): its tables and seats as free or
   // taken, the free count in big. Nothing else: no names, no codes; the room's key is all it needs (server library.screen).
   import { onMount } from 'svelte';
-  import { api, type LibWall } from '../../lib/api';
+  import { ApiErr, type LibWall } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
+  import { libWall } from '../../lib/api/campusRead';
   import KbtuMark from '../../ui/KbtuMark.svelte';
 
   const key = new URLSearchParams(location.search).get('lib') ?? '';
-  let wall = $state<LibWall | null>(null), gone = $state(false);
+  let wall = $state<LibWall | null>(null), gone = $state(false), offline = $state(false);
   onMount(() => {
     let stop = false, timer: ReturnType<typeof setTimeout> | undefined;
     // ponytail: read again every 5 s, like /show's check-in screen (no push channel to a signed-out page exists).
     // Upgrade: a server-sent stream for both
     const poll = async () => {
-      const w = await api.libWall(key);
-      if (stop) return;
-      if (w) { wall = w; gone = false; } else if (!wall) gone = true;
-      timer = setTimeout(poll, 5000);
+      try {
+        const w = await libWall(key);
+        if (stop) return;
+        wall = w; gone = false; offline = false;
+      } catch (e) {
+        if (stop) return;
+        gone = e instanceof ApiErr && e.status === 404;
+        offline = !gone;
+        if (gone) wall = null;
+      } finally { if (!stop) timer = setTimeout(poll, 5000); }
     };
     void poll();
     return () => { stop = true; clearTimeout(timer); };
@@ -28,6 +35,7 @@
     <span class="mark"><KbtuMark size={44} /></span>
     {#if wall}<h1>{wall.name}</h1>{/if}
   </header>
+  {#if offline}<p class="how" role="status">{t(wall ? 'lib.stale' : 'common.offline')}</p>{/if}
   {#if wall}
     <p class="free"><b>{wall.free}</b><span>{t('lib.wallFree', { total: wall.total })}</span></p>
     <section class="tables">

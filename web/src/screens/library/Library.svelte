@@ -12,6 +12,9 @@
   import Armchair from '@lucide/svelte/icons/armchair';
   import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
   import { api, ApiErr, type LibAct, type LibSeat, type LibState, type LibTable } from '../../lib/api';
+  import { library, libTable } from '../../lib/api/campusRead';
+  import EmptyState from '../../ui/EmptyState.svelte';
+  import { accountClosed, accountRequest } from '../../lib/state/recovery';
   import { data } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -28,10 +31,27 @@
   let { overlay }: { overlay: Overlay } = $props();
   const lib = $derived(data.library);
   let table = $state<LibTable | null>(null), code = '', busy = $state(false), now = $state(nowTs());
+  let loading = $state(false), loadError = $state(false), revision = 0, stopped = false;
+  const account = accountRequest(), sameAccount = () => !account.aborted && !accountClosed(), live = () => !stopped && sameAccount();
+  async function refresh() {
+    if (loading || busy || !live()) return;
+    loading = true;
+    const at = revision, was = data.library;
+    try {
+      const fresh = await library();
+      if (!live()) return;
+      if (at !== revision) { if (data.library === was) loadError = true; return; }
+      if (data.library === was) data.library = fresh;
+      loadError = false;
+    } catch {
+      if (live() && data.library === was) loadError = true;
+    } finally { loading = false; }
+  }
   onMount(() => {
-    void api.library().then((s) => (data.library = s), () => {}); // fresh on open; the copy from the launch shows meanwhile
+    void refresh();
+    window.addEventListener('online', refresh);
     const tick = setInterval(() => (now = nowTs()), 1000);
-    return () => { clearInterval(tick); closeScanner(); };
+    return () => { stopped = true; window.removeEventListener('online', refresh); clearInterval(tick); closeScanner(); };
   });
 
   const mine = $derived(lib?.mine && lib.mine.until > now ? lib.mine : null);
@@ -41,17 +61,24 @@
   const left = (until: number) => countdown(Math.max(0, until - now));
 
   function settle(r: LibAct | LibState) {
+    if (!sameAccount()) return;
+    loadError = false;
     if ('table' in r) { table = r.table; data.library = r.state; } else data.library = r;
     if (session.me?.library && data.library?.consent) session.me.library = { consent: true };
   }
   function fail(e: unknown) {
+    if (!live()) return;
     haptic.error();
     const m = e instanceof ApiErr ? e.message : '';
     const key = m === 'taken' ? 'lib.taken' : m === 'reported' ? 'lib.already' : m === 'waiting' ? 'lib.oneAtATime' : m === 'strikes' ? 'lib.blockedNow'
       : m === 'table' ? 'lib.notTable' : m === 'gone' ? 'lib.late' : e instanceof ApiErr && e.code === 'rate_limited' ? 'lib.slow'
       : e instanceof ApiErr && e.code === 'unavailable' ? 'common.offline' : 'common.error';
     say(t(key), 'pleading_face_3d');
-    if (code) void api.libTable(code).then((x) => (table = x), () => {}); // the table as it really is now
+    loadError = true;
+    const at = revision, sticker = code;
+    if (sticker) void libTable(sticker).then((x) => {
+      if (live() && !busy && revision === at && code === sticker) table = x;
+    }, () => {}); // an old read must never replace a later seat action or scan
   }
 
   /** undefined: agreed before; the version: just agreed; null: said no */
@@ -64,63 +91,84 @@
   // the scanner: a sticker of ours opens its table (and runs what waited for it); anything else is no table
   let after: ((code: string) => void) | null = null;
   function scan(next: ((code: string) => void) | null = null) {
+    if (busy || !live()) return;
     after = next;
     const can = scanQr(t('lib.aim'), (text) => { void opened(text.trim()); return true; });
     if (!can) say(t('give.phone'), 'pleading_face_3d');
   }
   async function opened(text: string) {
+    if (busy || !live()) return;
     if (!text.toUpperCase().startsWith(PREFIX)) { haptic.error(); say(t('lib.notTable'), 'pleading_face_3d'); return; }
-    busy = true;
+    busy = true; revision++;
+    const next = after; after = null;
+    let opened = false;
     try {
-      table = await api.libTable(text);
-      code = text; haptic.ok();
-      const next = after; after = null;
-      next?.(text);
-    } catch (e) { code = ''; fail(e); } finally { busy = false; }
+      const fresh = await libTable(text);
+      if (!live()) return;
+      table = fresh; code = text; opened = true; haptic.ok();
+    } catch (e) { fail(e); } finally { busy = false; }
+    if (opened) next?.(text);
   }
 
   // a seat tapped: mine again extends it, a free one is mine, a taken one can be "nobody here"
   const shown = (n: number, s: LibSeat) => (table ? { ...table, seats: table.seats.map((x, i) => (i === n - 1 ? s : x === 'mine' && s === 'mine' ? 'free' : x)) } : null);
   async function tap(n: number, s: LibSeat) {
-    if (!table || !code) return;
+    if (busy || !live() || !table || !code) return;
     if (s === 'free' || s === 'mine') return sit(n);
     if (s === 'reported') { say(t('lib.checking'), 'thinking_face_3d'); return; }
     if (s === 'asked') { if (report?.state === 'here' && report.seat === n) return still(); say(t('lib.waiting'), 'thinking_face_3d'); return; }
     if (blocked) { say(t('lib.blocked', { date: dayMonth(blocked) }), 'pleading_face_3d'); return; }
-    if (!(await sheets.ask({ title: t('lib.reportAsk', { seat: n }), text: t('lib.reportText'), ok: t('lib.reportOk'), cancel: t('common.cancel') }))) return;
-    const consent = await agree();
-    if (consent === null) return;
-    const was = table; table = shown(n, 'asked'); haptic.tap();
-    try { settle(await api.libReport(code, n, consent)); say(t('lib.reported'), 'thinking_face_3d'); } catch (e) { table = was; fail(e); }
+    busy = true; revision++;
+    try {
+      if (!(await sheets.ask({ title: t('lib.reportAsk', { seat: n }), text: t('lib.reportText'), ok: t('lib.reportOk'), cancel: t('common.cancel') }))) return;
+      const consent = await agree();
+      if (consent === null || !live()) return;
+      const was = table; table = shown(n, 'asked'); haptic.tap();
+      try { settle(await api.libReport(code, n, consent)); say(t('lib.reported'), 'thinking_face_3d'); } catch (e) { if (live()) { table = was; fail(e); } }
+    } finally { busy = false; }
   }
   async function sit(n: number) {
-    const consent = await agree();
-    if (consent === null) return;
-    const again = table?.seats[n - 1] === 'mine', was = table;
-    table = shown(n, 'mine'); haptic.ok();
-    try { settle(await api.libSit(code, n, consent)); say(t(again ? 'lib.extended' : 'lib.seated', { until: time(nowTs() + (lib?.hold ?? 10800)) }), 'books_3d'); } catch (e) { table = was; fail(e); }
+    if (busy || !live()) return;
+    busy = true; revision++;
+    try {
+      const consent = await agree();
+      if (consent === null || !live()) return;
+      const again = table?.seats[n - 1] === 'mine', was = table;
+      table = shown(n, 'mine'); haptic.ok();
+      try { settle(await api.libSit(code, n, consent)); say(t(again ? 'lib.extended' : 'lib.seated', { until: time(nowTs() + (lib?.hold ?? 10800)) }), 'books_3d'); } catch (e) { if (live()) { table = was; fail(e); } }
+    } finally { busy = false; }
   }
   async function here() {
+    if (busy || !live()) return;
+    busy = true; revision++;
     const was = data.library;
-    if (data.library?.mine) data.library.mine.asked = null;
+    data.library = was?.mine ? { ...was, mine: { ...was.mine, asked: null } } : was;
+    const optimistic = data.library;
     haptic.ok();
-    try { settle(await api.libHere()); say(t('lib.answered'), 'raising_hands_3d_default'); } catch (e) { data.library = was; fail(e); }
+    try { const fresh = await api.libHere(); if (data.library === optimistic) settle(fresh); if (live()) say(t('lib.answered'), 'raising_hands_3d_default'); } catch (e) { if (sameAccount() && data.library === optimistic) data.library = was; fail(e); } finally { busy = false; }
   }
   async function leave() {
-    const was = data.library;
-    if (data.library) data.library.mine = null;
+    if (busy || !live()) return;
+    busy = true; revision++;
+    const was = data.library, wasTable = table;
+    data.library = was ? { ...was, mine: null } : was;
+    const optimistic = data.library;
     if (table) table = { ...table, seats: table.seats.map((x) => (x === 'mine' ? 'free' : x)) };
     haptic.tap();
-    try { settle(await api.libLeave()); say(t('lib.left'), 'waving_hand_3d_default'); } catch (e) { data.library = was; fail(e); }
+    try { const fresh = await api.libLeave(); if (data.library === optimistic) settle(fresh); if (live()) say(t('lib.left'), 'waving_hand_3d_default'); } catch (e) { if (sameAccount() && data.library === optimistic) data.library = was; if (live()) { table = wasTable; fail(e); } } finally { busy = false; }
   }
   // "still not here": with this table's code (I'm at it); from the card, a scan first when the table isn't open
   async function still(withCode = code) {
     const r = report;
-    if (!r) return;
+    if (busy || !live() || !r) return;
     if (!withCode || table?.id !== r.tableId) { scan((c) => void still(c)); return; }
-    if (!(await sheets.ask({ title: t('lib.stillAsk'), text: t('lib.stillText'), ok: t('lib.stillOk'), cancel: t('common.cancel'), danger: true }))) return;
-    haptic.tap();
-    try { settle(await api.libStill(withCode, r.id)); say(t('lib.freedNow'), 'books_3d'); } catch (e) { fail(e); }
+    busy = true; revision++;
+    try {
+      if (!(await sheets.ask({ title: t('lib.stillAsk'), text: t('lib.stillText'), ok: t('lib.stillOk'), cancel: t('common.cancel'), danger: true }))) return;
+      if (!live()) return;
+      haptic.tap();
+      try { settle(await api.libStill(withCode, r.id)); say(t('lib.freedNow'), 'books_3d'); } catch (e) { fail(e); }
+    } finally { busy = false; }
   }
   // the freed seat of my report: sit on it (a scan first when its table isn't open)
   function take() {
@@ -130,14 +178,20 @@
     else scan(() => void sit(r.seat));
   }
   async function withdraw() {
-    if (!(await sheets.ask({ title: t('lib.withdrawAsk'), text: t('lib.withdrawText'), ok: t('lib.withdrawOk'), cancel: t('common.cancel'), danger: true }))) return;
+    if (busy || !live()) return;
+    busy = true; revision++;
     try {
-      await api.libWithdraw();
-      if (session.me?.library) session.me.library = { consent: false };
-      if (data.library) { data.library.consent = false; delete data.library.legacy; data.library.mine = null; data.library.report = null; }
-      table = null; code = '';
-      say(t('lib.withdrawn'), 'waving_hand_3d_default');
-    } catch (e) { fail(e); }
+      if (!(await sheets.ask({ title: t('lib.withdrawAsk'), text: t('lib.withdrawText'), ok: t('lib.withdrawOk'), cancel: t('common.cancel'), danger: true }))) return;
+      if (!live()) return;
+      try {
+        await api.libWithdraw();
+        if (!sameAccount()) return;
+        if (session.me?.library) session.me.library = { consent: false };
+        if (data.library) { data.library.consent = false; delete data.library.legacy; data.library.mine = null; data.library.report = null; }
+        table = null; code = '';
+        if (live()) say(t('lib.withdrawn'), 'waving_hand_3d_default');
+      } catch (e) { fail(e); }
+    } finally { busy = false; }
   }
   const pct = (m: { since: number; until: number }) => Math.max(0, Math.min(100, ((m.until - now) / Math.max(1, m.until - m.since)) * 100));
 </script>
@@ -190,6 +244,11 @@
       </div>
     {/if}
 
+    {#if loadError}
+      <EmptyState title={t(lib ? 'lib.stale' : 'common.offline')} onretry={refresh} />
+    {:else if loading}
+      <p class="t-foot fine" role="status">{t('lib.refreshing')}</p>
+    {/if}
     {#if lib?.rooms.length}
       <Group caption={t('lib.rooms')}>
         {#each lib.rooms as r (r.id)}
