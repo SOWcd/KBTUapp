@@ -14,7 +14,10 @@ const name = (look: string) => look.replace('kb-', '') || 'planet';
 async function open(page: Page, look: string) {
   await page.route('http://boot.test/**', (r) => new URL(r.request().url()).pathname === '/'
     ? r.fulfill({ body: html, contentType: 'text/html' }) : r.abort());
-  await page.addInitScript((i) => { Math.random = () => i; }, (LOOKS.indexOf(look) + .5) / LOOKS.length);
+  await page.addInitScript((i) => {
+    Math.random = () => i;
+    (window as unknown as { __kbStarted: boolean }).__kbStarted = true; // no app here: the boot watchdog must not reload
+  }, (LOOKS.indexOf(look) + .5) / LOOKS.length);
   await page.goto('http://boot.test/');
   await page.locator('#boot .mk').first().waitFor();
   expect(await page.evaluate(() => document.documentElement.className.match(/kb-\w+/)?.[0] ?? '')).toBe(look);
@@ -34,31 +37,34 @@ const at = (page: Page, t: number) => page.evaluate((t) => {
 for (const look of ['', 'kb-orbits']) test(`motion: the launch look ${name(look)} draws whole orbits`, async ({ page }, info) => {
   await hold(page);
   await open(page, look);
-  await at(page, 1600);
-  const png = (await page.screenshot()).toString('base64');
-  const rings = await page.evaluate(async (png) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${png}`;
-    await img.decode();
-    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })!, k = img.width / innerWidth;
-    c.width = img.width; c.height = img.height;
-    x.drawImage(img, 0, 0);
-    const luma = (px: number, py: number) => { const d = x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data; return (d[0] + d[1] + d[2]) / 3; };
-    return [...document.querySelectorAll('#boot u')].filter((u) => getComputedStyle(u).display !== 'none').map((u) => {
-      const b = u.getBoundingClientRect(), r = u.clientWidth / 2 - parseFloat(getComputedStyle(u, '::before').borderTopWidth) / 2, seen: number[] = [];
-      for (let a = 0; a < 360; a += 1) {
-        const p = (d: number) => [b.left + b.width / 2 + d * Math.sin(a * Math.PI / 180), b.top + b.height / 2 - d * Math.cos(a * Math.PI / 180)];
-        const [px, py] = p(r);
-        if (px < 8 || py < 8 || px >= innerWidth - 8 || py >= innerHeight - 8) continue;
-        // the line's strongest pixel across its width against the ground 6 px either side (lighter in dark, darker in light)
-        const ground = (luma(...p(r - 6) as [number, number]) + luma(...p(r + 6) as [number, number])) / 2;
-        seen.push(Math.max(...[-1.5, -.75, 0, .75, 1.5].map((d) => Math.abs(luma(...p(r + d) as [number, number]) - ground))));
-      }
-      return seen.sort((m, n) => m - n)[seen.length >> 1];
-    });
-  }, png);
-  console.log(`LOOK ${name(look)} ${info.project.metadata.theme} median ring contrast ${JSON.stringify(rings)}`);
-  for (const [i, v] of rings.entries()) expect.soft(v, `ring ${i + 1} stands out along half its circle`).toBeGreaterThan(15);
+  // a picture taken while WebKit is busy may come before the held frame is painted: looked at again, up to a few times
+  await expect.poll(async () => {
+    await at(page, 1600);
+    const png = (await page.screenshot()).toString('base64');
+    const rings = await page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })!, k = img.width / innerWidth;
+      c.width = img.width; c.height = img.height;
+      x.drawImage(img, 0, 0);
+      const luma = (px: number, py: number) => { const d = x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data; return (d[0] + d[1] + d[2]) / 3; };
+      return [...document.querySelectorAll('#boot u')].filter((u) => getComputedStyle(u).display !== 'none').map((u) => {
+        const b = u.getBoundingClientRect(), r = u.clientWidth / 2 - parseFloat(getComputedStyle(u, '::before').borderTopWidth) / 2, seen: number[] = [];
+        for (let a = 0; a < 360; a += 1) {
+          const p = (d: number) => [b.left + b.width / 2 + d * Math.sin(a * Math.PI / 180), b.top + b.height / 2 - d * Math.cos(a * Math.PI / 180)];
+          const [px, py] = p(r);
+          if (px < 8 || py < 8 || px >= innerWidth - 8 || py >= innerHeight - 8) continue;
+          // the line's strongest pixel across its width against the ground 6 px either side (lighter in dark, darker in light)
+          const ground = (luma(...p(r - 6) as [number, number]) + luma(...p(r + 6) as [number, number])) / 2;
+          seen.push(Math.max(...[-1.5, -.75, 0, .75, 1.5].map((d) => Math.abs(luma(...p(r + d) as [number, number]) - ground))));
+        }
+        return seen.sort((m, n) => m - n)[seen.length >> 1];
+      });
+    }, png);
+    console.log(`LOOK ${name(look)} ${info.project.metadata.theme} median ring contrast ${JSON.stringify(rings)}`);
+    return Math.min(...rings);
+  }, { message: 'every ring stands out from the ground along half its circle', timeout: 20_000 }).toBeGreaterThan(15);
 });
 
 test.describe('film', () => {
