@@ -114,7 +114,7 @@ def edit_mod_queue(con, v: Viewer) -> list[dict]:
     words beside them (was); whose only on a named post, as the post's own card."""
     es = rows(con, """SELECT e.*, p.user_id, p.anon, p.org_id, p.nick_a, p.nick_n, p.body AS was FROM fchan_edits e
         JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
-        WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ? ORDER BY e.id""", core.now() - CHECK_OVER)
+        WHERE e.status IN ('check', 'held') AND (e.status = 'held' OR e.created_at < ?) ORDER BY e.id""", core.now() - CHECK_OVER)
     ids = {e["user_id"] for e in es if not e["anon"] and not e["org_id"]}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v) if es else False

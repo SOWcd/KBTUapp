@@ -93,8 +93,9 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
     if scope == "all":  # News: a wider window, ranked, so a good older video is not buried under a busy channel
         top = rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100]
         # then the newest videos that did not get in: the Feed stands them between the events (web lib/feedMix.ts)
-        more = rows(con, sql + f""" AND id IN (SELECT post_id FROM yt_videos UNION ALL SELECT post_id FROM tt_videos)
-            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
+        # +audience: driven by the few video rows, not by posts_recent over every public post
+        more = rows(con, sql.replace(" audience =", " +audience =") + f""" AND id IN (SELECT post_id FROM yt_videos UNION ALL SELECT post_id FROM tt_videos)
+            AND id NOT IN ({_qs(top)}) ORDER BY created_at DESC, id DESC LIMIT {MORE_VIDEOS}""", *args, *(p["id"] for p in top))
         return post_shapes(con, v, top + rank(con, v, more))
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
 
@@ -170,7 +171,7 @@ def _casting_input(c: object) -> tuple[int, int, str]:
 def castings(con, v: Viewer) -> list[dict]:
     """The Clubs tab's "Recruiting" strip: castings not over yet, soonest first, the same for every viewer: the strip is how students
     find a casting, an initiative's too."""
-    return post_shapes(con, v, rows(con, f"""SELECT * FROM posts WHERE hidden_at IS NULL AND audience = 'public'
+    return post_shapes(con, v, rows(con, f"""SELECT * FROM posts INDEXED BY posts_casting WHERE hidden_at IS NULL AND audience = 'public'
         AND casting_to > ? AND casting_cancelled_at IS NULL
         AND org_id IN (SELECT id FROM orgs WHERE status = 'active' AND kind NOT IN ('office','app'))
         ORDER BY casting_from, id LIMIT 30""", core.now()))

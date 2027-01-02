@@ -37,10 +37,11 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
     waiting = {i: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for i, r in applied.items() if not r["sent_at"]}
     # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
     # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
+    # (+m.org_id: each friend's clubs by members_by_user, not every friend against every club)
     pals: dict[int, list] = {}
     if v.student:
         for p in rows(con, f"""SELECT {PERSON_COLS}, m.org_id AS in_org FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
-                LEFT JOIN students s ON s.user_id = u.id WHERE m.org_id IN ({q}) AND o.members_hidden = 0 AND u.show_going = 1 AND u.banned_at IS NULL
+                LEFT JOIN students s ON s.user_id = u.id WHERE +m.org_id IN ({q}) AND o.members_hidden = 0 AND u.show_going = 1 AND u.banned_at IS NULL
                 AND m.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?) ORDER BY m.joined_at, u.id""", *ids, v.id, v.id):
             pals.setdefault(p["in_org"], []).append(person_ref(p))
     return [{
