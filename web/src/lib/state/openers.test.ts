@@ -9,7 +9,7 @@ const h = vi.hoisted(() => {
   return {
     log, rec, answers,
     tg: { in: true },
-    detailsFail: false,
+    detailsFail: false, guest: false,
     session: { me: null as unknown, channel: true },
     ui: { tab: 'afisha', club: null as number | null },
     channel: { focus: undefined as number | null | undefined },
@@ -29,7 +29,7 @@ vi.mock('./session.svelte', () => ({
   session: h.session,
   loadMe: () => Promise.resolve(),
   areaOn: () => true,
-  asStudent: (action: () => void, ...again: unknown[]) => { h.log.push(['asStudent', ...again]); action(); },
+  asStudent: (action: () => void, ...again: unknown[]) => { h.log.push(['asStudent', ...again]); if (!h.guest) action(); },
 }));
 // open's tap time (its 5th argument, for the counters) is left out: only what opens matters here
 vi.mock('./ui.svelte', () => ({ ui: h.ui, coming: { n: 0 }, say: h.rec('say'), open: (...a: unknown[]) => h.rec('open')(...a.slice(0, 4)) }));
@@ -81,7 +81,7 @@ async function run(p: string, afterSignIn = false) {
 
 beforeEach(() => {
   h.log.splice(0);
-  h.tg.in = true; h.detailsFail = false;
+  h.tg.in = true; h.detailsFail = false; h.guest = false;
   h.session.me = { id: 7, student: { ms: true }, memberships: [{ org: { id: 3 }, role: 'president' }, { org: { id: 6 }, role: 'member' }], appeals: {}, ask: {} };
   h.session.channel = true;
   h.ui.tab = 'afisha'; h.ui.club = null;
@@ -116,7 +116,8 @@ const cases: [string, unknown[][], string?][] = [
   ['fp', [], 'forum'],
   ['fp_5', [], 'forum'],
   [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],
-  ['sj_0123abcdef', [['sheets.subject', '0123abcdef']]],
+  ['sj_0123abcdef', [['asStudent', 'sj_0123abcdef'], ['sheets.subject', '0123abcdef']]],
+  ['rv', [['asStudent', 'rv'], ['sheets.subjects', true]], 'forum'],
   ['fa_5', [['asStudent', 'fa_5'], ['sheets.forum', 5]]],
   [`l_${H10}`, [['api.refer', H10, 'l']]],
   [`r_${H10}`, [['api.refer', H10, 'r'], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
@@ -305,4 +306,17 @@ it('what was tapped is its own sheet\'s: a later tap that opens first does not g
   await lazy(chunk('Club'), {});
   expect(h.log.splice(0).map((x) => x[1])).toEqual(['Club']);
   expect(takeRise()?.el).toBe(row);
+});
+
+// A redirect loses callbacks: the gate must receive the whole parameter to replay after sign-in.
+it.each([
+  ['sj_0123abcdef', ['sheets.subject', '0123abcdef']],
+  ['rv', ['sheets.subjects', true]],
+] as const)('%s waits for sign-in with a replayable destination', async (p, target) => {
+  h.guest = true;
+  h.session.me = null;
+  expect(await run(p)).toEqual({ opened: true, log: [['asStudent', p]] });
+  h.guest = false;
+  h.session.me = { student: { ms: true } };
+  expect((await run(p, true)).log).toEqual([['asStudent', p], [...target]]);
 });

@@ -513,8 +513,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         if (s) sheets.researchForm(s); else say(t('research.closed'), 'thinking_face_3d');
       });
     }, p), false, /^([a-z0-9][a-z0-9-]{1,39})$/],
-    sj: [(id) => sheets.subject(id), false, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
-    rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, false, /^$/], // a shared link: the subjects' reviews
+    sj: [(id) => sheets.subject(id), true, /^([0-9a-f]{10})$/], // the bot: my listing on a subject was hidden: its card
+    rv: [() => { if (session.channel) ui.tab = 'forum'; sheets.subjects(true); }, true, /^$/], // a shared link: the subjects' reviews
     bd: [(post) => { if (session.me?.bday) void sheets.bdaySign({ post }); }, true, /^([\w-]{8,40})$/], // the button under a chat's birthday greeting
     fa: [(id) => sheets.forum(Number(id)), true], // the bot's ping or "your request is hidden": the forum, that request in sight
     // someone's invite link (Nov 2: the one link): noted for them as a referral, and their card with "Add as a friend"
