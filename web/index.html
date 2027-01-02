@@ -24,9 +24,12 @@
   try { t = localStorage.getItem('kb-theme'); } catch (e) {}
   var sys = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.boot = t === 'light' || t === 'dark' ? t : sys;
-  // the ring layer around the emblem, a different one of the four each launch (owner, Nov 24 and Dec 30: never cut to one
-  // again; the CSS's kb-* classes, none for the planet)
-  var v = ['', 'kb-arcs', 'kb-orbits', 'kb-dial'][Math.random() * 4 | 0];
+  // the ring layer around the emblem, one of several at random each launch, never the last one again (owner, Nov 24, Dec 30
+  // and Jan 2: never cut to one; the CSS's kb-* classes, none for the planet; storage refused = plain random)
+  var L = ['', 'kb-arcs', 'kb-orbits', 'kb-dial'], j = -1;
+  try { j = L.indexOf(localStorage.getItem('kb-look')); } catch (e) {}
+  var v = L[(j + 1 + (Math.random() * (L.length - (j < 0 ? 0 : 1)) | 0)) % L.length];
+  try { localStorage.setItem('kb-look', v); } catch (e) {}
   if (v) document.documentElement.classList.add(v);
   // The phone's theme is not the app's: what stood before this page (the home-screen app's launch picture, the native
   // launch screen) is in the phone's, and the platform gives the kept choice no say in it. The mark then keeps that

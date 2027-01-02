@@ -1,0 +1,41 @@
+name: launch-looks
+# A push that changes the boot screen (web/index.html): each launch look's first 3 s in WebKit, both themes, a picture each
+# 80 ms of its own clock (web/e2e/launch-looks.spec.ts), for a person to look at: the artifact `launch-looks-<theme>`.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [web/index.html, web/e2e/launch-looks.spec.ts, .github/workflows/launch-looks.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [dark, light]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: npm ci --no-audit --no-fund
+      - run: e2e/linux.sh --project=webkit-375-${{ matrix.theme }} launch-looks --workers=4
+        timeout-minutes: 40
+        env:
+          LAUNCH_LOOKS: 1
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: launch-looks-${{ matrix.theme }}
+          path: web/e2e/results/launch-looks
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: ignore
