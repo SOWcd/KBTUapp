@@ -35,7 +35,7 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { data, loadResearch } from '../../lib/state/data.svelte';
-  import { channel, latestChannelMsg, markChannelSeen, pages } from '../../lib/state/channel.svelte';
+  import { channel, latestChannelMsg, loadChannel, markChannelSeen, pages } from '../../lib/state/channel.svelte';
   import { loadOlder, refreshChannel } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
   import { CHANNEL, gate, keyOf, type PostTranslation } from './shared.svelte';
@@ -56,7 +56,7 @@
   let visibility = $state<DocumentVisibilityState>();
 
   // fresh each time the tab comes into view (between, the live wire keeps it)
-  $effect(() => { if (here) untrack(() => { void refreshChannel('new'); void loadResearch(); }); });
+  $effect(() => { if (here) untrack(() => { void loadChannel('new'); void loadResearch(); }); });
 
   // look B: the same offer as a sheet, one of the launch's moments, the first time the tab is in sight
   $effect(() => {

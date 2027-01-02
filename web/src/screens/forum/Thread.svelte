@@ -35,6 +35,7 @@
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
+  import { steady } from '../../lib/steady';
   import { askReplies } from '../../lib/state/going';
   import { close, hideChrome, overlays, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { areaOn, guestHere, session } from '../../lib/state/session.svelte';
@@ -382,9 +383,11 @@
         paging = Date.now() || 1; // (a test's clock starts at 0)
         const page = await api.channelThread(id, cursor);
         if (closed || n !== turn) return;
+        const hold = !quote ? steady(sc, 'data-c', new Set((list ?? []).map(keyOf))) : null;
         threads[id] = prepend(page.items, threads[id] ?? []);
         cursor = page.cursor;
         depth++;
+        if (hold) void tick().then(hold);
         if (!quote || threads[id].some((c) => !c.private && !c.assistant && keyOf(c) === keyOf(quote))) break;
       }
     } catch { if (!closed && n === turn) say(t('common.error'), 'warning_3d'); }
@@ -576,7 +579,7 @@
   .clip { overflow: hidden; overflow: clip; }
   .bg { position: absolute; left: 0; right: 0; top: var(--page-top); height: 300%; background: var(--bg); }
   .set .bg, .thread:not(.set) .edge { visibility: hidden; }
-  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(max(var(--room, 0px) + 8px, var(--float-bottom)) + var(--tall, 90px) + var(--s-5)); }
+  .sc { position: absolute; inset: 0; overflow-anchor: none; padding: var(--page-top) 0 calc(max(var(--room, 0px) + 8px, var(--float-bottom)) + var(--tall, 90px) + var(--s-5)); }
   /* the scroll edge: the words fade out under the capsule instead of running into it (a strip of the ground, no mask
      on the scroller) */
   .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);

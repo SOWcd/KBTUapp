@@ -71,7 +71,7 @@
     try { await saveSwitch('nProjectPings', on); } catch (e) { fail(e); }
   }
   async function help(a: Ask) {
-    try { await api.offer({ ask: a.id }); haptic.ok(); a.offered = 'pending'; say(t('fo.offerSay'), 'raising_hands_3d_default'); } catch (e) { fail(e); }
+    try { await api.offer({ ask: a.id }); haptic.ok(); a.offered = 'pending'; loadOffers(); say(t('fo.offerSay'), 'raising_hands_3d_default'); } catch (e) { fail(e); }
   }
   let answering = $state<Id[]>([]);
   async function answer(c: Contact, yes: boolean) {

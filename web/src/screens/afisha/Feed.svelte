@@ -21,6 +21,8 @@
   import { t, fmtNum, money, friendsLine, type Key } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
   import { whenLine, nowTs } from '../../lib/time';
+  import { endOf } from '../../lib/eventTime';
+  import type { EventCard } from '../../lib/api';
   import { feedPlaces, feedSlides, type Places } from '../../lib/feedMix';
   import FeedPost from './FeedPost.svelte';
   import { appStartParam } from '../../lib/links';
@@ -97,8 +99,11 @@
   // less motion asked for: nothing plays till the slide's Play is tapped, then as the sound
   const asks = lessMotion();
   let rolling = $state(!asks);
-  // what a tap on the round button does while I hold a place there: it gives the place up
-  const HELD: Partial<Record<string, Key>> = { going: 'event.cancelReg', waitlist: 'event.leaveWaitlist', hold: 'pay.release' };
+  // the round button only signs up. With a place already (a ticket, a held seat, the waitlist) or no sign-up open, it opens
+  // the event, whose own button pays, shows the ticket or asks before giving a place up
+  const HELD: Partial<Record<string, Key>> = { going: 'event.ticket', waitlist: 'event.notifyOn', hold: 'pay.title' };
+  const signs = (e: EventCard): boolean => !HELD[e.my?.status ?? ''] && !e.guestList && !(e.regUntil && e.regUntil <= nowTs())
+    && (e.lateSignup ? endOf(e) : e.startsAt) > nowTs();
   const pic: Record<number, number> = $state({}); // which photo of a slide's strip is on screen
   // only while the Feed is what's on screen: not under a sheet
   const shown = $derived(!overlays.some((o) => o.id > overlay.id && !o.closing));
@@ -179,8 +184,8 @@
         {#if e.externalUrl && !signup}
           <button class="act go" onclick={() => openLink(e.externalUrl!)} aria-label={t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}><span class="ring"><Plus size={26} strokeWidth={2.4} /></span></button>
         {:else if !e.externalUrl}
-          <button class="act go" class:on={st === 'going'} class:wait={full || st === 'waitlist'} class:busy={goingBusy.has(e.id)} aria-busy={goingBusy.has(e.id)} onclick={() => toggleGoing(e.id, () => sheets.pay(e.id))}
-                  aria-label={t(HELD[st ?? ''] ?? (full ? 'event.notify' : 'event.go'))}>
+          <button class="act go" class:on={st === 'going'} class:wait={full || st === 'waitlist'} class:busy={goingBusy.has(e.id)} aria-busy={goingBusy.has(e.id)} onclick={() => (signs(e) ? toggleGoing(e.id, () => sheets.pay(e.id)) : sheets.event(e.id))}
+                  aria-label={HELD[st ?? ''] ? t(HELD[st ?? '']!) : !signs(e) ? e.title : t(full ? 'event.notify' : 'event.go')}>
             <span class="ring">
               {#if st === 'going'}<Check size={26} strokeWidth={2.6} />{:else if full || st === 'waitlist'}<Bell size={22} strokeWidth={2.2} fill={st === 'waitlist' ? 'currentColor' : 'none'} />{:else}<Plus size={26} strokeWidth={2.4} />{/if}
             </span>
